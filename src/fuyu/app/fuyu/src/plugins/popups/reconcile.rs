@@ -18,7 +18,7 @@ pub(super) struct Checked {
     replaced_hidden: bool,
 }
 
-fn point<'a>(owner: Option<&'a Plugin>, at: &At) -> Result<&'a PointEntry, Failure> {
+pub(super) fn point<'a>(owner: Option<&'a Plugin>, at: &At) -> Result<&'a PointEntry, Failure> {
     let owner = owner.ok_or_else(missing)?;
     if matches!(owner.status, Status::Off { .. } | Status::NotNeeded | Status::Broken { .. }) {
         return Err(missing());
@@ -76,6 +76,7 @@ impl Native {
         let done = match self {
             Self::Popup(popup) => popup.update(cx, |popup, _| popup.hide_from_capture(on)),
             Self::Strip(strip) => strip.update(cx, |strip, _| strip.hide_from_capture(on)),
+            Self::Page(_) => false,
         };
         done.then_some(()).ok_or_else(super::unsupported)
     }
@@ -207,6 +208,16 @@ impl Bridge {
         self.close_previews(at, cx);
         let host = held.host;
         let opening = host.opening.borrow().is_some();
+        if let Native::Page(page) = &held.native {
+            let info = host.info.borrow();
+            let place = (info.bounds.x, info.bounds.y);
+            let keeps = !opening && info.visible && host.stays == Stays::UntilClosedWhereItWasPut;
+            drop(info);
+            if keeps {
+                self.put_down(at, Some(place), cx);
+            }
+            page.stop(cx);
+        }
         if let Native::Popup(popup) = held.native {
             if !opening && host.stays == Stays::UntilClosedWhereItWasPut && popup.read(cx).is_open()
                 && let Some(frame) = popup.read(cx).frame_on_screen()

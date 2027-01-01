@@ -158,7 +158,19 @@ pub fn picks(bridge: &Bridge, tastes: &Tastes, cx: &AsyncApp) {
     });
 }
 
-pub fn windows(bridge: &Bridge, tastes: &Tastes) {
+const PAGE_PROGRAM: &str = "FUYU_NEXT_PAGE";
+
+fn page_program() -> Option<std::path::PathBuf> {
+    let program = std::env::var_os(PAGE_PROGRAM).map(std::path::PathBuf::from);
+    program.filter(|path| crate::places::BESIDE_THE_INSTALLED && path.is_absolute())
+}
+
+pub fn windows(bridge: &Bridge, tastes: &Tastes, settings: &app_shell_settings::Desk) {
+    let program = page_program();
+    if program.is_some() {
+        settings.native_pages_ready();
+    }
+    bridge.runs_native_pages_with(program);
     let windows = tastes.windows();
     bridge.keeps_windows(windows.read().unwrap_or_default(), move |put, cx| {
         let windows = windows.clone();

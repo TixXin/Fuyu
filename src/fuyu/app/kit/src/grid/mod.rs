@@ -730,7 +730,7 @@ impl Render for Grid {
                     });
                 }, |_, (), _, _| {}).absolute().size_0()
             }))
-            .child(bar(&theme, &self.state))
+            .child(bar(&theme, &self.state, cx))
             .children(self.menu())
             .capture_action(cx.listener(|this, _: &Escape, window, cx| {
                 if this.is_renaming() {

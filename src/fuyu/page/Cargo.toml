@@ -1,0 +1,46 @@
+[package]
+name = "fuyu-page"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+repository = "https://github.com/TixXin/fuyu"
+publish = false
+
+[workspace]
+
+[dependencies]
+log = { version = "0.4", features = ["std"] }
+nsh-base = { version = "=0.12.0", default-features = false }
+nsh-core = { version = "=0.12.0", default-features = false }
+nsh-engine = { version = "=0.12.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+dispatch2 = "0.3"
+nsh-platform-macos = { version = "=0.12.0", default-features = false, features = ["js", "svg"] }
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+nsh-platform-windows = { version = "=0.12.0", default-features = false, features = ["js", "svg"] }
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Security",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Ole",
+  "Win32_System_Threading",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

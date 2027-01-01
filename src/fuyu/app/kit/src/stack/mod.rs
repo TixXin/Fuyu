@@ -7,7 +7,7 @@ pub use dressed::{Backdrop, Dressed};
 use gpui::{AnimationExt, AnyElement, App, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative};
 use gpui_base::{Scrollbar, ScrollbarMode};
 
-use crate::{reach::Reached, control::{Choose, Cut, Edged, Lettered, Ring, Tip}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{lively, Radius, Size, Theme, Tone, unit}};
+use crate::{reach::Reached, control::{Choose, Cut, Edged, Lettered, Ring, Tip}, icon::Icon, popup::{notify_later, watch_bounds}, theme::{has_bars, lively, Radius, Size, Theme, Tone, unit}};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
@@ -168,7 +168,10 @@ impl ParentElement for Stack {
     }
 }
 
-pub(crate) fn bar(theme: &Theme, handle: &(impl gpui_base::ScrollbarHandle + Clone)) -> gpui::Div {
+pub(crate) fn bar(theme: &Theme, handle: &(impl gpui_base::ScrollbarHandle + Clone), cx: &App) -> gpui::Div {
+    if !has_bars(cx) {
+        return div().absolute().size_0();
+    }
     let colors = theme.colors;
     let rest = if theme.contrast { colors.line_strong } else { colors.track };
     div().absolute().top_0().right_0().bottom_0().w(unit(10.0)).child(Scrollbar::vertical(handle).id("bar").mode(ScrollbarMode::Hover).styles(move |styles| {
@@ -216,7 +219,7 @@ impl RenderOnce for Stack {
                 .min_h_0()
                 .w_full()
                 .child(div().id("scroll").size_full().overflow_y_scroll().track_scroll(&scroll).child(body))
-                .child(bar(&theme, &scroll))
+                .child(bar(&theme, &scroll, cx))
                 .into_any_element()
         } else {
             body.into_any_element()

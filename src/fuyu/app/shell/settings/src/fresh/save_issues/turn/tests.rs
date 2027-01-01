@@ -47,6 +47,7 @@ fn reloading_while_marking_read_invalidates_the_old_confirmation(cx: &mut TestAp
     assert!(log.showing(&shown));
     press_starting(cx, Role::Button, "Review unsaved changes");
     wait(cx);
+    view.update(cx, |view, _| view.issues.as_mut().unwrap().last = None);
     press_starting(cx, Role::Button, "Mark as read");
     wait(cx);
     assert!(log.view().entries.is_empty());

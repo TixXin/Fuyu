@@ -122,6 +122,7 @@ pub fn card(plugin: &str, status: Status) -> Card {
         head_off: false,
         own_look: None,
         web_page: None,
+        native_page: None,
         web_window: false,
         official: true,
         slowed: false,

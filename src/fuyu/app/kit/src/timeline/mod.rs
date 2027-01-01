@@ -402,7 +402,7 @@ impl Render for Timeline {
                 None => made.h_full().child(rows.size_full()),
                 Some(tallest) => made.child(fitted(&self.state, rows, tallest, &self.tall)),
             })
-            .child(bar(&theme, &self.state))
+            .child(bar(&theme, &self.state, cx))
             .track_focus(&self.handle.clone().tab_stop(lively(cx)))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.handle.is_focused(window) && this.steer(&event.keystroke, cx) {

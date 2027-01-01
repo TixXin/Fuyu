@@ -410,7 +410,7 @@ impl Render for SwitchTable {
             let this = cx.entity().downgrade();
             let rows = self.roll.rows(move |at, _, cx| this.update(cx, |this, cx| this.row(at, narrow, &drawn, cx)).unwrap_or_else(|_| div().into_any_element()));
             let list = div().id("rows").size_full().child(rows.pt(theme.space(Size::Xs)).pb(theme.space(Size::L)));
-            div().relative().flex_1().min_h_0().child(list).child(bar(&theme, &self.roll.state)).into_any_element()
+            div().relative().flex_1().min_h_0().child(list).child(bar(&theme, &self.roll.state, cx)).into_any_element()
         };
         let head = (count > 0 && !narrow).then(|| self.head(&theme));
         let this = cx.entity().downgrade();

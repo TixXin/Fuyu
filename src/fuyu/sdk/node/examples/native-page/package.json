@@ -1,0 +1,25 @@
+{
+  "name": "@sample/native-page",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=22.12" },
+  "devDependencies": {
+    "@fuyu-app/plugin": "file:../..",
+    "esbuild": "0.28.1",
+    "typescript": "~5.8.3"
+  },
+  "fuyu": {
+    "runtime": "node",
+    "title": { "zh": "原生页面", "en": "Native page window" },
+    "summary": { "zh": "在自己的窗口里放一个用 TSX 写的原生页面，和插件互发消息", "en": "A page written in TSX and drawn natively, in its own window, that talks to the plugin" },
+    "icon": "assets/icon.svg",
+    "categories": ["tools"],
+    "uses": ["island/v1"],
+    "points": [
+      { "kind": "island.page/v2", "id": "main", "title": { "zh": "原生页面", "en": "Native page window" } },
+      { "kind": "plugin-window/v1", "id": "board", "title": { "zh": "便签板", "en": "Note board" }, "native_page": "assets/board/main.js", "page_by_choice": true }
+    ]
+  }
+}
