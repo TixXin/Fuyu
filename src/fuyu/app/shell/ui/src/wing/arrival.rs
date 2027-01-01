@@ -13,6 +13,12 @@ use crate::Standing;
 mod tray;
 use tray::Tray;
 
+pub(super) enum Loan {
+    Touch,
+    Open,
+    Page(Rc<Target>),
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Target {
     pub(super) key: SharedString,
@@ -76,12 +82,24 @@ impl SideWing {
 
     pub(super) fn cancel_arrival(&mut self) {
         self.arrival = None;
+        self.cancel_keyboard();
+    }
+
+    pub(super) fn cancel_page_request(&mut self) {
+        self.arrival = None;
+        self.wants_keyboard = false;
+        if !matches!(self.loan.as_deref(), Some(Loan::Touch)) {
+            self.loan = None;
+        }
+    }
+
+    pub(super) fn cancel_keyboard(&mut self) {
         self.loan = None;
         self.wants_keyboard = false;
     }
 
     pub(super) fn recheck_arrival(&mut self) {
-        if let Some(loan) = &self.loan
+        if let Some(Loan::Page(loan)) = self.loan.as_deref()
             && self.showing().is_none_or(|(page, _)| page != **loan)
         {
             self.loan = None;
@@ -103,8 +121,7 @@ impl SideWing {
 
     fn restore_arrival(&mut self, mut arrival: Arrival) {
         self.seen_retired |= self.seen.as_ref() == Some(arrival.target.as_ref());
-        self.loan = None;
-        self.wants_keyboard = false;
+        self.cancel_keyboard();
         let before = &arrival.before;
         self.page = before
             .page
@@ -129,7 +146,7 @@ impl SideWing {
     }
 
     pub(super) fn reset_frame(&mut self) {
-        self.loan = None;
+        self.cancel_keyboard();
         let hidden = !self.visible();
         if let Some(arrival) = &mut self.arrival {
             arrival.target = Rc::new((*arrival.target).clone());
@@ -164,7 +181,7 @@ impl SideWing {
 
     fn painted(&mut self, target: Rc<Target>, window: &Window, empty: bool) {
         if self.accepts_frame(&target, window) && self.finish_frame(&target, empty) {
-            self.borrow_keyboard(Some(target));
+            self.borrow_keyboard(Loan::Page(target));
         }
     }
 
@@ -184,25 +201,20 @@ impl SideWing {
     pub(super) fn keyboard_after_placement(&mut self) {
         let waits = self.active().is_some_and(|page| page.standing != Standing::Ready);
         if self.wants_keyboard && (self.arrival.is_none() || waits) {
-            self.borrow_keyboard(None);
+            self.borrow_keyboard(Loan::Open);
         }
     }
 
-    pub(super) fn borrow_keyboard(&mut self, target: Option<Rc<Target>>) {
+    pub(super) fn borrow_keyboard(&mut self, request: Loan) {
         if !self.drawer.visible() || self.drawer.placing.is_some() {
             return;
         }
         self.wants_keyboard = false;
         if let Some(made) = &self.drawer.made && let Some(panel) = &made.panel {
             let current = made.current();
-            self.loan = target;
-            let loan = self.loan.as_ref().map(Rc::downgrade);
+            let loan = Rc::downgrade(self.loan.insert(Rc::new(request)));
             panel.soon(move |panel| {
-                if current()
-                    && loan.is_none_or(|loan| loan.upgrade().is_some())
-                    && panel.alive()
-                    && panel.visible()
-                {
+                if current() && loan.upgrade().is_some() && panel.alive() && panel.visible() {
                     _ = panel.take_keyboard(Reason::Asked);
                 }
             });
