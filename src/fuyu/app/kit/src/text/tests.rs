@@ -81,3 +81,20 @@ fn text_only_a_letter_too_long_can_be_opened(cx: &mut TestAppContext) {
     }
     assert!(opened.contains(&true) && opened.contains(&false));
 }
+
+#[gpui::test]
+fn one_line_that_is_too_long_ends_with_dots_inside_its_room(cx: &mut TestAppContext) {
+    let cx = show(cx, |_, _| div());
+    let text = "已定：网页窗口随 0.1.3 之后的那一版发，NSH 先不做，决定写进了两份文档（ee6028033c，在本地 main）";
+    cx.update(|window, _| {
+        let style = window.text_style();
+        let runs = [style.to_run(text.len())];
+        let whole = window.text_system().shape_line(text.into(), px(13.0), &runs, None);
+        for share in [0.02, 0.3, 0.5, 0.75, 0.99] {
+            let room = whole.width() * share;
+            let line = one_line::cut_to(text, room, &whole, &runs, px(13.0), window);
+            assert!(line.text.ends_with("..."), "{}", line.text);
+            assert!(line.text.as_ref() == "..." || line.width() <= room + px(0.5), "{:?} in {room:?}", line.width());
+        }
+    });
+}

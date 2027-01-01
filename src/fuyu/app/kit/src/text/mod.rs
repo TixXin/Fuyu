@@ -1,3 +1,5 @@
+mod one_line;
+
 use std::{ops::Range, rc::Rc};
 
 use gpui::{App, FontWeight, HighlightStyle, InteractiveElement, InteractiveText, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, StyledText, UnderlineStyle, Window, canvas, div, prelude::FluentBuilder, px};
@@ -176,7 +178,10 @@ impl RenderOnce for Text {
         let several = self.lines > 1 && self.expands;
         let words = laid.text.clone();
 
-        let written = if self.selectable {
+        let single = self.lines == 1 && limited && !self.selectable && (self.on_link.is_none() || laid.links.is_empty());
+        let written = if single {
+            one_line::OneLine::new(words.clone(), laid.styles).into_any_element()
+        } else if self.selectable {
             SelectableText::new("words", words.clone()).highlights(laid.styles).selection_color(theme.colors.selection).in_paint_order().into_any_element()
         } else {
             let styled = StyledText::new(words.clone()).with_highlights(laid.styles);

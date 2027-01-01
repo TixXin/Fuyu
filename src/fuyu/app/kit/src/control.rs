@@ -244,7 +244,7 @@ pub(crate) fn clipped(id: impl Into<ElementId>, label: SharedString, window: &mu
     (div().min_w_0().cut().child(styled).child(watch.absolute().size_0()), tip)
 }
 
-const DOTS: SharedString = SharedString::new_static("...");
+pub(crate) const DOTS: SharedString = SharedString::new_static("...");
 
 pub trait Cut: Styled + Sized {
     fn cut(self) -> Self {
