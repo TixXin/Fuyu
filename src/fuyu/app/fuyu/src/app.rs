@@ -681,7 +681,7 @@ async fn run_desk(boot: Boot, engine: Running, (goodbye, restart): (Arc<Goodbye>
         }).detach();
         #[cfg(target_os = "macos")]
         crate::menu::install(crate::menu::Reach { settings: settings.clone(), island, events: events.clone() }, lang, cx);
-        bridge.keeps_desktop_from(app_shell_ui::desktop::Eyes::default(), settings.desk(), cx);
+        bridge.attach_settings_desktop(app_shell_ui::desktop::Eyes::default(), settings.desk(), cx);
         bridge.set_desktop(tastes.desktop(), cx);
         first.begin_home(&settings.desk(), &bridge, island, begins_at, shaded, cx);
         bridge.feed(windows.route.clone(), cx);
