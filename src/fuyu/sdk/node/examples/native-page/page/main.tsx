@@ -30,7 +30,7 @@ mount(() => (
   <Scroll class="bg-background" style={{ flex: 1 }}>
     <View style={{ padding: 20, gap: 12 }}>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Input autoFocus accessibilityLabel={words.hint} placeholder={words.hint} value={draft()} onChange={({ value }) => draft.set(value)} onSubmit={add} class="bg-card text-foreground border-border" style={{ flex: 1, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderRadius: 8 }} />
+        <Input autoFocus accessibilityLabel={words.hint} placeholder={words.hint} value={draft()} onChange={({ value }) => draft.set(value)} onSubmit={add} submitBehavior="submit" class="bg-card text-foreground border-border" style={{ flex: 1, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1, borderRadius: 8 }} />
         <View accessibilityLabel={words.add} class="bg-primary" onPress={add} style={{ paddingHorizontal: 14, justifyContent: 'center', borderRadius: 8 }}>
           <Text class="text-primary-foreground">{words.add}</Text>
         </View>

@@ -17,18 +17,26 @@ impl FreshSettings {
             None => Word::WebPageHelp.shared(lang),
         };
         let page = card.web_page.map(|on| self.pick(card, Word::WebPage, help, on, |source, id, on| source.set_web_page(id, on), cx));
+        let native = card.native_page.map(|on| {
+            self.pick(card, Word::NativePage, Word::NativePageHelp.shared(lang), on, |source, id, on| source.set_web_page(id, on), cx)
+        });
         let look = card.own_look.map(|on| {
             self.pick(card, Word::OwnLook, Word::OwnLookHelp.shared(lang), on, |source, id, on| source.set_own_look(id, on), cx)
         });
-        if page.is_none() && look.is_none() {
+        if page.is_none() && native.is_none() && look.is_none() {
             return None;
         }
-        Some(Stack::new("look").fill(Fill::Card).padded(Size::L).gap(Size::L).children(page).children(look).into_any_element())
+        Some(Stack::new("look").fill(Fill::Card).padded(Size::L).gap(Size::L).children(page).children(native).children(look).into_any_element())
     }
 
     fn pick(&self, card: &Card, what: Word, help: SharedString, on: bool, save: Save, cx: &Context<Self>) -> Toggle {
         let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
-        Toggle::new(if what == Word::WebPage { "web-page" } else { "own-look" }, what.shared(Theme::of(cx).lang), on)
+        let id = match what {
+            Word::WebPage => "web-page",
+            Word::NativePage => "native-page",
+            _ => "own-look",
+        };
+        Toggle::new(id, what.shared(Theme::of(cx).lang), on)
             .hint(help)
             .disabled(self.busy.contains_key(&card.plugin))
             .on_change(move |on, window, cx| {

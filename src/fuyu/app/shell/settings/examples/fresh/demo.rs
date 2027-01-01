@@ -128,6 +128,7 @@ fn card(plugin: &str, title: Words, summary: Words, status: Status) -> Card {
         head_off: false,
         own_look: None,
         web_page: None,
+        native_page: None,
         web_window: false,
         official: !plugin.contains("weather"),
         slowed: false,

@@ -18,7 +18,7 @@ pub(super) struct Checked {
     replaced_hidden: bool,
 }
 
-fn point<'a>(owner: Option<&'a Plugin>, at: &At) -> Result<&'a PointEntry, Failure> {
+pub(super) fn point<'a>(owner: Option<&'a Plugin>, at: &At) -> Result<&'a PointEntry, Failure> {
     let owner = owner.ok_or_else(missing)?;
     if matches!(owner.status, Status::Off { .. } | Status::NotNeeded | Status::Broken { .. }) {
         return Err(missing());
@@ -209,6 +209,13 @@ impl Bridge {
         let host = held.host;
         let opening = host.opening.borrow().is_some();
         if let Native::Page(page) = &held.native {
+            let info = host.info.borrow();
+            let place = (info.bounds.x, info.bounds.y);
+            let keeps = !opening && info.visible && host.stays == Stays::UntilClosedWhereItWasPut;
+            drop(info);
+            if keeps {
+                self.put_down(at, Some(place), cx);
+            }
             page.stop(cx);
         }
         if let Native::Popup(popup) = held.native {

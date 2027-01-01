@@ -87,6 +87,7 @@ pub struct Desk {
     updates: updates::UpdateSlot,
     art: Art,
     notes: crate::developer::Notes,
+    native_pages: std::sync::atomic::AtomicBool,
 }
 
 impl Desk {
@@ -110,7 +111,12 @@ impl Desk {
             updates: Default::default(),
             art: Default::default(),
             notes: Default::default(),
+            native_pages: Default::default(),
         }
+    }
+
+    pub fn native_pages_ready(&self) {
+        self.native_pages.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn update_dialog_ready(&self, open: impl Fn() + Send + Sync + 'static) { self.updates.set_dialog(open); }
@@ -225,6 +231,7 @@ fn named(id: &str) -> Words {
 struct Picks {
     plain: BTreeSet<String>,
     paged: BTreeSet<String>,
+    native_pages: bool,
 }
 
 fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool, on: &HashSet<Arc<str>>, picks: &Picks) -> Card {
@@ -242,6 +249,7 @@ fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool, on: &HashSet
         web_window: manifest.is_some_and(|manifest| manifest.has_web_window()),
         own_look: manifest.filter(|manifest| manifest.has_own_look()).map(|_| !picks.plain.contains(plugin.id.as_ref())),
         web_page: manifest.filter(|manifest| manifest.has_page_choice()).map(|_| picks.paged.contains(plugin.id.as_ref())),
+        native_page: manifest.filter(|manifest| picks.native_pages && manifest.has_native_page_choice()).map(|_| picks.paged.contains(plugin.id.as_ref())),
         services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
         traces: kernel.traces(&plugin.id),
         plugin: plugin.id.to_string(),

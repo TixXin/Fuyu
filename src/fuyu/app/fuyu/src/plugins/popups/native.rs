@@ -1,6 +1,12 @@
-mod process;
+#[cfg(not(windows))]
+#[path = "native/mac.rs"]
+mod system;
 #[cfg(windows)]
-mod win;
+#[path = "native/win.rs"]
+mod system;
+
+mod process;
+mod swap;
 
 use std::{
     cell::{Cell, RefCell},
@@ -9,16 +15,19 @@ use std::{
     time::Duration,
 };
 
-use app_kit::{Look, Theme};
+use app_kit::{Look, Theme, on_theme};
 use app_shell_core::place::Rect;
+use app_shell_ui::Stays;
 use fuyu_api::{Failure, Json, PointEntry};
 use fuyu_contracts_island::{PageMessage, UpdateWindow};
 use futures::{StreamExt, channel::mpsc};
-use gpui::{App, AppContext, Rgba, Task};
+use gpui::{App, AppContext, Rgba, Subscription, Task};
 use serde_json::json;
 
 use super::{Bridge, Inside, unsupported, web::{color, look}};
 use process::{Process, Said};
+
+pub(super) use swap::Trouble;
 
 const HEARD: usize = 256;
 const SHOWS_WITHIN: Duration = Duration::from_secs(15);
@@ -59,29 +68,36 @@ fn dress(theme: &Theme) -> Json {
 pub(super) struct NativePage {
     process: RefCell<Option<Process>>,
     hears: RefCell<Vec<Task<()>>>,
+    dresses: RefCell<Option<Subscription>>,
+    look: RefCell<Json>,
     round: Cell<u64>,
-    size: Cell<Option<(u32, u32)>>,
 }
 
 impl NativePage {
-    pub(super) fn open(self: &Rc<Self>, host: &Rc<Inside>, cx: &mut App) -> Result<(), Failure> {
+    pub(super) fn open(self: &Rc<Self>, host: &Rc<Inside>, where_it_was: bool, cx: &mut App) -> Result<(), Failure> {
         if let Some(process) = &*self.process.borrow() {
             process.come_up();
             return Ok(());
         }
         let page = host.page.borrow().clone().ok_or_else(unsupported)?;
-        let program = host.bridge().and_then(|bridge| bridge.places.page_program.borrow().clone()).ok_or_else(unsupported)?;
+        let bridge = host.bridge().ok_or_else(unsupported)?;
+        let program = bridge.places.page_program.borrow().clone().ok_or_else(unsupported)?;
+        let look = dress(&Theme::of(cx));
         let info = host.info.borrow();
-        let (width, height) = self.size.get().unwrap_or((info.bounds.width, info.bounds.height));
-        self.size.set(Some((width, height)));
+        let place = if host.ready.get() {
+            Some((info.bounds.x, info.bounds.y))
+        } else {
+            bridge.places.put.borrow().get(&host.at.name()).copied().filter(|_| where_it_was && host.stays != Stays::UntilClosed)
+        };
         let start = json!({ "start": {
             "folder": page.folder, "file": page.name, "title": info.title,
-            "width": width, "height": height, "look": dress(&Theme::of(cx)),
+            "width": info.bounds.width, "height": info.bounds.height, "place": place, "look": look,
         } });
         drop(info);
         let (told, mut heard) = mpsc::channel(HEARD);
-        let process = Process::start(program, start.to_string(), told).map_err(|error| Failure::new(Failure::UNSUPPORTED, error.to_string()))?;
+        let process = Process::start(program, page.folder, start.to_string(), told).map_err(|error| Failure::new(Failure::UNSUPPORTED, error.to_string()))?;
         self.process.replace(Some(process));
+        self.look.replace(look);
         let round = self.round.get() + 1;
         self.round.set(round);
         let (own, weak) = (Rc::downgrade(self), Rc::downgrade(host));
@@ -90,29 +106,38 @@ impl NativePage {
                 let Some(host) = weak.upgrade() else { return };
                 cx.update(|cx| host.hear_page(said, cx));
             }
-            cx.update(|cx| Self::gone(&own, &weak, round, cx));
+            cx.update(|cx| Self::fell(&own, &weak, round, cx));
         });
-        let weak = Rc::downgrade(host);
+        let (own, weak) = (Rc::downgrade(self), Rc::downgrade(host));
         let waits = cx.spawn(async move |cx| {
             cx.background_executor().timer(SHOWS_WITHIN).await;
-            let Some(host) = weak.upgrade().filter(|host| !host.info.borrow().visible) else { return };
-            cx.update(|cx| host.fail(Failure::new(Failure::NOT_READY, "the page did not open"), cx));
+            if weak.upgrade().is_some_and(|host| !host.info.borrow().visible) {
+                cx.update(|cx| Self::fell(&own, &weak, round, cx));
+            }
         });
         self.hears.replace(vec![hears, waits]);
+        let own = Rc::downgrade(self);
+        self.dresses.replace(Some(on_theme(cx, move |cx| {
+            if let Some(own) = own.upgrade() {
+                own.dress(dress(&Theme::of(cx)));
+            }
+        })));
         Ok(())
     }
 
-    fn gone(own: &Weak<Self>, host: &Weak<Inside>, round: u64, cx: &mut App) {
-        let (Some(own), Some(host)) = (own.upgrade(), host.upgrade()) else { return };
-        if own.round.get() != round {
+    fn dress(&self, look: Json) {
+        if *self.look.borrow() == look {
             return;
         }
-        if host.info.borrow().visible {
-            if let Some(bridge) = host.callback(cx) {
-                bridge.remove_window(&host.at, cx);
-            }
-        } else {
-            host.fail(Failure::new(Failure::NOT_READY, "the page closed before it was shown"), cx);
+        if self.process.borrow().as_ref().is_some_and(|process| process.say(&json!({ "look": look }))) {
+            self.look.replace(look);
+        }
+    }
+
+    fn fell(own: &Weak<Self>, host: &Weak<Inside>, round: u64, cx: &mut App) {
+        let (Some(own), Some(host)) = (own.upgrade(), host.upgrade()) else { return };
+        if own.round.get() == round && let Some(bridge) = host.callback(cx) {
+            bridge.page_fell(&host, cx);
         }
     }
 
@@ -122,22 +147,26 @@ impl NativePage {
         if process.say(&json!({ "data": data })) { Ok(()) } else { Err(Failure::new("busy", "too much is waiting for the page")) }
     }
 
-    pub(super) fn change(self: &Rc<Self>, host: &Rc<Inside>, request: &UpdateWindow, cx: &mut App) -> Result<(), Failure> {
-        if request.title.is_some() || request.bounds.is_some() || request.topmost.is_some() || request.click_through.is_some() {
+    pub(super) fn change(&self, request: &UpdateWindow, cx: &mut App) -> Result<(), Failure> {
+        if request.topmost.is_some() || request.click_through.is_some() {
             return Err(unsupported());
         }
-        match request.visible {
-            Some(true) => self.open(host, cx),
-            Some(false) => {
-                self.stop(cx);
-                Ok(())
+        if let Some(process) = &*self.process.borrow() {
+            let title = request.title.as_ref().map(|title| json!({ "title": title }));
+            let frame = request.bounds.map(|to| json!({ "frame": [i64::from(to.x), i64::from(to.y), i64::from(to.width), i64::from(to.height)] }));
+            if !title.iter().chain(&frame).all(|order| process.say(order)) {
+                return Err(Failure::new("busy", "too much is waiting for the page"));
             }
-            None => Ok(()),
         }
+        if request.visible == Some(false) {
+            self.stop(cx);
+        }
+        Ok(())
     }
 
     pub(super) fn stop(&self, cx: &mut App) {
         self.round.set(self.round.get() + 1);
+        self.dresses.take();
         let hears = self.hears.take();
         cx.defer(move |_| drop(hears));
         if let Some(process) = self.process.take() {
@@ -157,6 +186,8 @@ impl Inside {
                 }
             }
             Said::Send(data) => self.said(&bridge, data),
+            Said::Log(text) => log::info!("plugins: the page of {} says: {text}", self.at.plugin),
+            Said::Closed(()) => bridge.remove_window(&self.at, cx),
             Said::Frame([left, top, width, height]) => self.frame(&bridge, Rect::new(left, top, width, height), false, cx),
         }
     }
