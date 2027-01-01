@@ -8,6 +8,10 @@ pub fn pane(theme: &Theme) -> Hsla {
     white().opacity(if theme.look == Look::Dark { 0.11 } else { 0.42 })
 }
 
+pub fn shade(theme: &Theme) -> Hsla {
+    if theme.look == Look::Dark { black().opacity(0.4) } else { white().opacity(0.55) }
+}
+
 pub fn fill(tint: Hsla) -> Background {
     let lit = Hsla { l: (tint.l + 0.08).min(1.0), a: (tint.a * 1.25).min(1.0), ..tint };
     let deep = Hsla { a: tint.a * 0.7, ..tint };

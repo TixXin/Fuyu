@@ -63,7 +63,7 @@ macro_rules! with_status_words {
             NoticeMergesHint: "前一条还没走时，新的并进去写「3 条新提醒」，不另弹", "New ones join the alert on screen as one line instead of popping up again";
             NoticeBrief: "回来时说一声", "Catch me up when I return";
             NoticeBriefHint: "锁屏或离开满 10 分钟，回来时一次说完这段时间的提醒", "After a lock or 10 minutes away, one card sums up what came in";
-            NoticeFormOf: "{} · 样子", "{} · Style";
+            NoticeFormOf: "{} · 样子", "{}: Style";
             NoticePreset: "一键搭配", "Preset";
             PresetQuiet: "安静", "Quiet"; PresetBalanced: "平衡", "Balanced"; PresetTimely: "及时", "Timely"; PresetPlayful: "好玩", "Playful";
             PresetQuietHint: "岛上只放选好的，提醒都进浮笺", "Only your picks on the island. Alerts go to Glance";

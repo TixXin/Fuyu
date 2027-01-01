@@ -56,6 +56,8 @@ test("new code does not reach into the old tree, name a plugin in the app, or us
   assert.deepEqual(check("src/fuyu/app/packaging/defaults.rs", 'start("@fuyu/todos");'), []);
   assert.match(check("src/fuyu/plugins/todos/src/lib.rs", "unsafe { go() }")[0], /unsafe/);
   assert.match(check("src/fuyu/app/kit/src/lib.rs", "unsafe { go() }")[0], /win\.rs/);
+  assert.match(check("src/fuyu/app/shell/native/src/mac/screens.rs", "name(screen.CGDirectDisplayID())")[0], /macOS 15/);
+  assert.deepEqual(check("src/fuyu/app/shell/native/src/mac/screens.rs", "fn CGMainDisplayID() -> CGDirectDisplayID;"), []);
   for (const file of ["kit/src/win.rs", "kit/src/mac/window.rs", "kit/src/tests.rs", "system/input/src/wheel.rs"]) assert.deepEqual(check(`src/fuyu/app/${file}`, "unsafe { go() }"), []);
   assert.deepEqual(check("src/fuyu/app/kit/src/code.rs", 'const WORDS: &str = "type unsafe use";'), []);
   assert.match(check("src/fuyu/app/system/input/src/wheel.rs", "go();")[0], /UNSAFE_LEFT/);

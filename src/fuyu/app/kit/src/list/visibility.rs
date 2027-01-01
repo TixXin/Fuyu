@@ -40,6 +40,16 @@ impl List {
     pub fn tail_visibility(&self, window: &Window) -> TailSnapshot {
         self.tail.read(window, &self.state, self.source())
     }
+
+    pub fn box_height(&self) -> Pixels {
+        self.state.viewport_bounds().size.height
+    }
+
+    pub fn set_tallest(&mut self, tallest: f32, cx: &mut Context<Self>) {
+        if self.spec.tallest.replace(tallest) != Some(tallest) {
+            cx.notify();
+        }
+    }
 }
 
 impl TailView for List {

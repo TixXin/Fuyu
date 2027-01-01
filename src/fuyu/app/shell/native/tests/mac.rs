@@ -161,6 +161,15 @@ fn at_the_top() -> Pixels {
     Pixels::new(screen.left + 40, screen.top, 400, 300)
 }
 
+fn every_screen_is_known_by_its_own_display() {
+    let found = screens();
+    assert!(!found.is_empty());
+    for (at, screen) in found.iter().enumerate() {
+        assert_ne!(screen.id, "display-0");
+        assert!(found[..at].iter().all(|other| other.id != screen.id), "{}", screen.id);
+    }
+}
+
 fn pop_ups_and_pins_stay_on_their_own_level() {
     for (kind, level) in [(Kind::Popup, 28), (Kind::Pin, 3), (Kind::Taskbar, 3)] {
         let bench = made_like_gpui(at_the_top());
@@ -349,7 +358,8 @@ fn other_colours_and_other_comforts_of_the_system_are_told_at_once() {
 extern "C" fn main() -> i32 {
     keyboard::application().setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     stand_in_for_the_user();
-    let tests: [(&str, fn()); 27] = [
+    let tests: [(&str, fn()); 28] = [
+        ("every_screen_is_known_by_its_own_display", every_screen_is_known_by_its_own_display),
         ("a_card_on_the_desktop_stays_above_the_icons_and_out_of_full_screen", a_card_on_the_desktop_stays_above_the_icons_and_out_of_full_screen),
         ("a_panel_can_be_kept_out_of_pictures", a_panel_can_be_kept_out_of_pictures),
         ("pop_ups_and_pins_stay_on_their_own_level", pop_ups_and_pins_stay_on_their_own_level),

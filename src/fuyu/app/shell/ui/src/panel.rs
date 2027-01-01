@@ -6,6 +6,7 @@ use app_kit::{
     Size, Theme, Tone,
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
+    glass::shade,
     icon::Icon,
     lively, scope, unit,
 };
@@ -34,6 +35,7 @@ const CAPSULE: gpui::Size<f32> = size(14.0, 40.0);
 const NEARBY: f32 = 0.6;
 const NUDGE: f32 = 4.0;
 const BESIDE_NOTCH: f32 = 8.0;
+const HALF_HANDLE: f32 = 48.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pulse {
@@ -128,6 +130,8 @@ impl Panel<'_> {
         let row = f32::from(theme.control_height(Size::M).to_pixels(rem));
         let must_read = self.card.as_ref().is_some_and(|card| card.notice.banner.buttons.iter().any(|button| button.after_reading));
         let is_tight = self.card.is_some() && height < 6.0 * row;
+        let foot = self.active.filter(|page| page.standing == Standing::Ready).and_then(|page| host.page_foot(page, window, cx));
+        let clear = if foot.is_some() { f32::from(theme.space(Size::S).to_pixels(rem)) } else { 0.0 };
         let (gap, bottom) = if is_tight {
             (
                 f32::from(theme.space(Size::S).to_pixels(rem)),
@@ -136,7 +140,7 @@ impl Panel<'_> {
         } else if must_read {
             (GAP * self.share, inset + f32::from(theme.space(Size::Xl).to_pixels(rem)))
         } else {
-            (GAP * self.share, inset + row)
+            (GAP * self.share, inset + row + clear)
         };
         let available = (height - gap - bottom).max(0.0);
         let floor = row + f32::from(theme.space(Size::L).to_pixels(rem));
@@ -155,7 +159,9 @@ impl Panel<'_> {
         let alone = self.active.is_some() && card.is_some() && left < floor - 1.0;
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, (left, inset), &focus, window, cx));
-        let footer = (!is_tight && !must_read).then(|| footer(theme, self.locked, self.update_cue, inset, cx));
+        let has_footer = !is_tight && !must_read;
+        let foot = foot.filter(|_| has_footer && !alone).map(|foot| self.foot(theme, foot, inset, row, cx));
+        let footer = has_footer.then(|| footer(theme, self.locked, self.update_cue, inset, cx));
         let drawn = panel
             .relative()
             .w(px(self.width))
@@ -173,9 +179,28 @@ impl Panel<'_> {
                     .child(card.element)
             }))
             .children(body)
+            .children(foot)
             .children(footer)
             .into_any_element();
         (drawn, !alone)
+    }
+
+    fn foot(&self, theme: &Theme, foot: AnyElement, inset: f32, tall: f32, cx: &mut Context<Island>) -> AnyElement {
+        let most = (self.width / 2.0 - inset - HALF_HANDLE * self.scale).max(0.0);
+        let foot = div().min_w_0().flex().child(foot).when(self.glass, |made| {
+            made.px(theme.space(Size::S)).rounded_full().bg(shade(theme))
+        });
+        div()
+            .absolute()
+            .left(px(inset))
+            .bottom(px(inset))
+            .h(px(tall))
+            .max_w(px(most))
+            .flex()
+            .items_center()
+            .on_children_prepainted(protect(cx.weak_entity(), |row| row))
+            .child(foot)
+            .into_any_element()
     }
 
     fn arrow(&self, forward: bool, side: f32, theme: &Theme, cx: &mut Context<Island>) -> Option<AnyElement> {

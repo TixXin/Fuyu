@@ -53,5 +53,8 @@ fn a_tool_is_told_in_words_and_never_as_json() {
     assert_eq!(detail("Bash", json!({ "command": "cd /a\ngit log" })), "Bash cd /a; git log");
     assert_eq!(detail("mcp__ccd_turn__update_plan", json!({ "intro": "先看代码", "items": [] })), "update_plan 先看代码");
     assert_eq!(detail("mcp__ccd_turn__update_plan", json!({ "advance": true })), "update_plan");
+    assert_eq!(detail("mcp__ccd_turn__wrap_up", json!({ "recap": "**已定**：见 [方案](a.md)" })), "已定：见 方案");
+    assert_eq!(detail("SendMessage", json!({ "to": "a", "message": "编好了" })), "编好了");
+    assert_eq!(detail("Agent", json!({ "description": "查资料", "prompt": "…" })), "Agent 查资料");
     assert_eq!(detail("Read", json!({ "file_path": "/a/b.rs" })), "Read /a/b.rs");
 }

@@ -295,7 +295,9 @@ fn a_fifth_drop_goes_straight_to_the_glance(cx: &mut TestAppContext) {
     let mut bench = bench_with(cx, picked(Content::Fixed));
     use_mode(&mut bench, Mode::Drop);
     for id in ["one", "two", "three", "four", "five"] {
-        bench.ask(|island, window, cx| island.notify_user(chat(id), window, cx));
+        let mut drop = chat(id);
+        drop.banner.plugin = id.to_owned();
+        bench.ask(|island, window, cx| island.notify_user(drop, window, cx));
     }
     bench.wait(1_000);
     let shown = ["one", "two", "three", "four", "five"].into_iter().filter(|id| bench.says(&format!("title {id}"))).count();

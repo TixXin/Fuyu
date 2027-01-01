@@ -1,15 +1,17 @@
+mod foot;
 #[cfg(test)]
 mod list_height;
 mod picture;
 pub(crate) mod read_press;
 mod reading;
+mod room;
 
 use std::{cell::{Ref, RefCell}, rc::Rc};
 
 use app_kit::{Live, Theme, scope, grid::Grid, image::Trouble, input::{Autofocus, Input}, list::List, table::Table, textarea::Pasted, timeline::Timeline, toast::Toasts};
 use fuyu_api::Edit;
 use fuyu_view::{Node, Row, Tone};
-use gpui::{App, Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Render, SharedString, Styled, Task, Window, div};
+use gpui::{App, Context, Entity, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Render, SharedString, Styled, Task, Window, div};
 
 use crate::{at::{At, Drawn, Shared}, convert, draw, event::{Event, Writers}, kept::{Kept, Renew}, leaving};
 
@@ -23,6 +25,7 @@ pub struct Page {
     pub(crate) tree: Option<Rc<Node>>,
     pub(crate) kept: Kept,
     pub(crate) tallest: f32,
+    room: Option<Pixels>,
     pub(crate) autofocus: Autofocus,
     frames: picture::Frames,
     edgeless: bool,
@@ -60,11 +63,12 @@ impl Page {
             is_shared_place: Default::default(),
             is_plain: Default::default(),
             is_calm: Default::default(),
+            is_foot_lifted: Default::default(),
             moving: Default::default(),
             ghosts: Default::default(),
         };
         Self {
-            shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST,
+            shared: Rc::new(shared), tree: None, kept: Kept::default(), tallest: TALLEST_LIST, room: None,
             autofocus: Autofocus::default(), frames: picture::Frames::default(), edgeless: false,
         }
     }
@@ -294,8 +298,9 @@ impl Render for Page {
         leaving::forget_gone(&mut self.shared.ghosts.borrow_mut(), cx.background_executor().now());
         self.shared.moving.set(0);
         let at = At::top(&self.shared);
-        let tree = self.tree.clone().map(|tree| draw::node(&tree, "root".into(), &at, window, cx));
-        let page = div().id(("page", cx.entity_id())).w_full().min_w_0().flex().flex_col().children(tree);
+        let tree = self.tree.clone().map(|tree| draw::node(&tree, draw::ROOT.into(), &at, window, cx));
+        let measured = self.measured(window, cx);
+        let page = div().id(("page", cx.entity_id())).relative().w_full().min_w_0().flex().flex_col().children(tree).children(measured);
         if self.shared.is_plain.get() {
             return scope(Rc::new(Theme::of(cx).plainly()), page).into_any_element();
         }

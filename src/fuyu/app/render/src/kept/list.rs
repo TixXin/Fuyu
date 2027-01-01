@@ -7,7 +7,7 @@ use std::{cell::RefCell, collections::{BTreeMap, HashMap, HashSet}, path::PathBu
 use app_kit::{Draw, Size, grid::{Columns, Grid, GridSpec, Look}, list::{Group, List, ListDone, ListEvent, ListSpec, Row, RowFiles, RowMenu, Ways}, stack::Stack, unit};
 use fuyu_view as view;
 use serde_json::Value as Json;
-use gpui::{AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div};
+use gpui::{AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Pixels, SharedString, Styled, Subscription, Window, div};
 
 use crate::{at::At, convert, draw, event::Event, page::Page, walk::{Found, pop, stateful, walk, walk_moment, walk_row}};
 use receiver::{Receiver, Target};
@@ -104,6 +104,20 @@ impl Shown {
         match self {
             Self::Grid(grid) => Some(grid.entity.clone()),
             Self::List(_) => None,
+        }
+    }
+
+    pub fn box_height(&self, cx: &App) -> Pixels {
+        match self {
+            Self::List(list) => list.entity.read(cx).box_height(),
+            Self::Grid(grid) => grid.entity.read(cx).box_height(),
+        }
+    }
+
+    pub fn set_tallest(&self, tallest: f32, cx: &mut Context<Page>) {
+        match self {
+            Self::List(list) => list.update(cx, |list, cx| list.set_tallest(tallest, cx)),
+            Self::Grid(grid) => grid.update(cx, |grid, cx| grid.set_tallest(tallest, cx)),
         }
     }
 

@@ -58,7 +58,7 @@ fn berth(window: Area, screen: &Screen) -> Area {
     let real = |length: f32| (length * screen.scale).round() as i32;
     let (wide, tall) = (real(WIDE), real(TALL));
     let work = screen.work;
-    let left = (window.right - real(FROM_RIGHT) - wide).min(work.right - wide).max(window.left).max(work.left);
+    let left = (window.right - real(FROM_RIGHT) - wide).max(window.left).min(work.right - wide).max(work.left);
     let top = if window.top - tall >= work.top { window.top - tall } else { window.top + real(BELOW_THE_TITLE) };
     Area::new(left, top, wide, tall)
 }

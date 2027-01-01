@@ -19,6 +19,7 @@ pub(crate) use control::button;
 pub(crate) use id::{button_names, names};
 pub(crate) use menu::{enabled as menu_item, spec as menu_spec};
 pub(crate) use remote::remote_loader;
+pub(crate) use stack::{ROOT, foot};
 
 fn blank() -> AnyElement {
     div().into_any_element()

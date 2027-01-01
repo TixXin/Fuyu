@@ -1,11 +1,12 @@
 mod desktop;
 mod files;
 mod known;
+mod records;
 mod setup;
 
 use std::{future::Future, sync::Arc};
 
-use fuyu_libs_agents::{Desk, Desktop, Found, Harness, Known, config_file};
+use fuyu_libs_agents::{Chat, Desk, Desktop, Found, Harness, Known, Recorded, config_file};
 use fuyu_plugin::{Movable, Texts};
 use fuyu_system_data::fs::Fs;
 
@@ -34,6 +35,8 @@ impl Harness for ClaudeCode {
     const LINKS: bool = true;
     const SUBAGENTS: bool = true;
     const KNOWS: bool = true;
+    const RECORDS: &'static str = "projects";
+    const FOLLOWS: bool = false;
 
     fn name(_agent: &str) -> &'static str {
         "Claude Code"
@@ -49,6 +52,23 @@ impl Harness for ClaudeCode {
 
     fn known(fs: Arc<dyn Fs>, record: String) -> impl Future<Output = Known> + Movable + 'static {
         known::read(fs, record)
+    }
+
+    fn called(fs: Arc<dyn Fs>, link: String) -> impl Future<Output = String> + Movable + 'static {
+        desktop::called(fs, link)
+    }
+
+    fn folder(configured: &str, from_env: &str, home: &str) -> String {
+        let settings = Self::path(configured, from_env, home);
+        settings.trim_end_matches("/settings.json").to_owned()
+    }
+
+    fn chats(fs: Arc<dyn Fs>, folder: String) -> impl Future<Output = Vec<Chat>> + Movable + 'static {
+        records::chats(fs, folder)
+    }
+
+    fn record(fs: Arc<dyn Fs>, chat: Chat) -> impl Future<Output = Option<Recorded>> + Movable + 'static {
+        records::read(fs, chat)
     }
 
     fn path(configured: &str, from_env: &str, home: &str) -> String {

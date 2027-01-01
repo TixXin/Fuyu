@@ -335,6 +335,7 @@ impl Island {
                 island.tags.pressed = Some((press.clone(), event.position.y.into()));
             }))
             .on_mouse_up(MouseButton::Left, cx.listener(move |island, event: &MouseUpEvent, window, cx| {
+                cx.stop_propagation();
                 island.tag_let_go(&let_go, event.position.y.into(), window, cx);
             }))
             .on_mouse_up_out(MouseButton::Left, cx.listener(|island, event: &MouseUpEvent, window, cx| {
@@ -343,8 +344,8 @@ impl Island {
                 }
             }))
             .on_click(cx.listener(move |island, click: &gpui::ClickEvent, window, cx| {
-                cx.stop_propagation();
                 if click.is_keyboard() {
+                    cx.stop_propagation();
                     island.pull_tag(clicked.clone(), window, cx);
                 }
             }))

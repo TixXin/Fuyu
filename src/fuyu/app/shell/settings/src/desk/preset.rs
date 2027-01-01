@@ -65,8 +65,10 @@ mod tests {
             assert_eq!(notices.route("a", "news").mode, Some(Mode::Panel));
             assert_eq!(kept.get::<Value>(ISLAND).unwrap().unwrap()["later"], 7);
         }
+        let before = desk.island().0.closed.content;
+        assert_ne!(before, Content::Fixed);
         kept.set(NOTICES, &json!("odd")).unwrap();
         assert!(desk.wear_preset(Preset::Quiet).is_err());
-        assert_eq!(desk.island().0.closed.content, Content::Auto);
+        assert_eq!(desk.island().0.closed.content, before);
     }
 }

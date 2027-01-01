@@ -8,6 +8,7 @@ use gpui::{AnyElement, App, IntoElement, ParentElement, SharedString, Window};
 use crate::{at::At, convert, leaving::inside};
 
 const MOST_MOVING: usize = 40;
+pub(crate) const ROOT: &str = "root";
 
 fn dressed(made: &view::Stack, stack: Stack, at: &At) -> AnyElement {
     if made.colors.is_none() && made.backdrop.is_none() {
@@ -38,6 +39,13 @@ fn moves(at: &At) -> bool {
         at.shared.moving.set(count + 1);
     }
     free
+}
+
+pub(crate) fn foot(root: &view::Stack) -> Option<usize> {
+    if root.across {
+        return None;
+    }
+    root.children.iter().rposition(|child| matches!(child, Node::Stack(row) if row.foot))
 }
 
 fn grows(node: &Node) -> bool {
@@ -71,11 +79,12 @@ fn moved(made: &view::Stack, id: SharedString, stack: AnyElement, at: &At) -> An
 }
 
 pub(super) fn stack(made: &view::Stack, id: SharedString, at: &At, window: &mut Window, cx: &mut App) -> AnyElement {
+    let lifted = if at.row.is_none() && id == ROOT && at.shared.is_foot_lifted.get() { foot(made) } else { None };
     let mut children: Vec<_> = super::names("", &made.children)
         .into_iter()
         .zip(&made.children)
         .enumerate()
-        .filter(|(_, (_, child))| !matches!(child, Node::Toast(_)))
+        .filter(|(index, (_, child))| !matches!(child, Node::Toast(_)) && Some(*index) != lifted)
         .map(|(index, (name, child))| {
             let below = at.path.as_ref().map(|path| At { path: Some(inside(path, &name)), ..at.clone() });
             let drawn = super::node(child, name.clone(), below.as_ref().unwrap_or(at), window, cx);

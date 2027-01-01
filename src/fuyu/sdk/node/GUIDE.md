@@ -290,6 +290,10 @@ A settings message updates `cx.env.settings` just before `settingsChanged`. Whet
 
 For a `searchable` setting with `options_from`, `settingsOptions` is asked again while the user types, with `query.query` set. Return the full list (including the current value) when it is empty, and only the matches otherwise.
 
+### 放进面板底栏的一行
+
+岛上的页最外层 `view.column` 的最后一个子项写 `view.row([...], { foot: true })`，就画到面板底栏的左边，和锁、设置并排。放不下时，字、时间、图标和标签从后往前收起，按钮和菜单留着。侧边翼和旧版浮屿里照旧画在页的末尾。
+
 ### 双击一行
 
 行里写 `on_double: action('open')`，写法和 `on` 一样，`cx.list`、`cx.row` 也一样。宫格的格子同样。

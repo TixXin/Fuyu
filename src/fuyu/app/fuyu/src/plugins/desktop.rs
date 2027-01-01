@@ -137,6 +137,11 @@ impl Bridge {
         let desktop = {
             let mut desk = self.desktop.borrow_mut();
             let Some(desk) = desk.as_mut() else { return };
+            if let save::Write::Source(store) = &desk.write
+                && desk.state.wait_for_a_real_read(&saved, store.as_ref())
+            {
+                return;
+            }
             if !desk.state.receive(&saved) {
                 return;
             }

@@ -348,6 +348,10 @@ impl Host for Desktop {
         self.plugins.page_with_body(page, size, window, cx)
     }
 
+    fn page_foot(&self, page: &PageEntry, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        self.plugins.page_foot(page, window, cx)
+    }
+
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.plugins.page_picture(page, size, window, cx)
     }

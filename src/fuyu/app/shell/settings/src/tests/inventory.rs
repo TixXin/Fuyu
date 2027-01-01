@@ -42,7 +42,7 @@ fn before(mode: WidthMode, is_mac: bool) -> Vec<String> {
         tuck.style tuck.lip_height tuck.narrow tuck.touched tuck.touch_delay_ms
         tuck.shows_messages tuck.retracts tuck.retract_delay_ms
         scenes.quiet_in_fullscreen scenes.never_fullscreen scenes.apps
-        bar_items.first#bar shows_more shows_text shows_name text_align bar_mode bar_height bar_corner_radius
+        closed.content bar_items.first#bar shows_more shows_text shows_name text_align bar_mode bar_height bar_corner_radius
         gestures.double_click gestures.middle_click gestures.wheel_up gestures.wheel_down screen form margin_y
         arrows arrow_keys hover_takes_keyboard swipe digits next previous
         hover_switch wheel_switch wheel_modifier collapsed_scale expanded_scale bar_resize side_height power_mode

@@ -275,6 +275,10 @@ pub trait Host {
         (self.page(page, size, window, cx), true)
     }
 
+    fn page_foot(&self, _page: &PageEntry, _window: &mut Window, _cx: &mut App) -> Option<AnyElement> {
+        None
+    }
+
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.page(page, size, window, cx)
     }

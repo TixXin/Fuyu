@@ -210,3 +210,22 @@ fn extra_header_actions_are_visible_to_plugins_only_while_the_popover_is_open(cx
     let counts: Vec<_> = bench.host.headers.take().iter().map(Vec::len).collect();
     assert_eq!(counts, [4, 5, 4]);
 }
+
+#[gpui::test]
+fn a_page_puts_a_line_beside_the_settings_button_and_clear_of_the_handle(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.ask(|island, window, cx| {
+        island.set_pages(vec![page("foot"), page("plain")], cx);
+        island.unfold(OpenedBy::Click, window, cx);
+    });
+    bench.wait(1_000);
+    let (left, top, _, bottom) = bench.sides("foot of the page").unwrap();
+    let gear = bench.sides("设置").unwrap();
+    assert!(((top + bottom) - (gear.1 + gear.3)).abs() < 2.0, "{top} {bottom} {gear:?}");
+    assert!(left < 500.0);
+    let in_the_middle = bench.ask(|island, _, _| island.covers((500.0, top as f32)));
+    assert!(in_the_middle);
+    bench.press("page plain");
+    bench.wait(1_000);
+    assert!(bench.sides("foot of the page").is_none());
+}

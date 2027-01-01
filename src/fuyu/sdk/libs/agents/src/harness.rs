@@ -19,6 +19,8 @@ pub struct Desktop {
     /// The CLI session id of the conversation in the desktop app that spawned this one; empty when
     /// it stands on its own.
     pub parent_id: String,
+    /// What the desktop app calls it; empty when it does not say.
+    pub title: String,
 }
 
 /// 检查或写入钩子需要的上下文。
@@ -97,6 +99,9 @@ pub trait Harness: Default + 'static {
     /// The folder under [`Harness::folder`] that holds what it records of its conversations; empty
     /// reads none.
     const RECORDS: &'static str = "";
+    /// Its records are read again whenever they change. Without it they are read when the plugin
+    /// starts, for what its hooks never said.
+    const FOLLOWS: bool = true;
     /// The agents of a plugin that takes more than one; empty is [`Harness::AGENT`] alone. Such a
     /// plugin gets several paths from [`Harness::path`] in one text and reads its records when the
     /// page is shown.
@@ -116,6 +121,12 @@ pub trait Harness: Default + 'static {
     fn known(fs: Arc<dyn Fs>, record: String) -> impl Future<Output = Known> + Movable + 'static {
         drop((fs, record));
         std::future::ready(Known::default())
+    }
+
+    /// What the agent's desktop app calls the conversation at `link` now; empty when it does not say.
+    fn called(fs: Arc<dyn Fs>, link: String) -> impl Future<Output = String> + Movable + 'static {
+        drop((fs, link));
+        std::future::ready(String::new())
     }
 
     /// What the hook prints for this answer, for an agent Fuyu does not know how to answer; its own
@@ -161,7 +172,7 @@ pub trait Harness: Default + 'static {
         async move {
             Desktop {
                 link: Self::link(fs, session, since_ms).await,
-                parent_id: String::new(),
+                ..Desktop::default()
             }
         }
     }
