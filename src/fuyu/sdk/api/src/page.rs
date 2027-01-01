@@ -70,6 +70,11 @@ impl Manifest {
         self.points.iter().any(|point| point.page_by_choice() && matches!(point.web_page(), Ok(Some(_))))
     }
 
+    /// 插件是不是带着浮屿画的和原生页面两套界面，让用户在设置里选。
+    pub fn has_native_page_choice(&self) -> bool {
+        self.points.iter().any(|point| point.page_by_choice() && matches!(point.native_page(), Ok(Some(_))))
+    }
+
     /// 网页窗口写得不对的地方。`dir` 是包的文件夹。
     pub fn page_problems(&self, dir: &Path) -> Vec<String> {
         let mut found = Vec::new();
