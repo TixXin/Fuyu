@@ -1,6 +1,9 @@
 mod login;
 mod quiet;
 
+#[cfg(test)]
+mod eligibility;
+
 use app_kit::badge::Keys;
 use app_shell_core::{
     open::session::OpenedBy,
@@ -21,6 +24,10 @@ pub use quiet::IslandRead;
 pub(super) const OFF: &str = "island_off";
 const GUIDE: &str = "guide";
 const BACKGROUND: &str = "background";
+
+fn island_on(off: bool, shown: IslandNow, attached: bool) -> bool {
+    !off && (shown.is_shown() || attached)
+}
 
 pub(super) fn ask_quit(event: &Event, settings: &crate::settings::Settings, cx: &mut AsyncApp) -> bool {
     let quit = match event {
@@ -184,6 +191,9 @@ impl Front {
     pub(super) fn turn_to(&self, now: IslandNow, cx: &mut AsyncApp) {
         let before = self.shown.replace(now);
         if before == now {
+            if now == IslandNow::Hidden {
+                cx.update(|cx| self.plugins.refresh_tray_visits(self.island_on(), cx));
+            }
             return;
         }
         drop(self.island().update(cx, |island, window, cx| self.turn_in_window(before, now, island, window, cx)));
@@ -235,12 +245,13 @@ impl Front {
     }
 
     fn island_on(&self) -> bool {
-        !self.off.get() && (self.shown.get().is_shown() || self.windows.attached())
+        island_on(self.off.get(), self.shown.get(), self.windows.attached())
     }
 
     pub(super) fn apply_tray_settings(&self, cx: &mut AsyncApp) {
         let settings = self.tastes.tray();
-        let shown = icon_shown(settings.visible, self.island_on());
+        let island_on = self.island_on();
+        let shown = icon_shown(settings.visible, island_on);
         if let Some(Err(error)) = self.tray.borrow_mut().as_mut().map(|tray| tray.set_visible(shown)) {
             log::warn!("the tray icon visibility did not change: {error}");
         }
@@ -253,6 +264,7 @@ impl Front {
                 self.login.layout(settings.style, card, cx);
                 card.set_settings(settings, cx);
             });
+            self.plugins.refresh_tray_visits(island_on, cx);
         });
     }
 
