@@ -1674,6 +1674,8 @@ settings = [
 
 导入备份、撤销一次改错、在自己画的页面里改选项，都用 `own-settings/v1`。在 `uses` 加 `"own-settings/v1"`，依赖 `fuyu-contracts-plugins`。
 
+下例还要导入 `fuyu_plugin::api::Caller`，给 `Act` 加 `Saved(Result<(), fuyu_plugin::Failure>)`。
+
 ```rust
 use fuyu_contracts_plugins::own_settings::{OwnSettingsV1, Patch};
 
@@ -1686,11 +1688,25 @@ cx.run(async move { own.patch(Caller::default(), patch).await }, Act::Saved);
 
 - 只能改调用者自己的设置。整批一起写，有一项不对就什么都不写。
 - 校验和设置窗口一样。`password` 项和清单里没有的键回 `bad-params`。文件和文件夹项还要过路径检查。密钥仍放 `password` 项，别写进普通设置。
-- `put` 和 `reset` 会记下你改之前看到的值。用户这期间改过那一项，整批回 `conflict`，不盖掉。重新读 `cx.settings()` 再决定要不要改。
-- 成功后照常收到 `settings_changed`，自己写的也一样，别在里面无条件再写。要接着改同一项，等上一次回来再改。
+- `put` 和 `reset` 会带上 `cx.settings()` 里这一项的值。和主程序读到的有效值对不上，整批回 `conflict`。
 - 正在备份或插件正在更新时回 `not-ready`，读写文件失败回 `io`。
 - 开着的设置窗口不一定当场刷新。用户在旧值上接着改会按冲突拒掉，不会盖掉你写的值。
 - 测试用 `FakeOwnSettings`：`set_current` 模拟用户刚改过，`patches()` 查写了什么。它不认清单，恢复默认值在假实现里就是删掉。
+
+**收到 `Act::Saved(Ok(()))` 就结束这笔等待，不用再等 `settings_changed`。** `cx.settings()` 只读快照。启动后，每次收到设置消息，开发包先换快照，再调 `settings_changed`。回执本身不更新快照。
+
+按[双 Dock 的清单](examples/dual-dock/rust/Cargo.toml#L34-L55)推演，乙是 `bar#b`。共用的 `screen` 默认是 `"primary"`，乙的 `b_screen` 没有默认值。
+
+1. 给 `b_screen` 写 `"primary"`，乙就跟随系统主屏，哪怕 `screen` 选了副屏。用 `Patch::new().reset(cx.settings(), "b_screen")` 清掉覆盖，乙才跟随 `screen`。
+2. 盘上已经没有 `b_screen` 时，用仍是 `"primary"` 的旧快照再清会回 `conflict`。快照里这一项是 `null` 时，再单独清一次，校验通过就回 `Ok(())`，不写盘，也不发设置消息。
+3. 清掉显式存成 `"primary"` 的 `screen`，写盘成功后主程序会发设置消息。有效值仍是 `"primary"`，[回调](examples/dual-dock/rust/src/lib.rs#L175-L183)里 `cx.setting_changed("screen")` 为 `false`，不用为它换屏。
+
+同一项建议一次只发一笔。清除期间用户又选了主屏，就把新选择单独留着。
+
+- 设置消息不带请求编号。消息先到就按变化刷新，继续等回执。回执先到就结束本笔，消息晚到也照常刷新。两者都别盖掉新选择，也别在回调里无条件再写。
+- 收到 `Err` 也结束本笔，显示原因。遇到 `conflict` 别重发旧请求。核对最新快照和用户选择，确实还要写才重新构造 `Patch`。
+
+设置写成功，窗口还可能没移到位。见[只改第二扇窗](#只改第二扇窗)。看 `bar#b` 的 `window_changed`，漏了就用 `windows` 重查 `bounds`。实际落位要在 Windows 和 Mac 上分别核对。
 
 Node 写法见 [node/GUIDE.md](node/GUIDE.md#插件改自己的设置--change-your-own-settings)。
 

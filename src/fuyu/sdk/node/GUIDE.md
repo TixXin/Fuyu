@@ -253,17 +253,36 @@ if (act === 'pull' && cx.value?.phase === 'start') {
 
 ### 插件改自己的设置 / Change your own settings
 
-`cx.patchSettings({ unit: 'cup', goal: null })` 把 `unit` 写成 `cup`，`goal` 恢复默认值。打包时会自动在 `uses` 记上 `own-settings/v1`。
+`cx.patchSettings({ unit: 'cup', goal: null })` 把 `unit` 写成 `cup`，`goal` 恢复默认值。打包时会自动在 `uses` 记上 `own-settings/v1`。下例从 `@fuyu-app/plugin` 导入类型 `Failure`。
 
 ```ts
 cx.run(cx.patchSettings({ unit: 'cup' }), () => ({ saved: true }), error => ({ failed: (error as Failure).code }))
 ```
 
-- 规则和 [Rust 写法](../GUIDE.md#插件改自己的设置)一样：只能改自己的，整批写或整批不写，`password` 项和没声明的键是 `bad-params`。
-- 以调用时 `cx.env.settings` 里的值为准。用户这期间改过就是 `conflict`，不盖掉。
-- 成功后照常走 `settingsChanged`。假主程序配上 `new FakeBus(host)` 就能真的写进去，`host.applySettings(...)` 可以直接模拟一次写入。
+- 和 [Rust 写法](../GUIDE.md#插件改自己的设置)一样，只能改自己的普通设置。整批写或整批不写。`password` 项和没声明的键是 `bad-params`。
+- `cx.patchSettings` 从调用时的 `cx.env.settings` 取出要改的每一项的旧值。有一项和主程序读到的有效值对不上，整批回 `conflict`。
+- 测试时可用 `new FakeBus(host)` 或 `host.applySettings(...)` 模拟写入。假主程序连重复清除也会发消息。
 
-`cx.patchSettings` writes or resets (`null`) this plugin's own ordinary settings. It rejects with `conflict` if a value changed since the plugin last saw it, and with `bad-params` for passwords and undeclared keys. The whole batch is written or nothing is.
+`cx.patchSettings` 返回 `Promise<void>`。**收到 `cx.run` 转来的成功动作就结束这笔等待，不用再等 `settingsChanged`。** 启动后，每次收到设置消息，开发包先替换 `cx.env.settings` 快照，再调 `settingsChanged(state, cx)`。回执本身不更新快照。
+
+按[双 Dock 的清单](../examples/dual-dock/node/package.json#L26-L47)推演，乙是 `bar#b`。共用的 `screen` 默认是 `'primary'`，乙的 `b_screen` 没有默认值。
+
+1. `cx.patchSettings({ b_screen: 'primary' })` 让乙跟随系统主屏，哪怕 `screen` 选了副屏。`cx.patchSettings({ b_screen: null })` 清掉覆盖，乙才跟随 `screen`。
+2. 盘上已经没有 `b_screen` 时，用仍是 `'primary'` 的旧快照再清会回 `conflict`。快照里这一项是 `null` 时，再单独清一次，校验通过就成功，不写盘，也不发设置消息。
+3. 清掉显式存成 `'primary'` 的 `screen`，写盘成功后主程序会发设置消息，`screen` 仍是 `'primary'`。像[示例](../examples/dual-dock/node/src/index.ts#L132-L142)那样，在 `settingsChanged` 里逐项比较这次和上次的选屏。有效值没变就不用换屏。
+
+同一项建议一次只发一笔。清除期间用户又选了主屏，就把新选择单独留着。
+
+- 设置消息不带请求编号。消息先到就按变化刷新，继续等回执。回执先到就结束本笔，消息晚到也照常刷新。两者都别盖掉新选择，也别在回调里无条件再写。
+- 失败也结束本笔，显示原因。遇到 `conflict` 别重发旧请求。用当前 `cx` 核对快照和用户选择，再决定要不要调用 `cx.patchSettings`。
+
+设置写成功，窗口还可能没移到位。见[自己的窗口](#自己的窗口)。看 `bar#b` 的 `window_changed`，漏了就用 `island.windows()` 重查 `bounds`。实际落位要在 Windows 和 Mac 上分别核对。
+
+`cx.patchSettings` writes or resets (`null`) your plugin’s ordinary settings as one batch. Passwords and undeclared keys give `bad-params`. **Stop waiting when the promise settles.** Report failures. On `conflict`, check the current snapshot and any newer choice before deciding whether to write again.
+
+Set `b_screen` to `'primary'` to make `bar#b` follow the system’s primary display. Clear it to inherit `screen`. Once the override is gone, clearing it again with a stale `'primary'` gives `conflict`. With `null` in the snapshot, the same reset succeeds without writing to disk or triggering `settingsChanged`.
+
+A settings message updates `cx.env.settings` just before `settingsChanged`. Whether it arrives before or after the reply, preserve pending edits and compare both settings. Clearing an explicit default can leave both values unchanged. Check the actual window position separately on Windows and Mac.
 
 #### 下拉打字联想 / Type-ahead choices
 
