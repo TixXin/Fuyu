@@ -1,5 +1,5 @@
+mod cancel;
 mod notes;
-mod offer;
 mod peek;
 mod shown;
 
@@ -125,7 +125,7 @@ pub(super) struct Market {
     closed: HashSet<&'static str>,
     peeking: bool,
     checking: bool,
-    offers: offer::Offers,
+    offers: cancel::Offers,
     listing: Listing<Narrowed, Sort>,
     query: SharedString,
     search: Entity<Input>,
@@ -152,7 +152,7 @@ impl Market {
             closed: HashSet::new(),
             peeking: false,
             checking: false,
-            offers: offer::Offers::default(),
+            offers: cancel::Offers::default(),
             listing: Listing::default(),
             query: SharedString::default(),
             search,
@@ -162,7 +162,7 @@ impl Market {
     }
 
     pub(super) fn is_putting(&self, plugin: &str) -> bool {
-        self.offers.pending.contains_key(plugin)
+        self.offers.is_putting(plugin)
     }
 
     pub(super) fn is_checking(&self) -> bool {
@@ -170,6 +170,9 @@ impl Market {
     }
 
     pub(super) fn close_peek(&mut self) {
+        if self.peeking {
+            self.offers.rebind();
+        }
         self.peeking = false;
     }
 
@@ -199,6 +202,7 @@ impl Market {
     }
 
     pub(super) fn look_for(&mut self, words: SharedString, window: &mut Window, cx: &mut Context<FreshSettings>) {
+        self.offers.rebind();
         self.narrowed = Narrowed::default();
         self.listing.roll.top();
         self.query = words.clone();
@@ -248,6 +252,7 @@ impl FreshSettings {
     }
 
     pub(super) fn reset_market_scroll(&mut self) {
+        self.market.offers.rebind();
         self.market.listing.roll.top();
     }
 
