@@ -18,11 +18,11 @@ use std::{
 use app_kernel::Plugin;
 use app_kit::{Look, Theme, on_theme};
 use app_shell_core::place::Rect;
-use app_shell_ui::Stays;
+use app_shell_ui::{Popup, Stays};
 use fuyu_api::{Failure, Json, PointEntry};
 use fuyu_contracts_island::{PageMessage, UpdateWindow};
 use futures::{StreamExt, channel::mpsc};
-use gpui::{App, AppContext, Rgba, Subscription, Task};
+use gpui::{App, AppContext, Entity, Rgba, Subscription, Task};
 use serde_json::json;
 
 use super::{Bridge, Inside, unsupported, web::{color, look}};
@@ -74,6 +74,7 @@ pub(super) struct NativePage {
     look: RefCell<Json>,
     round: Cell<u64>,
     greeted: Cell<bool>,
+    cover: RefCell<Option<Entity<Popup>>>,
 }
 
 impl NativePage {
@@ -173,7 +174,14 @@ impl NativePage {
         Ok(())
     }
 
+    fn uncover(&self, cx: &mut App) {
+        if let Some(cover) = self.cover.take() {
+            cover.update(cx, Popup::close);
+        }
+    }
+
     pub(super) fn stop(&self, cx: &mut App) {
+        self.uncover(cx);
         self.round.set(self.round.get() + 1);
         self.dresses.take();
         let hears = self.hears.take();
@@ -196,6 +204,8 @@ impl Inside {
             Said::Unfit => page.greeted.set(true),
             Said::Damaged => bridge.waits_for_program(self, cx),
             Said::Ready(()) => {
+                self.trouble.take();
+                page.uncover(cx);
                 if !self.hidden.get() && self.confirm_popup(&bridge, cx) {
                     self.shown(&bridge, true, cx);
                 }

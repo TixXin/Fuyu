@@ -4,7 +4,7 @@ use app_kit::{
     stack::{Fill, Stack},
     text::Text,
 };
-use gpui::{AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString};
+use gpui::{AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString, Styled, div};
 
 use super::{FreshSettings, plugins::views::say, toolbar::MEGABYTE};
 use crate::{NodeFailure, PageFiles};
@@ -87,7 +87,7 @@ impl FreshSettings {
                 .child(Text::plain("page-help", help).size(Size::Xs).paint(Tone::Dim).lines(3))
                 .children(kept.map(|why| Text::plain("page-kept", why).size(Size::Xs).paint(Tone::Dim).lines(3)))
                 .children(self.page.failure.map(|why| Text::plain("page-failure", why_not(why, lang)).size(Size::Xs).paint(Tone::Warn).lines(2)))
-                .child(remove)
+                .child(div().flex().child(remove))
                 .into_any_element(),
         )
     }

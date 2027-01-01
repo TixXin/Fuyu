@@ -246,3 +246,21 @@ impl Shown for ForSettings {
         Box::pin(async move { work.await.unwrap_or(Err(NodeFailure::Worker)) })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use fuyu_api::PluginRuntime;
+
+    use super::*;
+
+    #[test]
+    fn only_official_plugins_and_ones_being_developed_get_a_native_page() {
+        let plugin = |official, source| Plugin {
+            runtime: PluginRuntime::Rust, id: "@a/one".into(), version: "1.0.0".into(), official, source, since: 1,
+            manifest: None, folder: PathBuf::new(), status: Status::Running, slowed: false,
+        };
+        assert!(is_trusted(&plugin(true, Source::Official)) && is_trusted(&plugin(false, Source::Developer("/p".into()))));
+        assert!(!is_trusted(&plugin(false, Source::Market)) && !is_trusted(&plugin(false, Source::File)));
+        assert!(!uses_page(&plugin(true, Source::Official), &BTreeSet::new()));
+    }
+}

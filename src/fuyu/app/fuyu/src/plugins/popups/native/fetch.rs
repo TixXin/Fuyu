@@ -19,6 +19,7 @@ const WIDE: f32 = 260.0;
 
 pub(in super::super) enum Getting {
     Now { at: Option<(u64, u64)>, _work: Task<()> },
+    Opening,
     Stopped,
     Failed(NodeFailure),
 }
@@ -55,7 +56,7 @@ impl Bridge {
             }
             Fetched::Done(result) => {
                 let waiting = self.waiting();
-                let was = self.places.getting.replace(result.err().map(Getting::Failed));
+                let was = self.places.getting.replace(Some(result.err().map_or(Getting::Opening, Getting::Failed)));
                 cx.defer(move |_| drop(was));
                 if result.is_err() {
                     return self.tells_waiting(cx);
@@ -133,6 +134,9 @@ impl Inside {
                     .child(self.program_button("stop", say("取消", "Cancel"), ButtonStyle::Plain, |bridge, cx| bridge.stops_getting(cx)))
                     .into_any_element()
             }
+            Some(Getting::Opening) => Empty::new("page", EmptyKind::Loading, say("正在打开页面", "Opening the page"))
+                .hint(say("第一次打开要多等几秒", "The first time takes a few seconds"))
+                .into_any_element(),
             Some(Getting::Failed(why)) => Empty::new("page", EmptyKind::Failed, say("没下载成", "The download did not finish"))
                 .hint(why_not(*why, theme.lang))
                 .action(self.program_button("again", say("再试一次", "Try again"), ButtonStyle::Primary, |bridge, cx| bridge.gets_program(cx)))

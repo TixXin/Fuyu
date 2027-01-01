@@ -3,7 +3,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-use crate::backup::names;
+use crate::{backup::names, node::NODE, page::PAGE, program::executable};
 
 fn real(path: &Path) -> PathBuf {
     let found = path.ancestors().find_map(|existing| {
@@ -42,26 +42,29 @@ pub fn is_plain(path: &Path) -> bool {
     path.is_absolute() && path.to_str().is_some() && !path.components().any(odd)
 }
 
-fn is_node_folder(name: &str) -> Option<bool> {
-    let (version, target) = name.strip_prefix("node-v")?.split_once('-')?;
-    semver::Version::parse(version).ok()?;
-    match target {
-        "win-x64" | "win-arm64" => Some(true),
-        "darwin-x64" | "darwin-arm64" => Some(false),
-        _ => None,
-    }
+fn is_runtime(path: &[&str]) -> bool {
+    [&NODE, &PAGE].into_iter().any(|kind| {
+        let Some(name) = path.first() else { return true };
+        if path.len() == 1 && *name == kind.active() {
+            return true;
+        }
+        let parts = name.strip_prefix(kind.stem).and_then(|rest| rest.strip_prefix("-v")?.split_once('-'));
+        let Some((_, target)) = parts.filter(|(version, target)| semver::Version::parse(version).is_ok() && kind.targets.contains(target)) else { return false };
+        let program = executable(kind.stem, target);
+        match &path[1..] {
+            [] => true,
+            [one] if *one == kind.mark() => true,
+            inside => program == inside.join("/") || program.split_once('/').is_some_and(|(folder, _)| inside == [folder]),
+        }
+    })
 }
 
 pub fn takes(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').collect();
     match parts.as_slice() {
-        ["market" | "update" | "runtime"] => true,
+        ["market" | "update"] => true,
         ["market", "state.json" | "state.last.json"] | ["update", "channel"] => true,
-        ["runtime", ".fuyu-node-active.json"] => true,
-        ["runtime", folder] => is_node_folder(folder).is_some(),
-        ["runtime", folder, ".fuyu-node-v4"] => is_node_folder(folder).is_some(),
-        ["runtime", folder, "node.exe"] => is_node_folder(folder) == Some(true),
-        ["runtime", folder, "bin"] | ["runtime", folder, "bin", "node"] => is_node_folder(folder) == Some(false),
+        ["runtime", inside @ ..] => is_runtime(inside),
         [names::FOLDER] | [names::FOLDER, "seen.json"] | [names::FOLDER, "contents", ..] => true,
         [names::FOLDER, "legacy-sources"] | [names::FOLDER, "legacy-sources", "sources.json" | "contents"] => true,
         [names::FOLDER, "legacy-sources", "contents", hash] => {
@@ -92,6 +95,11 @@ mod tests {
             "runtime/node-v26.15.1-win-x64/.fuyu-node-v4",
             "runtime/node-v26.15.1-win-x64/node.exe",
             "runtime/node-v26.15.1-darwin-arm64/bin/node",
+            "runtime/node-v26.15.1-darwin-arm64/bin",
+            "runtime/.fuyu-page-active.json",
+            "runtime/fuyu-page-v0.1.0-win-x64/fuyu-page.exe",
+            "runtime/fuyu-page-v0.1.0-darwin-arm64/.fuyu-page-v4",
+            "runtime/fuyu-page-v0.1.0-darwin-arm64/bin/fuyu-page",
         ] {
             assert!(takes(ours), "{ours}");
         }
@@ -109,6 +117,9 @@ mod tests {
             "runtime/.fuyu-node.lock",
             "runtime/.fuyu-node-stage/ready/node.exe",
             "runtime/node-v1.0.0/node.exe",
+            "runtime/node-v26.15.1-win-x64/other.exe",
+            "runtime/node-v26.15.1-win-x64/bin",
+            "runtime/fuyu-page-v0.1.0-win-arm64/fuyu-page.exe",
             "runtime/.fuyu-node-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.part",
         ] {
             assert!(!takes(other), "{other}");

@@ -12,7 +12,7 @@ use super::{Action, Answer, Failure, Inner, Kind, Package, Phase, Program, Repor
 use crate::{backup::files, held};
 
 impl Kind {
-    fn active(&self) -> String {
+    pub(crate) fn active(&self) -> String {
         format!("{}-active.json", self.hidden)
     }
 
@@ -24,7 +24,7 @@ impl Kind {
         format!("{}-stage", self.hidden)
     }
 
-    fn mark(&self) -> String {
+    pub(crate) fn mark(&self) -> String {
         format!("{}-v4", self.hidden)
     }
 
@@ -331,7 +331,7 @@ impl Inner {
             return Err(Failure::Busy);
         }
         let Some(selected) = self.selection()? else { return Ok(()) };
-        let kept: Vec<_> = std::iter::once(&selected.active).chain(&selected.previous)
+        let kept: Vec<_> = std::iter::once(&selected.active).chain(selected.previous.as_ref().filter(|old| selected.refused.as_ref() != Some(old)))
             .filter_map(|version| self.pin(version).ok()).map(|package| self.home.join(package.folder())).collect();
         let cache = self.cache()?;
         for part in cache.parts {

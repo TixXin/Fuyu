@@ -20,7 +20,7 @@ use app_system_net::Net;
 use tokio::sync::watch;
 
 pub use pins::Package;
-pub(crate) use pins::Kind;
+pub(crate) use pins::{Kind, executable};
 #[cfg(test)]
 pub(crate) use pins::for_platform as listed;
 

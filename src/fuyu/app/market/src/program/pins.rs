@@ -62,7 +62,7 @@ impl Package {
     }
 }
 
-pub(super) fn executable(stem: &str, target: &str) -> String {
+pub(crate) fn executable(stem: &str, target: &str) -> String {
     if target.starts_with("win-") { format!("{stem}.exe") } else { format!("bin/{stem}") }
 }
 

@@ -13,7 +13,7 @@ const PROTOCOL: u32 = 1;
 const RELEASES: &str = "https://github.com/TixXin/fuyu/releases/download";
 const THIS_MACHINE: &str = "http://127.0.0.1:";
 
-const PAGE: Kind = Kind {
+pub(crate) const PAGE: Kind = Kind {
     name: "the page program",
     stem: "fuyu-page",
     hidden: ".fuyu-page",
