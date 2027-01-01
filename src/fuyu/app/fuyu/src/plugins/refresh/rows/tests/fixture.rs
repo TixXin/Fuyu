@@ -32,6 +32,8 @@ struct Log {
     calls: Vec<Call>,
     fail: bool,
     wrong: bool,
+    cache: Option<super::cache::Layout>,
+    acts: Vec<(&'static str, Surface, String, String)>,
 }
 
 fn row(index: u32) -> Row {
@@ -51,14 +53,25 @@ fn script(package: &'static str, log: Arc<Mutex<Log>>) -> fake::Act {
         match message {
             Inbound::Render { id, surface, .. } => {
                 out.said.pop();
-                out.done(*id, json!(tree(if surface.id == "doc#empty" { 0 } else { 40 })));
+                let layout = fake::lock(&log).cache;
+                let view = layout.map_or_else(|| tree(if surface.id == "doc#empty" { 0 } else { 40 }), |layout| layout.tree(package));
+                out.done(*id, json!(view));
             }
-            Inbound::RenderWidget { id, .. } => out.done(*id, json!(tree(40))),
+            Inbound::RenderWidget { id, .. } => {
+                let layout = fake::lock(&log).cache;
+                out.done(*id, json!(layout.map_or_else(|| tree(40), |layout| layout.tree(package))));
+            }
+            Inbound::Act { surface, act, .. } if act.list.as_deref() == Some(ITEMS) => {
+                fake::lock(&log).acts.push((package, surface.clone(), act.row.clone().unwrap(), act.action.0.to_string()));
+            }
             Inbound::Rows { id, surface, list, from, to } => {
                 let mut log = fake::lock(&log);
                 log.calls.push(Call { package, surface: surface.clone(), list: list.clone(), from: *from, to: *to });
                 if std::mem::take(&mut log.fail) {
                     out.said.push(Outbound::Failed { id: *id, failure: Failure::new(Failure::NOT_READY, "稍后重试") });
+                } else if let Some(layout) = log.cache {
+                    let rows = layout.rows(package, *from, *to);
+                    out.done(*id, json!(Rows::new().with_from(*from).with_rows(rows)));
                 } else {
                     let marker = format!("hit-{}", log.calls.len());
                     let mut rows: Vec<_> = (*from..*to).map(row).collect();
@@ -131,15 +144,34 @@ impl Rig {
     pub fn install(&self, name: &'static str, kind: PluginRuntime) {
         let log = self.log.clone();
         self.world.fakes.script(name, move || script(name, log.clone()));
+        let folder = self.package(name, kind);
+        self.runtime.block_on(async {
+            self.world.kernel.install(folder, false, Patience::User).await.unwrap();
+            self.world.until(|world| matches!(world.kernel.status(ID), Some(Status::Running | Status::Idle))).await;
+        });
+    }
+
+    fn package(&self, name: &'static str, kind: PluginRuntime) -> std::path::PathBuf {
         let spec = format!("runtime = \"{}\"\n{POINTS}", kind.as_str());
         let folder = self.world.package(ID, "1.0.0", name, &spec);
         if kind == NodeRuntime {
             std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
         }
-        self.runtime.block_on(async {
-            self.world.kernel.install(folder, false, Patience::User).await.unwrap();
-            self.world.until(|world| matches!(world.kernel.status(ID), Some(Status::Running | Status::Idle))).await;
-        });
+        folder
+    }
+
+    pub fn reject_trial(&self, kind: PluginRuntime) {
+        self.world.fakes.script("bad", || fake::plain(&[], |message, out| {
+            if let Inbound::Render { id, .. } = message {
+                out.said.pop();
+                out.done(*id, Value::Null);
+            }
+            Ok(())
+        }));
+        let folder = self.package("bad", kind);
+        let result = self.runtime.block_on(self.world.kernel.install(folder, false, Patience::User));
+        assert!(result.unwrap_err().contains("old one is back"));
+        self.runtime.block_on(self.world.up(ID));
     }
 
     pub fn flush(&self, cx: &mut TestAppContext) {
@@ -208,6 +240,15 @@ impl Rig {
         let msg = self.runtime.block_on(self.start(at, list, from, to, cx)).unwrap();
         assert!(matches!(&msg, Msg::Rows { rows, .. } if rows.is_none() == fail));
         msg
+    }
+
+    pub fn layout(&self, layout: super::cache::Layout) {
+        fake::lock(&self.log).cache = Some(layout);
+    }
+
+    pub fn receipts(&self, cx: &mut TestAppContext) -> Vec<(&'static str, Surface, String, String)> {
+        self.flush(cx);
+        std::mem::take(&mut fake::lock(&self.log).acts)
     }
 
     pub fn fail(&self) {

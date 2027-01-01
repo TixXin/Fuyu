@@ -129,9 +129,10 @@ impl Bridge {
                     };
                     self.in_window(&at, window, cx, |window, cx| {
                         let escape = self.prepare_escape(&at, &tree, window, request.escaped, &owner);
+                        self.prepare_window_page(&at, &owner, cx);
                         self.install(&at, *tree, window, cx, |source| {
                             if at.surface.point == Point::Window {
-                                self.installed_page(&at, source, Some(owner), failed, None);
+                                self.record_page(&at, source, Some(owner), failed, None);
                             } else {
                                 self.refresh.borrow_mut().installed_rows(&at, source, (!failed).then_some(owner));
                             }
