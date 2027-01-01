@@ -17,10 +17,7 @@ use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_contracts_island::WindowHost;
 use fuyu_view::{Action, Node, Rows};
-use futures::{
-    StreamExt,
-    channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded},
-};
+use futures::{StreamExt, channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded}};
 use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div};
 
 use super::{
