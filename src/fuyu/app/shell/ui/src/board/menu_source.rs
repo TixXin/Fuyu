@@ -1,6 +1,7 @@
 use std::{collections::BTreeSet, rc::Rc};
 
-use gpui::Context;
+use app_kit::context_menu::MenuGroup;
+use gpui::{Context, SharedString};
 
 use super::{Board, WidgetKind, WidgetSource, visibility::Target};
 
@@ -11,9 +12,30 @@ pub(super) struct Sources {
     current: Option<Check>,
     painted: Option<Check>,
     changed: BTreeSet<String>,
+    pub(super) adding: Option<Adding>,
+}
+
+pub(super) struct Adding {
+    pub(super) group: MenuGroup,
+    source: Source,
+}
+
+impl Adding {
+    pub(super) fn offered(&self, picked: &SharedString) -> Option<&Source> {
+        self.group.items.iter()
+            .any(|item| item.id == *picked && !item.disabled)
+            .then_some(&self.source)
+    }
 }
 
 impl Sources {
+    pub(super) fn offer(&mut self, group: MenuGroup) {
+        self.adding = (!group.items.is_empty()).then(|| Adding {
+            group,
+            source: Source { check: self.current.clone(), missing: false },
+        });
+    }
+
     pub(super) fn paint(&mut self) {
         self.painted.clone_from(&self.current);
         self.changed.clear();
