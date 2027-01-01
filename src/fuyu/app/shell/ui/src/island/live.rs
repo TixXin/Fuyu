@@ -22,6 +22,7 @@ pub(super) type Live = Rc<RefCell<Painted>>;
 pub(super) struct Painted {
     window: Option<AnyWindowHandle>,
     pub bar: bool,
+    pub line_mount: Option<gpui::EntityId>,
     pub line: Option<DrawnLine>,
     pub opening: Option<Rc<Opening>>,
     pub peeked: bool,
@@ -137,6 +138,7 @@ impl Island {
                 *drawn = Painted {
                     window: shown.then(|| window.window_handle()),
                     bar: shown && bar,
+                    line_mount: None,
                     peeked,
                     cards,
                     line: None,
