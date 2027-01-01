@@ -91,6 +91,19 @@ impl State {
         }
     }
 
+    pub(super) fn wait_for_a_real_read(&mut self, saved: &Saved, store: &dyn Source) -> bool {
+        let pending = self.writing || !self.moves.is_empty();
+        let Some(confirmed) = self.confirmed.as_ref().filter(|base| pending && saved.cards.made < base.cards.made) else {
+            return false;
+        };
+        let (raw, trouble) = store.desktop_before_cleanup();
+        let doubtful = trouble.is_some() || raw.cards.made >= confirmed.cards.made;
+        if doubtful {
+            self.wake();
+        }
+        doubtful
+    }
+
     pub(super) fn receive(&mut self, saved: &Saved) -> bool {
         self.wake();
         if self.writing || !self.moves.is_empty() {
