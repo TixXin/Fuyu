@@ -364,8 +364,9 @@ impl Unit {
         self.tell_saved();
     }
 
-    pub(super) fn clear_board(&self, run: u64, keep: &dyn Fn(&Surface) -> bool) {
+    pub(super) fn clear_board(&mut self, run: u64, keep: &dyn Fn(&Surface) -> bool) {
         for surface in self.shared.board.drop_older(&self.id, run, keep) {
+            self.trail_changed(&surface);
             self.shared.tell(News::Placed {
                 plugin: Arc::clone(&self.id),
                 surface,
@@ -635,6 +636,7 @@ impl Unit {
         self.faults.clear();
         self.releases = None;
         self.failed_launches = 0;
+        self.replace_trails(self.copy.as_ref().map(|_| &held));
         if self.copy.is_none() {
             self.phase = Phase::Idle;
             self.show(Status::Idle);
@@ -712,6 +714,7 @@ impl Unit {
 
     pub(super) async fn tick(&mut self) {
         let now = Instant::now();
+        self.expire_trails(now);
         self.refuse_late(now);
         self.speed_up(now);
         self.try_to_rest().await;

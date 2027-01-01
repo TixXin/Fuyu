@@ -13,6 +13,7 @@ mod render_owner;
 mod settings_action;
 mod settings_press;
 mod trail_press;
+mod trail_time;
 mod visibility;
 
 use std::{
@@ -348,6 +349,7 @@ pub(crate) struct Unit {
     afresh: Afresh,
     language: String,
     reword: Option<Instant>,
+    trail_deadline: Option<crate::board::TrailDeadline>,
 }
 
 #[derive(Default)]
@@ -490,6 +492,7 @@ impl Unit {
             afresh: Afresh::Unasked,
             language: String::new(),
             reword: None,
+            trail_deadline: None,
         }
     }
 
@@ -734,6 +737,7 @@ impl Unit {
             self.look_by,
             self.held_back(),
             self.pace.until(),
+            self.trail_deadline.as_ref().map(|due| due.at),
         ]
         .into_iter()
         .flatten()
@@ -769,7 +773,12 @@ impl UnitSeed {
                 None => Some(rx.recv().await),
             };
             match msg {
-                Some(Some(Msg::Quit)) | Some(None) => return unit.end_run(false).await,
+                Some(Some(Msg::Quit)) | Some(None) => {
+                    if unit.is_closing() {
+                        unit.replace_trails(None);
+                    }
+                    return unit.end_run(false).await;
+                }
                 Some(Some(msg)) => unit.hear(msg).await,
                 None => {}
             }

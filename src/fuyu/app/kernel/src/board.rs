@@ -14,9 +14,11 @@ mod body;
 mod close;
 mod line;
 mod trail_stamp;
+mod trail_time;
 pub(crate) use body::BodyCard;
 pub(crate) use line::{LineExpiry, LinePublisher};
 pub use trail_stamp::TrailStamp;
+pub(crate) use trail_time::TrailDeadline;
 
 #[derive(Debug, Clone)]
 pub struct Placed {
@@ -316,7 +318,7 @@ impl Board {
     ) -> Result<Option<u64>, (u64, String)> {
         let (presses, has_body) = banner_presses(surface, &content);
         let recipient = self.banner_recipient(plugin, surface, &answer_owner);
-        let trail = (surface.point == Point::Collapsed).then(|| trail_stamp::action(&content));
+        let trail = (surface.point == Point::Collapsed).then(|| trail_stamp::decode(&content));
         let mut table = lock(&self.0);
         let key = (Arc::clone(plugin), surface.clone());
         if surface.point == Point::Banner && !by_user
@@ -331,6 +333,11 @@ impl Board {
         if table.notices.contains_key(&key) {
             return Err((revision, "this notification is already on the system".into()));
         }
+        let expired = if let Some(decoded) = &trail {
+            table.before_trail(&key, decoded, revision)?
+        } else {
+            Vec::new()
+        };
         if !table.all.contains_key(&key) {
             let there = table
                 .all
@@ -346,7 +353,7 @@ impl Board {
                 )));
             }
         }
-        let trail = trail.map(|on| table.place_trail(&key, on));
+        let trail = trail.map(|post| table.place_trail(&key, post));
         let before = table.all.insert(
             key,
             Stored {
@@ -365,6 +372,8 @@ impl Board {
                 by_user,
             },
         );
+        drop(table);
+        self.notify_expired(plugin, expired);
         Ok(before.filter(|stored| stored.delivery.is_none()).map(|stored| stored.revision))
     }
 
@@ -394,7 +403,8 @@ impl Board {
 
     pub fn holds(&self, plugin: &str) -> bool {
         let table = lock(&self.0);
-        table.all.keys().any(|(owner, _)| **owner == *plugin)
+        let now = Instant::now();
+        table.all.iter().any(|((owner, _), item)| **owner == *plugin && !item.trail_expired(now))
     }
 
     pub fn still(
@@ -408,7 +418,8 @@ impl Board {
         let mut table = lock(&self.0);
         let there = table.all.get_mut(&(Arc::clone(plugin), surface.clone()));
         let same = there.filter(|stored| {
-            stored.content.get() == content.get()
+            stored.trail_time().is_none()
+                && stored.content.get() == content.get()
                 && ((!stored.has_body && stored.presses.is_empty())
                     || package.is_some_and(|now| stored.answer_owner.ptr_eq(&Arc::downgrade(now))))
         });
@@ -438,10 +449,11 @@ impl Board {
 
     pub fn at(&self, point: Point) -> Vec<Placed> {
         let table = lock(&self.0);
+        let now = Instant::now();
         let here = table
             .all
             .iter()
-            .filter(|((_, surface), _)| surface.point == point);
+            .filter(|((_, surface), item)| surface.point == point && !item.trail_expired(now));
         here.map(|((plugin, surface), stored)| stored.placed(plugin, surface)).collect()
     }
 }
