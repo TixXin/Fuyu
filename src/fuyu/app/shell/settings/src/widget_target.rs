@@ -5,6 +5,10 @@ use gpui::App;
 
 use crate::{Target, Watching};
 
+mod visit;
+
+pub use visit::CheckedVisit;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     Desktop,
@@ -185,6 +189,16 @@ impl Pending {
         read: impl Fn(&Identity, &App) -> Selection + 'static,
         cx: &mut App,
     ) -> Result<Option<Target>, Failure> {
+        self.deliver_checked(read, cx).map(|fallback| {
+            fallback.map(|request| Target::Plugin(request.target.identity.plugin))
+        })
+    }
+
+    pub fn deliver_checked(
+        self,
+        read: impl Fn(&Identity, &App) -> Selection + 'static,
+        cx: &mut App,
+    ) -> Result<Option<Request>, Failure> {
         if !self.session.is_current() {
             return Err(Failure::Superseded);
         }
@@ -201,7 +215,7 @@ impl Pending {
         let status = request.check(cx);
         let Some(receiver) = receiver else {
             status?;
-            return Ok(Some(Target::Plugin(request.target.identity.plugin)));
+            return Ok(Some(request));
         };
         let opening = match status {
             Ok(()) => Opening::Widget(request),
