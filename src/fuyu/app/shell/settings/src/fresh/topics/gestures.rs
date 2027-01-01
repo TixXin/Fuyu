@@ -1,4 +1,5 @@
 mod editor;
+mod review;
 
 use std::{cell::Cell, collections::HashMap, sync::Arc};
 
@@ -11,7 +12,8 @@ use gpui::{AnyElement, Context, SharedString, Window};
 use serde_json::Value as Json;
 
 use super::{Before, Done, FreshSettings, UndoOf, pages};
-use crate::{Facts, IslandEdit, IslandError, IslandSnapshot, Word, fresh::known::Known, island};
+use crate::{Facts, IslandEdit, IslandError, IslandSnapshot, SaveId, Word, fresh::known::Known, island};
+use crate::desk::save_issues::gesture::{GestureAction, GestureChange, GestureField, GestureStage, GestureValue};
 
 pub(in crate::fresh) use editor::changed_rows;
 
@@ -39,19 +41,22 @@ pub(super) struct Saved {
 
 enum Change {
     Set(SharedString),
+    Restore(SharedString),
     Undo(Saved, Option<SharedString>),
 }
 
 impl Change {
     fn target(&self) -> Option<&str> {
         match self {
-            Self::Set(value) => Some(value),
+            Self::Set(value) | Self::Restore(value) => Some(value),
             Self::Undo(_, original) => original.as_deref(),
         }
     }
 }
 
 struct Request {
+    id: Option<SaveId>,
+    record: GestureChange,
     key: SharedString,
     before: Option<SharedString>,
     change: Change,
@@ -69,13 +74,8 @@ struct Row {
 }
 
 fn trigger(key: &str) -> Option<(&'static str, Word)> {
-    match key {
-        "island/gestures.double_click" => Some(("double_click", Word::GestureDouble)),
-        "island/gestures.middle_click" => Some(("middle_click", Word::GestureMiddle)),
-        "island/gestures.wheel_up" => Some(("wheel_up", Word::GestureUp)),
-        "island/gestures.wheel_down" => Some(("wheel_down", Word::GestureDown)),
-        _ => None,
-    }
+    let field = GestureField::from_key(key)?;
+    Some((field.name(), field.title()))
 }
 
 pub(in crate::fresh) fn handles(key: &str) -> bool {
@@ -100,21 +100,9 @@ fn raw(snapshot: &IslandSnapshot) -> Result<&Json, IslandError> {
 }
 
 fn binding<'a>(snapshot: &'a IslandSnapshot, key: &str) -> Result<Option<&'a str>, IslandError> {
-    let (name, _) = trigger(key).ok_or(IslandError::Invalid)?;
-    let saved = raw(snapshot)?.get("gestures").and_then(|part| part.get(name));
-    let shown = &snapshot.shown.gestures;
-    let action = match name {
-        "double_click" => &shown.double_click,
-        "middle_click" => &shown.middle_click,
-        "wheel_up" => &shown.wheel_up,
-        "wheel_down" => &shown.wheel_down,
-        _ => return Err(IslandError::Invalid),
-    };
-    match saved {
-        None if *action == Gesture::Nothing => Ok(None),
-        Some(Json::String(value)) if *value == action.name() => Ok(Some(value)),
-        _ => Err(IslandError::Invalid),
-    }
+    GestureField::from_key(key).ok_or(IslandError::Invalid)?.binding(snapshot).map_err(|reason| {
+        if reason == GestureValue::Unreadable { IslandError::Unavailable } else { IslandError::Invalid }
+    })
 }
 
 fn plan(
@@ -152,13 +140,12 @@ impl FreshSettings {
     }
 
     fn choose_gesture(
-        &mut self, row: &Row, target: SharedString,
+        &mut self, row: &Row, change: Change,
         window: &mut Window, cx: &mut Context<Self>,
     ) {
         if !self.shows_gesture(&row.key) || row.visit != self.topics.gestures.visit {
             return;
         }
-        let change = Change::Set(target);
         if row.revision != self.topics.gestures.revision.get()
             || !self.known.gestures.as_ref().is_some_and(|now| Arc::ptr_eq(now, &row.snapshot))
         {
@@ -171,7 +158,7 @@ impl FreshSettings {
         &mut self, key: SharedString, usual: &Value, window: &mut Window, cx: &mut Context<Self>,
     ) {
         let (Value::Text(target), true) = (usual, self.shows_gesture(&key)) else { return };
-        let change = Change::Set(target.clone());
+        let change = Change::Restore(target.clone());
         let Some(snapshot) = self.known.gestures.clone() else {
             return self.gesture_problem(&key, &change, IslandError::Unavailable, cx);
         };
@@ -188,7 +175,7 @@ impl FreshSettings {
         let prepare = || {
             let before = binding(snapshot, &key)?;
             let edit = match &change {
-                Change::Set(target) => {
+                Change::Set(target) | Change::Restore(target) => {
                     if before.unwrap_or("none") == target.as_ref() {
                         return Ok(None);
                     }
@@ -205,59 +192,66 @@ impl FreshSettings {
             Ok(None) => return,
             Err(error) => return self.gesture_problem(&key, &change, error, cx),
         };
+        let Some(field) = GestureField::from_key(&key) else { return };
+        let record = change.record(field, before.as_deref());
+        let save = self.issues.as_ref().map(|review| review.begin_gesture(record));
+        let id = save.as_ref().map(|request| request.id());
         self.changes += 1;
         let serial = self.changes;
         let visit = self.topics.gestures.visit;
         self.topics.gestures.pending.insert(key.clone(), serial);
-        let request = Request { key, before, change, serial, visit, batch: self.topics.batch };
+        let request = Request { id, record, key, before, change, serial, visit, batch: self.topics.batch };
         self.problem = None;
         self.fill(window, cx);
         cx.notify();
         self.save(
-            move |source| {
-                let result = source.edit_island(&edit);
-                let snapshot = source.island_snapshot();
-                let verified = result.and_then(|_| {
-                    if edit.current(raw(&snapshot)?) { Ok(()) } else { Err(IslandError::Conflict) }
-                });
-                (verified, snapshot)
-            },
-            move |this, (result, snapshot), window, cx| {
-                this.gesture_reply(request, result, snapshot, window, cx);
+            move |source| request.write(source, save, edit),
+            move |this, (request, stage, snapshot), window, cx| {
+                this.gesture_reply(request, stage, snapshot, window, cx);
             },
             window, cx,
         );
     }
 
     fn gesture_reply(
-        &mut self, request: Request, result: Result<(), IslandError>, snapshot: IslandSnapshot,
+        &mut self, request: Request, stage: GestureStage, snapshot: IslandSnapshot,
         window: &mut Window, cx: &mut Context<Self>,
     ) {
-        let Request { key, change, before, serial, visit, batch } = request;
+        let Request { key, change, before, serial, visit, batch, id, record } = request;
         let state = &mut self.topics.gestures;
         if state.pending.get(&key) != Some(&serial) {
             return;
         }
         state.pending.remove(&key);
-        if state.visit != visit || !self.shows_gesture(&key) {
-            self.reload(cx);
+        let stale = id.as_ref().is_some_and(|id| self.issues.as_ref().is_none_or(|log| !log.owns_gesture(id, record)));
+        let same_visit = state.visit == visit;
+        if !stale {
+            self.adopt_gestures(snapshot);
+        }
+        if self.shows_gesture(&key) {
+            self.fill(window, cx);
+            self.panels.look_again(cx);
+        }
+        if !same_visit || stale || !self.shows_gesture(&key) {
             cx.notify();
             return;
         }
-        let result = result.and_then(|()| {
-            if binding(&snapshot, &key)? == change.target() { Ok(()) } else { Err(IslandError::Conflict) }
-        });
-        if raw(&snapshot).is_ok() {
-            self.known.island.gestures.clone_from(&snapshot.shown.gestures);
+        if stage != GestureStage::Written {
+            if matches!(change, Change::Undo(..)) && !matches!(stage, GestureStage::Rejected | GestureStage::Unchanged) {
+                self.forget_change(&key);
+            }
+            self.gesture_result(record, stage, cx);
+            return;
         }
-        self.known.gestures = Some(Arc::new(snapshot));
-        self.fill(window, cx);
-        self.panels.look_again(cx);
-        match (result, change) {
-            (Err(error), change) => self.gesture_problem(&key, &change, error, cx),
-            (Ok(()), Change::Undo(saved, target)) => self.gesture_undone(&key, saved.request, target),
-            (Ok(()), Change::Set(target)) => {
+        match change {
+            Change::Undo(saved, target) => self.gesture_undone(&key, saved.request, target),
+            Change::Set(target) | Change::Restore(target) => {
                 let title = editor::title(&key, Theme::of(cx).lang);
+                if record.before == GestureValue::Plugin || record.target == GestureValue::Plugin {
+                    self.forget_change(&key);
+                    self.gesture_result(record, stage, cx);
+                    return;
+                }
                 self.remember(key, title, Some(Before::Gesture(before)), cx);
                 if let Some(done) = &mut self.topics.done {
                     done.gesture = Some(Saved { request: serial, after: target });
