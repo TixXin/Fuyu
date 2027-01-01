@@ -9,7 +9,7 @@ pub use snapshot::{SwitchReason, SwitchSnapshot};
 
 use std::sync::Arc;
 
-use crate::{hunt::Hunt, kernel::Kernel, ledger::Undo, lock, roster::Why, shared::Shared, unit::Msg};
+use crate::{hunt::Hunt, kernel::Kernel, ledger::Undo, lock, roster::Why, shared::{Book, Shared}, unit::Msg};
 
 impl Shared {
     pub(crate) async fn turn_off(&self, id: &Arc<str>, why: Why) -> Result<(), String> {
@@ -26,15 +26,27 @@ impl Shared {
     }
 
     pub(crate) async fn turn_off_locked(&self, id: &Arc<str>, why: Why) -> Result<(), String> {
+        self.turn_off_if_locked(id, why, |_| true).await.map(drop)
+    }
+
+    pub(crate) async fn turn_off_if_locked(
+        &self, id: &Arc<str>, why: Why, current: impl FnOnce(&Book) -> bool,
+    ) -> Result<bool, String> {
         let undo = Undo::after(Some(&why));
-        let there = lock(&self.book).roster.change(|roster| roster.turn_off(id, why.clone()));
+        let there = {
+            let mut book = lock(&self.book);
+            if !current(&book) {
+                return Ok(false);
+            }
+            book.roster.change(|roster| roster.turn_off(id, why.clone()))
+        };
         if !there.map_err(|error| error.to_string())? {
             return Err(format!("{id} is not installed"));
         }
         let released = self.ask_unit(id, |done| Msg::Off { why: Some(why), done }).await?;
         self.put_back(Some(id), undo).await;
         self.holder_changed();
-        released
+        released.map(|()| true)
     }
 }
 

@@ -1,3 +1,4 @@
+mod owner;
 mod resume;
 
 use std::{
@@ -47,6 +48,7 @@ impl Written for Saved {
 pub(crate) struct Hunting {
     paper: Paper,
     now: Option<Hunt>,
+    owners: BTreeMap<String, owner::Owner>,
     pauses: BTreeMap<Arc<str>, Arc<resume::Pause>>,
     restored: BTreeMap<String, Entry>,
 }
@@ -55,8 +57,8 @@ impl Hunting {
     pub fn load(path: PathBuf) -> (Self, Loaded) {
         let (paper, saved, loaded) = Paper::open::<Saved>(path.clone());
         let now = saved.hunt;
-        let restored = now.as_ref().map(|hunt| resume::restored(&path, hunt)).unwrap_or_default();
-        (Self { paper, now, pauses: BTreeMap::new(), restored }, loaded)
+        let (restored, owners) = now.as_ref().map(|hunt| resume::restored(&path, hunt)).unwrap_or_default();
+        (Self { paper, now, owners, pauses: BTreeMap::new(), restored }, loaded)
     }
 
     fn set(&mut self, next: Option<Hunt>) -> Result<(), String> {
@@ -64,6 +66,9 @@ impl Hunting {
         let bytes = serde_json::to_vec_pretty(&saved).map_err(|error| error.to_string())?;
         self.paper.save(&bytes).map_err(|error| error.to_string())?;
         self.now = saved.hunt;
+        if self.now.is_none() {
+            self.owners.clear();
+        }
         Ok(())
     }
 
@@ -81,7 +86,7 @@ impl Hunt {
         }
     }
 
-    fn answered(self, still_bad: bool, there: impl Fn(&str) -> bool) -> Verdict {
+    fn answered(self, still_bad: bool) -> Verdict {
         let first = self.paused.len() == self.suspects.len();
         if first && still_bad {
             return Verdict::NoPlugin;
@@ -90,7 +95,6 @@ impl Hunt {
             .suspects
             .into_iter()
             .filter(|id| first || self.paused.contains(id) != still_bad)
-            .filter(|id| there(id))
             .collect();
         match left.len() {
             0 => Verdict::NoPlugin,
@@ -106,26 +110,23 @@ impl Hunt {
 
 impl Shared {
     async fn pause_one(&self, id: &Arc<str>) -> Result<(), String> {
-        let (unit, package) = {
+        let gate = {
             let mut book = lock(&self.book);
-            let Some(entry) = book.roster.plugins.get(&**id).filter(|e| e.off.is_none()) else {
-                return Ok(());
-            };
-            let Some(unit) = book.units.get(id).cloned() else {
-                let entry = entry.clone();
+            let Some(owner) = book.hunting.owners.get(&**id) else { return Ok(()) };
+            if !book.units.contains_key(id) && owner.current(self, &book, id) {
+                let entry = book.roster.plugins[&**id].clone();
                 book.hunting.restored.insert(id.to_string(), entry);
                 book.roster.paused.insert(id.to_string());
                 return Ok(());
-            };
-            let Some(package) = book.packages.get(id) else { return Ok(()) };
-            (unit, Arc::downgrade(package))
+            }
+            owner.gate()
         };
-        let _one_at_a_time = unit.gate.lock_owned().await;
+        let Some(gate) = gate else { return Ok(()) };
+        let _one_at_a_time = self.hunt_gate(id, &gate).await?;
         {
             let book = lock(&self.book);
-            if !book.units.get(id).is_some_and(|now| now.tx.same_channel(&unit.tx))
-                || !book.roster.plugins.get(&**id).is_some_and(|e| e.off.is_none() && e.updating.is_none())
-                || !book.packages.get(id).is_some_and(|now| package.ptr_eq(&Arc::downgrade(now)))
+            let Some(unit) = book.units.get(id) else { return Ok(()) };
+            if !book.hunting.owners.get(&**id).is_some_and(|owner| owner.current(self, &book, id))
                 || (matches!(*lock(&unit.status), Status::Broken { .. })
                     && !book.roster.missing_runtime.contains(&**id))
             {
@@ -143,7 +144,7 @@ impl Shared {
             let before = &book.roster.paused;
             let mut next: BTreeSet<String> = paused.iter().cloned().collect();
             for (id, entry) in &book.roster.plugins {
-                if (entry.updating.is_some() && before.contains(id)) || resume::safe_paused(which, entry) {
+                if before.contains(id) && (entry.updating.is_some() || resume::safe_paused(which, entry)) {
                     next.insert(id.clone());
                 }
             }
@@ -169,24 +170,55 @@ impl Shared {
         result
     }
 
+    async fn finish_hunt(self: &Arc<Self>) -> Result<(), String> {
+        lock(&self.book).hunting.set(None)?;
+        self.pause_only(&[]).await
+    }
+
+    async fn changed_hunt<T>(self: &Arc<Self>) -> Result<T, String> {
+        match self.finish_hunt().await {
+            Ok(()) => Err(owner::CHANGED.into()),
+            Err(error) => Err(format!("{} {error}", owner::CHANGED)),
+        }
+    }
+
+    async fn apply_step(self: &Arc<Self>, hunt: &Hunt) -> Result<(), String> {
+        self.pause_only(&hunt.paused).await?;
+        if !lock(&self.book).hunt_current(self) {
+            return self.changed_hunt().await;
+        }
+        Ok(())
+    }
+
     async fn answer_hunt(self: &Arc<Self>, still_bad: bool) -> Result<Verdict, String> {
         let _one_at_a_time = self.hunting.lock().await;
         let verdict = {
-            let book = lock(&self.book);
+            let mut book = lock(&self.book);
             let hunt = book.hunting.now().cloned().ok_or("nothing is being searched")?;
-            hunt.answered(still_bad, |id| book.roster.plugins.contains_key(id))
+            book.bind_hunt();
+            let verdict = hunt.answered(still_bad);
+            if matches!(verdict, Verdict::Found(_)) || book.hunt_current(self) {
+                if let Verdict::Again(next) = &verdict {
+                    book.hunting.set(Some(next.clone()))?;
+                }
+                Some(verdict)
+            } else {
+                None
+            }
         };
-        if let Verdict::Found(id) = &verdict {
-            let detail = "it was found while searching for the plugin that makes trouble".into();
-            self.turn_off(&Arc::from(id.as_str()), Why::Faults { detail }).await?;
-        }
-        lock(&self.book).hunting.set(match &verdict {
-            Verdict::Again(next) => Some(next.clone()),
-            _ => None,
-        })?;
+        let Some(verdict) = verdict else { return self.changed_hunt().await };
         match &verdict {
-            Verdict::Again(next) => self.pause_only(&next.paused).await?,
-            Verdict::NoPlugin | Verdict::Found(_) => self.pause_only(&[]).await?,
+            Verdict::Again(next) => self.apply_step(next).await?,
+            Verdict::NoPlugin => self.finish_hunt().await?,
+            Verdict::Found(id) => {
+                let Some(live) = self.stop_found(&Arc::from(id.as_str())).await? else {
+                    return self.changed_hunt().await;
+                };
+                self.finish_hunt().await?;
+                if !self.still_found(id, &live) {
+                    return Err(owner::CHANGED.into());
+                }
+            }
         }
         Ok(verdict)
     }
@@ -218,10 +250,10 @@ impl Kernel {
                     return Err("no plugin is on".into());
                 }
                 let hunt = Hunt::begin(suspects);
-                book.hunting.set(Some(hunt.clone()))?;
+                book.start_hunt(&hunt)?;
                 hunt
             };
-            shared.pause_only(&hunt.paused).await?;
+            shared.apply_step(&hunt).await?;
             Ok(hunt)
         })
         .await
@@ -235,8 +267,7 @@ impl Kernel {
     pub async fn end_hunt(&self) -> Result<(), String> {
         self.steadily(|shared| async move {
             let _one_at_a_time = shared.hunting.lock().await;
-            lock(&shared.book).hunting.set(None)?;
-            shared.pause_only(&[]).await
+            shared.finish_hunt().await
         })
         .await
     }
@@ -253,7 +284,7 @@ mod tests {
         loop {
             let step = hunt.step;
             let still = bad.as_ref().is_none_or(|bad| !hunt.paused.contains(bad));
-            match hunt.answered(still, |_| true) {
+            match hunt.answered(still) {
                 Verdict::Again(next) => hunt = next,
                 verdict => return (verdict, step),
             }
