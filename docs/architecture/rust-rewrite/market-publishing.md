@@ -111,7 +111,22 @@ node scripts/next/market.mjs revoke --out <市场目录> --revocation-key <撤�
     '
 ```
 
-以后出插件新版本：改 `plugin.toml` 的版本号，编好，跑 `build`，传包（连同 `packages/` 里的预览图），放目录。改了数据格式的版本，在 `--release` 的文件里写 `"changesData": true`，它不会被当成急修自动装上。
+## 官方插件怎么上架
+
+不在自己电脑上打包，走 `fuyu-plugins` 的流水线：它从浮屿受保护的 `main` 取源码，在断网的容器里编，再用目录钥匙签。不用作者签名，凭据是提交在 `main` 里，投稿检查和发布时各查一次。
+
+1. 改插件 `Cargo.toml` 的 `version`，合进浮屿的 `main`。同一个版本号不能换内容。
+2. 在 `fuyu-plugins` 里写投稿文件，更新说明放进一个 JSON（`"*"` 是通用的，`"@fuyu/名字"` 单独写，都要 `zh-CN` 和 `en`）：
+
+```bash
+node scripts/v4/official.mjs --fuyu <浮屿仓库> --commit <main 上的提交> --notes <说明.json> agents agent-claude
+```
+
+3. 开 PR。检查会把每个插件真编一遍，再用一次性钥匙排一遍目录。全绿后由维护者合入，合入就自动签名、发包、更新目录。
+4. 主程序的清单或打包脚本有新写法时，先把 `market/v4/tools.json` 的提交换新。
+
+改了数据格式的版本要写 `changesData`，这条路还没接上，用到时先补。主插件要连同清单里 `parts` 的子插件一起上架，不然带装时缺。
+
 
 要撤下一个版本：在有撤下钥匙的机器上跑 `revoke`，把 `revoked.v4.json` 和 `.sig` 放上去，再让 CI 重签一次目录。用户那边最晚 6 小时停掉它。
 
@@ -121,5 +136,5 @@ node scripts/next/market.mjs revoke --out <市场目录> --revocation-key <撤�
 
 - 动作、推荐套装、主题还没进新目录。
 - 首批官方插件还没上架。首次启动时挑插件、从市场下的流程已经写好（`src/fuyu/app/fuyu/src/app/first.rs`，名单在 `packaging/first.json`），市场有插件之前下不到东西。
-- 别人做的插件走另一条流水线（投稿检查、从源码编、审核），12-28 已合进 `fuyu-plugins`，还没开放投稿，见[别人做的插件怎么上架](market-third-party.md)。这里的 `build` 只收官方插件。
+- 别人做的插件走另一条流水线（投稿检查、从源码编、审核），12-28 已合进 `fuyu-plugins`，还没开放投稿，见[别人做的插件怎么上架](market-third-party.md)。本页的 `build` 只在本机试的时候用。
 - 撤下插件时列出「它动过什么、建议换哪几把密码」没做，现在只写撤下的理由。
