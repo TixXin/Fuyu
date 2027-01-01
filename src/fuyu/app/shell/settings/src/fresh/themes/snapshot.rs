@@ -49,9 +49,8 @@ impl Dress {
         match self {
             Self::Colors(preset) => {
                 look.wear(preset);
-                if let Some((face, _)) = self.style() {
+                if look.font.is_none() && let Some((face, _)) = self.style() {
                     look.face = face;
-                    look.font = None;
                 }
             }
             Self::Material(material) => look.put_on(material),
@@ -120,8 +119,10 @@ impl ThemeSnapshot {
 
     pub(crate) fn wears(&self, dress: Dress) -> bool {
         match dress {
-            Dress::Colors(preset) => self.look.wears(preset) && self.look.font.is_none()
-                && dress.style() == Some((self.look.face, self.radius)),
+            Dress::Colors(preset) => self.look.wears(preset)
+                && dress.style().is_some_and(|(face, radius)| {
+                    self.radius == radius && (self.look.font.is_some() || self.look.face == face)
+                }),
             Dress::Material(material) => self.look.material() == material,
             Dress::Fade(preset) => self.look.fades_like(preset),
         }
@@ -151,14 +152,25 @@ impl ThemeSnapshot {
         }
         let before = json!(self.look);
         let proposed = json!(look);
+        let defaults = json!(LookSettings::default());
+        let default_radius = IslandSettings::default().corner_radius;
         for &key in dress.keys() {
             if key == RADIUS {
                 let (_, radius) = dress.style().ok_or(InvalidPreset)?;
                 if radius != self.radius {
-                    target.insert(key.to_owned(), json!(radius));
+                    if radius == default_radius {
+                        target.remove(key);
+                    } else {
+                        target.insert(key.to_owned(), json!(radius));
+                    }
                 }
             } else if before.get(key) != proposed.get(key) {
-                target.insert(key.to_owned(), proposed.get(key).ok_or(InvalidPreset)?.clone());
+                let value = proposed.get(key).ok_or(InvalidPreset)?;
+                if defaults.get(key) == Some(value) {
+                    target.remove(key);
+                } else {
+                    target.insert(key.to_owned(), value.clone());
+                }
             }
         }
         Ok(target)

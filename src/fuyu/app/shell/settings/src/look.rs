@@ -121,10 +121,12 @@ fn font(face: Face, now: Option<&str>, fonts: &[String], lang: Lang) -> Control 
     let faces = offered.map(|(_, (id, zh, en))| Opt::new(*id, say((zh, en), lang)));
     let chosen = FACES.iter().find(|(one, _)| *one == face);
     let usual = Opt::new("", say(("自带的字体", "The usual font"), lang));
-    let lost = now.filter(|now| !fonts.iter().any(|font| font == now));
+    let now = now.filter(|name| !name.trim().is_empty());
+    let installed = fonts.iter().map(String::as_str).filter(|font| usable_font(font));
+    let lost = now.filter(|now| !installed.clone().any(|font| font == *now));
     let named = lost
         .into_iter()
-        .chain(fonts.iter().map(String::as_str))
+        .chain(installed)
         .map(|font| Opt::new(font.to_owned(), font.to_owned()));
     Control::Select {
         options: std::iter::once(usual).chain(faces).chain(named).collect(),
@@ -444,7 +446,15 @@ pub fn store(settings: &mut LookSettings, key: &str, value: &Value) -> bool {
     true
 }
 
+fn usable_font(font: &str) -> bool {
+    !font.is_empty()
+        && !font.starts_with(['@', '.'])
+        && !font.starts_with(FACE)
+        && font.trim() == font
+        && !font.contains(char::is_control)
+}
+
 pub fn listed(mut fonts: Vec<String>) -> Vec<String> {
-    fonts.retain(|font| !font.starts_with(['@', '.']));
+    fonts.retain(|font| usable_font(font));
     with_latin_letters(fonts)
 }

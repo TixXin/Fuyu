@@ -134,3 +134,75 @@ fn write(
         Ok(Ok(created))
     }).map_err(|_| WriteFailed)?
 }
+
+#[cfg(test)]
+mod tests {
+    use app_shell_core::settings::{Face, PRESETS};
+    use serde_json::json;
+
+    use super::*;
+    use crate::Source;
+
+    fn preset(id: &str) -> Dress {
+        Dress::Colors(PRESETS.iter().find(|preset| preset.id == id).expect("preset"))
+    }
+
+    fn setup(look: Value) -> (tempfile::TempDir, Preferences, Desk) {
+        let home = tempfile::tempdir().unwrap();
+        let kept = Preferences::open(home.path().join("settings.json")).0;
+        kept.set(LOOK, &look).unwrap();
+        let desk = Desk::new(kept.clone());
+        (home, kept, desk)
+    }
+
+    #[test]
+    fn switching_themes_keeps_a_chosen_font_and_clears_default_keys() {
+        let (_home, kept, desk) = setup(json!({"font": "Alimama FangYuanTi VF"}));
+        let initial = desk.read_theme().unwrap();
+        assert!(initial.wears(preset("obsidian")));
+        let paper = desk.edit_theme(initial.request(preset("paper")));
+        let Ok(ThemeSave::Saved(undo_paper)) = paper.result else { panic!("save paper") };
+        let after_paper = paper.latest.unwrap();
+        assert!(after_paper.wears(preset("paper")));
+        assert_eq!(kept.get::<Value>(LOOK).unwrap().unwrap()["font"], json!("Alimama FangYuanTi VF"));
+        assert!(kept.get::<Value>(LOOK).unwrap().unwrap().get("face").is_none());
+
+        let obsidian = desk.edit_theme(after_paper.request(preset("obsidian")));
+        let Ok(ThemeSave::Saved(undo_obsidian)) = obsidian.result else { panic!("save obsidian") };
+        assert!(obsidian.latest.unwrap().wears(preset("obsidian")));
+        assert_eq!(kept.get::<Value>(LOOK).unwrap(), Some(json!({"font": "Alimama FangYuanTi VF"})));
+        assert_eq!(kept.get::<Value>(ISLAND).unwrap(), Some(json!({})));
+        let look = desk.read_look().unwrap();
+        assert_eq!(look.settings().font.as_deref(), Some("Alimama FangYuanTi VF"));
+        assert_eq!(look.is_explicit("look/shade"), Ok(false));
+        assert_eq!(look.is_explicit("look/base"), Ok(false));
+        assert_eq!(look.is_explicit("look/accent"), Ok(false));
+
+        assert!(matches!(undo_obsidian.undo().result, Ok(ThemeSave::Undone)));
+        assert_eq!(kept.get::<Value>(LOOK).unwrap().unwrap()["font"], json!("Alimama FangYuanTi VF"));
+        assert!(matches!(undo_paper.undo().result, Ok(ThemeSave::Undone)));
+        assert_eq!(kept.get::<Value>(LOOK).unwrap(), Some(json!({"font": "Alimama FangYuanTi VF"})));
+    }
+
+    #[test]
+    fn switching_to_a_default_face_theme_removes_face_instead_of_writing_explicit_defaults() {
+        let (_home, kept, desk) = setup(json!({}));
+        let initial = desk.read_theme().unwrap();
+        let paper = desk.edit_theme(initial.request(preset("paper")));
+        let Ok(ThemeSave::Saved(_)) = paper.result else { panic!("save paper") };
+        let after_paper = paper.latest.unwrap();
+        assert_eq!(desk.read_look().unwrap().settings().face, Face::Serif);
+
+        let obsidian = desk.edit_theme(after_paper.request(preset("obsidian")));
+        let Ok(ThemeSave::Saved(undo)) = obsidian.result else { panic!("save obsidian") };
+        assert!(obsidian.latest.unwrap().wears(preset("obsidian")));
+        let stored_look = kept.get::<Value>(LOOK).unwrap().unwrap();
+        assert_eq!(stored_look, json!({}));
+        let look = desk.read_look().unwrap();
+        assert_eq!(look.settings().face, Face::Usual);
+        assert_eq!(look.is_explicit("look/font"), Ok(false));
+
+        assert!(matches!(undo.undo().result, Ok(ThemeSave::Undone)));
+        assert_eq!(desk.read_look().unwrap().settings().face, Face::Serif);
+    }
+}
