@@ -77,7 +77,24 @@ pub(crate) fn owner(area: Pixels, displays: &[Display]) -> Option<usize> {
 }
 
 pub(crate) fn nearest(area: Pixels, displays: &[Display]) -> Option<usize> {
-    owner(area, displays).or_else(|| (0..displays.len()).min_by_key(|at| displays[*at].area.distance(area.middle())))
+    let middle = area.middle();
+    let mut home = None;
+    let mut largest = 0;
+    let mut closest = i64::MAX;
+    for (at, display) in displays.iter().enumerate() {
+        let shared = display.area.shared_area(&area);
+        if shared > 0 && shared >= largest {
+            largest = shared;
+            home = Some(at);
+        } else if largest == 0 {
+            let distance = display.area.distance(middle);
+            if distance < closest {
+                closest = distance;
+                home = Some(at);
+            }
+        }
+    }
+    home
 }
 
 fn placed<'a>(windows: &'a [Shown], displays: &[Display]) -> Vec<(&'a Shown, usize)> {
