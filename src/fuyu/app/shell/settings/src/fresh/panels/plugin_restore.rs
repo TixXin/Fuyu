@@ -25,6 +25,7 @@ pub(super) struct Restore {
     read: u64,
     operation: usize,
     layer: RefCell<Option<WeakFocusHandle>>,
+    details: Option<gpui::Entity<tail::Details>>,
     held: BTreeMap<String, Word>,
     rows: HashMap<SharedString, Result<Rc<Row>, Word>>,
     run: Option<Batch>,
@@ -35,7 +36,7 @@ pub(super) struct Restore {
 #[derive(Default)]
 struct Past {
     host: Vec<(SharedString, Before)>,
-    plugins: Vec<Rc<Row>>,
+    plugins: Vec<Target>,
     latest: Latest,
 }
 
@@ -45,16 +46,33 @@ impl Past {
     }
 
     fn check(&mut self, known: &Known, read: u64, report: &mut Report) {
-        self.plugins.retain(|row| {
+        self.plugins.retain(|target| {
+            let row = &target.row;
             let valid = self.latest.get(row.plugin()).is_some_and(|latest| row.current(known, read, latest));
             if !valid {
                 report.expired += 1;
-                report.issues.push((row.id.clone(), Word::SidebarChanged));
+                report.issues.push(Issue {
+                    id: row.id.clone(), label: target.label.clone(),
+                    status: Word::RestoreExpired, reason: Word::SidebarChanged,
+                });
             }
             valid
         });
-        self.latest.retain(|plugin, _| self.plugins.iter().any(|row| row.plugin() == plugin));
+        self.latest.retain(|plugin, _| self.plugins.iter().any(|target| target.row.plugin() == plugin));
     }
+}
+
+#[derive(Clone)]
+struct Target {
+    row: Rc<Row>,
+    label: Option<Rc<tail::Label>>,
+}
+
+struct Issue {
+    id: SharedString,
+    label: Option<Rc<tail::Label>>,
+    status: Word,
+    reason: Word,
 }
 
 #[derive(Default)]
@@ -64,29 +82,33 @@ struct Report {
     skipped: usize,
     unconfirmed: usize,
     expired: usize,
-    issues: Vec<(SharedString, Word)>,
+    issues: Vec<Issue>,
 }
 
 impl Report {
     fn miss(&mut self, id: SharedString, trouble: Trouble) {
-        let why = match trouble {
+        self.record(id, None, trouble);
+    }
+
+    fn record(&mut self, id: SharedString, label: Option<Rc<tail::Label>>, trouble: Trouble) {
+        let (status, reason) = match trouble {
             Trouble::Skip(reason) => {
                 self.skipped += 1;
-                reason
+                (Word::RestoreMissed, reason)
             }
             Trouble::Unconfirmed => {
                 self.unconfirmed += 1;
-                Word::SidebarCheck
+                (Word::RestoreUnconfirmed, Word::SidebarCheck)
             }
         };
-        self.issues.push((id, why));
+        self.issues.push(Issue { id, label, status, reason });
     }
 }
 
 #[derive(Default)]
 struct Batch {
     read: u64,
-    queue: VecDeque<Rc<Row>>,
+    queue: VecDeque<Target>,
     sending: bool,
     host: Vec<(SharedString, Vec<Change>)>,
     back: Vec<(SharedString, Before)>,
@@ -95,12 +117,12 @@ struct Batch {
 }
 
 impl Batch {
-    fn miss(&mut self, row: Rc<Row>, trouble: Trouble) {
-        self.report.miss(row.id.clone(), trouble);
+    fn miss(&mut self, target: Target, trouble: Trouble) {
+        self.report.record(target.row.id.clone(), target.label.clone(), trouble);
         if self.report.undo && matches!(trouble, Trouble::Skip(
             Word::SavingSetting | Word::PluginEditBusy | Word::PluginEditDraft
         )) {
-            self.saved.plugins.push(row);
+            self.saved.plugins.push(target);
         }
     }
 }
@@ -173,6 +195,7 @@ impl Restore {
         self.operation += 1;
         self.run = None;
         *self.layer.get_mut() = None;
+        self.details = None;
         self.past = Past::default();
         self.report = Report::default();
     }
@@ -206,17 +229,18 @@ impl Panels {
 }
 
 impl FreshSettings {
-    fn collect_sidebar(&self, batch: &mut Batch, row: Rc<Row>) {
+    fn collect_sidebar(&self, batch: &mut Batch, target: Target) {
+        let row = &target.row;
         let undo = batch.report.undo;
         let latest = batch.saved.latest.get(row.plugin());
         let checked = if undo && latest.is_none() || !undo && !self.panels.listed(&row.id) {
             Err(Word::SidebarChanged)
         } else {
-            self.check_sidebar(&row, latest, undo)
+            self.check_sidebar(row, latest, undo)
         };
         match checked {
-            Ok(()) => batch.queue.push_back(row),
-            Err(why) => batch.miss(row, Trouble::Skip(why)),
+            Ok(()) => batch.queue.push_back(target),
+            Err(why) => batch.miss(target, Trouble::Skip(why)),
         }
     }
 
@@ -232,7 +256,10 @@ impl FreshSettings {
                 batch.report.miss(id, Trouble::Skip(Word::SidebarChanged));
             } else if plugin(&id).is_some() {
                 match restore.rows.get(&id) {
-                    Some(Ok(row)) => self.collect_sidebar(&mut batch, row.clone()),
+                    Some(Ok(row)) => {
+                        let label = tail::Label::capture(&self.known, &id, restore.read);
+                        self.collect_sidebar(&mut batch, Target { row: row.clone(), label });
+                    }
                     _ => {
                         let reason = restore.blocked(&id).unwrap_or(Word::SidebarUnknown);
                         batch.report.miss(id, Trouble::Skip(reason));
@@ -275,6 +302,7 @@ impl FreshSettings {
     fn start_restore(&mut self, batch: Batch, window: &mut Window, cx: &mut Context<Self>) {
         self.panels.restore.revision += 1;
         self.panels.restore.operation += 1;
+        self.panels.restore.details = None;
         if batch.queue.is_empty() {
             self.finish_restore(batch, window, cx);
         } else {
@@ -306,22 +334,23 @@ impl FreshSettings {
             return;
         }
         let Some(mut batch) = self.panels.restore.run.take() else { return };
-        while let Some(row) = batch.queue.pop_front() {
+        while let Some(target) = batch.queue.pop_front() {
+            let row = &target.row;
             let undo = batch.report.undo;
             if !undo && !self.panels.listed(&row.id) {
-                batch.report.miss(row.id.clone(), Trouble::Skip(Word::SidebarDisabled));
+                batch.miss(target, Trouble::Skip(Word::SidebarDisabled));
                 continue;
             }
             let latest = batch.saved.latest.get(row.plugin());
             let operation = self.panels.restore.operation;
-            let sent = row.clone();
-            let result = self.save_sidebar(&row, latest, undo, move |this, result, window, cx| {
+            let sent = target.clone();
+            let result = self.save_sidebar(row, latest, undo, move |this, result, window, cx| {
                 if this.panels.restore.operation != operation { return; }
                 let Some(mut batch) = this.panels.restore.run.take() else { return };
                 batch.sending = false;
                 match result {
                     Ok(snapshot) => {
-                        batch.saved.latest.insert(sent.plugin().to_owned(), snapshot);
+                        batch.saved.latest.insert(sent.row.plugin().to_owned(), snapshot);
                         if !undo { batch.saved.plugins.push(sent); }
                         batch.report.done += 1;
                     }
@@ -336,7 +365,7 @@ impl FreshSettings {
                 }
             }, window, cx);
             match result {
-                Err(why) => batch.miss(row, Trouble::Skip(why)),
+                Err(why) => batch.miss(target, Trouble::Skip(why)),
                 Ok(()) => {
                     batch.sending = true;
                     self.panels.restore.run = Some(batch);
