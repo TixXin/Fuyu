@@ -1,9 +1,9 @@
 use std::{ffi::c_void, ptr::NonNull};
 
-use objc2::{MainThreadMarker, available};
+use objc2::{MainThreadMarker, available, msg_send};
 use objc2_app_kit::{NSEvent, NSScreen};
 use objc2_core_foundation::{CFRetained, CFUUID, CGPoint, CGRect};
-use objc2_foundation::{NSPoint, NSRect};
+use objc2_foundation::{NSPoint, NSRect, ns_string};
 
 use crate::{
     rules::mac::{from_cocoa_point, from_cocoa_rect, from_quartz_point, from_quartz_rect, notch_from_areas},
@@ -64,6 +64,11 @@ fn name(display: u32) -> String {
     written.map_or_else(|| format!("display-{display}"), |written| written.to_string())
 }
 
+fn display(screen: &NSScreen) -> u32 {
+    let number = screen.deviceDescription().objectForKey(ns_string!("NSScreenNumber"));
+    number.map_or(0, |number| unsafe { msg_send![&*number, unsignedIntValue] })
+}
+
 fn notch(screen: &NSScreen, area: Pixels) -> Option<Pixels> {
     if !available!(macos = 12.0) {
         return None;
@@ -103,7 +108,7 @@ pub(super) fn screens_with_ground(marker: MainThreadMarker) -> (Vec<Screen>, f64
     let read = |(at, screen): (usize, objc2::rc::Retained<NSScreen>)| {
         let area = from_system(screen.frame(), ground);
         Screen {
-            id: name(screen.CGDirectDisplayID()),
+            id: name(display(&screen)),
             area,
             work: from_system(screen.visibleFrame(), ground),
             scale: 1.0,
