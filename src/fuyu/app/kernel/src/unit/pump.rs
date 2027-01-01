@@ -347,10 +347,8 @@ impl Unit {
         let open = self.open();
         let by_user = self.for_the_user();
         let mut texts: Vec<String> = Vec::new();
-        let mut expiries = Vec::new();
-        let mut actions = Vec::new();
-        let mut bodies = Vec::new();
-        let mut pages = Vec::new();
+        let (mut expiries, mut notices) = (Vec::new(), Vec::new());
+        let (mut actions, mut bodies, mut pages) = (Vec::new(), Vec::new(), Vec::new());
         let mut size = 0;
         let mut turn = Turn { events: Vec::new() };
         if open && std::mem::take(&mut self.news) {
@@ -359,12 +357,13 @@ impl Unit {
         let mut kept = std::collections::VecDeque::new();
         let isolated = turn.events.first().is_some_and(|receipt| receipt.retry);
         while let Some(queued) = self.queue.pop_front() {
+            if matches!(&queued, Queued::BannerNotice(n) if !self.owns_banner_notice(n)) { continue; }
             if isolated || texts.len() >= MESSAGES || size >= BATCH {
                 kept.push_back(queued);
                 break;
             }
             if !open && matches!(queued, Queued::LineExpired(_)) { continue; }
-            if !open && !matches!(queued, Queued::Raw(_)) {
+            if !open && !matches!(queued, Queued::Raw(_) | Queued::BannerNotice(_)) {
                 kept.push_back(queued);
                 continue;
             }
@@ -463,6 +462,8 @@ impl Unit {
             }
             if let Some((_, Queued::LineExpired(expiry))) = request {
                 expiries.push((texts.len(), expiry));
+            } else if let Some((_, Queued::BannerNotice(notice))) = request {
+                notices.push((texts.len(), notice));
             } else if let Some((id, Queued::Ask(ask @ Ask { question: Question::SettingsAction(_), .. }))) = request {
                 self.next = id;
                 actions.push((texts.len(), id, ask));
@@ -485,8 +486,9 @@ impl Unit {
         let (views, removed) = self.commit_settings_actions(&mut texts, actions);
         let bodies_removed = self.commit_bodies(&mut texts, bodies);
         let pages_removed = self.commit_pages(&mut texts, pages);
+        let notices_removed = self.recheck_banner_notices(&mut texts, notices);
         self.recheck_lines(&mut texts, expiries);
-        if removed || bodies_removed || pages_removed { texts.retain(|text| !text.is_empty()); }
+        if removed || bodies_removed || pages_removed || notices_removed { texts.retain(|text| !text.is_empty()); }
         if texts.is_empty() { return; }
         self.turn = Some(turn);
         let messages = texts.len() as u32;
@@ -588,6 +590,7 @@ impl Queued {
         let message = match self {
             Self::LineExpired(expiry) if unit.owns_line(expiry) => expiry.message(),
             Self::LineExpired(_) => return Ok(None),
+            Self::BannerNotice(notice) => notice.message(),
             Self::Call(incoming) => {
                 if incoming.reply.is_closed() {
                     return Ok(None);

@@ -550,7 +550,7 @@ impl Unit {
             || self
                 .queue
                 .iter()
-                .any(|queued| !matches!(queued, Queued::Raw(_) | Queued::LineExpired(_)))
+                .any(|queued| !matches!(queued, Queued::Raw(_) | Queued::LineExpired(_) | Queued::BannerNotice(_)))
     }
 
     pub(super) fn rest(&mut self, patience: Option<Duration>, done: Told<Option<Box<RawValue>>>) {
@@ -628,6 +628,7 @@ impl Unit {
     pub(super) fn accept(&mut self) {
         let Some(held) = self.held.take() else { return };
         self.discard_line_expiries();
+        self.discard_banner_notices();
         self.discard_replaced_answers();
         self.discard_replaced_trails();
         self.memory_before = None;
@@ -784,7 +785,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => drop(incoming.reply.send(Err(failure.clone()))),
             Self::Ask(ask) => drop(ask.reply.send(Err(failure.clone()))),
-            Self::User(..) | Self::LineExpired(_) | Self::Raw(_) => {}
+            Self::User(..) | Self::LineExpired(_) | Self::BannerNotice(_) | Self::Raw(_) => {}
         }
     }
 }

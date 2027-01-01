@@ -1,3 +1,4 @@
+mod banner_close;
 mod body_press;
 mod cleanup;
 mod heard;
@@ -41,6 +42,7 @@ use crate::{
     system::Steps,
     trail::{Did, Trail},
 };
+pub(crate) use banner_close::BannerRecipient;
 use pace::Pace;
 pub(crate) use render_owner::RenderOwner;
 pub(crate) use settings_action::SettingsAction;
@@ -125,6 +127,7 @@ pub(crate) enum Msg {
     HoverPress(hover_press::HoverPress, Told<crate::AnswerOutcome>),
     BodyPress(body_press::BodyPress, UserAct),
     BannerAnswer(crate::board::PendingAnswer),
+    BannerNotice(banner_close::BannerNotice),
     LineExpired(crate::board::LineExpiry),
     Visible {
         surface: Surface,
@@ -231,6 +234,7 @@ enum Queued {
     Call(Incoming),
     Ask(Ask),
     User(Surface, UserAct, body_press::Press, Option<ActOrigin>),
+    BannerNotice(banner_close::BannerNotice),
     LineExpired(crate::board::LineExpiry),
     Raw((String, Option<parts::Space>)),
 }
@@ -439,6 +443,7 @@ impl Unit {
     }
 
     fn new(seed: &UnitSeed) -> Self {
+        seed.shared.board.connect_banners(&seed.shared);
         Self {
             id: Arc::clone(&seed.id),
             shared: Arc::clone(&seed.shared),
@@ -568,6 +573,7 @@ impl Unit {
                 }
             }
             Msg::LineExpired(expiry) => self.enqueue_line_expiry(expiry),
+            Msg::BannerNotice(notice) => self.enqueue_banner_notice(notice),
             Msg::Closed { surface, why: fuyu_api::Closed::Expired } if surface.point == fuyu_api::Point::Line => {}
             Msg::Closed { surface, why } => {
                 let message = fuyu_api::Inbound::Closed { surface, why };
@@ -736,7 +742,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => Some(incoming.since),
             Self::Ask(ask) => Some(ask.since),
-            Self::User(..) | Self::LineExpired(_) | Self::Raw(_) => None,
+            Self::User(..) | Self::LineExpired(_) | Self::BannerNotice(_) | Self::Raw(_) => None,
         }
     }
 }

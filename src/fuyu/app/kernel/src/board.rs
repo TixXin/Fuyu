@@ -11,6 +11,7 @@ use crate::{Kernel, Package, lock, shared::Shared, unit::Msg};
 
 mod banner_rows;
 mod body;
+mod close;
 mod line;
 mod trail_stamp;
 pub(crate) use body::BodyCard;
@@ -31,6 +32,7 @@ struct Stored {
     acted: bool,
     pending: Weak<Reservation>,
     answer_owner: Weak<Package>,
+    recipient: Option<crate::unit::BannerRecipient>,
     has_body: bool,
     line: Option<Box<LinePublisher>>,
     presses: Box<[(Action, String)]>,
@@ -49,7 +51,7 @@ struct Table {
 }
 
 #[derive(Default)]
-pub(crate) struct Board(Mutex<Table>);
+pub(crate) struct Board(Mutex<Table>, OnceLock<Weak<Shared>>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnswerOutcome {
@@ -313,6 +315,7 @@ impl Board {
         (answer_owner, line): (Weak<Package>, Option<Box<LinePublisher>>),
     ) -> Result<Option<u64>, (u64, String)> {
         let (presses, has_body) = banner_presses(surface, &content);
+        let recipient = self.banner_recipient(plugin, surface, &answer_owner);
         let trail = (surface.point == Point::Collapsed).then(|| trail_stamp::action(&content));
         let mut table = lock(&self.0);
         let key = (Arc::clone(plugin), surface.clone());
@@ -351,6 +354,7 @@ impl Board {
                 acted: false,
                 pending: Weak::new(),
                 answer_owner,
+                recipient,
                 has_body,
                 line,
                 presses,
@@ -512,13 +516,7 @@ impl Kernel {
 
     pub fn finish_banner(&self, plugin: &str, id: &str, revision: u64, why: Closed) {
         let Some(removed) = self.0.board.close_banner(plugin, id, revision, why == Closed::Acted) else { return };
-        let surface = Surface::new(Point::Banner, id);
-        if removed.delivery.is_none() {
-            self.0.send(plugin, Msg::Delivery {
-                surface: surface.clone(), revision, state: DeliveryState::Unavailable,
-            });
-        }
-        self.closed(plugin, surface, why);
+        removed.notify_close(&self.0, plugin, id, why);
     }
 
     pub fn retire_banner(&self, plugin: &str, id: &str, revision: u64) {
