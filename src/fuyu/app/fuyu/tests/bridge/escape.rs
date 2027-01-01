@@ -124,6 +124,28 @@ fn a_page_that_is_folded_away_wants_nothing_any_more(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_delayed_press_cannot_take_a_second_visit_to_the_same_page(cx: &mut TestAppContext) {
+    let mut rig = opened(cx, "stuck");
+    let key = "@a/one#stuck";
+    let old = rig.bridge.capture_page_escape(key).unwrap();
+    rig.fold(cx);
+    cx.run_until_parked();
+    assert!(rig.bridge.capture_page_escape(key).is_none());
+    rig.open(cx, key);
+    rig.see_in(cx, "重开后重新画出返回动作", |_, rig| rig.bridge.capture_page_escape(key).is_some());
+    assert!(!old());
+    let duplicate = rig.bridge.capture_page_escape(key).unwrap();
+    escape(&mut rig, cx);
+    assert!(rig.is_open(cx));
+    assert!(!duplicate());
+    rig.see(cx, "只收到这次按键", |_, world| world.heard("@a/one", CLEARED) == 1);
+    escape(&mut rig, cx);
+    assert!(!rig.is_open(cx));
+    assert_eq!(rig.world.heard("@a/one", CLEARED), 1);
+    rig.close(cx);
+}
+
+#[gpui::test]
 fn a_plugin_that_is_off_wants_nothing_any_more(cx: &mut TestAppContext) {
     let rig = opened(cx, "stuck");
     rig.runtime.block_on(rig.world.kernel.turn_off("@a/one", Why::User)).expect("it is off");

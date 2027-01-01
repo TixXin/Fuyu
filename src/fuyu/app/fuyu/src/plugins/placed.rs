@@ -348,8 +348,13 @@ impl Bridge {
         island.open_page_of(plugin, window, cx);
     }
 
+    #[cfg(test)]
     pub(super) fn draw(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App) {
-        self.install(at, tree, window, cx, |_| {});
+        let escape = self.kernel().and_then(|kernel| {
+            let app_kernel::PluginRecord::Installed(owner) = kernel.plugin_states().remove(&*at.plugin)? else { return None };
+            self.prepare_escape(at, &tree, window, self.escaped(at), &Arc::new(owner))
+        });
+        self.install(at, tree, window, cx, |source| self.install_escape(at, source, escape));
     }
 
     pub(super) fn install(&self, at: &At, tree: Node, window: &mut Window, cx: &mut App, installed: impl FnOnce(gpui::EntityId)) {
@@ -364,7 +369,7 @@ impl Bridge {
             self.pictures.renew(at, None, cx);
         }
         let view = self.view(&kernel, at, cx);
-        let (takes, escape) = (Takes::of(&tree), tree.escape().cloned());
+        let takes = Takes::of(&tree);
         view.update(cx, |page, cx| {
             page.set(tree, window, cx);
             installed(view.entity_id());
@@ -374,7 +379,6 @@ impl Bridge {
         });
         self.bind(at, &view, cx);
         self.takes_now(at, takes);
-        self.escape_now(at, escape);
     }
 
     pub(super) fn trails(&self, updates: PlacedItems<Trail>, island: &mut Island, cx: &mut Context<Island>) {

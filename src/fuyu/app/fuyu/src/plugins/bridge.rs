@@ -152,7 +152,7 @@ pub struct Bridge {
     pub(super) hovered: RefCell<super::hovers::Hovers>,
     pub(super) takes: RefCell<HashMap<At, Takes>>,
     pub(super) dropped: RefCell<HashMap<At, Vec<PathBuf>>>,
-    pub(super) escapes: RefCell<HashMap<At, Action>>,
+    pub(super) escapes: RefCell<super::escape::Escapes>,
     pub(super) escaped: RefCell<HashMap<At, u64>>,
     pub(super) home: RefCell<Option<home::Home>>,
     pub(super) glance: RefCell<Option<home::glance::Glance>>,
@@ -639,7 +639,7 @@ impl Host for Bridge {
     }
 
     fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
-        self.stops_editing(page, cx) || At::of(Point::IslandPage, page).is_some_and(|at| self.takes_escape(&at))
+        self.stops_editing(page, cx) || self.capture_page_escape(page).is_some_and(|press| press())
     }
 
     fn files_dropped(&self, page: &SharedString, paths: Vec<PathBuf>, _: &mut App) {

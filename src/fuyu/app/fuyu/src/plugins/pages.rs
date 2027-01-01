@@ -56,6 +56,7 @@ impl Bridge {
                 if self.kernel().is_some_and(|old| !Arc::ptr_eq(&old, &kernel)) {
                     self.reset_tray(cx);
                     self.forget_banner_rows();
+                    self.escapes.take();
                 }
                 *self.kernel.borrow_mut() = Some(kernel);
                 self.book(island, cx);
@@ -126,17 +127,16 @@ impl Bridge {
                         tree.unwrap_or_else(|issue| Box::new(self.failed_tree(&at, issue)))
                     };
                     self.in_window(&at, window, cx, |window, cx| {
+                        let escape = self.prepare_escape(&at, &tree, window, request.escaped, &owner);
                         self.install(&at, *tree, window, cx, |source| {
                             if at.surface.point == Point::Window {
                                 self.installed_page(&at, source, Some(owner), failed, None);
                             } else {
                                 self.refresh.borrow_mut().installed_rows(&at, source, (!failed).then_some(owner));
                             }
+                            self.install_escape(&at, source, escape);
                         });
                     });
-                    if request.escaped != self.escaped(&at) {
-                        self.escape_forgotten(&at);
-                    }
                 }
                 cx.notify();
             }
@@ -196,6 +196,7 @@ impl Bridge {
                 if matches!(status, Status::Off { .. } | Status::Broken { .. } | Status::NotNeeded) {
                     self.forget_tray_plugin(&plugin, cx);
                     self.refresh.borrow_mut().stop(&plugin);
+                    self.escapes.borrow_mut().stop(&plugin);
                     self.recovery.forget(&plugin);
                     self.failed.borrow_mut().retain(|at| at.plugin != plugin);
                     self.failures.borrow_mut().remove(&plugin);
@@ -320,6 +321,7 @@ impl Bridge {
         if !seen && let Some(at) = At::of(Point::IslandPage, &key) && self.wings.window_of(&at).is_none() {
             self.refresh.borrow_mut().cancel(&at);
             self.dropped.borrow_mut().remove(&at);
+            self.escape_forgotten(&at);
         }
         drop(self.inbox.unbounded_send(Msg::Seen { key, seen }));
     }
