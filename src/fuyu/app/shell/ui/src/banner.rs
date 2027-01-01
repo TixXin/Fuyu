@@ -2,6 +2,7 @@ mod intent;
 mod keys;
 mod labels;
 mod layout;
+mod spoken;
 
 pub(crate) use keys::{AnswerKey, local_keys};
 pub(crate) use labels::{actions, for_display};
@@ -12,7 +13,7 @@ pub(crate) use intent::answer_words;
 use intent::{Hovered, Reason, close_name};
 use layout::Layout;
 use app_kit::{
-    Radius, Size, Theme, Tone,
+    Radius, Size, Theme, Tip, Tone,
     button::{Button, ButtonStyle},
     icon::Icon,
     unit,
@@ -32,7 +33,7 @@ use crate::{
     host::{AnswerOutcome, Host, Notice},
     island::{Island, now},
     letters::lettered,
-    words::{Word, more_banners, named},
+    words::{Word, more_banners},
 };
 
 pub const WIDTH: f64 = 420.0;
@@ -340,10 +341,8 @@ impl Card<'_> {
                     focus
                 });
                 let label = if asking && !choice.question_above { &button.confirm } else { &choice.label };
-                let spoken = if asking { &button.confirm } else { &choice.name };
                 let shortcut = self.scroll.keys.get(index);
                 let answer = answer_button((name, index), button, label, shortcut)
-                    .name(spoken.clone())
                     .wide(choice.width.is_some())
                     .style(style)
                     .tone(tone)
@@ -353,6 +352,12 @@ impl Card<'_> {
                 if let Some(reason) = reason {
                     hints.push((index, reason));
                 }
+                let spoken = spoken::answer(&layout.answers, &banner.buttons, index, asking, reason, theme.lang);
+                let original = if asking { &button.confirm } else { &choice.name };
+                let separate_tip = spoken.name.as_ref() != original.as_str() || spoken.description.is_some();
+                let answer = answer.name(spoken.name)
+                    .when_some(spoken.description, Button::explain)
+                    .when(separate_tip, Button::without_tooltip);
                 div()
                     .id(("answer-hint", index))
                     .flex()
@@ -360,10 +365,11 @@ impl Card<'_> {
                     .max_w_full()
                     .when_some(focus.as_ref(), |item, focus| item.track_focus(focus))
                     .when_some(choice.width, |item, width| item.w(px(width)))
-                    .when_some(reason.filter(|why| *why != Reason::Busy), |item, reason| {
-                        item.role(Role::Group)
-                            .when(asking, |group| group.aria_label(choice.name.clone()))
-                            .aria_description(named(spoken, reason.text(theme.lang), theme.lang))
+                    .when_some(spoken.group, |item, hint| {
+                        item.role(Role::Group).aria_description(hint)
+                    })
+                    .when(separate_tip && original != label && app_kit::lively(cx), |item| {
+                        item.tip(original.clone().into(), &Theme::of(cx))
                     })
                     .on_hover(track(Hovered::Answer(index)))
                     .map(|item| Island::bind_answer(item, answer, offered, question, cx))
