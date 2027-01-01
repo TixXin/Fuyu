@@ -163,6 +163,10 @@ impl Held {
         self.rows.get(&at).filter(|_| self.fresh.contains(&at))
     }
 
+    pub fn any_unfolds(&self) -> bool {
+        self.rows.values().any(|row| row.inside.is_some())
+    }
+
     pub fn place(&self, id: &SharedString) -> Option<usize> {
         self.places.get(id).copied()
     }

@@ -377,7 +377,7 @@ impl Menu {
                 (Some(false), true) => Some(("square", Tone::Dim)),
                 (Some(true), false) => Some(("check", Tone::Accent)),
                 _ => None,
-            }.map(|(icon, tone)| Icon::new(icon).size(Size::S).paint(tone)))))
+            }.map(|(icon, tone)| Icon::new(icon).size(Size::S).paint(tone)).or_else(|| item.icon.clone().filter(|_| !columns.1).map(|icon| Icon::new(icon).size(Size::S))))))
             .when(columns.1, |made| made.child(div().w(theme.icon_size(Size::S)).flex_none().children(item.icon.map(|icon| Icon::new(icon).size(Size::S)))))
             .child(
                 div()
@@ -456,7 +456,8 @@ impl Render for Menu {
         let parent = open.spec.page(&open.path).and_then(|(_, parent)| parent.map(|item| item.label.clone()));
         let shown = self.shown(cx);
         let count = shown.len();
-        let columns = (shown.iter().any(|(_, item)| item.checked.is_some()), shown.iter().any(|(_, item)| item.icon.is_some()));
+        let any = |has: fn(&MenuItem) -> bool| shown.iter().any(|(_, item)| has(item));
+        let columns = (any(|item| item.checked.is_some() || item.icon.is_some()), any(|item| item.checked.is_some() && item.icon.is_some()));
         let field = search.as_ref().map(|search| {
             dress(search, &theme, &Word::Search.shared(theme.lang), &Word::Search.shared(theme.lang), false, cx);
             div()

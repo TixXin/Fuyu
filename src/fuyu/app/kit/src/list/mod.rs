@@ -567,6 +567,7 @@ impl List {
                     });
                 }))
             })
+            .when(!folds && card.is_some() && self.held.any_unfolds(), |made| made.child(div().flex_none().w(theme.control_height(Size::Xs))))
             .children(over_row);
         let made = div()
             .id(SharedString::from(format!("row-{}", row.id)))
