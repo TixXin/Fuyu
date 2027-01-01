@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use gpui::{AnyElement, App, ClickEvent, Context, InteractiveElement, IntoElement, Modifiers, Role, SharedString, StatefulInteractiveElement, Toggled};
 
-use crate::{reach::Reached, control::mark, theme::Theme};
+use crate::{button::Button, reach::Reached, control::mark, theme::{Size, Theme}, words::Word};
 
 use super::{List, ListDone, ListEvent, rows::{Held, Item}};
 
@@ -203,6 +203,19 @@ impl List {
             cx.emit(ListDone::Picks(self.picks.ids.clone()));
         }
         cx.notify();
+    }
+
+    pub(super) fn fold_button(&self, id: &SharedString, open: bool, name: &SharedString, theme: &Theme, cx: &Context<Self>) -> Button {
+        let (this, id) = (cx.entity().downgrade(), id.clone());
+        let word = if open { Word::Less } else { Word::More };
+        let icon = if open { "chevron-up" } else { "chevron-down" };
+        Button::icon_only("unfold", icon, format!("{} {name}", word.text(theme.lang))).size(Size::Xs).expanded(open).on_press(move |window, cx| {
+            let _ = this.update(cx, |this, cx| {
+                if let Some(item) = this.clicked(&id, window, cx) {
+                    this.unfold_row(item, !open, cx);
+                }
+            });
+        })
     }
 
     pub(super) fn tick(&self, id: SharedString, picked: bool, name: &SharedString, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {

@@ -520,6 +520,8 @@ impl List {
             })
             .when(!meta.is_empty(), |made| made.child(div().min_w_0().flex().flex_wrap().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(meta)))
             .children(extra.map(|extra| div().min_w_0().child(extra)));
+        let fold = folds.then(|| self.fold_button(&row.id, open, &name, theme, cx));
+        let (beside_words, at_end) = if row.keeps.is_some() { (fold, None) } else { (None, fold) };
         let rem = window.rem_size();
         let padding = theme.space(Size::M).to_pixels(rem);
         let vertical = self.spec.tallest.map_or(padding, |limit| {
@@ -539,6 +541,7 @@ impl List {
             .children(tick)
             .children(lead.map(|lead| div().flex_none().child(lead)))
             .child(middle)
+            .children(beside_words)
             .when(!trail.is_empty() || !below.is_empty() || digit.is_some() || over_trail.is_some(), |made| {
                 let across = || div().flex().items_center().justify_end().gap(theme.space(Size::S));
                 let first = match row.keeps {
@@ -555,19 +558,7 @@ impl List {
                 let digit = digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit));
                 made.child(across().flex_none().whitespace_nowrap().sized(theme, Size::S).text_color(colors.dim).child(beside).children(digit))
             })
-            .when(folds, |made| {
-                let this = cx.entity().downgrade();
-                let id = row.id.clone();
-                let word = if open { Word::Less } else { Word::More };
-                made.child(Button::icon_only("unfold", if open { "chevron-up" } else { "chevron-down" }, format!("{} {name}", word.text(theme.lang))).size(Size::Xs).expanded(open).on_press(move |window, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        if let Some(item) = this.clicked(&id, window, cx) {
-                            this.unfold_row(item, !open, cx);
-                        }
-                    });
-                }))
-            })
-            .when(!folds && card.is_some() && self.held.any_unfolds(), |made| made.child(div().flex_none().w(theme.control_height(Size::Xs))))
+            .children(at_end)
             .children(over_row);
         let made = div()
             .id(SharedString::from(format!("row-{}", row.id)))
