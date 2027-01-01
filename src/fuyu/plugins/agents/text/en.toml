@@ -240,6 +240,9 @@ web = "Browsing"
 agent = "Subagent"
 plan = "Updating the plan"
 skill = "Using a skill"
+message = "Sending a message"
+ask = "Asking"
+tool = "Using a tool"
 
 [foot]
 all = "{n} sessions"

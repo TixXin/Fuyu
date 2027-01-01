@@ -166,6 +166,33 @@ fn a_row_says_in_words_what_runs_and_the_answer_once_it_is_done() {
 }
 
 #[test]
+fn no_row_shows_the_inner_name_of_a_tool() {
+    let mut world = World::new();
+    let said = [
+        ("request_access", "使用工具"),
+        ("ListAgents", "使用工具"),
+        ("ToolSearch select:SendMessage", "使用工具"),
+        ("list_apps Fuyu", "Fuyu"),
+        ("SendMessage 编好了", "发消息 · 编好了"),
+        ("Claude needs your permission to use AskUserQuestion", "提问"),
+        ("做完了吗", "做完了吗"),
+    ];
+    let rows = said.iter().enumerate().map(|(at, (detail, _))| session("claudeCode", &format!("s{at}"), Status::Working, NOW).with_detail((*detail).into()));
+    let over = session("claudeCode", "over", Status::Done, NOW).with_detail("Bash 看编译日志".into());
+    let typed = session("claudeCode", "typed", Status::Working, NOW).with_detail("fix_it".into()).with_last_prompt("fix_it please".into());
+    world.put(CLAUDE, rows.chain([over, typed]).collect());
+    world.show(true);
+    let page = world.page();
+    for (_, words) in said {
+        assert!(page.contains(words), "{words}: {page}");
+    }
+    for name in ["request_access", "ListAgents", "ToolSearch", "list_apps", "SendMessage", "AskUserQuestion", "Bash"] {
+        assert!(!page.contains(name), "{name}: {page}");
+    }
+    assert!(page.contains("运行命令 · 看编译日志") && page.contains("fix_it"), "{page}");
+}
+
+#[test]
 fn what_needs_the_user_and_what_runs_are_cards_and_the_finished_take_one_line() {
     let mut world = World::new();
     let made = |id: &str, status: Status| session("claudeCode", id, status, NOW).with_folder("E:/work/app".into()).with_unseen(false);

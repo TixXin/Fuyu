@@ -240,6 +240,9 @@ web = "上网查"
 agent = "派子代理"
 plan = "更新计划"
 skill = "用技能"
+message = "发消息"
+ask = "提问"
+tool = "使用工具"
 
 [foot]
 all = "{n} 个会话"

@@ -5,7 +5,7 @@ use fuyu_plugin::view::{
 
 use fuyu_contracts_agents::Status;
 use crate::page::arrange::{Entry, Light, one_line};
-use crate::page::view::{context_chip, short, shown_agent, shown_title, status_icon};
+use crate::page::view::{context_chip, doing, short, shown_agent, shown_title, status_icon};
 use crate::page::PageAct;
 use crate::{Act, Agents};
 
@@ -41,7 +41,7 @@ pub fn peek_card(entry: &Entry, env: &Env) -> Node {
                 .into(),
         );
     }
-    let detail = one_line(&entry.session.detail, 160);
+    let detail = doing(&one_line(&entry.session.detail, 160), &entry.session.last_prompt, env);
     if !detail.is_empty() {
         lines.push(
             text(env.tf("page.peekDetail", &[("text", &detail)]))
@@ -133,7 +133,7 @@ pub fn detail_card(agents: &Agents, entry: &Entry, env: &Env) -> Node {
         );
     }
 
-    let detail = one_line(&entry.session.detail, 200);
+    let detail = doing(&one_line(&entry.session.detail, 200), &entry.session.last_prompt, env);
     if !detail.is_empty() {
         blocks.push(
             column([

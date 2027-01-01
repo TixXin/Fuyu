@@ -160,29 +160,43 @@ fn activity_text(entry: &Entry, env: &Env) -> Option<String> {
     }
     if entry.activity_is_prompt {
         Some(env.tf("row.prompt", &[("text", &entry.activity)]))
-    } else if entry.session.status == Status::Done {
+    } else if entry.session.status == Status::Done && !entry.session.last_reply.trim().is_empty() {
         Some(entry.activity.clone())
     } else {
-        Some(doing(&entry.activity, env))
+        Some(doing(&entry.activity, &entry.session.last_prompt, env))
     }
 }
 
-fn doing(activity: &str, env: &Env) -> String {
+pub(crate) fn doing(activity: &str, prompt: &str, env: &Env) -> String {
+    if prompt.starts_with(activity.trim_end_matches('…')) {
+        return activity.to_owned();
+    }
+    let activity = activity.split_once("needs your permission to use ").map_or(activity, |(_, tool)| tool);
     let (tool, rest) = activity.split_once(' ').unwrap_or((activity, ""));
     let (key, is_path) = match tool {
-        "Bash" | "PowerShell" | "Shell" | "run_command" | "exec_command" => ("do.run", false),
+        "Bash" | "PowerShell" | "Shell" | "run_command" | "exec_command" | "run_in_terminal" | "Monitor" => ("do.run", false),
         "Read" | "read_file" | "view_file" => ("do.read", true),
         "Edit" | "MultiEdit" | "Write" | "NotebookEdit" | "write_to_file" | "replace_file_content" => ("do.edit", true),
         "Grep" | "Glob" | "grep_search" | "find_by_name" => ("do.search", false),
-        "WebFetch" | "WebSearch" | "search_web" => ("do.web", false),
+        "WebFetch" | "WebSearch" | "search_web" | "navigate" => ("do.web", false),
         "Agent" | "Task" => ("do.agent", false),
         "TodoWrite" | "update_plan" => ("do.plan", false),
         "Skill" => ("do.skill", false),
+        "SendMessage" | "send_message" => ("do.message", false),
+        "AskUserQuestion" | "ask_question" | "ask_user" => ("do.ask", false),
+        "ToolSearch" => return env.t("do.tool").to_owned(),
+        _ if !is_name(tool) => return activity.to_owned(),
+        _ if rest.trim().is_empty() => return env.t("do.tool").to_owned(),
+        _ if tool.contains('_') || tool.chars().skip(1).any(|ch| ch.is_ascii_uppercase()) => return rest.to_owned(),
         _ => return activity.to_owned(),
     };
     let rest = if is_path { crate::rules::folder_name(rest) } else { rest };
     let does = env.t(key);
     if rest.trim().is_empty() { does.to_owned() } else { format!("{does} · {rest}") }
+}
+
+fn is_name(word: &str) -> bool {
+    word.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
 }
 
 const ICONS: [&str; 13] = [
@@ -216,7 +230,7 @@ fn context(entry: &Entry, env: &Env) -> Vec<Node> {
     let share = used as f64 / window as f64;
     let percent = (share * 100.0).round();
     let ring = progress(env.tf("row.context", &[("percent", &percent)]), Amount::Value(share)).ring().size(Size::Xs).tone(Tone::Dim).with_steps(vec![(NEARLY_FULL, Tone::Warn)]);
-    [ring.into(), text(format!("{percent}%")).dim().size(Size::S).into()].into_iter().chain(speed).collect()
+    speed.into_iter().chain([ring.into(), text(format!("{percent}%")).dim().size(Size::S).into()]).collect()
 }
 
 pub(crate) fn context_chip(entry: &Entry, env: &Env) -> Option<String> {
