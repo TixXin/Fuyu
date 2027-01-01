@@ -16,7 +16,7 @@ mod line;
 mod trail_stamp;
 mod trail_time;
 pub(crate) use body::BodyCard;
-pub(crate) use line::{LineExpiry, LinePublisher};
+pub(crate) use line::{LineAcceptance, LineExpiry, LinePublisher};
 pub use trail_stamp::TrailStamp;
 pub(crate) use trail_time::TrailDeadline;
 
@@ -43,6 +43,13 @@ struct Stored {
     revision: u64,
     run: u64,
     by_user: bool,
+}
+
+#[derive(Default)]
+struct Publisher<'a> {
+    answer_owner: Weak<Package>,
+    line: Option<Box<LinePublisher>>,
+    accepting: Option<&'a mut LineAcceptance>,
 }
 
 #[derive(Default)]
@@ -305,7 +312,7 @@ impl Board {
         by_user: bool,
         answer_owner: Weak<Package>,
     ) -> Result<Option<u64>, (u64, String)> {
-        self.store(plugin, surface, content, run, by_user, (answer_owner, None))
+        self.store(plugin, surface, content, run, by_user, Publisher { answer_owner, ..Default::default() })
     }
 
     fn store(
@@ -315,7 +322,7 @@ impl Board {
         content: Arc<RawValue>,
         run: u64,
         by_user: bool,
-        (answer_owner, line): (Weak<Package>, Option<Box<LinePublisher>>),
+        Publisher { answer_owner, line, accepting }: Publisher<'_>,
     ) -> Result<Option<u64>, (u64, String)> {
         let (presses, has_body) = banner_presses(surface, &content);
         let recipient = self.banner_recipient(plugin, surface, &answer_owner);
@@ -346,7 +353,7 @@ impl Board {
                 .filter(|(owner, other)| owner == plugin && other.point == surface.point)
                 .count();
             let most = most(surface.point);
-            if there >= most {
+            if there >= most && !accepting.is_some_and(|lines| lines.make_room(&mut table, &key, run)) {
                 return Err((revision, format!(
                     "{} takes {most} at most, so {} is left out",
                     surface.point.name(),
@@ -435,10 +442,19 @@ impl Board {
         run: u64,
         keep: &dyn Fn(&Surface) -> bool,
     ) -> Vec<Surface> {
+        self.drop_older_unless(plugin, run, |surface, _| keep(surface))
+    }
+
+    fn drop_older_unless(
+        &self,
+        plugin: &str,
+        run: u64,
+        keep: impl Fn(&Surface, &Stored) -> bool,
+    ) -> Vec<Surface> {
         let mut gone = Vec::new();
         let mut table = lock(&self.0);
         table.all.retain(|(owner, surface), stored| {
-            let stays = **owner != *plugin || stored.run >= run || keep(surface);
+            let stays = **owner != *plugin || stored.run >= run || keep(surface, stored);
             if !stays {
                 gone.push(surface.clone());
             }
