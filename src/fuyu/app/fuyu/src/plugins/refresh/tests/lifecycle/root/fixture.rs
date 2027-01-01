@@ -60,6 +60,7 @@ impl Rig {
 
     pub(super) fn open_dock(&self, cx: &mut TestAppContext) -> At {
         let host = cx.update(|cx| self.bridge.window_host(cx));
+        self.bridge.places.connected.set(false);
         let request = OpenInstance { window: "dock".into(), instance: Some("right".into()), at: None };
         let at = At::new(ONE, Point::Window, &request.id());
         let mut opening = host.open_window(Caller::of(&at.plugin).with_by_user(true), request);

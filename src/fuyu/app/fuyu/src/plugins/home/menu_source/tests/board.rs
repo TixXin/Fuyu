@@ -323,6 +323,9 @@ fn changing_the_owner_disables_only_card_actions_and_keeps_menu_focus(cx: &mut T
     rig.item("Done", true);
     rig.view.update(|window, _| assert!(focus.is_focused(window)));
     rig.keys("a right enter");
+    rig.expect(&two_cards(), true, &[]);
+    rig.keys("shift-f10");
+    rig.keys("a right enter");
     let mut expected = two_cards();
     expected.add(FIRST, CLOCK, WidgetSize::S).unwrap();
     rig.expect(&expected, true, &[BoardDeed::Changed(expected.clone())]);

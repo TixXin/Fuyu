@@ -183,6 +183,15 @@ fn a_window_with_two_faces_turns_when_the_user_picks_the_other(cx: &mut TestAppC
     teller.ready(world.kernel.clone());
     cx.run_until_parked();
     let (at, _view) = open(&*host, "main", "a", cx);
+    let drawn = |cx: &mut TestAppContext| {
+        let start = Instant::now();
+        while bridge.element(&at).is_none() {
+            assert!(start.elapsed() < Duration::from_secs(15), "没有画插件的界面");
+            std::thread::sleep(Duration::from_millis(5));
+            cx.run_until_parked();
+        }
+    };
+    drawn(cx);
     let windows = cx.windows().len();
     assert!(!bridge.is_web_window(&at) && bridge.element(&at).is_some());
     for picked in [true, false] {
@@ -192,12 +201,7 @@ fn a_window_with_two_faces_turns_when_the_user_picks_the_other(cx: &mut TestAppC
         assert_eq!(bridge.is_web_window(&at), picked);
         assert_eq!(cx.windows().len(), windows);
     }
-    let start = Instant::now();
-    while bridge.element(&at).is_none() {
-        assert!(start.elapsed() < Duration::from_secs(15), "换回来以后没有画插件的界面");
-        std::thread::sleep(Duration::from_millis(5));
-        cx.run_until_parked();
-    }
+    drawn(cx);
     cx.update(|cx| bridge.popups_gone(&at.plugin, cx));
     cx.run_until_parked();
     runtime.block_on(world.kernel.close());

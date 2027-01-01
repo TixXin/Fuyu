@@ -112,6 +112,7 @@ impl Rig {
 
     pub fn open(&self, window: &str, name: Option<&str>, cx: &mut TestAppContext) -> At {
         let host = cx.update(|cx| self.bridge.window_host(cx));
+        self.bridge.places.connected.set(false);
         let request = OpenInstance { window: window.into(), instance: name.map(str::to_owned), at: None };
         let at = At::new(ID, Point::Window, &request.id());
         let mut opened = host.open_window(Caller::of(&at.plugin).with_by_user(true), request);
