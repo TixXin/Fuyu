@@ -1,4 +1,5 @@
 mod copy;
+mod dock;
 mod focus;
 mod keep;
 mod notice;
@@ -51,7 +52,7 @@ fn pending(shown: &SaveSnapshot, key: &str) -> bool {
 }
 
 fn attention(entry: &&SaveIssue) -> bool {
-    entry.outcome.map_or_else(|| entry.notice().is_some() || entry.turn().is_some(), SaveOutcome::needs_attention)
+    entry.outcome.map_or_else(|| entry.notice().is_some() || entry.turn().is_some() || entry.dock().is_some(), SaveOutcome::needs_attention)
 }
 
 pub(super) struct Review {
@@ -61,6 +62,7 @@ pub(super) struct Review {
     completed: u64,
     refreshing: Option<Task<()>>,
     turns: turn::Readings,
+    docks: dock::Readings,
     local: HashMap<&'static str, (SaveId, Change)>,
     pub(super) login_warning: Option<(SaveId, Option<Setting>, Word)>,
     changed: HashSet<u64>,
@@ -226,8 +228,13 @@ impl FreshSettings {
                     let Some(review) = &mut this.issues else { return };
                     let refresh = review.refresh_with_notices(&shown, completed, reload, &this.at);
                     let incoming = review.incoming_turn(&shown, previous);
-                    let other_changes = review.shown.entries.iter().filter(|entry| entry.turn().is_none())
-                        .ne(shown.entries.iter().filter(|entry| entry.turn().is_none()));
+                    let dock_arrived = this.at == crate::WINGS && shown.entries.iter().any(|entry| {
+                        entry.dock().is_some() && entry.id.window() != review.owner.generation()
+                            && entry.id.completion().is_some_and(|(revision, _)| revision > previous)
+                    });
+                    let ordinary = |entry: &&SaveIssue| entry.turn().is_none() && entry.dock().is_none();
+                    let other_changes = review.shown.entries.iter().filter(ordinary)
+                        .ne(shown.entries.iter().filter(ordinary));
                     review.completed = completed;
                     review.update(shown, !matches!(refresh, refresh::Refresh::None), window, cx);
                     let waiting = review.waiting();
@@ -235,6 +242,12 @@ impl FreshSettings {
                     this.general.outstanding = waiting;
                     this.turn_list_changed(incoming, window, cx);
                     this.refresh_saves(refresh, window, cx);
+                    if dock_arrived && !this.form.read(cx).is_searching()
+                        && matches!(app_kit::input::editor_focus(window, cx), app_kit::input::EditorFocus::Floor | app_kit::input::EditorFocus::Control)
+                    {
+                        this.reload(cx);
+                    }
+                    this.read_docks(None, window, cx);
                     if this.at == GENERAL && update_general {
                         this.fill(window, cx);
                     }
@@ -258,6 +271,7 @@ impl FreshSettings {
             completed,
             refreshing: None,
             turns: turn::Readings::default(),
+            docks: dock::Readings::default(),
             local: HashMap::new(),
             login_warning: None,
             changed: HashSet::new(),
@@ -289,6 +303,7 @@ impl FreshSettings {
             review.done = false;
             review.start = 0;
             review.turns = turn::Readings::default();
+            review.docks = dock::Readings::default();
             review.cancel_keep();
             cx.notify();
         }

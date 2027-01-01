@@ -8,6 +8,7 @@ use gpui::SharedString;
 use serde_json::Value as Json;
 
 use crate::{Facts, IslandEdit, IslandError, IslandSnapshot, PluginSwitches, Source, Word, fresh::known::Known, island, wings};
+use crate::{IslandAfter, IslandReceipt, desk::save_issues::dock::{DockReceipt, installed, refresh_position}};
 use super::{Failure, HOME_PAGE, PREFIX};
 
 #[derive(Clone)]
@@ -42,6 +43,19 @@ fn owner(facts: &Facts, switches: &PluginSwitches, page: &str) -> Result<Option<
         _ => return Err(Failure::Page),
     };
     Ok(Some(Owner { id: id.to_owned(), runtime: card.runtime, version: card.version.clone(), official: card.official, installation }))
+}
+
+pub(in crate::fresh) fn original_page(
+    facts: &Facts, switches: &PluginSwitches, page: &str, runtime: Option<PluginRuntime>,
+) -> Result<Option<SwitchSnapshot>, Failure> {
+    let Some(owner) = owner(facts, switches, page)? else {
+        return if runtime.is_none() { Ok(None) } else { Err(Failure::Page) };
+    };
+    let expected = owner.installation.ok_or(Failure::Page)?;
+    if runtime != Some(owner.runtime) || expected.hunted() || facts.owner(page) != expected.id() {
+        return Err(Failure::Page);
+    }
+    Ok(Some(expected))
 }
 
 pub(in crate::fresh) fn label(facts: &Facts, key: &str, title: &SharedString, lang: Lang) -> SharedString {
@@ -82,7 +96,7 @@ fn raw(snapshot: &IslandSnapshot) -> Result<&Json, Failure> {
     snapshot.raw.as_ref().ok().filter(|raw| raw.is_object()).ok_or(Failure::Unread)
 }
 
-fn position(snapshot: &IslandSnapshot, page: &str) -> Result<Dock, Failure> {
+pub(in crate::fresh) fn position(snapshot: &IslandSnapshot, page: &str) -> Result<Dock, Failure> {
     let mut value = raw(snapshot)?;
     let shown = snapshot.shown.layout.docks.get(page).copied();
     for key in ["layout", "docks", page] {
@@ -125,6 +139,10 @@ impl Row {
         Ok(Self { key, title, before, snapshot, sides: sides(&known.wings), owner })
     }
 
+    pub(super) fn runtime(&self) -> Option<PluginRuntime> {
+        self.owner.as_ref().map(|owner| owner.runtime)
+    }
+
     pub(in crate::fresh) fn before_dock(&self) -> Dock {
         self.before
     }
@@ -155,7 +173,6 @@ impl Row {
             (None, None) => Ok(()),
             (Some(was), Some(now)) if was.id == now.id && was.runtime == now.runtime
                 && was.version == now.version && was.official == now.official => match (&was.installation, &now.installation) {
-                (None, None) => Ok(()),
                 (Some(a), Some(b)) if a.same_installation(b) => Ok(()),
                 _ => Err(Failure::Page),
             },
@@ -217,38 +234,84 @@ impl Row {
         self
     }
 
-    pub(in crate::fresh) fn write(&self, source: &dyn Source, edit: &IslandEdit, to: Dock) -> Result<IslandSnapshot, Failure> {
+    fn submit(&self, source: &dyn Source, edit: &IslandEdit) -> Result<IslandReceipt, Failure> {
         let (fresh, switches) = source.fresh_facts_with_switches();
-        self.check_owner(&fresh.facts, &switches)?;
-        let result = source.edit_island(edit);
+        self.check_source(&fresh.facts, &switches)?;
+        let Some(expected) = self.installation()? else {
+            return Ok(source.edit_island_with_receipt(edit));
+        };
+        let kernel = source.review_desk().and_then(|desk| desk.plugin_kernel()).ok_or(Failure::Page)?;
+        kernel.try_with_installed_providers([expected.id()].into(), || {
+            let same = kernel.plugins_with_switches().iter().any(|(_, now)| installed(&expected, now));
+            if !same {
+                return Err(Failure::Page);
+            }
+            Ok(source.edit_island_with_receipt(edit))
+        }).map_err(|_| Failure::Changed)?
+    }
+
+    fn conflict(&self, snapshot: &IslandSnapshot, to: Dock) -> Failure {
+        if let Err(why) = self.check_position(snapshot, self.before) {
+            return why;
+        }
+        let mut layout = snapshot.shown.layout.clone();
+        layout.set_dock(self.page(), to);
+        if layout.clone().cleaned().docks != layout.docks { Failure::Full } else { Failure::Changed }
+    }
+
+    pub(in crate::fresh) fn write(&self, source: &dyn Source, edit: &IslandEdit, to: Dock) -> Result<IslandSnapshot, Failure> {
+        let receipt = self.submit(source, edit)?;
+        if !refresh_position(source) {
+            return Err(match receipt {
+                IslandReceipt::Rejected(_) => Failure::Unread,
+                IslandReceipt::Written(_) => Failure::Review(DockReceipt::Unverified, None),
+                IslandReceipt::Unchanged => Failure::Review(DockReceipt::Unchanged, None),
+                IslandReceipt::Unknown(_) => Failure::Review(DockReceipt::Unknown, None),
+            });
+        }
         let snapshot = source.island_snapshot();
         let (wings, trouble) = source.wings();
-        if trouble.is_some() {
-            return Err(Failure::Unread);
-        }
-        self.check_sides(&wings, to)?;
-        match result {
-            Ok(_) => {
-                let current = position(&snapshot, self.page())?;
-                if current == self.before {
-                    return Err(Failure::Write);
+        let (fresh, switches) = source.fresh_facts_with_switches();
+        let same_page = self.check_source(&fresh.facts, &switches).is_ok();
+        let current = same_page.then(|| position(&snapshot, self.page()).ok()).flatten();
+        let sides = trouble.is_none().then(|| self.check_sides(&wings, to));
+        let written = match receipt {
+            IslandReceipt::Rejected(error) => {
+                if !same_page {
+                    return Err(Failure::Page);
                 }
-                if current != to {
-                    return Err(Failure::Moved(current));
-                }
-                if !edit.current(raw(&snapshot)?) {
-                    return Err(Failure::Unread);
-                }
-                Ok(snapshot)
+                sides.ok_or(Failure::Unread)??;
+                return Err(match error {
+                    IslandError::Conflict => self.conflict(&snapshot, to),
+                    IslandError::Invalid | IslandError::Unavailable => Failure::Unread,
+                    _ => Failure::Changed,
+                });
             }
-            Err(IslandError::Conflict) => {
-                self.check_position(&snapshot, self.before)?;
-                let mut layout = snapshot.shown.layout.clone();
-                layout.set_dock(self.page(), to);
-                if layout.clone().cleaned().docks != layout.docks { Err(Failure::Full) } else { Err(Failure::Changed) }
-            }
-            Err(IslandError::Invalid | IslandError::Unavailable) => Err(Failure::Unread),
-            Err(_) => Err(Failure::Write),
+            IslandReceipt::Unchanged => return Err(Failure::Review(DockReceipt::Unchanged, current)),
+            IslandReceipt::Unknown(_) => return Err(Failure::Review(DockReceipt::Unknown, current)),
+            IslandReceipt::Written(result) => result,
+        };
+        let review = |reason| Failure::Review(reason, current);
+        if !same_page {
+            return Err(review(DockReceipt::Unverified));
         }
+        if current.is_some_and(|now| now != to) {
+            return Err(review(DockReceipt::Changed));
+        }
+        if matches!(sides, Some(Err(_))) {
+            return Err(review(DockReceipt::SidesChanged));
+        }
+        if matches!(written, Err(IslandError::Conflict)) {
+            return Err(review(DockReceipt::Changed));
+        }
+        let stored = |dock| (dock != Dock::Top).then_some(dock);
+        if !matches!(&written, Ok(after @ IslandAfter::Dock { page, before, after: target })
+            if page == self.page() && *before == stored(self.before) && *target == stored(to)
+                && after.check(&snapshot).is_ok())
+            || sides.is_none() || current != Some(to) || !raw(&snapshot).is_ok_and(|raw| edit.current(raw))
+        {
+            return Err(review(DockReceipt::Unverified));
+        }
+        Ok(snapshot)
     }
 }

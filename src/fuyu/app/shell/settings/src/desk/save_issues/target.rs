@@ -88,6 +88,7 @@ pub enum SaveTarget {
     WheelSwitch,
     WheelModifier,
     Turn(super::TurnChange),
+    Dock(super::dock::DockChange),
 }
 
 impl SaveTarget {
@@ -136,6 +137,7 @@ impl SaveTarget {
     pub(super) fn same_field(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Turn(a), Self::Turn(b)) => a.field == b.field,
+            (Self::Dock(a), Self::Dock(b)) => a.same_page(b),
             (Self::Language { .. }, Self::Language { .. })
             | (Self::IslandShown { .. }, Self::IslandShown { .. }) => true,
             (Self::PluginSwitch(_) | Self::PluginSetting(_) | Self::NoticeSource(_), _) => false,
