@@ -222,6 +222,7 @@ impl Board {
             return None;
         }
         self.menu_for = None;
+        self.menu_sources.adding = None;
         *picked = None;
         cx.notify();
         if menu.read(cx).is_open() {
@@ -236,7 +237,9 @@ impl Board {
                 board.picked(id, window, cx);
             }
         }));
-        Some(menu.clone())
+        let menu = menu.clone();
+        self.prepare_adding();
+        Some(menu)
     }
 
     fn dismiss_menu(&mut self, cx: &mut Context<Self>) {
@@ -244,6 +247,7 @@ impl Board {
             return;
         };
         self.menu_for = None;
+        self.menu_sources.adding = None;
         *picked = None;
         if menu.read(cx).is_open() {
             let old = std::mem::replace(menu, cx.new(Menu::new));
