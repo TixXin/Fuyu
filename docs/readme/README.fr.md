@@ -79,7 +79,7 @@
   </p>
 </div>
 
-> **Il existe aussi Fuyu Next, réécrit en Rust pur** (il cohabite avec Fuyu ; chaque fonction est un plugin, encore peu nombreux, d’autres arrivent) : [téléchargement et notes](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)
+> **Il existe aussi Fuyu Next, réécrit en Rust pur** (il cohabite avec Fuyu ; chaque fonction est un plugin, encore peu nombreux, d’autres arrivent) : [téléchargement et notes](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.5)
 
 ## Qu'est-ce que c'est ?
 

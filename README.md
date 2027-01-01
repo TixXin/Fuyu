@@ -88,7 +88,7 @@
 | 收起时的内存 | Windows 约 430 MB，Mac 约 410 MB，大头是网页进程 | Windows 约 93 MB，Mac 约 78 MB，平时没有网页进程 |
 | 写插件 | React，见[插件文档](docs/plugins/README.md) | Rust 或 Node，见[插件文档](docs/plugins/next/README.md)；两边的插件不通用 |
 | 手机 App | 可以配对 | 暂时不支持 |
-| 下载 | [最新版](https://github.com/TixXin/fuyu/releases/latest) | [Windows 安装版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_x64-setup.exe) · [便携版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.4/Fuyu_0.1.4_aarch64.dmg)（[发布说明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)） |
+| 下载 | [最新版](https://github.com/TixXin/fuyu/releases/latest) | [Windows 安装版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.5/Fuyu_0.1.5_x64-setup.exe) · [便携版](https://github.com/TixXin/fuyu/releases/download/next-v0.1.5/Fuyu_0.1.5_x64-portable.zip) · [macOS](https://github.com/TixXin/fuyu/releases/download/next-v0.1.5/Fuyu_0.1.5_aarch64.dmg)（[发布说明](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.5)） |
 
 两个版本可以同时装，程序、数据和自动更新各管各的。同时开着时屏幕顶上会有两座岛。本页其余内容说的是 Fuyu。
 

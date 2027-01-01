@@ -78,7 +78,7 @@
   </p>
 </div>
 
-> **순수 Rust로 다시 만든 Fuyu Next도 있습니다**(Fuyu와 함께 설치할 수 있습니다. 모든 기능은 플러그인이며, 아직 수는 적지만 계속 추가됩니다): [다운로드 및 안내](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)
+> **순수 Rust로 다시 만든 Fuyu Next도 있습니다**(Fuyu와 함께 설치할 수 있습니다. 모든 기능은 플러그인이며, 아직 수는 적지만 계속 추가됩니다): [다운로드 및 안내](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.5)
 
 ## 무엇인가요
 
