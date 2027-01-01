@@ -7,7 +7,10 @@ mod spoken;
 pub(crate) use keys::{AnswerKey, local_keys};
 pub(crate) use labels::{actions, for_display};
 
-use std::rc::Rc;
+use std::{
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 pub(crate) use intent::answer_words;
 use intent::{Hovered, Reason, close_name};
@@ -31,7 +34,7 @@ use gpui::{
 
 use crate::{
     host::{AnswerOutcome, Host, Notice},
-    island::{Island, now},
+    island::Island,
     letters::lettered,
     words::{Word, more_banners},
 };
@@ -77,17 +80,17 @@ pub(crate) struct CardScroll {
     pub handle: ScrollHandle,
     pub serial: u64,
     pub keys: Vec<AnswerKey>,
-    pub shown_at: Option<f64>,
-    pub read_at: Option<f64>,
+    pub shown_at: Option<Instant>,
+    pub read_at: Option<Instant>,
 }
 
 impl CardScroll {
-    pub fn ready_at(&self, button: &Answer) -> Option<f64> {
+    pub fn ready_at(&self, button: &Answer) -> Option<Instant> {
         let start = if button.after_reading { self.read_at } else { self.shown_at };
-        Some(start? + f64::from(button.delay_ms))
+        start?.checked_add(Duration::from_millis(button.delay_ms.into()))
     }
 
-    pub fn is_ready(&self, button: &Answer, at: f64) -> bool {
+    pub fn is_ready(&self, button: &Answer, at: Instant) -> bool {
         self.ready_at(button).is_some_and(|until| at >= until)
     }
 }
@@ -217,7 +220,7 @@ impl Card<'_> {
         let banner = &self.notice.banner;
         let revision = banner.revision;
         let serial = self.scroll.serial;
-        let at = now(cx);
+        let at = cx.background_executor().now();
         let tone = self.notice.tone;
         let words = if banner.body.is_empty() {
             SharedString::from(banner.title.clone())
