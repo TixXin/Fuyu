@@ -21,7 +21,7 @@ pub(super) enum Write {
 
 enum Edit {
     Card(Arc<CardEdit>),
-    Layout(Saved, Moves),
+    Layout(Saved, Moves, Arc<()>),
     Read,
     Recover(Option<oneshot::Receiver<()>>),
 }
@@ -39,7 +39,7 @@ struct Failure {
 impl Job {
     fn layout(&self) -> &Saved {
         match &self.edit {
-            Edit::Layout(submitted, _) => submitted,
+            Edit::Layout(submitted, ..) => submitted,
             _ => &self.original,
         }
     }
@@ -47,7 +47,7 @@ impl Job {
     fn commit(&mut self, store: &dyn Source, kernel: Option<&Kernel>) -> Result<DesktopSave, String> {
         match &mut self.edit {
             Edit::Card(card) => card.commit(store, kernel, &self.original),
-            Edit::Layout(layout, moves) => moves.commit(store, kernel, &self.original, layout),
+            Edit::Layout(layout, moves, _) => moves.commit(store, kernel, &self.original, layout),
             Edit::Read | Edit::Recover(_) => Ok(DesktopSave::Unchanged),
         }
     }
@@ -61,6 +61,7 @@ pub(super) struct State {
     observed: Option<Saved>,
     cards: Queue,
     moves: Moves,
+    layout_receipt: Option<Arc<()>>,
     wake: Option<oneshot::Sender<()>>,
     writing: bool,
     failure: Option<Failure>,
@@ -68,7 +69,7 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn landed(&mut self, id: &str, from: (Home, Frame), to: (Home, Frame), origin: drag::Origin) {
-        self.moves.land(id, from, to, origin);
+        self.moves.land(id, from, to, origin, self.layout_receipt.is_some());
         self.wake();
     }
 
@@ -127,15 +128,15 @@ impl State {
             let previous = self.observed.as_ref().unwrap_or(confirmed);
             self.instances.observe(previous, &visible);
             self.cards.observe(confirmed, previous, &visible, store, kernel, &mut self.instances);
-            let kernel = kernel.map(Arc::as_ref);
+            let owners = kernel.map(|kernel| (kernel, &self.instances));
             if self.cards.has_removal() {
                 let (mut old, mut new) = (previous.clone(), visible.clone());
                 self.cards.without_menu(confirmed, &mut old, &self.instances);
                 self.cards.without_menu(confirmed, &mut new, &self.instances);
-                self.moves.observe(confirmed, &old, &new, store, kernel, true);
+                self.moves.observe(confirmed, &old, &new, store, owners, true);
             } else {
                 let recoverable = self.writing || refresh || self.cards.front().is_some();
-                self.moves.observe(confirmed, previous, &visible, store, kernel, recoverable);
+                self.moves.observe(confirmed, previous, &visible, store, owners, recoverable);
             }
             if previous != &visible {
                 self.wake();
@@ -194,7 +195,11 @@ impl State {
         let layout_first = recovered || matches!(after, Some(Edit::Card(_)));
         let edit = match self.cards.front() {
             Some(card) if layout == original || (!layout_first && !card.waiting_for_position(&original)) => Edit::Card(card),
-            _ if layout != original => Edit::Layout(layout, self.moves.take_layout(recovered)),
+            _ if layout != original => {
+                let receipt = Arc::new(());
+                self.layout_receipt = Some(receipt.clone());
+                Edit::Layout(layout, std::mem::take(&mut self.moves), receipt)
+            }
             _ => Edit::Read,
         };
         Some(Job { original, edit })
@@ -308,7 +313,7 @@ impl Bridge {
                 Write::Source(source) => Arc::clone(source),
                 Write::Callback(save) => {
                     let save = Rc::clone(save);
-                    let pending = desk.state.moves.take_layout(false);
+                    let pending = std::mem::take(&mut desk.state.moves);
                     let Some(original) = desk.state.confirmed.as_ref().filter(|_| !pending.is_empty()) else {
                         drop(desks);
                         return save(proposed);
@@ -374,6 +379,11 @@ impl Bridge {
             }
             let Write::Source(source) = &desk.write else { return };
             let state = &mut desk.state;
+            match (&state.layout_receipt, &job.edit) {
+                (Some(current), Edit::Layout(_, _, sent)) if Arc::ptr_eq(sent, current) => state.layout_receipt = None,
+                (Some(_), _) | (_, Edit::Layout(..)) => return,
+                _ => {}
+            }
             if let Edit::Card(sent) = &job.edit
                 && state.cards.front().is_none_or(|front| !Arc::ptr_eq(sent, &front))
             {
@@ -381,7 +391,7 @@ impl Bridge {
             }
             let mut visible = snapshot(desktop, cx);
             state.cards.without_menu(job.layout(), &mut visible, &state.instances);
-            if let Edit::Layout(sent, rejected) = &job.edit {
+            if let Edit::Layout(sent, rejected, _) = &job.edit {
                 state.moves.discard_rejected(rejected, sent, &mut visible);
             }
             let recovering = matches!(job.edit, Edit::Recover(_));

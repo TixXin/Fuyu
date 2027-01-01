@@ -378,6 +378,16 @@ pub trait Source: Send + Sync + 'static {
         Err("desktop editing unavailable".to_owned())
     }
 
+    fn set_desktop_moves_checked(
+        &self,
+        original: &Saved,
+        proposed: &Saved,
+        guard: &dyn Fn(&app_kernel::Kernel, &str, &mut dyn FnMut() -> bool) -> bool,
+    ) -> Result<(crate::DesktopSave, std::collections::BTreeSet<String>), String> {
+        let desk = self.review_desk().ok_or("checked desktop moves unavailable")?;
+        desk.save_desktop_moves_checked(original, proposed, guard)
+    }
+
     fn desktop_before_cleanup(&self) -> (Saved, Option<String>) {
         self.desktop()
     }
