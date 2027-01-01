@@ -704,4 +704,5 @@ fn disabled_plugins_cannot_fire_overdue_timers_on_startup() {
     assert_eq!(rig.rang(), ["b other"]);
 }
 
+mod notice;
 mod reliability;

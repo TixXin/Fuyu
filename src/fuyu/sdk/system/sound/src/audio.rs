@@ -62,6 +62,9 @@ pub struct Play {
     /// How loud this sound is, from 0 to 1, on top of the output volume.
     #[serde(default = "full")]
     pub volume: f32,
+    /// 从静音升到这一路目标音量的毫秒数。默认 0，循环时继续渐强。
+    #[serde(default)]
+    pub fade_in_ms: u32,
     /// Start over at the end until stopped.
     #[serde(default)]
     pub looping: bool,
@@ -69,11 +72,16 @@ pub struct Play {
 
 impl Play {
     pub fn new(id: String, path: String) -> Self {
-        Self { id, path, volume: full(), looping: Default::default() }
+        Self { id, path, volume: full(), fade_in_ms: 0, looping: Default::default() }
     }
 }
 
-fuyu_api::setters!(Play { with_path => path: String, with_volume => volume: f32, with_looping => looping: bool });
+fuyu_api::setters!(Play {
+    with_path => path: String,
+    with_volume => volume: f32,
+    with_fade_in_ms => fade_in_ms: u32,
+    with_looping => looping: bool,
+});
 
 /// Built-in chimes bundled with Fuyu.
 ///
@@ -284,7 +292,7 @@ pub struct FakeAudio {
 struct FakeState {
     volume: Option<Volume>,
     outputs: Vec<Output>,
-    playing: Vec<String>,
+    playing: Vec<Play>,
 }
 
 fn sort_fake_outputs(outputs: &mut [Output]) {
@@ -334,7 +342,12 @@ impl FakeAudio {
 
     /// The ids that were started and not stopped.
     pub fn playing(&self) -> Vec<String> {
-        self.state().playing.clone()
+        self.state().playing.iter().map(|play| play.id.clone()).collect()
+    }
+
+    /// 这一路正在播放的请求。
+    pub fn request(&self, id: &str) -> Option<Play> {
+        self.state().playing.iter().find(|play| play.id == id).cloned()
     }
 
     fn state(&self) -> MutexGuard<'_, FakeState> {
@@ -358,14 +371,17 @@ fn done<'a, T: Send + 'a>(result: Result<T, Failure>) -> BoxFuture<'a, Result<T,
 
 impl Audio for FakeAudio {
     fn play(&self, _caller: Caller, request: Play) -> BoxFuture<'_, Result<(), Failure>> {
+        if !request.volume.is_finite() {
+            return done(Err(Failure::new(Failure::BAD_PARAMS, "invalid volume")));
+        }
         let mut state = self.state();
-        state.playing.retain(|id| id != &request.id);
-        state.playing.push(request.id);
+        state.playing.retain(|play| play.id != request.id);
+        state.playing.push(request);
         done(Ok(()))
     }
 
     fn stop(&self, _caller: Caller, request: Stop) -> BoxFuture<'_, Result<(), Failure>> {
-        self.state().playing.retain(|id| id != &request.id);
+        self.state().playing.retain(|play| play.id != request.id);
         done(Ok(()))
     }
 
@@ -457,6 +473,7 @@ mod tests {
                 id: "done".into(),
                 path: chime::own(chime::COMPLETE),
                 volume: 1.0,
+                fade_in_ms: 0,
                 looping: false,
             },
         ));

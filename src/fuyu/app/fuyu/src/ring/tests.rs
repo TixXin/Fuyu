@@ -15,11 +15,13 @@ use app_system_base::{
     timer::Setup,
 };
 use fuyu_system_base::timer::{Action, After};
-use fuyu_system_sound::audio::chime;
+use fuyu_system_sound::audio::chime as sounds;
 use gpui::{IntoElement, TestAppContext, div};
 
 use super::*;
 use crate::toasts::Post;
+
+mod chime;
 
 #[derive(Default)]
 struct Heard(Mutex<Vec<String>>);
@@ -171,7 +173,11 @@ fn timer_rings_respect_plugin_switches_quiet_mode_and_banner_expiry(cx: &mut Tes
     let (chime_arc, played, stopped) = Chime::test_recorded(folder.path().join("sounds"));
     let (events, mut inbox) = futures::channel::mpsc::unbounded();
     let bells = Arc::new(Bells { events: events.clone(), chime: Arc::clone(&chime_arc) });
-    let loud = notice(&[], false).with_sound(Some(chime::COMPLETE.into())).with_repeat(0);
+    let loud = notice(&[], false)
+        .with_sound(Some(sounds::COMPLETE.into()))
+        .with_volume(Some(0.35))
+        .with_fade_in_ms(20_000)
+        .with_repeat(0);
     let timer = Timer::new(Setup {
         file: Some(folder.path().join("timer.json")),
         clock: Arc::new(SystemClock),
@@ -239,7 +245,9 @@ fn timer_rings_respect_plugin_switches_quiet_mode_and_banner_expiry(cx: &mut Tes
     }).unwrap();
     cx.run_until_parked();
     assert_eq!(played.lock().unwrap().len(), 1);
-    let mark = played.lock().unwrap()[0].id.clone();
+    let request = played.lock().unwrap()[0].clone();
+    assert_eq!((request.volume, request.fade_in_ms, request.looping), (0.35, 20_000, true));
+    let mark = request.id;
     assert!(stopped.lock().unwrap().is_empty());
 
     cx.executor().advance_clock(std::time::Duration::from_millis((USUAL_MS as u64) + 200));

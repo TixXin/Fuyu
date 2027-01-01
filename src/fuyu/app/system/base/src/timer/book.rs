@@ -134,6 +134,7 @@ impl Core {
             true
         });
         for mut ringing in saved.ringing {
+            silence_invalid_volume(&mut ringing.notice);
             if ringing.due.is_none() {
                 ringing.due = core.waiting.iter().rev().find(|item| {
                     item.owner == ringing.owner && item.id == ringing.id && item.event == event::DUE
@@ -163,6 +164,9 @@ impl Core {
 
     fn merge_slips(&mut self, timers: Vec<SavedSlip>, now: Instant) {
         for mut saved in timers {
+            if let Some(notice) = &mut saved.notice {
+                silence_invalid_volume(notice);
+            }
             let anchor = match &mut saved.kind {
                 Kind::At { .. } => 0,
                 Kind::After { since_ms, .. } => {
@@ -583,6 +587,9 @@ fn check_length(millis: u64) -> Result<()> {
 
 fn check_notice(notice: Option<&Notice>) -> Result<()> {
     let Some(notice) = notice else { return Ok(()) };
+    if !notice.valid_volume() {
+        return Err(Error::invalid("the timer volume must be between 0 and 1"));
+    }
     let fits = |text: &str, most: usize| text.chars().count() <= most;
     let actions = notice.actions.len() <= MAX_ACTIONS
         && notice
@@ -595,6 +602,12 @@ fn check_notice(notice: Option<&Notice>) -> Result<()> {
         return Err(Error::invalid("the notice is empty or too long"));
     }
     Ok(())
+}
+
+fn silence_invalid_volume(notice: &mut Notice) {
+    if !notice.valid_volume() {
+        notice.volume = Some(0.0);
+    }
 }
 
 fn not_ringing(id: &str) -> Error {

@@ -1928,15 +1928,24 @@ fn starts_over_after_midnight() {
 
 ### 让主程序替你弹提醒
 
-`notice: Some(Notice { … })` 到点时主程序自己弹一条横幅，插件不用在跑：
+给 `At` 或 `After` 加上 `.with_notice(Some(notice))`，到点时主程序自己弹一条横幅，插件不用在跑。
 
 ```rust
 let notice = Notice::new(cx.t("remind.title").to_owned())
     .with_actions(vec![Action::new("done".into(), cx.t("remind.done").to_owned())])
+    .with_sound(Some("complete".into()))
+    .with_volume(Some(0.35))
+    .with_fade_in_ms(20_000)
+    .with_repeat(0)
     .with_snooze(true);
 ```
 
-`Notice` 和 `Action` 在 `fuyu_system_base::timer` 里，字段有 `title`、`body`、`actions`（最多 4 个）、`snooze`（多一个“稍后”按钮，5 分钟后再响）、`expires_after_ms`、`sound`、`repeat`。`sound` 填浮屿自带提示音的名字（常量在 `fuyu_system_sound::audio::chime`，例如 `Some(chime::COMPLETE.into())`，认不出的名字退回 `complete`，`None` 静音）；`repeat` 是响几遍（`0` 一直响到点按钮，最长 5 分钟）。用户点了按钮来 `acted` 事件（`Acted { id, action }`），`cx.watch(TimerV1::acted(), (), Act::Acted)`；点“稍后”时 `action` 是 `snooze`。
+`Notice` 和 `Action` 在 `fuyu_system_base::timer` 里。上例让 `complete` 循环播放，从静音连续升到原音量的 35%，用时 20 秒。下一遍接着升，不从头算。只调这一声，不动设备总音量。
+
+- `sound` 填内置提示音名，常量在 `fuyu_system_sound::audio::chime` 里。认不出的名字用 `complete`。不填就不播放。
+- `volume` 省略时用原音量，`Some(0.0)` 静音。只收 0 到 1 的有限数。`fade_in_ms` 省略或为 0 时直接按目标音量播放。
+- `repeat` 是响几遍，1 只响一遍，0 循环到提醒结束，最多 5 分钟。`expires_after_ms` 限制过了多久就不再显示。
+- `title` 和 `body` 是标题和正文。`actions` 最多 4 个按钮。用 `cx.watch(TimerV1::acted(), (), Act::Acted)` 接收 `Acted { id, action }`。`snooze` 加一个“稍后”按钮，点它时 `action` 是 `snooze`，5 分钟后按原设置再响。
 
 只是想等一小会儿，比如等用户停下打字，用 `timer.wait(Caller::default(), Wait::new(millis)).await`。到点就返回，最多一小时，不写盘，丢掉那次调用就不等了。测试用 `FakeTimer::waits()` 看等过多久。
 
@@ -2486,9 +2495,11 @@ async fn added(scan: Arc<dyn Scan>, offsets: BTreeMap<String, u64>) -> Result<Ve
 
 ### 音量和声音 `AudioV1`
 
+直接播放时可以在 `Play` 上连用 `.with_volume(0.35).with_fade_in_ms(20_000).with_looping(true)`。渐强从这次播放的第一帧开始，停止后结束。
+
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `play` | `Play { id: String, path: String, volume: f32, looping: bool }`：`path` 填正斜杠的完整路径，或用 `chime::own(…)` 放浮屿自带提示音（`fuyu:<名字>`）；`volume` 0 到 1；同一个 `id` 再放就是换掉 | `()` |
+| `play` | 用 `Play::new(id, path)`。路径写正斜杠的完整路径，也可用 `chime::own(…)` 选内置提示音。`volume` 取 0 到 1，`fade_in_ms` 默认 0，`looping` 默认关闭。同一个 `id` 再放会替换上一声 | `()` |
 | `stop` | `Stop { id: String }` | `()` |
 | `volume` | `()` | `Volume { level: f32, muted: bool }` |
 | `set_volume` | `SetVolume { level: f32, from: Option<f32> }`：`from` 只在拖滑条时填拖之前的值，平时 `None` | `()` |

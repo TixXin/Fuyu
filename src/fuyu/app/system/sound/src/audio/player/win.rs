@@ -4,8 +4,8 @@ use windows::{
     Win32::{
         Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0},
         Media::Audio::{
-            CALLBACK_EVENT, HWAVEOUT, WAVE_MAPPER, WAVEFORMATEX, WAVEHDR, WHDR_BEGINLOOP,
-            WHDR_DONE, WHDR_ENDLOOP, waveOutClose, waveOutOpen, waveOutPrepareHeader, waveOutReset,
+            CALLBACK_EVENT, HWAVEOUT, WAVE_MAPPER, WAVEFORMATEX, WAVEHDR,
+            WHDR_DONE, waveOutClose, waveOutOpen, waveOutPrepareHeader, waveOutReset,
             waveOutUnprepareHeader, waveOutWrite,
         },
         System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject},
@@ -13,32 +13,79 @@ use windows::{
     core::PSTR,
 };
 
-use super::wav::Pcm;
+use super::{Playback, wav::Pcm};
+
+#[path = "win/frames.rs"]
+mod frames;
+use frames::{BUFFERS, Frames};
 
 const PCM_TAG: u16 = 1;
 const HEADER_SIZE: u32 = size_of::<WAVEHDR>() as u32;
 
 pub struct Player {
     out: HWAVEOUT,
-    header: Box<WAVEHDR>,
-    prepared: bool,
-    _samples: Vec<u8>,
+    frames: Frames,
+    buffers: Vec<Buffer>,
+    next: usize,
+    pending: usize,
+}
+
+#[repr(C, align(8))]
+struct Header(WAVEHDR);
+
+struct Buffer {
+    header: Box<Header>,
+    samples: Vec<u8>,
+}
+
+impl Buffer {
+    fn prepare(out: HWAVEOUT, size: usize) -> Result<Self, String> {
+        let mut samples = vec![0; size];
+        let mut header = Box::new(Header(WAVEHDR {
+            lpData: PSTR(samples.as_mut_ptr()),
+            dwBufferLength: u32::try_from(size).map_err(|_| "The buffer is too long.")?,
+            ..WAVEHDR::default()
+        }));
+        check("waveOutPrepareHeader", unsafe {
+            waveOutPrepareHeader(out, &mut header.0, HEADER_SIZE)
+        })?;
+        Ok(Self { header, samples })
+    }
+
+    fn done(&self) -> bool {
+        let flags = unsafe { std::ptr::addr_of!(self.header.0.dwFlags).read_volatile() };
+        flags & WHDR_DONE != 0
+    }
+
+    fn submit(&mut self, out: HWAVEOUT, frames: &mut Frames) -> Result<bool, String> {
+        let written = frames.fill(&mut self.samples);
+        if written == 0 {
+            return Ok(false);
+        }
+        self.header.0.dwBufferLength = written as u32;
+        self.header.0.dwFlags &= !WHDR_DONE;
+        check("waveOutWrite", unsafe {
+            waveOutWrite(out, &mut self.header.0, HEADER_SIZE)
+        })?;
+        Ok(true)
+    }
 }
 
 unsafe impl Send for Player {}
 
 impl Player {
-    pub fn start(pcm: Pcm, looping: bool, done: HANDLE) -> Result<Self, String> {
-        let format = WAVEFORMATEX {
+    pub fn start(pcm: Pcm, playback: Playback, done: HANDLE) -> Result<Self, String> {
+        let mut format = WAVEFORMATEX {
             wFormatTag: PCM_TAG,
             nChannels: pcm.channels,
             nSamplesPerSec: pcm.sample_rate,
-            nAvgBytesPerSec: pcm.sample_rate * u32::from(pcm.block()),
+            nAvgBytesPerSec: 0,
             nBlockAlign: pcm.block(),
             wBitsPerSample: pcm.bits,
             cbSize: 0,
         };
-        let length = u32::try_from(pcm.data.len()).map_err(|_| "The sound is too long.")?;
+        let frames = Frames::new(pcm, playback)?;
+        format.nAvgBytesPerSec = frames.bytes_per_second;
         let mut out = HWAVEOUT::default();
         check("waveOutOpen", unsafe {
             waveOutOpen(
@@ -50,35 +97,35 @@ impl Player {
                 CALLBACK_EVENT,
             )
         })?;
-        let mut samples = pcm.data;
-        let header = Box::new(WAVEHDR {
-            lpData: PSTR(samples.as_mut_ptr()),
-            dwBufferLength: length,
-            ..WAVEHDR::default()
-        });
         let mut player = Self {
             out,
-            header,
-            prepared: false,
-            _samples: samples,
+            frames,
+            buffers: Vec::with_capacity(BUFFERS),
+            next: 0,
+            pending: 0,
         };
-        check("waveOutPrepareHeader", unsafe {
-            waveOutPrepareHeader(player.out, &mut *player.header, HEADER_SIZE)
-        })?;
-        player.prepared = true;
-        if looping {
-            player.header.dwFlags |= WHDR_BEGINLOOP | WHDR_ENDLOOP;
-            player.header.dwLoops = u32::MAX;
+        for index in 0..BUFFERS {
+            player.buffers.push(Buffer::prepare(out, player.frames.buffer_size)?);
+            if !player.buffers[index].submit(out, &mut player.frames)? {
+                break;
+            }
+            player.pending += 1;
         }
-        check("waveOutWrite", unsafe {
-            waveOutWrite(player.out, &mut *player.header, HEADER_SIZE)
-        })?;
         Ok(player)
     }
 
-    pub fn finished(&self) -> bool {
-        let flags = unsafe { std::ptr::addr_of!(self.header.dwFlags).read_volatile() };
-        flags & WHDR_DONE != 0
+    pub fn advance(&mut self) -> Result<bool, String> {
+        for _ in 0..self.pending {
+            let buffer = &mut self.buffers[self.next];
+            if !buffer.done() {
+                break;
+            }
+            if !buffer.submit(self.out, &mut self.frames)? {
+                self.pending -= 1;
+            }
+            self.next = (self.next + 1) % self.buffers.len();
+        }
+        Ok(self.pending != 0)
     }
 }
 
@@ -86,8 +133,8 @@ impl Drop for Player {
     fn drop(&mut self) {
         unsafe {
             waveOutReset(self.out);
-            if self.prepared {
-                waveOutUnprepareHeader(self.out, &mut *self.header, HEADER_SIZE);
+            for buffer in &mut self.buffers {
+                waveOutUnprepareHeader(self.out, &mut buffer.header.0, HEADER_SIZE);
             }
             waveOutClose(self.out);
         }
@@ -114,8 +161,11 @@ impl Signal {
         let _ = unsafe { SetEvent(self.0) };
     }
 
-    pub fn wait(&self) -> bool {
-        (unsafe { WaitForSingleObject(self.0, INFINITE) }) == WAIT_OBJECT_0
+    pub fn wait(&self, remaining: Option<std::time::Duration>) -> bool {
+        let timeout = remaining.map_or(INFINITE, |left| {
+            left.as_nanos().div_ceil(1_000_000).min(u128::from(INFINITE - 1)) as u32
+        });
+        timeout != 0 && (unsafe { WaitForSingleObject(self.0, timeout) }) == WAIT_OBJECT_0
     }
 }
 

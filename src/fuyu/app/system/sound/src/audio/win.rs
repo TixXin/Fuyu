@@ -12,7 +12,7 @@ use fuyu_system_sound::audio::{Output, Volume};
 use windows::{Win32::Foundation::ERROR_NOT_FOUND, core::HRESULT};
 
 use super::{
-    Device, Finished, OutputsReport, Report, decode, endpoint, outputs,
+    Device, Finished, OutputsReport, Playback, Report, decode, endpoint, outputs,
     player::{Player, Signal},
 };
 
@@ -48,23 +48,34 @@ impl Device for System {
         outputs::win::watch_outputs(report)
     }
 
-    fn play(
+    fn play(&self, path: &Path, volume: f32, looping: bool, finished: Finished) -> Result<Subscription> {
+        self.play_with(path, Playback::plain(volume, looping), finished)
+    }
+
+    fn play_with(
         &self,
         path: &Path,
-        volume: f32,
-        looping: bool,
+        playback: Playback,
         finished: Finished,
     ) -> Result<Subscription> {
-        let mut pcm = decode::decode(path)?;
-        pcm.scale(volume);
+        let pcm = decode::decode(path)?;
         let signal = Arc::new(Signal::new().map_err(Error::failed)?);
-        let player = Player::start(pcm, looping, signal.handle()).map_err(Error::failed)?;
+        let mut player = Player::start(pcm, playback, signal.handle()).map_err(Error::failed)?;
+        let started = std::time::Instant::now();
         let stopped = Arc::new(AtomicBool::new(false));
         let (theirs, wake) = (Arc::clone(&stopped), Arc::clone(&signal));
         let thread = thread::Builder::new()
             .name("fuyu-sound".into())
             .spawn(move || {
-                while wake.wait() && !theirs.load(Ordering::SeqCst) && !player.finished() {}
+                while !theirs.load(Ordering::SeqCst) {
+                    let left = playback.limit.map(|limit| limit.saturating_sub(started.elapsed()));
+                    if !wake.wait(left) || theirs.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    if !matches!(player.advance(), Ok(true)) {
+                        break;
+                    }
+                }
                 drop(player);
                 if !theirs.load(Ordering::SeqCst) {
                     finished();
