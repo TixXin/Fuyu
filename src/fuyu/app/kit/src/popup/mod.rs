@@ -1,22 +1,29 @@
 mod clearing;
+mod mirror;
 mod within;
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, Bounds, BoxShadow, Context, Deferred, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, canvas, deferred, div, point, prelude::FluentBuilder, px, transparent_black};
+use gpui::{AnyElement, App, Bounds, BoxShadow, Context, Deferred, Div, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, canvas, deferred, div, point, prelude::FluentBuilder, px, transparent_black};
 
 use crate::{glass, reach::Reached, control::{Choose, Cut, Lettered, Opt, Outlined, frame}, icon::Icon, shortcut::on_floor, theme::{Radius, Size, Theme, Tone, area, glassy, layer, pressed_layer, scope, unit}};
 
+pub(crate) use mirror::{Drawn, Mirror, mirror};
 pub(crate) use within::placed;
 use clearing::clearing;
 use within::within;
 
 const EDGE: f32 = 8.0;
+const CORNER: f32 = 5.0;
 const TALLEST: f32 = 280.0;
 const TALLEST_MENU: f32 = 480.0;
 
 pub(crate) fn watch_bounds(tell: impl FnOnce(Bounds<Pixels>, &mut App) + 'static) -> impl IntoElement {
     canvas(move |bounds, _, cx| tell(bounds, cx), |_, (), _, _| {}).absolute().top_0().left_0().size_full()
+}
+
+fn mirror_follows(mirror: Entity<Mirror>) -> impl IntoElement {
+    canvas(move |bounds, window, cx| Mirror::follow(&mirror, bounds, window, cx), |_, (), _, _| {}).absolute().top_0().left_0().size_full()
 }
 
 pub(crate) fn notify_later<T: 'static>(cx: &mut Context<T>) {
@@ -80,7 +87,7 @@ fn lifted(theme: &Theme) -> BoxShadow {
 
 pub(crate) fn paper(theme: &Theme) -> Div {
     frame(theme)
-        .rounded(theme.around(Radius::Small, unit(5.0)))
+        .rounded(theme.around(Radius::Small, unit(CORNER)))
         .bg(theme.colors.popup)
         .border_1()
         .border_color(theme.colors.line_strong)
@@ -92,7 +99,7 @@ fn glazed(theme: &Theme, sheet: Div, cx: &App) -> Div {
     if !glassy(cx) || theme.contrast {
         return sheet;
     }
-    let radius = theme.around(Radius::Small, unit(5.0));
+    let radius = theme.around(Radius::Small, unit(CORNER));
     let under = div().absolute().top_0().left_0().size_full().rounded(radius).shadow(vec![lifted(theme)]);
     div().relative().child(under).child(clearing(radius, theme)).child(sheet.rounded(radius).border_color(transparent_black()).bg(glass::sheet(theme)).shadow(glass::slab_rim(theme)))
 }
@@ -104,12 +111,20 @@ pub(crate) fn raise(theme: &Rc<Theme>, place: impl ParentElement + IntoElement, 
 }
 
 pub(crate) fn popup(theme: &Rc<Theme>, target: Bounds<Pixels>, widest: f32, child: impl IntoElement, window: &Window, cx: &App) -> Deferred {
+    popup_in(theme, target, widest, child, None, window, cx)
+}
+
+pub(crate) fn popup_in(theme: &Rc<Theme>, target: Bounds<Pixels>, widest: f32, child: impl IntoElement, mirror: Option<Entity<Mirror>>, window: &Window, cx: &App) -> Deferred {
     let area = area(window, cx);
     let (below, _) = below(target, area, window.rem_size() / px(16.0));
     let available = within::available(area);
     let width = unit(widest).to_pixels(window.rem_size()).clamp(px(0.0), available.width);
     let shell = sheet(theme).min_w(target.size.width.min(width)).max_w(width).max_h(available.height).child(child);
-    raise(theme, within(target, area, below), glazed(theme, shell, cx), cx)
+    let shell = match mirror {
+        Some(mirror) => div().relative().child(mirror_follows(mirror)).child(shell.opacity(0.0)),
+        None => glazed(theme, shell, cx),
+    };
+    raise(theme, within(target, area, below), shell, cx)
 }
 
 pub(crate) fn beside(theme: &Rc<Theme>, target: Bounds<Pixels>, below: bool, child: impl IntoElement, window: &Window, cx: &App) -> Deferred {

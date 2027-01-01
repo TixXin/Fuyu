@@ -3,6 +3,7 @@ use gpui::{App, BoxShadow, Hsla, Rgba, Styled, black, px, white};
 use crate::{control::Edged, theme::{Look, Theme, Tone, glassy}};
 
 pub(crate) const SLAB_RADIUS: f32 = 16.0;
+const SIDE: f32 = 0.24;
 
 pub fn pane(theme: &Theme) -> Hsla {
     white().opacity(if theme.look == Look::Dark { 0.16 } else { 0.5 })
@@ -64,9 +65,20 @@ pub(crate) fn sheet(theme: &Theme) -> Hsla {
     }
 }
 
+pub(crate) fn lens(theme: &Theme) -> Hsla {
+    match theme.look {
+        Look::Dark => black().opacity(0.2),
+        Look::Light => white().opacity(0.25),
+    }
+}
+
 pub(crate) fn slab_rim(theme: &Theme) -> Vec<BoxShadow> {
     let dark = theme.look == Look::Dark;
-    rim(dark, if dark { 0.31 } else { 0.5 }, if dark { [0.27, 0.26] } else { [0.5, 0.6] })
+    let mut made = rim(dark, if dark { 0.31 } else { 0.5 }, if dark { [0.27, 0.26] } else { [0.5, 0.6] });
+    if dark {
+        made.extend([1.0, -1.0].map(|x| BoxShadow::new(px(x), px(0.0), white().opacity(SIDE)).inset()));
+    }
+    made
 }
 
 pub fn plate<E: Styled>(made: E, theme: &Theme, cx: &App) -> E {
@@ -111,6 +123,17 @@ mod tests {
         let theme = Theme::new(&Spec { look: Look::Dark, ..Spec::default() });
         for (tone, ground, seen) in [(Tone::Dim, 0x1c_1a24, 0x24_232a), (Tone::Dim, 0x2d_2d3d, 0x2c_2c37), (Tone::Accent, 0x21_202a, 0x27_303d)] {
             assert!(apart(&theme, tone, ground, seen) <= 9.0, "{ground:06x} {}", apart(&theme, tone, ground, seen));
+        }
+    }
+
+    #[test]
+    fn a_slab_is_lit_on_all_four_sides() {
+        for look in [Look::Dark, Look::Light] {
+            let rims = slab_rim(&Theme::new(&Spec { look, ..Spec::default() }));
+            let lit = |side: fn(&BoxShadow) -> bool| rims.iter().any(|one| side(one) && one.color.a > 0.05);
+            assert!(lit(|one| one.offset.y > px(0.0)) && lit(|one| one.offset.y < px(0.0)));
+            assert!(lit(|one| one.offset.x > px(0.0) || one.spread_radius > px(0.0)));
+            assert!(lit(|one| one.offset.x < px(0.0) || one.spread_radius > px(0.0)));
         }
     }
 
