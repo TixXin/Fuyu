@@ -158,6 +158,8 @@ pub enum Act {
     Reported { what: Part, revision: u64, success: bool },
     #[serde(skip)]
     RetryReport,
+    #[serde(skip)]
+    Later,
     Changed,
     Scan,
     Scanned(Scanned),
@@ -345,6 +347,7 @@ impl<H: Harness> Plugin for Desk<H> {
             Act::Wanted => self.elsewhere.request_all(),
             Act::Reported { what, revision, success } => return self.reported(what, revision, success, cx),
             Act::RetryReport => return self.report(cx),
+            Act::Later => return self.report_later(cx),
             Act::Changed => self.changed(cx),
             Act::Scan => {
                 self.scan_soon = false;

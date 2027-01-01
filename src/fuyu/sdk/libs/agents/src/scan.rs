@@ -15,8 +15,7 @@ use serde_json::Value;
 use crate::map::Map;
 use crate::{
     harness::Harness,
-    hook::{Body, first_line, gist},
-    mask::mask,
+    hook::{Body, first_line},
     sessions::{self, DETAIL, PROMPT, QUIET_MS, TITLE},
 };
 
@@ -58,6 +57,8 @@ pub struct Recorded {
     pub detail: String,
     /// Its last reply.
     pub reply: String,
+    /// What the agent itself says the turn comes down to; empty when it does not.
+    pub closing: String,
     /// What it is doing, when the records say.
     pub status: Option<Status>,
     /// When the turn last moved.
@@ -268,6 +269,10 @@ pub(crate) fn merge(list: &mut Vec<Session>, found: Vec<Recorded>, now: u64) {
         if runs && one.turn_ms > 0 && one.at_ms >= session.turn_ms && one.turn_ms.abs_diff(session.turn_ms) > SAME_TURN_MS {
             session.turn_ms = one.turn_ms;
         }
+        let same = !newer && session.status == Status::Done && one.status == Some(Status::Done) && one.at_ms >= session.turn_ms;
+        if same && !one.closing.is_empty() {
+            session.last_reply = sessions::comes_to(&one.closing, &one.reply, session.your_turn);
+        }
         if !newer && !missed {
             continue;
         }
@@ -290,7 +295,7 @@ pub(crate) fn merge(list: &mut Vec<Session>, found: Vec<Recorded>, now: u64) {
         }
         session.your_turn = session.status == Status::Done && ending.your_turn();
         if session.status == Status::Done && !one.reply.trim().is_empty() {
-            session.last_reply = mask(&first_line(&gist(&one.reply), PROMPT));
+            session.last_reply = sessions::comes_to(&one.closing, &one.reply, session.your_turn);
         }
         session.updated_ms = one.at_ms;
         if !one.prompt.is_empty() {
