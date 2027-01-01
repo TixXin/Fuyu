@@ -73,6 +73,27 @@ fn the_whole_list_is_handed_over_when_it_changes_or_is_asked_for() {
 }
 
 #[test]
+fn what_is_compacted_while_nobody_is_there_does_not_start_to_work() {
+    let compact = |world: &mut World| {
+        world.says("PreCompact", json!({ "trigger": "auto" }));
+        world.says("SessionStart", json!({ "source": "compact" }));
+        world.says("PostCompact", json!({}));
+    };
+    let mut world = World::new(None);
+    compact(&mut world);
+    assert!(world.sessions().is_empty(), "a compaction alone is no conversation");
+    world.says("UserPromptSubmit", json!({ "prompt": "做" }));
+    compact(&mut world);
+    assert_eq!(reported(&world).status, Status::Working);
+    world.says("Stop", json!({ "last_assistant_message": "要哪个？\n\n↩" }));
+    let before = reported(&world);
+    world.fake.pass(3_240_000);
+    compact(&mut world);
+    let after = reported(&world);
+    assert_eq!((after.status, after.your_turn, after.updated_ms), (Status::Done, true, before.updated_ms));
+}
+
+#[test]
 fn a_session_says_which_notices_are_off_and_whether_a_card_is_up() {
     let mut world = World::new(None);
     world.says("UserPromptSubmit", json!({ "prompt": "做" }));
