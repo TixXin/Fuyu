@@ -346,6 +346,7 @@ impl Render for Island {
             })
             .flatten();
         self.panel_drawn(window, drawn_panel);
+        let card_serial = self.shown.scroll.serial;
         #[cfg(target_os = "macos")]
         let sweep = self.draw_mac_sweep(&theme, (shape.width, shape.height), cx);
         #[cfg(not(target_os = "macos"))]
@@ -413,9 +414,9 @@ impl Render for Island {
                     shape.radii.map(|radius| shape.circled(radius)),
                 ))
             })
-            .on_drop(cx.listener(|island, paths: &ExternalPaths, window, cx| {
+            .on_drop(cx.listener(move |island, paths: &ExternalPaths, window, cx| {
                 if !island.is_hidden() {
-                    island.files_dropped(paths, window, cx);
+                    island.files_dropped(paths, card_serial, drawn_panel, window, cx);
                 }
             }))
             .children(self.said_over(&theme))
@@ -525,9 +526,9 @@ impl Render for Island {
             .capture_key_up(move |event, _, cx| up.release(&event.keystroke.key, cx))
             .on_key_down(cx.listener(move |island, event, window, cx| keys.dispatch(island, event, window, cx)))
             .on_drag_move(cx.listener(
-                |island, moved: &DragMoveEvent<ExternalPaths>, window, cx| {
+                move |island, moved: &DragMoveEvent<ExternalPaths>, window, cx| {
                     let payload = std::ptr::from_ref(moved.drag(cx));
-                    island.files_moved(spot(&moved.event), payload, window, cx);
+                    island.files_moved(spot(&moved.event), payload, card_serial, window, cx);
                 },
             ))
             .on_mouse_move(cx.listener(|island, event: &MouseMoveEvent, window, cx| {

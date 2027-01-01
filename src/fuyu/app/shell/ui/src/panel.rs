@@ -166,7 +166,12 @@ impl Panel<'_> {
             .flex_col()
             .gap(px(gap))
             .child(header)
-            .children(card.map(|card| card.element))
+            .children(card.map(|card| {
+                div()
+                    .flex_none()
+                    .on_drop(|_: &gpui::ExternalPaths, _, _| {})
+                    .child(card.element)
+            }))
             .children(body)
             .children(footer)
             .into_any_element();
