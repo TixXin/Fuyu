@@ -4,6 +4,7 @@ mod cleanup;
 mod heard;
 mod hover_press;
 mod line_expiry;
+mod option_wait;
 mod pace;
 mod page_press;
 mod parts;
@@ -44,6 +45,7 @@ use crate::{
     trail::{Did, Trail},
 };
 pub(crate) use banner_close::BannerRecipient;
+pub(crate) use option_wait::{OptionCaller, OptionRequest};
 use pace::Pace;
 pub use page_press::PagePress;
 pub(crate) use render_owner::RenderOwner;
@@ -92,10 +94,7 @@ pub(crate) enum Question {
         to: u32,
     },
     SettingsAction(Arc<SettingsAction>),
-    SettingsOptions {
-        package: Arc<Package>,
-        query: Arc<fuyu_api::SettingsQuery>,
-    },
+    SettingsOptions(Arc<OptionRequest>),
     Command {
         command: String,
         input: Option<Value>,
@@ -273,7 +272,7 @@ enum Waiting {
     Ask {
         ticket: u64,
         reply: Told<Result<Vec<u8>, Failure>>,
-        options: Option<Arc<fuyu_api::SettingsQuery>>,
+        options: Option<Arc<OptionRequest>>,
     },
 }
 
@@ -601,7 +600,7 @@ impl Unit {
             }
             Msg::VisibleFor(change, reply) => self.receive_visibility(change, reply),
             Msg::Settings(settings) => {
-                self.cancel_options(|query| query.values.iter().any(|(k, v)| settings.get(k) != Some(v)));
+                self.cancel_options(|request| request.dependencies_changed(&settings));
                 self.settings.clone_from(&settings);
                 if self.copy.is_some() {
                     self.say(&fuyu_api::Inbound::Settings { values: settings });
@@ -672,6 +671,7 @@ impl Unit {
                     if committed.is_ok() {
                         self.discard_replaced_renders();
                         self.discard_replaced_settings_actions();
+                        self.discard_replaced_options();
                         self.discard_replaced_hovers();
                         self.accept();
                     }

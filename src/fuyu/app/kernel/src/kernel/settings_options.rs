@@ -4,7 +4,7 @@ use fuyu_api::{
     BoxFuture, Failure, Inbound, Manifest, Setting, SettingKind, SettingsOptions, SettingsQuery,
 };
 
-use crate::{Kernel, Package, Status, lock, unit::Question};
+use crate::{Kernel, Package, Status, lock, unit::{OptionCaller, OptionRequest, Question}};
 
 impl Kernel {
     pub fn settings_options(
@@ -25,15 +25,33 @@ impl Kernel {
         manifest: Arc<Manifest>,
         query: SettingsQuery,
     ) -> BoxFuture<'static, Result<SettingsOptions, Failure>> {
+        self.ask_settings_options(manifest, query, OptionCaller::Direct)
+    }
+
+    pub fn load_settings_options(
+        &self,
+        manifest: Arc<Manifest>,
+        query: SettingsQuery,
+    ) -> BoxFuture<'static, Result<SettingsOptions, Failure>> {
+        self.ask_settings_options(manifest, query, OptionCaller::Loader)
+    }
+
+    fn ask_settings_options(
+        &self,
+        manifest: Arc<Manifest>,
+        query: SettingsQuery,
+        caller: OptionCaller,
+    ) -> BoxFuture<'static, Result<SettingsOptions, Failure>> {
         let kernel = Kernel(Arc::clone(&self.0));
         Box::pin(async move {
             let package = kernel.options_target(&manifest)?;
             check_query(&package.manifest.settings, &query)?;
             let key = query.key.clone();
-            let question = Question::SettingsOptions {
+            let question = Question::SettingsOptions(Arc::new(OptionRequest {
                 package: Arc::clone(&package),
-                query: Arc::new(query),
-            };
+                query,
+                caller,
+            }));
             let answer = kernel.question(&manifest.id, question).await;
             if !Arc::ptr_eq(&package, &kernel.options_target(&manifest)?) {
                 return Err(Failure::new(Failure::PEER_GONE, "the plugin was replaced"));
