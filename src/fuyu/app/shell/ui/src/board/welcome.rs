@@ -376,8 +376,8 @@ impl Arrival {
             }
             Welcome::Fresh { tour: Some(expanded) } => {
                 card.title = text("试试展开和收起", "Try opening and closing");
-                line("鼠标移到岛上就能展开。移开会收起。", "Point at the island to open it. Move away to close it.");
-                line("点齿轮改外观。点托盘图标可以再打开引导。", "Use the gear to change the look. Open this guide again from the tray.");
+                line("点收起条的空白处展开面板。悬停时可能先看到预览。", "Click a blank spot on the bar to open the panel. Hovering may show a preview first.");
+                line("点右上角的 ∧ 收起。想再看，点托盘或菜单栏里的浮屿图标，选「引导」。", "Click ∧ at the top right to close. To return, click Fuyu in the tray or menu bar and choose Guide.");
                 card.demo = Some(*expanded);
                 card.button(Action::Preview, if *expanded { text("演示收起", "Preview closing") } else { text("演示展开", "Preview opening") });
                 card.button(Action::Back, back);
@@ -399,8 +399,8 @@ impl Arrival {
             }
             Welcome::Tour { expanded } => {
                 card.title = text("试试展开和收起", "Try opening and closing");
-                line("鼠标移到岛上就能展开。移开会收起。", "Point at the island to open it. Move away to close it.");
-                line("点齿轮改外观。点托盘图标可以再打开引导。", "Use the gear to change the look. Open this guide again from the tray.");
+                line("点收起条的空白处展开面板。悬停时可能先看到预览。", "Click a blank spot on the bar to open the panel. Hovering may show a preview first.");
+                line("点右上角的 ∧ 收起。想再看，点托盘或菜单栏里的浮屿图标，选「引导」。", "Click ∧ at the top right to close. To return, click Fuyu in the tray or menu bar and choose Guide.");
                 card.demo = Some(*expanded);
                 card.button(Action::Preview, if *expanded { text("演示收起", "Preview closing") } else { text("演示展开", "Preview opening") });
                 card.button(Action::Back, back);
