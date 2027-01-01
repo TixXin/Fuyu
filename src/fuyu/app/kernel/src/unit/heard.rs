@@ -8,7 +8,7 @@ use super::{Afresh, Msg, Outgoing, Phase, Unit, Waiting, is_fresh};
 use crate::{
     board::LineAcceptance,
     hub::Publish,
-    news::{EditOrigin, News},
+    news::{EditOrigin, LiveOrigin, News},
     shared::{STATE, Shared},
 };
 
@@ -175,7 +175,10 @@ impl Unit {
                 self.publishes(&service, &signal, param, kind, body, during);
             }
             Outbound::LivePut { name, seq, value } => {
-                self.shared.tell(News::Live { plugin: self.id.clone(), name, seq, value });
+                if !self.open() || self.is_closing() { return; }
+                let Some(package) = &self.package else { return };
+                let Some(origin) = LiveOrigin::capture(&self.shared, package, &self.status, self.run) else { return };
+                self.shared.tell(News::Live { plugin: self.id.clone(), origin, name, seq, value });
             }
             Outbound::WidgetUpdate { instance, expected_revision, patch } => {
                 let Some(package) = &self.package else { return };

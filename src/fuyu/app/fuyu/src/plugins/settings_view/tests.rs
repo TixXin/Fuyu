@@ -370,10 +370,10 @@ fn old_first_same_block_keeps_both_inputs_and_the_last_visible_copy(cx: &mut Tes
         cx.observe(page, |changed: &mut bool, _, _| *changed = true).detach();
         false
     }));
-    pair.teller.news(News::Live { plugin: ID.into(), name: "level".into(), seq: 1, value: LiveValue::Number(0.6) });
-    cx.run_until_parked();
+    let level = Outbound::LivePut { name: "level".into(), seq: 1, value: LiveValue::Number(0.6) };
+    pair.runtime.block_on(pair.world.kernel.command(ID, "edit", Some(json!(level)))).unwrap();
+    pair.wait(cx, |cx| observers.iter().all(|changed| *changed.read(cx)));
     cx.update(|cx| {
-        for changed in observers { assert!(*changed.read(cx)); }
         let input = b.read(cx).input("label").unwrap();
         input.update(cx, |_, cx| cx.emit(InputSent::Entered("sent".into())));
     });

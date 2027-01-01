@@ -58,6 +58,7 @@ impl Bridge {
                     self.forget_banner_rows();
                     self.escapes.take();
                 }
+                self.readings_ready(&kernel, cx);
                 *self.kernel.borrow_mut() = Some(kernel);
                 self.book(island, cx);
                 self.read_all(Point::Collapsed, Self::trails, cx);
@@ -178,7 +179,7 @@ impl Bridge {
                     });
                 }
             }
-            News::Live { plugin, name, seq, value } => self.live_put(plugin, name, seq, value, cx),
+            News::Live { plugin, origin, name, seq, value } => self.live_reading(plugin, origin, name, seq, value, cx),
             News::WidgetUpdate { plugin, instance, expected_revision, patch } => self.receive_widget_update(&plugin, &instance, expected_revision, patch, cx),
             News::Hold { plugin, page, held } => self.hold(At::new(&plugin, Point::IslandPage, &page), held, island, cx),
             News::Stay { plugin, on } => island.set_busy(&plugin, on, window, cx),
@@ -189,6 +190,8 @@ impl Bridge {
             News::Status { plugin, status } => {
                 if matches!(status, Status::Starting | Status::Idle) {
                     self.reset_sources(&plugin, cx);
+                } else if matches!(status, Status::Running | Status::Updating | Status::Waiting { .. }) {
+                    self.expire_readings(&plugin, cx);
                 }
                 if matches!(status, Status::Updating) {
                     self.svgs.forget(&plugin);

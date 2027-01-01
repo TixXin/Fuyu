@@ -11,6 +11,9 @@ use tokio::time::Instant;
 
 use crate::{Kernel, Package, Plugin, Status, cause::recent, copy::Run, lock, shared::Shared};
 
+mod live;
+pub use live::LiveOrigin;
+
 #[derive(Clone, Copy, Debug)]
 pub struct UserAction(Instant);
 
@@ -315,7 +318,7 @@ pub enum News {
         key: String,
         edit: Edit,
     },
-    Live { plugin: Arc<str>, name: String, seq: u64, value: fuyu_api::LiveValue },
+    Live { plugin: Arc<str>, origin: LiveOrigin, name: String, seq: u64, value: fuyu_api::LiveValue },
     WidgetUpdate { plugin: Arc<str>, instance: String, expected_revision: u64, patch: WidgetPatch },
     Log {
         plugin: Arc<str>,
