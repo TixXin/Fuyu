@@ -22,6 +22,8 @@ use tokio::runtime::Runtime;
 use super::super::super::{At, Bridge, HOME, layout_tests::{NODE, RUST, plugins}};
 use crate::offer::fake;
 
+mod eligibility;
+
 type Interruption = Box<dyn FnOnce(&mut App)>;
 
 struct Gate {
@@ -91,15 +93,15 @@ impl Desk {
         self.tray.read(cx).state().pages.iter().find(|row| row.key == key).unwrap().deed()
     }
 
-    fn deliver(&self, key: &str, cx: &mut App) -> Option<Dock> {
+    fn deliver(&self, key: &str, island_on: bool, cx: &mut App) -> Option<Dock> {
         let deed = self.row(key, cx);
         self.island.update(cx, |island, window, cx| {
-            self.bridge.open_tray_page(&deed, true, island, window, cx, |_, _, _| self.shows.set(self.shows.get() + 1))
+            self.bridge.open_tray_page(&deed, island_on, island, window, cx, |_, _, _| self.shows.set(self.shows.get() + 1))
         }).unwrap()
     }
 
     fn click(&self, key: &str, cx: &mut App) {
-        assert_eq!(self.deliver(key, cx), Some(Dock::Left));
+        assert_eq!(self.deliver(key, true, cx), Some(Dock::Left));
         assert!(self.wing(Left).read(cx).is_open());
         assert_eq!(self.wing(Left).read(cx).active().unwrap().key, key);
     }
@@ -261,7 +263,7 @@ fn a_stale_copy_on_the_opposite_side_is_not_a_destination(cx: &mut TestAppContex
             right.update(cx, |wing, cx| wing.set_pages(vec![entry.clone()], Vec::new(), cx));
             left.update(cx, |wing, cx| wing.set_hidden(true, cx));
             assert!(right.read(cx).has(&entry.key));
-            assert_eq!(desk.deliver(&entry.key, cx), None);
+            assert_eq!(desk.deliver(&entry.key, true, cx), None);
             assert!(!right.read(cx).is_open());
             left.update(cx, |wing, cx| wing.set_hidden(false, cx));
             desk.click(&entry.key, cx);
