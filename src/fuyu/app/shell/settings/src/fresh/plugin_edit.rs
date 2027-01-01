@@ -222,7 +222,7 @@ pub(super) struct State {
     failed: BTreeMap<String, Failure>,
     invalid: BTreeMap<SharedString, InvalidField>,
     revision: u64,
-    reviewing: Option<u64>,
+    review: drafts::Review,
     notice: Option<undo::Notice>,
 }
 
@@ -290,7 +290,7 @@ impl State {
 impl FreshSettings {
     pub(super) fn bind_plugin_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.at != pages::PLUGIN_LIST {
-            self.plugin_edit.reviewing = None;
+            self.plugin_edit.review.leave();
         }
         self.panels.sync_plugin_inputs(&self.plugin_edit);
         if self.plugin_edit.notice.as_ref().is_some_and(|notice| !notice.here(self)) {
