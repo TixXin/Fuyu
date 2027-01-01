@@ -1,9 +1,8 @@
-use std::collections::BTreeMap;
-
 use fuyu_contracts_agents::{Session, Status, jump::Landed};
 use fuyu_contracts_search::source::{
     Change, Item, Items, MAX_ITEMS, Ran, Run, STALE, Source,
 };
+use fuyu_plugin::api::SmallMap;
 use fuyu_plugin::{Cx, Env, Failure};
 
 use crate::jump::{self, Said};
@@ -28,7 +27,7 @@ pub struct Index {
 
 struct Told {
     mark: String,
-    items: BTreeMap<String, Item>,
+    items: SmallMap<String, Item>,
 }
 
 pub fn label(agent: &str) -> &str {
@@ -129,10 +128,10 @@ impl Agents {
         {
             return;
         }
-        let known: BTreeMap<String, Item> = items
-            .iter()
-            .map(|item| (item.id.clone(), item.clone()))
-            .collect();
+        let mut known: SmallMap<String, Item> = SmallMap::default();
+        for item in &items {
+            known.insert(item.id.clone(), item.clone());
+        }
         let search = cx.service::<SearchSourceV1>();
         if let Some(before) = self.index.told.take() {
             let put = items
@@ -141,8 +140,10 @@ impl Agents {
                 .collect();
             let gone = before
                 .items
-                .into_keys()
-                .filter(|id| !known.contains_key(id))
+                .into_entries()
+                .into_iter()
+                .map(|(id, _)| id)
+                .filter(|id| known.get(id).is_none())
                 .collect();
             let change = Change::new(SOURCE.into(), before.mark).with_mark(mark.clone()).with_put(put).with_gone(gone);
             cx.run(

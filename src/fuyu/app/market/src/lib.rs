@@ -7,6 +7,8 @@ pub mod market;
 pub mod moving;
 pub mod node;
 mod package;
+pub mod page;
+pub mod program;
 pub mod update;
 
 pub use market::is_older;

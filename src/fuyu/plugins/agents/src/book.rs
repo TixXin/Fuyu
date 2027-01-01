@@ -1,10 +1,10 @@
-use std::cmp::Reverse;
-use std::collections::{BTreeMap, BTreeSet};
 
 use fuyu_contracts_agents::{Session, Status, agents::Key, jump::ENV};
+use fuyu_plugin::{api::SmallMap, sort_few};
 use serde::{Deserialize, Serialize};
 
 use crate::nest;
+use crate::page::arrange::is_helper;
 use crate::rules::Rules;
 
 pub const MOST_PER_PLUGIN: usize = 100;
@@ -51,7 +51,7 @@ pub struct List {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Book {
-    pub lists: BTreeMap<String, List>,
+    pub lists: SmallMap<String, List>,
     seen: Vec<(String, u64)>,
     hidden: Vec<(String, u64)>,
     pinned: Vec<(String, u64)>,
@@ -176,12 +176,7 @@ impl Book {
     pub fn put(&mut self, plugin: &str, sessions: Vec<Session>) {
         self.order += 1;
         let before = self.lists.remove(plugin).unwrap_or_default();
-        let before: BTreeMap<String, Kept> = before
-            .sessions
-            .into_iter()
-            .map(|kept| (name(&kept.session), kept))
-            .collect();
-        let mut latest: BTreeMap<String, Session> = BTreeMap::new();
+        let mut latest: SmallMap<String, Session> = SmallMap::default();
         for session in sessions.into_iter().filter_map(clean) {
             let name = name(&session);
             if latest
@@ -192,10 +187,11 @@ impl Book {
             }
         }
         let mut kept: Vec<Kept> = latest
+            .into_entries()
             .into_iter()
-            .map(|(name, session)| advance(before.get(&name), session))
+            .map(|(named, session)| advance(before.sessions.iter().find(|kept| name(&kept.session) == named), session))
             .collect();
-        kept.sort_by_key(|one| Reverse(worth(one)));
+        sort_few(&mut kept, |one, other| worth(other).cmp(&worth(one)));
         kept.truncate(MOST_PER_PLUGIN);
         if kept.is_empty() {
             return;
@@ -217,10 +213,11 @@ impl Book {
     }
 
     fn trim(&mut self) {
-        let total: usize = self.lists.values().map(|list| list.sessions.len()).sum();
+        let total: usize = self.lists.entries().iter().map(|(_, list)| list.sessions.len()).sum();
         for _ in MOST..total {
             let least = self
                 .lists
+                .entries()
                 .iter()
                 .flat_map(|(plugin, list)| {
                     list.sessions
@@ -241,21 +238,23 @@ impl Book {
         self.order
     }
 
-    pub fn keep_only(&mut self, on: &BTreeSet<String>, asked: u64) -> bool {
-        let before = self.lists.len();
+    pub fn keep_only(&mut self, on: &[String], asked: u64) -> bool {
+        let before = self.lists.entries().len();
         self.lists
             .retain(|plugin, list| list.put > asked || on.contains(plugin));
-        self.lists.len() != before
+        self.lists.entries().len() != before
     }
 
-    pub fn reported(&self) -> BTreeSet<(String, String)> {
-        let named = self.lists.iter().flat_map(|(plugin, list)| {
-            let agents = list.sessions.iter().map(|kept| &kept.session.agent);
-            agents
-                .filter(|agent| !agent.is_empty())
-                .map(|agent| (plugin.clone(), agent.clone()))
-        });
-        named.collect()
+    pub fn reported(&self) -> Vec<(String, String)> {
+        let mut named: Vec<(String, String)> = Vec::new();
+        for (plugin, list) in self.lists.entries() {
+            for agent in list.sessions.iter().map(|kept| &kept.session.agent).filter(|agent| !agent.is_empty()) {
+                if !named.iter().any(|(by, known)| by == plugin && known == agent) {
+                    named.push((plugin.clone(), agent.clone()));
+                }
+            }
+        }
+        named
     }
 
     pub fn withdraw(&mut self, refused: &[(String, String)]) {
@@ -270,8 +269,8 @@ impl Book {
     }
 
     pub fn merged(&self) -> Vec<&Kept> {
-        let mut one_each: BTreeMap<(&str, &str), &Kept> = BTreeMap::new();
-        for kept in self.lists.values().flat_map(|list| &list.sessions) {
+        let mut one_each: SmallMap<(&str, &str), &Kept> = SmallMap::default();
+        for kept in self.lists.entries().iter().flat_map(|(_, list)| &list.sessions) {
             let key = (kept.session.agent.as_str(), kept.session.id.as_str());
             if one_each
                 .get(&key)
@@ -280,18 +279,25 @@ impl Book {
                 one_each.insert(key, kept);
             }
         }
-        let mut all: Vec<&Kept> = one_each.into_values().collect();
-        all.sort_by_key(|kept| Reverse(kept.session.updated_ms));
+        let mut all: Vec<&Kept> = one_each.into_entries().into_iter().map(|(_, kept)| kept).collect();
+        sort_few(&mut all, |one, other| other.session.updated_ms.cmp(&one.session.updated_ms));
         all
     }
 
     pub fn known(&self, rules: &Rules, now: u64) -> Vec<Session> {
         let merged = self.merged();
-        let fits: Vec<bool> = merged
+        let shows: Vec<bool> = merged
             .iter()
             .map(|kept| !self.is_archived(kept) && !rules.hides(&kept.session, now))
             .collect();
         let sessions: Vec<&Session> = merged.iter().map(|kept| &kept.session).collect();
+        let holders = nest::parents(&sessions, &vec![true; sessions.len()]);
+        let fits: Vec<bool> = (0..sessions.len())
+            .map(|at| {
+                let left = is_helper(sessions[at]) && !waits(sessions[at]) && !shows[nest::root(&holders, at)];
+                shows[at] && !left
+            })
+            .collect();
         let parents = nest::parents(&sessions, &fits);
         let roots: Vec<usize> = (0..merged.len()).map(|at| nest::root(&parents, at)).collect();
         let mut active = vec![false; merged.len()];

@@ -1,6 +1,6 @@
 use std::{cell::RefCell, rc::Rc};
 
-use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
+use gpui::{Modifiers, Role, TestAppContext, Toggled, VisualTestContext, point, px};
 
 use super::*;
 use crate::testing::{Log, Seen, show};

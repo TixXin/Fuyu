@@ -41,6 +41,7 @@ use crate::{
     market::{self, Stall},
     offer::{Offer, Told, Unfit},
     old,
+    page_program::PageProgram,
     pins,
     places::{self, Places},
     plugins::Teller,
@@ -74,6 +75,7 @@ pub struct Setup {
     pub pins: pins::Pins,
     pub kept: Preferences,
     pub notes: Notes,
+    pub pages: crate::page_program::Slot,
     pub changed: Arc<dyn Fn() + Send + Sync>,
     pub not_free: Arc<dyn Fn(Vec<NotFree>) + Send + Sync>,
     pub events: UnboundedSender<Event>,
@@ -440,6 +442,11 @@ impl Engine {
         });
         if let Some(market) = &market {
             runtime.block_on(connect_node(market, &setup.sandbox));
+        }
+        if setup.safe.is_none()
+            && let Some(pages) = usable("native pages", PageProgram::open(&kernel, net.clone(), &setup.places.data, &setup.kept, runtime.handle())).flatten()
+        {
+            _ = setup.pages.set(pages);
         }
         let which = started_with(setup.safe);
         runtime.block_on(kernel.start(which));

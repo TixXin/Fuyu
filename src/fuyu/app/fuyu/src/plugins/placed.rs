@@ -284,6 +284,7 @@ impl Bridge {
                 let (svg, picture) = bridge.finders(&kernel, &there, cx);
                 let mut notice = convert::notice(&at.plugin, &at.surface.id, &banner, page, arrival, Assets { svg: &svg, picture: &picture });
                 notice.banner.revision = revision;
+                notice.head = kernel.deputies().head(&at.plugin).map(Into::into);
                 let request = notice.banner.is_request();
                 bridge.drawn.borrow_mut().insert(at.clone(), DrawnBanner::new(revision));
                 let reply = island.notify_user(notice, window, cx);

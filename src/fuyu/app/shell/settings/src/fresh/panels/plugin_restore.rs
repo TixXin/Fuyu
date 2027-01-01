@@ -1,3 +1,4 @@
+mod desktop;
 mod keys;
 mod tail;
 
@@ -14,7 +15,7 @@ use gpui::{Context, SharedString, WeakFocusHandle, Window};
 use super::{Again, Before, FreshSettings, Known, Panel, Panels, Word, docks, gestures, pages};
 use crate::{
     PluginSnapshot,
-    fresh::{plugin_edit::{State, sidebar::{Row, Trouble}}, try_update::TryUpdate, undo::UndoOf},
+    fresh::{general::Change as GeneralChange, plugin_edit::{State, sidebar::{Row, Trouble}}, try_update::TryUpdate, undo::UndoOf},
 };
 
 type Latest = HashMap<String, PluginSnapshot>;
@@ -39,6 +40,7 @@ pub(super) struct Restore {
 #[derive(Default)]
 struct Past {
     host: Vec<(SharedString, Before)>,
+    lock: Option<desktop::Lock>,
     plugins: Vec<Target>,
     keys: Vec<keys::Request>,
     latest: Latest,
@@ -46,10 +48,14 @@ struct Past {
 
 impl Past {
     fn count(&self) -> usize {
-        self.plugins.len() + self.host.len() + self.keys.len()
+        self.plugins.len() + self.host.len() + self.keys.len() + usize::from(self.lock.is_some())
     }
 
     fn check(&mut self, known: &Known, read: u64, report: &mut Report) {
+        if let Some(lock) = self.lock.take_if(|lock| !lock.current(known, read)) {
+            let reason = if lock.read != read { Word::RestoreExpired } else { Word::GeneralUndoExpired };
+            report.expire_lock(lock, reason);
+        }
         self.keys.retain(|request| request.check_saved(known, report));
         self.plugins.retain(|target| {
             let row = &target.row;
@@ -113,16 +119,18 @@ impl Report {
 #[derive(Default)]
 struct Queue {
     fields: VecDeque<Target>,
+    lock: Option<desktop::Lock>,
+    general: Vec<GeneralChange>,
     keys: Vec<keys::Request>,
 }
 
 impl Queue {
     fn len(&self) -> usize {
-        self.fields.len() + self.keys.len()
+        self.fields.len() + self.keys.len() + usize::from(self.lock.is_some()) + self.general.len()
     }
 
     fn is_empty(&self) -> bool {
-        self.fields.is_empty() && self.keys.is_empty()
+        self.len() == 0
     }
 }
 
@@ -130,7 +138,6 @@ impl Queue {
 struct Batch {
     read: u64,
     queue: Queue,
-    general_turn: Option<usize>,
     active: Arc<()>,
     sending: bool,
     host: Vec<(SharedString, Vec<Change>)>,
@@ -214,7 +221,11 @@ impl Restore {
     }
 
     pub(super) fn busy(&self) -> bool {
-        self.run.as_ref().is_some_and(|batch| batch.general_turn != Some(self.revision))
+        self.run.is_some()
+    }
+
+    pub(super) fn waiting_general(&mut self) -> Option<&mut Vec<GeneralChange>> {
+        Some(&mut self.run.as_mut()?.queue.general)
     }
 
     pub(super) fn leave(&mut self) {
@@ -281,6 +292,8 @@ impl FreshSettings {
             if gestures::in_sidebar(&id) || docks::in_sidebar(&id) { continue; }
             if revision != restore.revision || !self.panels.listed(&id) {
                 batch.report.miss(id, Trouble::Skip(Word::SidebarChanged));
+            } else if desktop::handles(&id) {
+                batch.collect_lock(self, id);
             } else if keys::handles(&id) {
                 match restore.keys.get(&id) {
                     Ok(request) => batch.queue.keys.push(request.clone()),
@@ -306,8 +319,12 @@ impl FreshSettings {
     }
 
     fn undo_restore(&mut self, revision: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if revision != self.panels.restore.revision || !self.panels.is_restoring() { return; }
-        let Past { host, plugins, keys, latest } = std::mem::take(&mut self.panels.restore.past);
+        if revision != self.panels.restore.revision || !self.panels.list.is_restoring()
+            || self.panels.list.busy() || self.asking_quit
+        {
+            return;
+        }
+        let Past { host, plugins, keys, latest, lock } = std::mem::take(&mut self.panels.restore.past);
         let mut batch = Batch {
             read: self.panels.restore.read, back: host, saved: Past { latest, ..Past::default() },
             report: Report { undo: true, ..Report::default() }, ..Batch::default()
@@ -315,8 +332,11 @@ impl FreshSettings {
         for row in plugins.into_iter().rev() {
             self.collect_sidebar(&mut batch, row);
         }
+        batch.queue.lock = lock;
         batch.queue.keys.extend(keys.into_iter().rev());
-        self.cannot_undo(UndoOf::Restore);
+        if !self.panels.is_restoring() {
+            self.cannot_undo(UndoOf::Restore);
+        }
         self.start_restore(batch, window, cx);
     }
 
@@ -336,6 +356,7 @@ impl FreshSettings {
         self.panels.restore.revision += 1;
         self.panels.restore.operation += 1;
         self.panels.restore.details = None;
+        self.panels.restore.past = Past::default();
         if batch.queue.is_empty() {
             self.finish_restore(batch, window, cx);
         } else {
@@ -348,11 +369,8 @@ impl FreshSettings {
     fn wait_to_restore(&self, window: &mut Window, cx: &mut Context<Self>) {
         let operation = self.panels.restore.operation;
         let (writing, looking) = (self.writing.clone(), self.panels.reindexing());
-        let give_way = self.panels.restore.run.as_ref().is_some_and(|batch| batch.general_turn.is_some());
-        let frame = app_kit::Theme::of(cx).motion.frame;
         cx.spawn_in(window, async move |this, cx| {
             writing.await;
-            if give_way { cx.background_executor().timer(frame).await; }
             if let Some(looking) = looking {
                 looking.await;
             }
@@ -392,13 +410,7 @@ impl FreshSettings {
                     }
                     Err(why) => batch.miss(sent, why),
                 }
-                if batch.queue.is_empty() {
-                    this.finish_restore(batch, window, cx);
-                } else {
-                    this.panels.restore.run = Some(batch);
-                    this.wait_to_restore(window, cx);
-                    cx.notify();
-                }
+                this.continue_restore(batch, window, cx);
             }, window, cx);
             match result {
                 Err(why) => batch.miss(target, Trouble::Skip(why)),
@@ -409,15 +421,31 @@ impl FreshSettings {
                 }
             }
         }
+        if let Some(lock) = batch.queue.lock.take() {
+            if lock.ready(self, &batch, window) {
+                self.send_sidebar_lock(batch, lock, window, cx);
+                return;
+            }
+            batch.miss_lock(lock);
+        }
+        self.resume_sidebar_general(batch.read, std::mem::take(&mut batch.queue.general), window, cx);
         if batch.queue.keys.is_empty() {
             self.finish_restore(batch, window, cx);
         } else if self.panels.list.busy() {
-            batch.general_turn = Some(self.panels.restore.revision);
             self.panels.restore.run = Some(batch);
             self.wait_to_restore(window, cx);
         } else {
-            batch.general_turn = None;
             self.send_sidebar_keys(batch, window, cx);
+        }
+    }
+
+    fn continue_restore(&mut self, batch: Batch, window: &mut Window, cx: &mut Context<Self>) {
+        if batch.queue.is_empty() {
+            self.finish_restore(batch, window, cx);
+        } else {
+            self.panels.restore.run = Some(batch);
+            self.wait_to_restore(window, cx);
+            cx.notify();
         }
     }
 

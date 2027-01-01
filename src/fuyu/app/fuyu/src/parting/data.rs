@@ -34,6 +34,7 @@ const ENGINE_FOLDERS: &[&str] = &[
     "logs",
 ];
 const LOGS: &[&str] = &["fuyu.log", "fuyu.old.log", "island-visibility.log", "island-visibility.old.log"];
+const RUNTIMES: &[&str] = &["node-v", ".fuyu-node", "fuyu-page-v", ".fuyu-page"];
 const RELAYS: &[&str] = &["fuyu.exe", "fuyu.new", "fuyu.old", "fuyu"];
 const LEDGER: &str = "undo";
 const RELAY: &str = "relay";
@@ -210,6 +211,7 @@ impl Cut {
         if let Some(folder) = picture.parent() {
             cut.look(folder, |_, path| path == picture);
         }
+        cut.look(&data.join("runtime"), |name, _| RUNTIMES.iter().any(|start| name.starts_with(start)));
         cut.look(&data.join(backup::FOLDER), |name, _| backup::is_ours_there(name));
         cut.look(data, |name, _| {
             name == LOCK

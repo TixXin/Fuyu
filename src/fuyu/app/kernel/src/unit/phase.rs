@@ -38,6 +38,7 @@ impl Unit {
         self.settings = self.load_settings(&package);
         self.package = Some(package);
         self.state = self.stored_state();
+        self.recovering_loss = false;
         self.faults.clear();
         self.releases = None;
         self.retry = None;
@@ -347,6 +348,7 @@ impl Unit {
     }
 
     fn settled(&mut self) {
+        self.recovering_loss = false;
         self.shared.hub.drop_parked(&self.id);
         if std::mem::take(&mut self.crashed) {
             self.clear_board(self.run, &|_| false);
@@ -416,18 +418,7 @@ impl Unit {
                 running: true,
                 alone: true,
             } => self.fault("it brought its process down".into()).await,
-            Ending::ProcessLost { running, .. } => {
-                if self.give_up_trial(InstallError::Failed("its process went away".into())).await {
-                    return;
-                }
-                self.crashed = true;
-                if matches!(self.phase, Phase::Launching | Phase::Starting { .. }) {
-                    self.end_run(true).await;
-                    return self.launch_later("its process went away before it was up".into());
-                }
-                self.log("its process went away; starting it again");
-                self.again(None, running).await;
-            }
+            Ending::ProcessLost { running, .. } => self.process_lost(running).await,
         }
     }
 
@@ -546,11 +537,12 @@ impl Unit {
             || self
                 .queue
                 .iter()
-                .any(|queued| !matches!(queued, Queued::Raw(_) | Queued::LineExpired(_) | Queued::BannerNotice(_)))
+                .any(|queued| !matches!(queued, Queued::Raw(_) | Queued::CheckedDrive(_) | Queued::LineExpired(_) | Queued::BannerNotice(_)))
     }
 
     pub(super) fn rest(&mut self, patience: Option<Duration>, done: Told<Option<Box<RawValue>>>) {
         self.discard_line_expiries();
+        self.discard_drives();
         self.rest = Some((patience.map(|patience| Instant::now() + patience), done));
     }
 
@@ -625,11 +617,13 @@ impl Unit {
     pub(super) fn accept(&mut self) {
         let Some(held) = self.held.take() else { return };
         self.discard_line_expiries();
+        self.discard_drives();
         self.queue.retain(|queued| !matches!(queued, Queued::User(at, ..) if at.point == Point::Line));
         self.discard_banner_notices();
         self.discard_replaced_answers();
         self.discard_replaced_trails();
         self.memory_before = None;
+        self.recovering_loss = false;
         self.faults.clear();
         self.releases = None;
         self.failed_launches = 0;
@@ -663,6 +657,7 @@ impl Unit {
         done: Told<()>,
     ) {
         self.end_run(false).await;
+        self.recovering_loss = false;
         self.finish_line_refresh();
         if let Some(memory) = self.memory_before.take() {
             self.remember(memory);
@@ -776,7 +771,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => drop(incoming.reply.send(Err(failure.clone()))),
             Self::Ask(ask) => drop(ask.reply.send(Err(failure.clone()))),
-            Self::User(..) | Self::LineExpired(_) | Self::BannerNotice(_) | Self::Raw(_) => {}
+            Self::User(..) | Self::CheckedDrive(_) | Self::LineExpired(_) | Self::BannerNotice(_) | Self::Raw(_) => {}
         }
     }
 }

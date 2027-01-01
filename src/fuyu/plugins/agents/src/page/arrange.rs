@@ -9,23 +9,21 @@ use crate::{book, jump};
 
 const ACTIVITY_LIMIT: usize = 140;
 const TITLE_LIMIT: usize = 120;
+const LEFT_ASIDE_MS: u64 = 24 * 3_600_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ViewMode {
     #[default]
+    #[serde(alias = "split", alias = "bento")]
     Focused,
-    Split,
-    Bento,
     Projects,
     Minimal,
 }
 
 impl ViewMode {
-    pub const ALL: [(Self, &'static str); 5] = [
+    pub const ALL: [(Self, &'static str); 3] = [
         (Self::Focused, "focused"),
-        (Self::Split, "split"),
-        (Self::Bento, "bento"),
         (Self::Projects, "projects"),
         (Self::Minimal, "minimal"),
     ];
@@ -55,6 +53,7 @@ pub enum Light {
     Failed,
     Working,
     Stale,
+    Later,
     Done,
     Idle,
     Ended,
@@ -79,7 +78,7 @@ impl Light {
 
     pub fn icon(self) -> &'static str {
         match self {
-            Self::Waiting | Self::YourTurn => "hand",
+            Self::Waiting | Self::YourTurn | Self::Later => "hand",
             Self::Failed => "circle-x",
             Self::Working => "loader",
             Self::Stale => "clock",
@@ -95,14 +94,14 @@ impl Light {
             Self::Failed => Tone::Danger,
             Self::Working => Tone::Accent,
             Self::Done if unseen => Tone::Good,
-            Self::Done | Self::Idle | Self::Ended => Tone::Dim,
+            Self::Later | Self::Done | Self::Idle | Self::Ended => Tone::Dim,
         }
     }
 
     pub fn status_key(self) -> &'static str {
         match self {
             Self::Waiting => "status.waiting",
-            Self::YourTurn => "status.yourTurn",
+            Self::YourTurn | Self::Later => "status.yourTurn",
             Self::Failed => "status.failed",
             Self::Working => "status.working",
             Self::Stale => "status.stale",
@@ -115,7 +114,7 @@ impl Light {
     pub fn light_key(self) -> &'static str {
         match self {
             Self::Waiting => "light.waiting",
-            Self::YourTurn => "light.yourTurn",
+            Self::YourTurn | Self::Later => "light.yourTurn",
             Self::Failed => "light.failed",
             Self::Working => "light.working",
             Self::Stale => "light.stale",
@@ -194,6 +193,7 @@ pub struct Entry {
     pub activity: String,
     pub activity_is_prompt: bool,
     pub light: Light,
+    pub helpers: Vec<Entry>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -211,6 +211,7 @@ pub struct Arranged {
     pub total_listed: usize,
     pub hidden_finished: usize,
     pub names_folder: bool,
+    pub projects: usize,
 }
 
 pub fn one_line(raw: &str, most: usize) -> String {
@@ -227,8 +228,8 @@ pub fn is_running(session: &Session) -> bool {
     !session.ended && session.status == Status::Working
 }
 
-pub fn is_active_or_unseen(session: &Session) -> bool {
-    is_urgent(session) || is_running(session) || session.unseen
+pub fn is_helper(session: &Session) -> bool {
+    !session.parent_id.is_empty() && session.turn_ms == 0 && session.link.is_empty()
 }
 
 pub(crate) fn status_rank(session: &Session) -> u8 {
@@ -240,12 +241,10 @@ pub(crate) fn status_rank(session: &Session) -> u8 {
         2
     } else if is_running(session) {
         3
-    } else if session.unseen && !session.ended {
-        4
     } else if !session.ended {
-        5
+        4
     } else {
-        6
+        5
     }
 }
 
@@ -272,6 +271,22 @@ fn first_seen_ms(session: &Session) -> u64 {
 impl Entry {
     pub fn is_big(&self) -> bool {
         status_bucket(&self.session) < 2
+    }
+
+    pub fn is_active(&self) -> bool {
+        is_urgent(&self.session) || is_running(&self.session) || self.helpers_at_work() > 0
+    }
+
+    pub fn is_finished(&self) -> bool {
+        !self.is_active() && self.light != Light::Later
+    }
+
+    pub fn helpers_at_work(&self) -> usize {
+        self.helpers.iter().filter(|helper| helper.light == Light::Working).count()
+    }
+
+    fn is_left_aside(&self, now: u64) -> bool {
+        self.light == Light::YourTurn && now.saturating_sub(self.session.updated_ms) >= LEFT_ASIDE_MS
     }
 
     pub fn from_session(session: Session) -> Self {
@@ -307,18 +322,44 @@ impl Entry {
             activity,
             activity_is_prompt,
             light,
+            helpers: Vec::new(),
         }
     }
-
 }
 
-pub fn prepare(sessions: &[Session]) -> Vec<Entry> {
-    sessions
+pub fn prepare(sessions: &[Session], now: u64) -> Vec<Entry> {
+    let listed: Vec<&Session> = sessions.iter().filter(|session| session.listed).collect();
+    let parents = nest::parents(&listed, &vec![true; listed.len()]);
+    let folds: Vec<bool> = listed
         .iter()
-        .filter(|session| session.listed)
-        .cloned()
-        .map(Entry::from_session)
-        .collect()
+        .zip(&parents)
+        .map(|(one, parent)| parent.is_some() && is_helper(one) && !one.pinned && !is_urgent(one))
+        .collect();
+    let holder = |mut at: usize| {
+        while folds[at] {
+            at = parents[at].unwrap_or(at);
+        }
+        at
+    };
+    let mut made: Vec<Option<Entry>> = listed.iter().map(|one| Some(Entry::from_session((*one).clone()))).collect();
+    for at in (0..made.len()).filter(|at| folds[*at]) {
+        let helper = made[at].take();
+        if let Some(entry) = &mut made[holder(at)] {
+            entry.helpers.extend(helper);
+        }
+    }
+    let mut entries: Vec<Entry> = made.into_iter().flatten().collect();
+    for entry in &mut entries {
+        sort_few(&mut entry.helpers, |left, right| {
+            let key = |one: &Entry| (one.light != Light::Working, std::cmp::Reverse(one.session.updated_ms));
+            key(left).cmp(&key(right)).then_with(|| left.id.cmp(&right.id))
+        });
+        if entry.is_left_aside(now) {
+            entry.light = Light::Later;
+            (entry.session.your_turn, entry.session.unseen) = (false, false);
+        }
+    }
+    entries
 }
 
 fn sort_entries(entries: &mut [&Entry], sort: Sort) {
@@ -376,7 +417,7 @@ fn group_by_projects(
         let total = members.len();
         let active = members
             .iter()
-            .filter(|one| is_urgent(&one.session) || is_running(&one.session))
+            .filter(|one| one.is_active())
             .count();
         let badge = (active > 0).then(|| {
             env.tf(
@@ -405,7 +446,7 @@ pub fn arrange(
     let mut found: Vec<&Entry> = entries
         .iter()
         .filter(|entry| {
-            if store.hide_finished && !is_active_or_unseen(&entry.session) {
+            if store.hide_finished && entry.is_finished() && !entry.session.unseen {
                 hidden_finished += 1;
                 return false;
             }
@@ -419,10 +460,10 @@ pub fn arrange(
         .count();
     let run_count = found
         .iter()
-        .filter(|entry| is_running(&entry.session))
+        .filter(|entry| entry.light == Light::Working)
         .count();
     let all_count = found.len();
-    let done_count = all_count.saturating_sub(need_count + run_count);
+    let done_count = found.iter().filter(|entry| entry.is_finished()).count();
     let counts = [all_count, need_count, run_count, done_count];
 
     sort_entries(&mut found, store.sort);
@@ -436,6 +477,8 @@ pub fn arrange(
 
     let (rows, groups) = if store.view == ViewMode::Projects { group_by_projects(filtered, env) } else { (filtered, Vec::new()) };
 
+    let projects = rows.iter().enumerate().filter(|(at, row)| rows[..*at].iter().all(|known| known.folder != row.folder)).count();
+    let groups = if projects > 1 { groups } else { Vec::new() };
     let names_folder = groups.is_empty() && rows.iter().any(|row| row.folder != rows[0].folder);
 
     Arranged {
@@ -445,6 +488,7 @@ pub fn arrange(
         total_listed,
         hidden_finished,
         names_folder,
+        projects,
     }
 }
 

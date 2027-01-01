@@ -1,4 +1,5 @@
 pub(crate) mod dock;
+pub(crate) mod gesture;
 mod notice;
 mod plugin;
 mod target;
@@ -27,6 +28,7 @@ struct Completion {
     outcome: SaveOutcome,
     turn: Option<TurnReceipt>,
     dock: Option<dock::DockRecord>,
+    gesture: Option<gesture::GestureStage>,
     notice: Option<NoticeCompletion>,
     plugin: Option<PluginCompletion>,
 }
@@ -115,7 +117,9 @@ impl SaveSnapshot {
         for entry in &mut self.entries {
             if target.same_field(&entry.target) {
                 entry.id.0.superseded.store(true, Ordering::Relaxed);
-                if entry.outcome == Some(SaveOutcome::NotWritten) && !matches!(target, SaveTarget::Turn(_) | SaveTarget::Dock(_)) {
+                if entry.outcome == Some(SaveOutcome::NotWritten)
+                    && !matches!(target, SaveTarget::Turn(_) | SaveTarget::Dock(_) | SaveTarget::Gesture(_))
+                {
                     entry.outcome = Some(SaveOutcome::NeedsCheck);
                 }
             }
@@ -150,7 +154,7 @@ impl SaveSnapshot {
         };
         let superseded = id.superseded();
         current.outcome = Some(match outcome {
-            SaveOutcome::NotWritten if current.dock().is_some() => outcome,
+            SaveOutcome::NotWritten if current.dock().is_some() || current.gesture().is_some() => outcome,
             SaveOutcome::Saved | SaveOutcome::NotWritten if superseded && current.turn().is_none() => SaveOutcome::NeedsCheck,
             other => other,
         });
@@ -160,7 +164,7 @@ impl SaveSnapshot {
                 entry.outcome.is_none()
                     || entry.id.number() >= id.number()
                     || !target.same_field(&entry.target)
-                    || matches!(target, SaveTarget::AtLogin | SaveTarget::Turn(_) | SaveTarget::Dock(_))
+                    || matches!(target, SaveTarget::AtLogin | SaveTarget::Turn(_) | SaveTarget::Dock(_) | SaveTarget::Gesture(_))
                         && entry.outcome.is_some_and(SaveOutcome::needs_attention)
             });
         }
@@ -235,13 +239,16 @@ impl State {
 
     fn finish(
         &mut self,
-        id: &SaveId,
+        request: &mut SaveRequest,
         outcome: SaveOutcome,
         notice: Option<NoticeCompletion>,
         plugin: Option<PluginCompletion>,
-        turn: Option<TurnReceipt>,
-        dock: Option<dock::DockRecord>,
     ) {
+        let id = &request.id;
+        let turn = request.turn;
+        let dock = request.dock.take();
+        let gesture = request.gesture.map(|(_, stage)| stage.settled(id));
+        let outcome = gesture.map_or(outcome, gesture::GestureStage::outcome);
         self.revise().finish(id, outcome);
         let revision = self.view.snapshot.revision;
         self.view.completed_revision = revision;
@@ -255,13 +262,13 @@ impl State {
                 retry.reload_revision = revision;
             }
         }
-        if turn.is_none() && dock.is_none() {
+        if turn.is_none() && dock.is_none() && gesture.is_none() {
             self.view.other_completed = revision;
             if outcome.needs_reload() {
                 self.view.other_reload = revision;
             }
         }
-        let _ = id.0.completion.set(Completion { revision, outcome, notice, plugin, turn, dock });
+        let _ = id.0.completion.set(Completion { revision, outcome, notice, plugin, turn, dock, gesture });
     }
 }
 
@@ -334,11 +341,16 @@ impl SaveIssues {
     }
 
     pub fn acknowledge(&self, id: &SaveId) -> bool {
-        id.0.plugin.is_none() && id.0.completion.get().is_some_and(|done| done.turn.is_none() && done.dock.is_none())
+        id.0.plugin.is_none() && id.0.completion.get().is_some_and(|done| {
+            done.turn.is_none() && done.dock.is_none() && done.gesture.is_none()
+        })
             && self.acknowledge_locked(self.0.lock(), id)
     }
 
     pub fn acknowledge_shown(&self, shown: &Arc<SaveSnapshot>, id: &SaveId) -> bool {
+        if id.gesture_stage().is_some() {
+            return false;
+        }
         if id.0.completion.get().is_some_and(|done| done.dock.is_some()) {
             return self.acknowledge_dock(shown, id);
         }
@@ -521,11 +533,15 @@ impl SaveWindow {
             completion: OnceLock::new(),
         }));
         let turn = matches!(target, SaveTarget::Turn(_)).then_some(TurnReceipt::Unknown);
+        let gesture = match &target {
+            SaveTarget::Gesture(change) => Some((*change, gesture::GestureStage::Unknown)),
+            _ => None,
+        };
         let dock = matches!(target, SaveTarget::Dock(_)).then_some(dock::DockRecord {
             receipt: dock::DockReceipt::Unknown, owner: None,
         });
         state.revise().begin(id.clone(), target);
-        let request = SaveRequest { issues: Some(self.issues.clone()), id, turn, dock };
+        let request = SaveRequest { issues: Some(self.issues.clone()), id, turn, dock, gesture };
         self.issues.0.publish(state);
         request
     }
@@ -535,6 +551,7 @@ impl SaveWindow {
 pub struct SaveRequest {
     issues: Option<SaveIssues>,
     dock: Option<dock::DockRecord>,
+    gesture: Option<(gesture::GestureChange, gesture::GestureStage)>,
     id: SaveId,
     turn: Option<TurnReceipt>,
 }
@@ -559,7 +576,7 @@ impl SaveRequest {
     fn settle(&mut self, outcome: SaveOutcome, notice: Option<NoticeCompletion>, plugin: Option<PluginCompletion>) {
         if let Some(issues) = self.issues.take() {
             let mut state = issues.0.lock();
-            state.finish(&self.id, outcome, notice, plugin, self.turn, self.dock.take());
+            state.finish(self, outcome, notice, plugin);
             issues.0.publish(state);
         }
     }

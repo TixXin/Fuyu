@@ -250,6 +250,20 @@ fn extra_files_and_folders_are_reported_together_not_silently_bundled() {
 }
 
 #[test]
+fn a_script_is_packed_only_in_the_folder_of_a_page() {
+    for page in ["page = \"assets/board/index.html\"", "native_page = \"assets/board/main.js\", nsh = \"0.12.0\""] {
+        let build = Build::new("rust");
+        build.put("plugin.toml", format!("points = [{{ kind = \"plugin-window/v1\", id = \"board\", title = {{ zh = \"板\", en = \"Board\" }}, {page} }}]\n{MANIFEST}"));
+        build.put("assets/board/index.html", "<p>");
+        build.put("assets/board/main.js", "1");
+        build.put("assets/other/more.js", "1");
+        build.refused(&["assets/other/more.js", "folder of a page"]);
+        build.remove("assets/other/more.js");
+        pack(&build.dir, &build.out).unwrap();
+    }
+}
+
+#[test]
 fn disguised_programs_fail_without_leaving_a_partial_archive() {
     let build = Build::new("rust");
     for bad in [

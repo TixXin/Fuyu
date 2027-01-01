@@ -83,7 +83,7 @@ pub use source::{InstallError, Source};
 pub use system::{Ctx, Provided};
 pub use trail::{Did, Trace, Trail};
 pub use turn_on::{SwitchAction, SwitchError, SwitchOutcome, SwitchReason, SwitchSnapshot, SwitchStart};
-pub use unit::{PagePress, Status};
+pub use unit::{DriveSource, DriveWriter, PagePress, Status};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)

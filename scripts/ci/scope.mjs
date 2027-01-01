@@ -236,6 +236,7 @@ export function evaluateCheckGate(scope, results, options = {}) {
     ok(scope.next, results.next ?? "skipped") &&
     ok(scope.nextApp, results.nextApp ?? "skipped") &&
     ok(scope.nextAppMacos, results.nextAppMacos ?? "skipped") &&
+    ok(scope.nextPage, results.nextPage ?? "skipped") &&
     ok(scope.rustMacos && !macVerified, results.rustMacos)
   );
 }

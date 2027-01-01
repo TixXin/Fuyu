@@ -18,6 +18,7 @@ fn good(name: &str, icon: &str, title: Words, summary: Words, installed: Option<
         needs: Vec::new(),
         part_of: None,
         web_window: None,
+        native_page: None,
         installed: installed.map(str::to_owned),
         can_update: installed.is_some_and(|version| version != "1.2.0"),
         moved: None,
@@ -43,7 +44,7 @@ pub(super) fn shop() -> Shop {
         publisher: "ann".into(),
         ..good("agent-goose", "bot", words("Goose", "Goose"), words("把 Goose 的会话接进来", "Brings in the sessions of Goose"), None)
     };
-    let notes = good("notes", "file-text", words("便签", "Notes"), words("随手记", "Jot things down"), Some("1.2.0"));
+    let notes = Good { native_page: Some(app_shell_settings::PageMemory { mb: Some(27) }), ..good("notes", "file-text", words("便签", "Notes"), words("随手记", "Jot things down"), Some("1.2.0")) };
     Shop {
         stock: Stock::Ready,
         goods: vec![weather, going, stuck, moved, timer, notes, goose],

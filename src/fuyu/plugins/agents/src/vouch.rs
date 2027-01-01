@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use fuyu_contracts_agents::{Session, harness::HarnessV1};
 use fuyu_plugin::{Cx, Failure};
 use fuyu_system_relay::Vouch;
@@ -19,14 +17,16 @@ pub async fn keep_vouched(
     plugin: &str,
     sessions: &mut Vec<Session>,
 ) -> Result<(), Failure> {
-    let agents: BTreeSet<String> = sessions
-        .iter()
-        .map(|session| session.agent.clone())
-        .collect();
-    let mut kept = BTreeSet::new();
+    let mut agents: Vec<String> = Vec::new();
+    for session in sessions.iter() {
+        if !agents.contains(&session.agent) {
+            agents.push(session.agent.clone());
+        }
+    }
+    let mut kept = Vec::new();
     for agent in agents.into_iter().take(MOST_AGENTS) {
         if agent.is_empty() || may(relay, plugin, &agent).await? {
-            kept.insert(agent);
+            kept.push(agent);
         }
     }
     sessions.retain(|session| kept.contains(&session.agent));

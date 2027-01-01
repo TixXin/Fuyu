@@ -176,6 +176,24 @@ pub fn gist(reply: &str) -> String {
     plain(line)
 }
 
+/// What the agent says its turn comes down to, from the call it makes for it: what it asks the user,
+/// else its summary; empty when `tool` is not that call.
+pub fn closing(tool: &str, input: &Value) -> String {
+    if !tool.ends_with("wrap_up") {
+        return String::new();
+    }
+    let told = ["ask", "recap"].iter().find_map(|key| input[*key].as_str().filter(|text| !text.trim().is_empty()));
+    plain(&told.unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// The sentence of a summary that speaks to the user, the last one when there are more; all of it
+/// when none does.
+pub fn to_the_user(summary: &str) -> &str {
+    let names_them = |word: &str| matches!(word, "you" | "your" | "You" | "Your");
+    let mut sentences = summary.split_inclusive(['。', '！', '？', '；', '!', '?']).map(str::trim);
+    sentences.rfind(|one| one.contains('你') || one.split(|ch: char| !ch.is_alphanumeric()).any(names_them)).unwrap_or(summary)
+}
+
 pub fn one_line(text: &str) -> String {
     let mut joined = String::new();
     for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {

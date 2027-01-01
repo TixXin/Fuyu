@@ -1,6 +1,7 @@
 mod banner_close;
 mod body_press;
 mod cleanup;
+mod drive;
 mod escape_press;
 mod heard;
 mod hover_press;
@@ -37,7 +38,6 @@ use crate::{
     InstallError,
     cause::{Cause, Causes},
     hub::{Key, Receipt},
-    lock,
     news::News,
     package::Package,
     roster::Why,
@@ -50,6 +50,7 @@ pub(crate) use banner_close::BannerRecipient;
 pub(crate) use option_commit::{BoundOptions, OptionCommits};
 pub(crate) use option_wait::{OptionCaller, OptionRequest};
 use pace::Pace;
+pub use drive::{DriveSource, DriveWriter};
 pub use page_press::PagePress;
 pub(crate) use render_owner::RenderOwner;
 pub(crate) use settings_action::SettingsAction;
@@ -133,6 +134,7 @@ pub(crate) enum Msg {
     BannerAnswer(crate::board::PendingAnswer),
     BannerNotice(banner_close::BannerNotice),
     LineExpired(crate::board::LineExpiry),
+    CheckedDrive(drive::Input),
     Visible {
         surface: Surface,
         visible: bool,
@@ -241,6 +243,7 @@ enum Queued {
     User(Surface, UserAct, body_press::Press, Option<ActOrigin>),
     BannerNotice(banner_close::BannerNotice),
     LineExpired(crate::board::LineExpiry),
+    CheckedDrive(drive::Input),
     Raw((String, Option<parts::Space>)),
 }
 
@@ -347,6 +350,7 @@ pub(crate) struct Unit {
     look_by: Option<Instant>,
     held: Option<heard::Held>,
     crashed: bool,
+    recovering_loss: bool,
     user_at: Option<Instant>,
     asked_at: HashMap<String, Instant>,
     afresh: Afresh,
@@ -490,6 +494,7 @@ impl Unit {
             look_by: None,
             held: None,
             crashed: false,
+            recovering_loss: false,
             user_at: None,
             asked_at: HashMap::new(),
             afresh: Afresh::Unasked,
@@ -504,12 +509,7 @@ impl Unit {
     }
 
     fn show(&self, status: Status) {
-        let changed = {
-            let mut now = lock(&self.status);
-            let changed = *now != status;
-            now.clone_from(&status);
-            changed
-        };
+        let changed = self.shared.publish_status(&self.id, &self.status, &status);
         if changed {
             if let Some(package) = &self.package {
                 self.shared.services_changed(&package.manifest.provides);
@@ -544,6 +544,7 @@ impl Unit {
                 }
                 self.asked(ask);
             }
+            Msg::CheckedDrive(input) => self.receive_drive(input),
             Msg::Drive { name, value, final_value } => {
                 if matches!(self.phase, Phase::Running) {
                     self.say(&fuyu_api::Inbound::Drive { name, value, final_value });
@@ -754,7 +755,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => Some(incoming.since),
             Self::Ask(ask) => Some(ask.since),
-            Self::User(..) | Self::LineExpired(_) | Self::BannerNotice(_) | Self::Raw(_) => None,
+            Self::User(..) | Self::CheckedDrive(_) | Self::LineExpired(_) | Self::BannerNotice(_) | Self::Raw(_) => None,
         }
     }
 }

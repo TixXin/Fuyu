@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use tokio::time::timeout;
 
-use super::SwitchSnapshot;
+use super::{SwitchSnapshot, incident::RetryWake};
 use crate::{
     Kernel, News, Package, Status, Why,
     ledger::Undo,
@@ -102,9 +102,14 @@ impl Shared {
             }
             let reread = expected.reread(self).await?;
             let _hunt = self.hunting.try_lock().map_err(|_| SwitchError::Busy)?;
-            self.save_switch(expected, action, reread)?;
-            self.wake(&id);
-            SwitchOutcome::Enabled { written: !expected.saved_on(), start: self.switch_start(&id, &unit) }
+            let start = match self.save_switch(expected, action, reread)? {
+                Some(retry) => retry.wake(self),
+                None => {
+                    self.wake(&id);
+                    self.switch_start(&id, &unit)
+                }
+            };
+            SwitchOutcome::Enabled { written: !expected.saved_on(), start }
         };
         self.tell(News::Plugins);
         Ok(outcome)
@@ -115,7 +120,7 @@ impl Shared {
         expected: &SwitchSnapshot,
         action: SwitchAction,
         reread: Option<Arc<Package>>,
-    ) -> Result<(), SwitchError> {
+    ) -> Result<Option<RetryWake>, SwitchError> {
         let mut book = lock(&self.book);
         let unit = expected.target(self, &book)?;
         let status = lock(&unit.status);
@@ -125,7 +130,8 @@ impl Shared {
             book.roster
                 .change(|roster| roster.turn_off(id, Why::User))
                 .map_err(|_| SwitchError::SaveFailed)?;
-            return Ok(());
+            unit.gate.incident.end();
+            return Ok(None);
         }
         if !matches!(*status, Status::Off { .. } | Status::Broken { .. }) {
             return Err(SwitchError::Busy);
@@ -143,7 +149,14 @@ impl Shared {
         if let Some(package) = reread {
             book.packages.insert(Arc::clone(&package.id), package);
         }
-        Ok(())
+        if action == SwitchAction::Retry {
+            let package = Arc::clone(&book.packages[id]);
+            let saved = SwitchSnapshot::capture(&book, &package.id, &status);
+            Ok(Some(RetryWake { package, saved }))
+        } else {
+            unit.gate.incident.end();
+            Ok(None)
+        }
     }
 
     fn switch_start(&self, id: &Arc<str>, unit: &UnitHandle) -> SwitchStart {

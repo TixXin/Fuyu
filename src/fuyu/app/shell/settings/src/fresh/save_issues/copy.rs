@@ -18,11 +18,16 @@ impl Review {
         let mut listed = 0;
         let mut turning = 0;
         let mut docking = 0;
+        let mut gestures = 0;
         let mut certain = count == 0;
         for entry in &self.shown.entries {
             match entry.outcome {
                 None => {
                     waiting += 1;
+                    if entry.gesture().is_some() {
+                        listed += 1;
+                        gestures += 1;
+                    }
                     if entry.notice().is_some() {
                         listed += 1;
                     }
@@ -42,13 +47,20 @@ impl Review {
                 _ => {}
             }
         }
-        let label = if count == 0 && waiting == 0 {
+        let only = self.shown.entries.iter().find(attention);
+        let label = if count + waiting == 1 && let Some(entry) = only && let Some(change) = entry.gesture() {
+            let state = entry.outcome.and_then(|_| entry.id.gesture_stage())
+                .map_or_else(|| Word::SavingSetting.shared(lang), |stage| stage.status(lang));
+            format!("{} #{} · {state}", change.field.title().text(lang), entry.id.number()).into()
+        } else if count == 0 && waiting == 0 {
             text(lang, "已核对", "Review complete")
+        } else if count == 0 && gestures == waiting {
+            format!("{} · {waiting}", text(lang, "正在保存手势", "Saving gestures")).into()
         } else if count == 0 && turning == waiting {
             format!("{} · {waiting}", text(lang, "正在保存翻页设置", "Saving paging settings")).into()
         } else if count == 0 && docking == waiting {
             format!("{} · {waiting}", text(lang, "正在保存停靠位置", "Saving page positions")).into()
-        } else if count == 0 && listed == waiting && turning == 0 && docking == 0 {
+        } else if count == 0 && listed == waiting && turning == 0 && docking == 0 && gestures == 0 {
             format!("{} · {waiting}", text(lang, "正在保存通知设置", "Saving notification settings")).into()
         } else if count == 0 {
             format!("{} · {waiting}", text(lang, "正在处理", "Saving")).into()

@@ -125,3 +125,15 @@ test("needs holds only what the main program offers, and a name nobody knows is 
   assert.equal(strangers.length, 1);
   assert.match(strangers[0], /@fuyu\/tea .*nett\/v1/);
 });
+
+test("a window with a page of its own is told, with the memory someone measured", (t) => {
+  const all = bench(t);
+  all.plugin("1.0.0");
+  const manifest = join(all.base, "plugins", "tea", "plugin.toml");
+  const plain = readFileSync(manifest, "utf8");
+  assert.equal(all.run(NOW).plugins[0].versions[0].nativePage, undefined);
+  const point = '\n[[points]]\nkind = "plugin-window/v1"\nid = "board"\ntitle = { zh = "板", en = "Board" }\nnative_page = "assets/native-page/main.js"\nnsh = "0.12.0"\n';
+  writeFileSync(manifest, plain.replace('version = "1.0.0"', 'version = "1.1.0"') + point);
+  const [release] = all.run(NOW).plugins[0].versions;
+  assert.deepEqual([release.version, release.nativePage, release.webWindow], ["1.1.0", {}, undefined]);
+});

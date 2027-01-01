@@ -50,6 +50,7 @@ fn good(id: &str, runtime: PluginRuntime) -> Good {
         needs: Vec::new(),
         part_of: None,
         web_window: None,
+        native_page: None,
         installed: None,
         can_update: false,
         moved: None,

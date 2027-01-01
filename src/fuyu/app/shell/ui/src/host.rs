@@ -174,6 +174,7 @@ pub struct Notice {
     pub tone: Tone,
     pub on: String,
     pub page: Option<SharedString>,
+    pub head: Option<SharedString>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -225,6 +226,13 @@ pub enum SizeChange {
     Panel(app_shell_core::pages::size::PanelSize),
     Bar(f64),
     BarFits,
+    BarWidth {
+        mode: app_shell_core::bar::room::WidthMode,
+        fixed: f64,
+        extra: f64,
+        percent: f64,
+        target: Option<f64>,
+    },
     BarItems(Vec<app_shell_core::bar::items::Placement>),
     BarVisibility {
         id: String,

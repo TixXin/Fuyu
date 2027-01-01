@@ -8,7 +8,7 @@ use fuyu_api::{Manifest, PluginRuntime};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{Built, Failed, Options, manifest_of, problems, to_toml};
+use crate::{Built, Failed, Options, manifest_of, native_page, problems, to_toml};
 
 const EXAMPLE: &str = include_str!("../../node/examples/counter/package.json");
 const FILES: &[(&str, &str)] = &[
@@ -18,7 +18,7 @@ const FILES: &[(&str, &str)] = &[
     ("assets/icon.svg", include_str!("../../node/examples/counter/assets/icon.svg")),
     ("GUIDE.md", include_str!("../../node/GUIDE.md")),
     ("README.md", include_str!("../../node/examples/counter/README.md")),
-    (".gitignore", "target/\nnode_modules/\n"),
+    (".gitignore", "target/\nnode_modules/\n.nsh/\n"),
 ];
 
 pub fn scaffold(dir: &Path, author: &str, sdk: Option<&str>) -> Result<(), Failed> {
@@ -243,7 +243,14 @@ fn bundle(dir: &Path, package: &Value) -> Result<Bundle, Failed> {
     Ok(bundle)
 }
 
-fn prepare(dir: &Path) -> Result<(Manifest, String, String), Failed> {
+struct Prepared {
+    manifest: Manifest,
+    written: String,
+    code: String,
+    page: Option<tempfile::TempDir>,
+}
+
+fn prepare(dir: &Path) -> Result<Prepared, Failed> {
     let package = read(dir)?;
     let mut manifest = describe(dir, &package)?;
     let bundle = bundle(dir, &package)?;
@@ -255,8 +262,9 @@ fn prepare(dir: &Path) -> Result<(Manifest, String, String), Failed> {
     if bundle.dynamic {
         eprintln!("认不出动态调用的服务，请写进 fuyu.uses，清单外的调用会被拒绝 / list dynamically chosen services in fuyu.uses, undeclared calls are refused");
     }
+    let page = native_page::make(dir, &mut manifest)?;
     let written = to_toml(&manifest)?;
-    Ok((manifest, written, bundle.code))
+    Ok(Prepared { manifest, written, code: bundle.code, page })
 }
 
 pub fn check(dir: &Path) -> Result<(), Failed> {
@@ -264,7 +272,7 @@ pub fn check(dir: &Path) -> Result<(), Failed> {
     assets(&dir.join("assets"), None)
 }
 
-fn assets(from: &Path, to: Option<&Path>) -> Result<(), Failed> {
+pub(crate) fn assets(from: &Path, to: Option<&Path>) -> Result<(), Failed> {
     if fs::symlink_metadata(from)?.file_type().is_symlink() {
         return Err(Failed(format!("资源不能用符号链接 / symlink in assets: {}", from.display())));
     }
@@ -290,7 +298,7 @@ fn assets(from: &Path, to: Option<&Path>) -> Result<(), Failed> {
     Ok(())
 }
 
-fn install(dir: &Path, folder: &Path, manifest: &Manifest, written: &str, code: &str) -> Result<(), Failed> {
+fn install(dir: &Path, folder: &Path, Prepared { manifest, written, code, page }: &Prepared) -> Result<(), Failed> {
     let parent = folder.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     fs::create_dir_all(parent)?;
     let root = dir.canonicalize()?;
@@ -320,6 +328,7 @@ fn install(dir: &Path, folder: &Path, manifest: &Manifest, written: &str, code: 
     fs::create_dir(&stage)?;
     let result = (|| -> Result<(), Failed> {
         assets(&dir.join("assets"), Some(&stage.join("assets")))?;
+        native_page::place(page.as_ref(), &stage.join("assets"))?;
         for name in ["README.md", "CHANGELOG.md", "LICENSE"] {
             if dir.join(name).is_file() {
                 fs::copy(checked_file(dir, name)?, stage.join(name))?;
@@ -357,10 +366,10 @@ fn install(dir: &Path, folder: &Path, manifest: &Manifest, written: &str, code: 
 
 pub(crate) fn build(options: &Options) -> Result<Built, Failed> {
     let dir = &options.dir;
-    let (manifest, written, code) = prepare(dir)?;
+    let prepared = prepare(dir)?;
     let target = options.target_dir.clone().unwrap_or_else(|| dir.join("target"));
-    let name = manifest.id.rsplit('/').next().unwrap_or_default();
+    let name = prepared.manifest.id.rsplit('/').next().unwrap_or_default();
     let folder = options.out.clone().unwrap_or_else(|| target.join("fuyu").join(name));
-    install(dir, &folder, &manifest, &written, &code)?;
+    install(dir, &folder, &prepared)?;
     Ok(Built { folder, runtime: PluginRuntime::Node, wasm_bytes: 0 })
 }

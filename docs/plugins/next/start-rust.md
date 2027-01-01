@@ -124,24 +124,17 @@ fuyu plugin pack out/rust-count --out out/rust-count-2.fuyu
 
 ## 想边改边看
 
-装好的正式版不会自动换上你刚编的插件。经常写的话，从源码编一个调试版：
+装好的 Fuyu Next（0.1.3 起）就行。在「设置 → 更多 → 开发者」里打开「开发者模式」，那一页有带好路径的命令可以直接复制：
 
 ```bash
-git clone https://github.com/TixXin/fuyu
+fuyu plugin dev rust-count --app <主程序的路径>
 ```
 
-```bash
-cd fuyu && pnpm install && pnpm dev:next
-```
-
-它编好会自己启动。再开一个终端，让命令行盯着你的插件，保存就重编并换上：
-
-```bash
-fuyu plugin dev rust-count --app <调试版主程序的路径>
-```
+它先打一次包，之后盯着你的文件，保存就重编并换上。编译失败时终端里有原因，岛上仍是上一次编好的。按 Ctrl+C 停止。
 
 ## 接下来
 
 - [状态、界面和动作](../../../src/fuyu/sdk/GUIDE.md#3-模型状态--界面--动作)：弄懂插件怎么运转。
+- [画界面的四种办法](drawing.md)：先看看界面能怎么画、放在哪。
 - [把内容放在哪](../../../src/fuyu/sdk/GUIDE.md#5-放在哪页收起条横幅首页组件)：收起条、横幅、桌面组件。
 - [写测试](../../../src/fuyu/sdk/GUIDE.md#12-测试)：不开浮屿也能点按钮、拨时间。

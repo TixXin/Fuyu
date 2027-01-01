@@ -192,6 +192,7 @@ impl LookSnapshot {
         self.original = false;
     }
 
+    #[cfg(test)]
     pub(crate) fn preview_clear(&mut self, keys: &[String]) {
         if keys.is_empty() {
             return;

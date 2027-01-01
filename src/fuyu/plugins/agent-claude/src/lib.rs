@@ -1,12 +1,13 @@
 mod desktop;
 mod files;
+mod helpers;
 mod known;
 mod records;
 mod setup;
 
 use std::{future::Future, sync::Arc};
 
-use fuyu_libs_agents::{Chat, Desk, Desktop, Found, Harness, Known, Recorded, config_file};
+use fuyu_libs_agents::{Chat, Desk, Desktop, Found, Harness, Helper, Known, Recorded, config_file};
 use fuyu_plugin::{Movable, Texts};
 use fuyu_system_data::fs::Fs;
 
@@ -52,6 +53,10 @@ impl Harness for ClaudeCode {
 
     fn known(fs: Arc<dyn Fs>, record: String) -> impl Future<Output = Known> + Movable + 'static {
         known::read(fs, record)
+    }
+
+    fn helper(fs: Arc<dyn Fs>, record: String, id: String, ended: bool) -> impl Future<Output = Option<Helper>> + Movable + 'static {
+        helpers::read(fs, record, id, ended)
     }
 
     fn called(fs: Arc<dyn Fs>, link: String) -> impl Future<Output = String> + Movable + 'static {

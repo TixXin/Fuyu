@@ -8,7 +8,7 @@ use fuyu_api::PluginRuntime;
 
 use super::Stall;
 
-fn failure(why: Failure) -> NodeFailure {
+pub(crate) fn failure(why: Failure) -> NodeFailure {
     match why {
         Failure::Unsupported => NodeFailure::Unsupported,
         Failure::InvalidTable | Failure::Unpinned(_) => NodeFailure::Unpinned,

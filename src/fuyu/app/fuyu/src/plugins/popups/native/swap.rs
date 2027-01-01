@@ -1,0 +1,177 @@
+use std::{rc::Rc, time::{Duration, Instant}};
+
+use app_kit::{Lang, Theme, button::{Button, ButtonStyle}, empty::{Empty, EmptyKind}};
+use app_shell_core::popup::Anchor;
+use app_shell_ui::Popup;
+use fuyu_api::{Failure, PageMisfit, PointEntry};
+use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, div};
+
+use super::{
+    NativePage,
+    super::{At, Bridge, Inside, Native, anchor, edge, missing, reconcile, web::PageFile},
+};
+
+const FALLS: usize = 3;
+const FALLS_WITHIN: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in super::super) enum Trouble {
+    Fell { was_shown: bool, can_retry: bool },
+    NoProgram,
+    Misfit(PageMisfit),
+}
+
+fn centred(notice: Empty, theme: &Theme) -> AnyElement {
+    div().size_full().flex().items_center().justify_center().bg(theme.colors.base).child(notice).into_any_element()
+}
+
+impl Bridge {
+    pub(in super::super) fn runs_page(&self, at: &At) -> bool {
+        self.popups.borrow().get(at).is_some_and(|held| matches!(held.native, Native::Page(_)))
+    }
+
+    fn may_fall_again(&self, plugin: &str, now: Instant) -> bool {
+        let mut falls = self.places.page_falls.borrow_mut();
+        let times = falls.entry(plugin.to_owned()).or_default();
+        times.retain(|then| now.duration_since(*then) < FALLS_WITHIN);
+        times.push_back(now);
+        if times.len() > FALLS {
+            times.pop_front();
+        }
+        times.len() < FALLS
+    }
+
+    pub(super) fn page_fell(&self, host: &Rc<Inside>, greeted: bool, cx: &mut App) {
+        let can_retry = self.may_fall_again(&host.at.plugin, cx.background_executor().now());
+        let was_shown = host.info.borrow().visible;
+        log::warn!("plugins: the page of {} {}", host.at.plugin, if was_shown { "closed unexpectedly" } else { "did not open" });
+        let trouble = Trouble::Fell { was_shown, can_retry };
+        self.draws_itself(host, Some(trouble), cx);
+        let program = self.places.page_program.borrow().get().cloned();
+        if let Some(program) = program.filter(|_| !greeted) {
+            let (me, host) = (self.me.clone(), Rc::downgrade(host));
+            cx.spawn(async move |cx| {
+                let went_back = program.goes_back().await.is_ok();
+                let (Some(bridge), Some(host)) = (me.upgrade(), host.upgrade()) else { return };
+                if went_back && host.trouble.get() == Some(trouble) {
+                    cx.update(|cx| bridge.tries_page(&host, cx));
+                }
+            }).detach();
+        }
+    }
+
+    pub(in super::super) fn turn_native(&self, host: &Rc<Inside>, cx: &mut App) {
+        if !self.paged.borrow().contains(host.at.plugin.as_ref()) {
+            return self.draws_itself(host, None, cx);
+        }
+        self.tries_page(host, cx);
+    }
+
+    pub(super) fn tries_page(&self, host: &Rc<Inside>, cx: &mut App) {
+        match self.declared_point(&host.at).and_then(|point| self.page_file(&host.at, &point)) {
+            Ok(Some(page)) => self.turns_to_page(host, page, cx),
+            Ok(None) => self.draws_itself(host, None, cx),
+            Err(why) => log::info!("plugins: the window of {} stays as it was drawn: {why}", host.at.plugin),
+        }
+    }
+
+    fn declared_point(&self, at: &At) -> Result<PointEntry, Failure> {
+        let plugins = self.kernel().ok_or_else(missing)?.plugins();
+        reconcile::point(plugins.iter().find(|plugin| plugin.id == at.plugin), at).cloned()
+    }
+
+    fn put_native(&self, host: &Inside, native: Native) -> Option<Native> {
+        self.popups.borrow_mut().get_mut(&host.at).map(|held| std::mem::replace(&mut held.native, native))
+    }
+
+    fn turns_to_page(&self, host: &Rc<Inside>, page: PageFile, cx: &mut App) {
+        let native = Rc::<NativePage>::default();
+        let waited = host.trouble.get() == Some(Trouble::NoProgram);
+        host.shown(self, false, cx);
+        let window = host.window.take();
+        host.page.replace(Some(page));
+        if !waited {
+            host.trouble.take();
+        }
+        if let Some(Native::Popup(popup)) = self.put_native(host, Native::Page(Rc::clone(&native))) {
+            if waited {
+                native.cover.replace(Some(popup));
+                if let Some(window) = window {
+                    cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.refresh())));
+                }
+            } else {
+                popup.update(cx, Popup::close);
+            }
+        }
+        if !host.hidden.get() && let Err(error) = native.open(host, true, cx) {
+            host.reject(self, error, cx);
+        }
+    }
+
+    pub(super) fn draws_itself(&self, host: &Rc<Inside>, trouble: Option<Trouble>, cx: &mut App) {
+        if !self.runs_page(&host.at) {
+            host.page.take();
+            host.trouble.set(trouble);
+            return self.draws_again(host, cx);
+        }
+        let plan = self.declared_point(&host.at).and_then(|point| {
+            let kernel = self.kernel().ok_or_else(missing)?;
+            edge::Plan::new(&point, None, |stays| anchor(&kernel, &host.at.plugin, &point, stays))
+        });
+        let was = host.info.borrow().bounds;
+        let place = host.ready.get().then_some(Anchor::At((was.x, was.y)));
+        host.shown(self, false, cx);
+        host.page.take();
+        host.trouble.set(trouble);
+        let popup = match plan.and_then(|plan| plan.make(self, host, None, cx)) {
+            Ok(popup) => popup,
+            Err(error) => return host.reject(self, error, cx),
+        };
+        if let Some(Native::Page(page)) = self.put_native(host, Native::Popup(popup.clone())) {
+            page.stop(cx);
+        }
+        if !host.hidden.get() {
+            popup.update(cx, |popup, cx| popup.open_at(place, cx));
+        }
+    }
+}
+
+impl Inside {
+    pub(in super::super) fn explain(&self, trouble: Trouble, cx: &App) -> AnyElement {
+        let theme = Theme::of(cx);
+        let say = |zh: &'static str, en: &'static str| if theme.lang == Lang::Zh { zh } else { en };
+        let (was_shown, can_retry) = match trouble {
+            Trouble::Fell { was_shown, can_retry } => (was_shown, can_retry),
+            Trouble::NoProgram => return self.tells_of_program(cx),
+            Trouble::Misfit(why) => {
+                let (title, hint) = if why == PageMisfit::TooNew {
+                    (say("浮屿要更新", "Fuyu needs an update"), say("这个插件的页面是给更新的浮屿做的，更新后再打开", "This plugin's page was made for a newer Fuyu. Update Fuyu and open it again"))
+                } else {
+                    (say("这个插件要更新", "This plugin needs an update"), say("它的页面是给旧版浮屿做的，现在打不开了", "Its page was made for an older Fuyu and can no longer be opened"))
+                };
+                return centred(Empty::new("page", EmptyKind::Failed, title).hint(hint), &theme);
+            }
+        };
+        let title = if was_shown { say("页面意外关闭了", "The page closed unexpectedly") } else { say("页面没打开", "The page did not open") };
+        let hint = if can_retry {
+            say("浮屿和插件都没受影响，没发出去的字可能丢了", "Fuyu and the plugin are fine. What you had not sent may be lost")
+        } else {
+            say("一分钟里出了三次问题，先关掉窗口。过一会儿还是这样，就告诉插件作者", "It failed three times in a minute. Close the window, and tell the plugin's author if it keeps happening")
+        };
+        let mut empty = Empty::new("page", EmptyKind::Failed, title).hint(hint);
+        if can_retry {
+            let (bridge, at) = (self.bridge.clone(), self.at.clone());
+            empty = empty.action(Button::new("again", say("重新打开", "Open again")).style(ButtonStyle::Primary).on_press(move |_, cx| {
+                let (bridge, at) = (bridge.clone(), at.clone());
+                cx.defer(move |cx| {
+                    let Some(bridge) = bridge.upgrade() else { return };
+                    let host = bridge.popups.borrow().get(&at).map(|held| Rc::clone(&held.host));
+                    if let Some(host) = host.filter(|host| host.trouble.get() == Some(trouble)) {
+                        bridge.tries_page(&host, cx);
+                    }
+                });
+            }));
+        }
+        centred(empty, &theme)
+    }
+}

@@ -2,16 +2,18 @@
 
 纯 Rust 版浮屿。根 `AGENTS.md` 照样守，这里只写新版不同的地方。设计在 `docs/architecture/rust-rewrite/`：目录和引用规矩看 `layout.md`，功能拆成哪些插件看 `features.md`，插件清单的键看 `docs/architecture/plugins/v4-rust-plugins.md`「清单」。动手前加载 `fuyu-next` skill（顺序、坑、收尾时改哪份规范）。改 `src/fuyu/app/` 另读 [app/AGENTS.md](app/AGENTS.md)，改 `sdk/` 另读 [sdk/AGENTS.md](sdk/AGENTS.md)。
 
-## 三个文件夹，谁能引用谁
+## 四个文件夹，谁能引用谁
 
 | 文件夹 | 是什么 | 能引用 |
 |---|---|---|
 | `sdk/` | 契约和开发包，MIT | 只有 `sdk/` |
 | `plugins/<id>/` | 一个插件一个文件夹，平放 | 只有 `sdk/`；插件之间只走 `sdk/contracts/` 里的契约 |
 | `app/` | 主程序，另一个工作区 | `sdk/` 和 `app/` 里排在下面的；看不见插件 |
+| `page/` | 画插件原生页面的小程序，单独一个工作区和锁文件 | 谁都不引，和主程序只走管道，一行一条 JSON |
 
 - **不引用旧目录**（`src/desktop/`、`packages/`、根下的 `plugins/`），`include_str!`、`#[path]` 也算，只有 `docs/releases/` 能引。旧代码可以抄过来。旧版一行不动。
 - **抄进 `sdk/` 前先看是谁写的**：旧版 Rust 里有别人写的 AGPL 代码，不能变成 MIT。`packages/plugin-services`、`packages/plugin-view` 本来就是 MIT，可以抄。
+- **主程序不链接 NSH**，只有 `page/` 用，版本锁死：链进来关掉页面后内存还不回去，崩了会带垮浮屿。两头的消息在 `page/src/talk.rs` 和 `app/fuyu/src/plugins/popups/native/`，要一起改。
 - 这些由 `node scripts/check/check-rust-crates.mjs` 拦（`pnpm check` 和 CI 都跑）。
 
 ## 起名
@@ -30,7 +32,7 @@ pnpm heavy -- cargo test --manifest-path src/fuyu/app/Cargo.toml -p <包名>
 pnpm heavy -- cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- plugin build <插件的文件夹>
 ```
 
-- 依次是测插件和 `sdk`、测主程序、编插件。clippy 带 `--all-targets -- -D warnings`。
+- 依次是测插件和 `sdk`、测主程序、编插件。改 `page/` 写 `--manifest-path src/fuyu/page/Cargo.toml`，看效果用 `pnpm dev:next --page`；它单独发版，改了消息格式或换了 NSH 都要加 `PROTOCOL`，见 `app/packaging/README.md`「发原生页面的小程序」。clippy 带 `--all-targets -- -D warnings`。
 - 只编改到的包：编整个工作区占的核多一倍。测试开发中不跑，推 PR 时由 CI 跑（根 `AGENTS.md`「验证」）。
 - **完工前读 `dev:next` 编译日志**（用户定）：`pnpm dev:next` 每次编译都会把最新结果写到 `src/fuyu/app/target/dev/last-build.log`（含 `status: building|ok|failed` 和去色后的完整编译输出）。改完 `src/fuyu/` 准备提交前，若存在该日志且同目录 `watch.pid` 存活（说明用户正开着 `pnpm dev:next`），读取它确认自己改过的文件没有编译错误或新警告：若 `status` 仍是 `building` 或 `started` 早于自己最后一次保存，等它落盘再看；只修落在自己文件上的问题，不要顺手改其他会话未提交文件的报错（在汇报中说明即可）。不要自己另起 `cargo` 抢核。
 - 构建目录是 `src/fuyu/target/agents` 和 `src/fuyu/app/target/agents`，`pnpm heavy` 按 `--manifest-path` 选，不手设。

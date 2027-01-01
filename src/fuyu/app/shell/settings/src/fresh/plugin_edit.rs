@@ -222,7 +222,7 @@ pub(super) struct State {
     failed: BTreeMap<String, Failure>,
     invalid: BTreeMap<SharedString, InvalidField>,
     revision: u64,
-    reviewing: Option<u64>,
+    review: drafts::Review,
     notice: Option<undo::Notice>,
 }
 
@@ -290,7 +290,7 @@ impl State {
 impl FreshSettings {
     pub(super) fn bind_plugin_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.at != pages::PLUGIN_LIST {
-            self.plugin_edit.reviewing = None;
+            self.plugin_edit.review.leave();
         }
         self.panels.sync_plugin_inputs(&self.plugin_edit);
         if self.plugin_edit.notice.as_ref().is_some_and(|notice| !notice.here(self)) {
@@ -495,6 +495,7 @@ impl FreshSettings {
                 match result {
                     Some(saved) => this.plugin_reply(ticket, saved, false, window, cx),
                     None => {
+                        this.action_receipt(&ticket.plugin, ticket.serial, false, window, cx);
                         this.field_answer(ticket.serial, false, None, false, cx);
                         this.expired_removal(ticket, window, cx);
                     }
@@ -587,6 +588,7 @@ impl FreshSettings {
             }
         }
         self.finish_plugin_write(&plugin, form, success, window, cx);
+        self.action_receipt(&plugin, serial, success, window, cx);
     }
 
     fn finish_plugin_write(
@@ -600,6 +602,42 @@ impl FreshSettings {
             self.fill(window, cx);
         }
         cx.notify();
+    }
+
+    pub(super) fn action_input(&self, key: &SharedString, value: &Value) -> bool {
+        self.plugin_edit.typing.get(key).is_some_and(|input| {
+            matches!(&input.value, Given::Plain(typed) if typed == value)
+                && self.current_target(&input.target)
+        })
+    }
+
+    pub(super) fn action_snapshot(&self, plugin: &str) -> Option<&PluginSnapshot> {
+        Some(&self.known.plugins.get(plugin)?.as_ref().ok()?.confirmed)
+    }
+
+    pub(super) fn action_progress(&self, plugin: &str, cx: &Context<Self>) -> Option<(u64, bool)> {
+        let state = &self.plugin_edit;
+        let owner = self.known.plugins.get(plugin)?.as_ref().ok()?;
+        let entry = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin)?;
+        let belongs = |key: &SharedString| spec::parts(key).is_some_and(|(id, _)| id == plugin);
+        if !state.has_read(self.reading.get()) || self.flushing.is_some() || self.asking_quit
+            || owner.confirmed.plugin() != plugin || owner.stopped.get().is_some()
+            || owner.unverified.get().is_some() || state.failed.contains_key(plugin)
+            || entry.settings.iter().any(|field| is_table(field) && !field.accepts(entry.now(field))
+                && !state.pending.contains_key(&spec::key(plugin, &field.key)))
+            || state.invalid.keys().any(belongs) || state.tables.keys().any(belongs)
+            || state.cells.values().any(|cell| cell.target.plugin() == plugin)
+            || state.typing.keys().any(belongs) || state.released.keys().any(belongs)
+            || state.reselect.iter().any(|(key, read)| belongs(key) && *read == state.read)
+            || state.pending.values().any(|item| item.input.target.plugin() == plugin
+                && (item.expired() || item.changed() || item.stored.is_err()
+                    || !owner.writing.contains_key(&item.serial)))
+            || state.secrets.iter().any(|(key, kept)| belongs(key) && kept.saving.is_some())
+            || state.fields.keys().any(|key| belongs(key) && self.form.read(cx).holding_slide(key))
+        {
+            return None;
+        }
+        Some((owner.issued, owner.writing.is_empty() && owner.answered == owner.issued))
     }
 
     pub(super) fn current_field_notice(&self) -> bool {

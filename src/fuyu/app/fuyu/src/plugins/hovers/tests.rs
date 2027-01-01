@@ -1,16 +1,17 @@
 mod plain;
+mod receipt;
 
-use std::{rc::Rc, sync::atomic::Ordering};
+use std::{cell::OnceCell, rc::Rc, sync::atomic::Ordering};
 
 use app_kernel::{AnswerOutcome, Limits, Patience, Status, Why};
 use app_shell_ui::{Deed, Host};
-use fuyu_api::{Inbound, Outbound, Surface, raw};
+use fuyu_api::{Inbound, Outbound, PluginRuntime::{self, Node, Rust}, Surface, raw};
 use fuyu_view::{Button, IconSource, button};
 use gpui::TestAppContext;
 use serde_json::{Value, json};
 use tokio::{runtime::{Builder, Runtime}, sync::{Notify, oneshot}};
 
-use super::{Action, Admission, Assets, At, Binding, Bridge, Hover, HoverEntry, Point, convert};
+use super::{Action, Assets, At, Bridge, Hover, HoverEntry, Point, convert};
 use crate::{offer::fake, plugins::{failed::Fallback, placed::decode}};
 
 const ONE: &str = "@one/save";
@@ -108,25 +109,25 @@ struct Rig {
     bridge: Rc<Bridge>,
     world: fake::World,
     runtime: Runtime,
+    app: OnceCell<gpui::AsyncApp>,
 }
 
 impl Rig {
     fn new() -> Self {
-        Self::with(fake::quick(), script)
+        Self::with(Rust, fake::quick(), script)
     }
 
-    fn with(limits: Limits, make: impl Fn() -> fake::Act + Send + Sync + 'static) -> Self {
+    fn with(kind: PluginRuntime, limits: Limits, make: impl Fn() -> fake::Act + Send + Sync + 'static) -> Self {
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         let world = runtime.block_on(async {
             let world = fake::World::with(limits);
             world.fakes.script("cards", make);
-            world.install(ONE, "cards", MANIFEST).await;
-            world.up(ONE).await;
+            install(&world, ONE, "cards", kind).await;
             world
         });
         let (bridge, _) = Bridge::new(true);
         bridge.kernel.replace(Some(world.kernel.clone()));
-        Self { bridge, world, runtime }
+        Self { bridge, world, runtime, app: OnceCell::new() }
     }
 
     fn change(&self, input: Value) {
@@ -134,6 +135,7 @@ impl Rig {
     }
 
     fn draw(&self, cx: &mut TestAppContext) -> Vec<HoverEntry> {
+        self.app.get_or_init(|| cx.to_async());
         let kernel = &self.world.kernel;
         let items = kernel.placed(Point::Hover).into_iter().map(|placed| {
             let view = decode::<Hover>(placed.content.get().as_bytes()).unwrap();
@@ -142,7 +144,12 @@ impl Rig {
         let cards = cx.update(|cx| self.bridge.hover_entries(kernel, items, cx));
         let keys = cards.iter().map(|card| card.key.clone()).collect();
         self.tell(cx, Deed::HoverSeen { keys });
-        cards
+        cx.run_until_parked();
+        self.bridge.hovered.borrow().entries.clone()
+    }
+
+    fn current(&self) -> HoverEntry {
+        self.bridge.hovered.borrow().entries[0].clone()
     }
 
     fn tell(&self, cx: &mut TestAppContext, deed: Deed) {
@@ -171,6 +178,18 @@ impl Rig {
     }
 }
 
+async fn install(world: &fake::World, plugin: &str, code: &str, kind: PluginRuntime) {
+    if kind == Node {
+        world.fakes.node.store(true, Ordering::SeqCst);
+        let folder = world.package(plugin, "1.0.0", code, &format!("runtime = \"node\"\n{MANIFEST}"));
+        std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
+        world.kernel.install(folder, false, Patience::User).await.unwrap();
+    } else {
+        world.install(plugin, code, MANIFEST).await;
+    }
+    world.up(plugin).await;
+}
+
 fn press(entry: &HoverEntry, button: usize) -> Deed {
     Deed::HoverPressed { key: entry.key.clone(), action: Some(entry.buttons[button].action.clone()) }
 }
@@ -179,41 +198,17 @@ fn legacy(entry: &HoverEntry) -> Deed {
     Deed::HoverPressed { key: entry.key.clone(), action: None }
 }
 
-#[test]
-fn a_new_confirmation_only_posts_again_after_explicit_refusal() {
-    use AnswerOutcome::{NotQueued, Queued, Stale, Unknown};
-    for outcome in [Some(Queued), Some(Unknown), Some(Stale), None, Some(NotQueued)] {
-        let mut admission = Admission::Fresh;
-        let mut posts = Vec::new();
-        let post = |posts: &mut Vec<_>| {
-            let (tx, rx) = oneshot::channel();
-            posts.push(tx);
-            rx
-        };
-        admission.confirm(|| post(&mut posts));
-        admission.confirm(|| post(&mut posts));
-        assert_eq!(posts.len(), 1);
-        let first = posts.pop().unwrap();
-        if let Some(outcome) = outcome {
-            first.send(outcome).unwrap();
-        } else {
-            drop(first);
-        }
-        admission.confirm(|| post(&mut posts));
-        admission.confirm(|| post(&mut posts));
-        assert_eq!(posts.len(), usize::from(outcome == Some(NotQueued)));
-        if let Some(second) = posts.pop() {
-            second.send(Queued).unwrap();
-            admission.confirm(|| panic!("已入队的动作不能再投"));
-        }
+#[gpui::test]
+fn a_full_queue_releases_only_the_original_button_for_a_fresh_confirmation(cx: &mut TestAppContext) {
+    for kind in [Rust, Node] {
+        full_queue(kind, cx);
     }
 }
 
-#[gpui::test]
-fn a_full_queue_releases_only_the_original_button_for_a_fresh_confirmation(cx: &mut TestAppContext) {
+fn full_queue(kind: PluginRuntime, cx: &mut TestAppContext) {
     let drained = std::sync::Arc::new(Notify::new());
     let signal = drained.clone();
-    let rig = Rig::with(Limits { queued: 4, ..fake::quick() }, move || {
+    let rig = Rig::with(kind, Limits { queued: 4, ..fake::quick() }, move || {
         let signal = signal.clone();
         let mut play = script();
         Box::new(move |input, out| {
@@ -230,25 +225,41 @@ fn a_full_queue_releases_only_the_original_button_for_a_fresh_confirmation(cx: &
     }
     rig.tell(cx, press(&card, 1));
     rig.tell(cx, press(&card, 1));
+    cx.run_until_parked();
+    assert!(rig.current().buttons[1].busy);
     rig.runtime.block_on(async {
         tokio::time::timeout(std::time::Duration::from_secs(5), drained.notified()).await.unwrap();
     });
+    cx.run_until_parked();
+    let retry = rig.current();
+    assert!(retry.buttons[1].name.contains("没排上"));
+    assert!(!retry.buttons[1].busy && !retry.buttons[1].disabled);
+    assert_ne!(press(&retry, 1), press(&card, 1));
+    assert_eq!(retry.buttons[0], card.buttons[0]);
     assert!(rig.acts(ONE).is_empty());
-    assert_eq!(rig.draw(cx).as_slice(), std::slice::from_ref(&card));
+    assert_eq!(rig.draw(cx).as_slice(), std::slice::from_ref(&retry));
     rig.tell(cx, press(&card, 1));
+    assert!(rig.acts(ONE).is_empty());
+    rig.tell(cx, press(&retry, 1));
     rig.tell(cx, press(&card, 1));
+    rig.tell(cx, press(&retry, 1));
     assert_eq!(rig.acts(ONE), [Action::new(RAW.into())]);
-    rig.tell(cx, press(&card, 1));
+    cx.run_until_parked();
+    assert!(rig.current().buttons[1].name.contains("已排队"));
+    rig.tell(cx, press(&retry, 1));
     assert_eq!(rig.acts(ONE), [Action::new(RAW.into())]);
     rig.finish();
 }
 
 fn pending(rig: &Rig, card: &HoverEntry, index: usize) -> oneshot::Sender<AnswerOutcome> {
-    let mut hovered = rig.bridge.hovered.borrow_mut();
-    let bound = &mut hovered.cards.get_mut(&card.key).unwrap().buttons[index];
-    let Binding::Sealed(admission) = &mut bound.binding else { panic!() };
     let (reply, receipt) = oneshot::channel();
-    admission.confirm(|| receipt);
+    rig.app.get().unwrap().update(|cx| {
+        rig.bridge.press_hover_with(&card.key, Some(card.buttons[index].action.clone()), cx, |_, _, _, at| {
+            assert_eq!(at, index);
+            receipt
+        });
+    });
+    assert!(!reply.is_closed());
     reply
 }
 
@@ -324,11 +335,7 @@ fn a_missing_kernel_cannot_spend_a_sealed_action(cx: &mut TestAppContext) {
 fn rust_and_node_keep_their_own_targets_even_with_the_same_action_and_id(cx: &mut TestAppContext) {
     let rig = Rig::new();
     let first = rig.draw(cx).remove(0);
-    rig.world.fakes.node.store(true, Ordering::SeqCst);
-    let folder = rig.world.package(TWO, "1.0.0", "cards", &format!("runtime = \"node\"\n{MANIFEST}"));
-    std::fs::rename(folder.join("plugin.wasm"), folder.join("plugin.mjs")).unwrap();
-    rig.runtime.block_on(rig.world.kernel.install(folder, false, Patience::User)).unwrap();
-    rig.runtime.block_on(rig.world.up(TWO));
+    rig.runtime.block_on(install(&rig.world, TWO, "cards", Node));
     let both = rig.draw(cx);
     let one = both.iter().find(|entry| entry.plugin.as_ref() == ONE).unwrap();
     let two = both.iter().find(|entry| entry.plugin.as_ref() == TWO).unwrap();
@@ -344,7 +351,12 @@ fn rust_and_node_keep_their_own_targets_even_with_the_same_action_and_id(cx: &mu
         rig.tell(cx, press(one, 0));
         rig.tell(cx, press(one, 1));
     }
-    assert_eq!(rig.draw(cx), both);
+    let mut redrawn = rig.draw(cx);
+    let bound = redrawn.iter_mut().find(|entry| entry.plugin.as_ref() == ONE).unwrap();
+    assert!(bound.buttons[1].busy && bound.buttons[1].disabled);
+    assert_eq!(press(bound, 1), press(one, 1));
+    bound.buttons[1] = one.buttons[1].clone();
+    assert_eq!(redrawn, both);
     rig.tell(cx, press(one, 1));
     assert_eq!(rig.acts(ONE), vec![Action::new(RAW.into()); 3]);
     assert!(rig.acts(TWO).is_empty());

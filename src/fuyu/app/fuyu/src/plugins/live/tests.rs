@@ -13,6 +13,7 @@ use gpui::{AppContext, EntityId, TestAppContext};
 use super::*;
 use crate::offer::fake;
 
+mod drive;
 mod owner;
 mod reading;
 
@@ -196,7 +197,13 @@ impl Drag {
             value: DriveValue::Slide(SlideEvent { phase, value, ..self.start }),
             final_value: phase == SlidePhase::Commit,
         };
-        cx.update(|cx| self.bridge.heard(self.at.clone(), self.source, 0, event, cx));
+        if super::drive::handles(&self.at, &event) {
+            if let Some(input) = self.bridge.capture_slider(&self.at, self.source, event) {
+                cx.update(|cx| self.bridge.receive_slider(input, cx));
+            }
+        } else {
+            cx.update(|cx| self.bridge.heard(self.at.clone(), self.source, 0, event, cx));
+        }
     }
 }
 
@@ -597,12 +604,15 @@ fn a_custom_release_reaches_the_kernel_immediately_without_a_late_move(cx: &mut 
     let at = At::new("@a/one", Point::IslandPage, "p");
     let page = cx.new(|_| Page::new(|_| {}));
     draw(&page, plain("position"), cx);
+    rig.watch(&at, page.clone(), 0.1);
+    drive::installed(&rig, &at, &page, cx);
     let channel = cx.update(|cx| page.read(cx).writers().active().next().unwrap().clone());
     let entity = page.entity_id();
-    rig.watch(&at, page.clone(), 0.1);
     let send = |value, final_value, cx: &mut TestAppContext| {
         let event = app_render::Event::Drive { channel: channel.clone(), value: DriveValue::Form(value), final_value };
-        cx.update(|cx| rig.bridge.heard(at.clone(), entity, 0, event, cx));
+        if let Some(input) = rig.bridge.capture_slider(&at, entity, event) {
+            cx.update(|cx| rig.bridge.receive_slider(input, cx));
+        }
     };
     let heard = || {
         runtime.block_on(world.kernel.render(&at.plugin, at.surface.clone(), fuyu_api::Frame::default())).unwrap();
@@ -626,6 +636,7 @@ fn a_custom_release_reaches_the_kernel_immediately_without_a_late_move(cx: &mut 
     send(0.9, true, cx);
     later(16, cx);
     assert_eq!(heard(), [(0.3, true), (0.6, false)]);
+    drive::installed(&rig, &at, &page, cx);
     let drag = rig.drag(&at, 1, Some(0.1), cx);
     drag.send(SlidePhase::Move, 1.5, cx);
     drag.send(SlidePhase::Commit, 2.5, cx);

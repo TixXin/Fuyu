@@ -1,5 +1,5 @@
-import { readContracts, schemas, tsDeclarations, tsType } from "./contracts.mjs";
-import { NODES, SERVICES } from "./next-words.mjs";
+import { readContracts, tsDeclarations, tsType } from "./contracts.mjs";
+import { SERVICES } from "./next-words.mjs";
 
 const code = (lang, text) => `\`\`\`${lang}\n${text}\n\`\`\``;
 const folded = (title, text) => `<details>\n<summary>${title}</summary>\n\n${text}\n\n</details>`;
@@ -44,18 +44,4 @@ export function checkServices() {
   const known = new Set(readContracts().keys());
   const listed = new Set(SERVICES.map((item) => item.id));
   return { missing: [...known].filter((id) => !listed.has(id)), extra: [...listed].filter((id) => !known.has(id)) };
-}
-
-const camel = (text) => text.replace(/-(\w)/g, (_, letter) => letter.toUpperCase());
-
-export function nodeReference() {
-  const nodes = Object.entries(schemas["view.Node"][1]).filter(([tag]) => tag !== "unknown");
-  const unknown = nodes.map(([tag]) => tag).filter((tag) => !NODES[tag]);
-  if (unknown.length) throw new Error(`no Chinese name for view nodes: ${unknown.join(", ")}`);
-  const shorthand = { stack: "view.column(children, props)\nview.row(children, props)", text: "view.text('文字', props)", button: "view.button('文字', act, props)" };
-  return nodes.map(([tag, type]) => {
-    const schema = schemas[type];
-    const fields = schema?.[0] === "object" ? Object.entries(schema[1]).map(([key, value]) => `  ${key}: ${tsType(value)}`).join("\n") : `  ${tsType(schema ?? type)}`;
-    return `## ${NODES[tag]} \`${camel(tag)}\`\n\n${code("ts", `${shorthand[tag] ? `${shorthand[tag]}\n\n` : ""}view.${camel(tag)}({\n${fields}\n})`)}`;
-  }).join("\n\n");
 }

@@ -1,9 +1,9 @@
 use app_kit::form::FormEvent;
-use app_shell_core::settings::{APART, Side};
+use app_shell_core::settings::Side;
 use gpui::{App, Context, Window};
 
-use super::{FreshSettings, backup, pages};
-use crate::{look, pages::GENERAL};
+use super::{FreshSettings, backup, pages, themes::side};
+use crate::pages::GENERAL;
 
 pub(super) const KEYS: &str = "Ctrl+Z";
 pub(super) const MOST: usize = 50;
@@ -28,6 +28,10 @@ pub(super) struct History {
 }
 
 impl History {
+    pub(super) fn dress_stamp(&self) -> Option<u64> {
+        self.entries.iter().rev().find(|(_, kind)| *kind == UndoOf::Dress).map(|(stamp, _)| *stamp)
+    }
+
     pub(super) fn contains(&self, what: &UndoOf) -> bool {
         self.entries.iter().any(|(_, kind)| kind == what)
     }
@@ -46,7 +50,12 @@ impl FreshSettings {
             self.undos.entries.remove(0);
         }
         let stamp = self.next_undo_stamp();
-        self.undos.entries.push((stamp, what));
+        if what == UndoOf::Restore && let Some(field) = self.pending_field_stamp() {
+            let at = self.undos.entries.partition_point(|(other, _)| *other < field);
+            self.undos.entries.insert(at, (field, what));
+        } else {
+            self.undos.entries.push((stamp, what));
+        }
     }
 
     pub(super) fn undid(&mut self, what: UndoOf) {
@@ -65,8 +74,8 @@ impl FreshSettings {
         if self.at != GENERAL && !pages::is_look(&self.at) {
             return;
         }
-        if pages::is_look(&self.at) && self.side_shown() != Side::Open
-            && key.strip_prefix(look::PREFIX).is_some_and(|name| APART.contains(&name))
+        if pages::is_look(&self.at) && side::apart(side::field_key(key))
+            && (self.side_shown() != Side::Open || side::field_key(key) != key.as_ref() || self.appearance.sides.busy())
         {
             return;
         }
@@ -80,6 +89,7 @@ impl FreshSettings {
     }
 
     pub(super) fn left_page(&mut self) {
+        self.appearance.sides.leave_stack();
         self.dresses.clear();
         self.notices.leave();
         self.undos.entries.retain(|(_, one)| !matches!(one, UndoOf::Page | UndoOf::Theme | UndoOf::Dress));
@@ -94,7 +104,7 @@ impl FreshSettings {
             UndoOf::Carry => self.at == backup::PAGE && self.carry.has_undo(),
             UndoOf::Restore => self.panels.is_restoring(),
             UndoOf::Theme => is_tab && self.theme_waits(),
-            UndoOf::Dress => is_tab && !self.dresses.is_empty(),
+            UndoOf::Dress => is_tab && !self.dresses.is_empty() && self.dress_eligible(),
             UndoOf::Topic => self.has_topic_undo(),
             UndoOf::Page => self.page_waits(),
             UndoOf::Notice => self.loaded && !self.bare && pages::is_notices(&self.at),
@@ -117,6 +127,16 @@ impl FreshSettings {
         }
         let last = self.undos.entries.iter().rev().copied()
             .find(|(_, one)| (*one != UndoOf::Restore || show_restore) && self.waits(*one));
+        if let Some(plugin) = pages::plugin_of(&self.at) {
+            if matches!(last, Some((_, UndoOf::Restore))) && self.field_unsettled(plugin) {
+                return None;
+            }
+            if let Some((stamp, ready)) = self.field_shortcut()
+                && last.is_none_or(|(other, _)| stamp >= other)
+            {
+                return ready.then_some(UndoOf::Topic);
+            }
+        }
         if self.waits(UndoOf::Notice)
             && let Some(stamp) = self.notices.undo_stamp()
             && last.is_none_or(|(other, _)| stamp > other)
@@ -130,7 +150,10 @@ impl FreshSettings {
 
     pub(super) fn undo_keys(&self, what: UndoOf, cx: &App) -> &'static str {
         let side = self.sides.read(cx);
-        let last = if pages::is_notices(&self.at) && side.is_drawer_open() {
+        let last = if pages::plugin_of(&self.at).is_some() {
+            self.last_undo(side.is_open())
+                .filter(|kind| *kind == UndoOf::Restore || !side.is_drawer_open())
+        } else if pages::is_notices(&self.at) && side.is_drawer_open() {
             (self.undos.contains(&UndoOf::Restore) && self.panels.is_restoring()).then_some(UndoOf::Restore)
         } else {
             self.last_undo(!pages::is_notices(&self.at) || side.is_open())
@@ -157,7 +180,7 @@ impl FreshSettings {
             Some(UndoOf::Theme) => {
                 self.take_off(window, cx);
             }
-            Some(UndoOf::Dress) => self.undo_dress(window, cx),
+            Some(UndoOf::Dress) => self.undo_confirmed_dress(window, cx),
             Some(UndoOf::Page) => self.undo_look(window, cx),
             Some(UndoOf::Topic) => self.undo_topic(window, cx),
             _ => {}

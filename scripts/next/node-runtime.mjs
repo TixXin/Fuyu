@@ -4,6 +4,7 @@ import { mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkProgram } from "./program-kind.mjs";
 
 const output = fileURLToPath(new URL("../../src/fuyu/app/market/src/node/pins.json", import.meta.url));
 const targets = ["win-x64", "win-arm64", "darwin-x64", "darwin-arm64"];
@@ -50,20 +51,6 @@ async function signedSums(folder, version) {
   const args = ["--homedir", folder, "--keyring", resolve(ring), signature.path, list.path].map(gitPath);
   execFileSync("gpgv", args, { stdio: "inherit" });
   return (await readFile(list.path, "utf8")).split(/\r?\n/);
-}
-
-function checkProgram(program, target) {
-  const windows = target.startsWith("win-");
-  const arm = target.endsWith("-arm64");
-  if (program.length < 64) throw new Error(`${target} 的程序太短`);
-  if (windows) {
-    const offset = program.readUInt32LE(60);
-    if (program.readUInt16LE() === 0x5a4d && offset + 6 <= program.length &&
-        program.readUInt32LE(offset) === 0x4550 && program.readUInt16LE(offset + 4) === (arm ? 0xaa64 : 0x8664)) return;
-  } else if (program.readUInt32LE() === 0xfeedfacf && program.readUInt32LE(4) === (arm ? 0x0100000c : 0x01000007)) {
-    return;
-  }
-  throw new Error(`程序格式或处理器与 ${target} 不符`);
 }
 
 async function packageFor(folder, version, sums, target) {

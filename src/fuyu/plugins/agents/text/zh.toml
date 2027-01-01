@@ -51,14 +51,19 @@ ended = "已关闭"
 context = "上下文 {percent}%"
 read = "看「{title}」的正文"
 pinned = "置顶"
+helper = "子代理"
+helpers = "{n} 个子代理在跑"
+doneHelpers = "{n} 个已做完"
+and = "、"
+moreHelpers = "还有 {n} 个"
 untitled = "未命名会话"
 unknownAgent = "未知代理"
-unseen = "新动态"
 remote = "远程"
 archive = "归档「{title}」"
 prompt = "你：{text}"
 
 [arrange]
+archiveFinished = "归档已完成的（{n}）"
 label = "排列与视图"
 view = "视图"
 sort = "排序"
@@ -67,11 +72,9 @@ clearMuted = "恢复隐藏的目录（{n}）"
 reset = "恢复默认排列"
 
 [view]
-focused = "分层聚焦"
-split = "双栏工作台"
-bento = "双列卡片"
-projects = "项目指挥台"
-minimal = "极简清单"
+focused = "列表"
+projects = "按项目"
+minimal = "紧凑"
 
 [sort]
 status = "状态优先"
@@ -84,14 +87,6 @@ projectActive = "{total} · {active} 活跃"
 
 [detail]
 back = "返回列表"
-choose = "选一个会话查看详情"
-folder = "所在目录"
-sessionId = "会话 ID"
-latestPrompt = "最近提问"
-latestActivity = "最近动态"
-noActivity = "暂无更多动态"
-started = "开始于"
-updated = "更新于"
 
 [menu]
 read = "看正文"
@@ -134,6 +129,7 @@ mutedFolders = "有 {n} 个会话所在的目录被隐藏了"
 noneInHours = "最近 {hours} 小时内没有会话"
 
 [bar]
+waitingAndWorking = "{n} 等你 · {m} 进行中"
 waitingOne = "{title} 在等你"
 waiting = "{n} 个会话在等你"
 failedOne = "{title} 出错了"
@@ -240,12 +236,15 @@ web = "上网查"
 agent = "派子代理"
 plan = "更新计划"
 skill = "用技能"
+message = "发消息"
+ask = "提问"
+tool = "使用工具"
 
 [foot]
 all = "{n} 个会话"
-need = "{n} 个等你"
-run = "{n} 个进行中"
-done = "{n} 个已完成"
+need = "{n} 等你"
+run = "{n} 进行中"
+done = "{n} 已完成"
 
 [widget]
 open = "打开 AI 会话"

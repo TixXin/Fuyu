@@ -1,6 +1,6 @@
 use fuyu_contracts_island::Open;
 use fuyu_plugin::view::{Align, Button, List, Node, Size, Span, Tone, column, icon, row, row_item, text};
-use fuyu_plugin::{Cx, Env, Row};
+use fuyu_plugin::{Cx, Env, Row, sort_few};
 
 use crate::page::arrange::{Entry, is_running, is_urgent, prepare, status_rank};
 use crate::page::view::{shown_title, status_icon, when};
@@ -31,9 +31,12 @@ fn line(agents: &Agents, entry: &Entry, env: &Env) -> Row {
 }
 
 pub fn widget(agents: &Agents, tall: u32, env: &Env) -> Node {
-    let mut entries = prepare(agents.known());
+    let mut entries = prepare(agents.known(), env.now_ms());
     entries.retain(|entry| !entry.session.ended || is_urgent(&entry.session));
-    entries.sort_by_key(|entry| (status_rank(&entry.session), std::cmp::Reverse(entry.session.updated_ms)));
+    sort_few(&mut entries, |one, other| {
+        let rank = |entry: &Entry| (status_rank(&entry.session), std::cmp::Reverse(entry.session.updated_ms));
+        rank(one).cmp(&rank(other))
+    });
     let waiting = entries.iter().filter(|entry| is_urgent(&entry.session)).count();
     let running = entries.iter().filter(|entry| is_running(&entry.session)).count();
     let summary = if waiting > 0 {

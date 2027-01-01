@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 .cordis/
+.nsh/
 dist
 dist-ssr
 src/desktop/tauri/target

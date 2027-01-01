@@ -16,7 +16,7 @@ use std::{
 };
 
 use app_kit::{Lang, Look, Theme, button::{Button, ButtonStyle}, empty::{Empty, EmptyKind}};
-use fuyu_api::{Failure, Json, Point, PointEntry};
+use fuyu_api::{Failure, Json, PageMisfit, Point, PointEntry};
 use fuyu_contracts_island::{PAGE_MESSAGE_BYTES, PageMessage};
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
@@ -31,7 +31,7 @@ use wry::{
     http::Response,
 };
 
-use super::{Inside, missing, unsupported};
+use super::{Inside, Native, missing, unsupported};
 use crate::plugins::bridge::{At, Bridge};
 
 pub(super) use system::Readers;
@@ -47,12 +47,14 @@ const BETWEEN_LINKS: Duration = Duration::from_secs(1);
 pub(super) struct PageFile {
     pub folder: PathBuf,
     pub name: String,
+    pub is_native: bool,
+    pub misfit: Option<PageMisfit>,
 }
 
 impl PageFile {
     pub fn new(package: &std::path::Path, path: &str) -> Option<Self> {
         let (folder, name) = path.rsplit_once('/')?;
-        Some(Self { folder: package.join(folder), name: name.to_owned() })
+        Some(Self { folder: package.join(folder), name: name.to_owned(), is_native: false, misfit: None })
     }
 }
 
@@ -88,13 +90,13 @@ pub(super) struct WebPane {
     _fronted: Subscription,
 }
 
-fn color(color: Hsla) -> String {
+pub(super) fn color(color: Hsla) -> String {
     let Rgba { r, g, b, a } = color.into();
     let part = |part: f32| (part * 255.0).round() as u8;
     format!("rgb({} {} {} / {a:.3})", part(r), part(g), part(b))
 }
 
-fn look(theme: &Theme) -> String {
+pub(super) fn look(theme: &Theme) -> Json {
     let colors = theme.colors;
     json!({
         "dark": theme.look == Look::Dark,
@@ -107,7 +109,7 @@ fn look(theme: &Theme) -> String {
             "accent": color(colors.accent), "on-accent": color(colors.on_accent),
             "good": color(colors.good), "warn": color(colors.warn), "danger": color(colors.danger), "info": color(colors.info),
         },
-    }).to_string()
+    })
 }
 
 fn rect(bounds: Bounds<Pixels>) -> Rect {
@@ -211,7 +213,7 @@ impl WebPane {
     pub fn new(host: &Rc<Inside>, page: PageFile, window: &mut Window, cx: &mut App) -> Entity<Self> {
         let (bridge, weak, plugin) = (host.bridge.clone(), Rc::downgrade(host), host.at.plugin.to_string());
         let data = bridge.upgrade().and_then(|bridge| bridge.data.borrow().clone()).unwrap_or_else(std::env::temp_dir).join(".web");
-        let look = look(&Theme::of(cx));
+        let look = look(&Theme::of(cx)).to_string();
         cx.new(|cx| {
             let started = look.clone();
             let fronted = cx.observe_window_activation(window, |_: &mut Self, window, cx| {
@@ -351,7 +353,7 @@ impl WebPane {
     }
 
     fn dress(&mut self, theme: &Theme) {
-        let next = look(theme);
+        let next = look(theme).to_string();
         if self.look != next {
             let message = format!(r#"{{"look":{next}}}"#);
             self.look = next;
@@ -405,7 +407,7 @@ impl Inside {
 
 impl Bridge {
     pub(in crate::plugins) fn is_web_window(&self, at: &At) -> bool {
-        self.popups.borrow().get(at).is_some_and(|held| held.host.page.borrow().is_some())
+        self.popups.borrow().get(at).is_some_and(|held| held.host.page.borrow().is_some() || held.host.trouble.get().is_some())
     }
 
     pub fn set_paged(&self, paged: BTreeSet<String>, cx: &mut App) {
@@ -419,14 +421,18 @@ impl Bridge {
         }
     }
 
-    fn turn_page(&self, host: &Inside, cx: &mut App) {
+    fn turn_page(&self, host: &Rc<Inside>, cx: &mut App) {
         let at = &host.at;
         let Some(kernel) = self.kernel() else { return };
-        let Some(manifest) = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).and_then(|plugin| plugin.manifest) else { return };
+        let Some(plugin) = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin) else { return };
+        let Some(manifest) = &plugin.manifest else { return };
         let id = at.surface.id.split('#').next().unwrap_or_default();
         let Some(point) = manifest.points.iter().find(|point| point.kind == Point::Window && point.id == id && point.page_by_choice()) else { return };
-        if host.page.borrow().is_some() == self.paged.borrow().contains(at.plugin.as_ref()) {
+        if self.is_web_window(at) == self.paged.borrow().contains(at.plugin.as_ref()) {
             return;
+        }
+        if host.page.borrow().as_ref().is_some_and(|page| page.is_native) || self.is_native(&plugin, point) {
+            return self.turn_native(host, cx);
         }
         let page = self.page_file(at, point).unwrap_or_else(|why| {
             log::info!("plugins: the window of {} stays as it was drawn: {why}", at.plugin);
@@ -441,35 +447,52 @@ impl Bridge {
             host.readers.replace(readers);
         }
         host.page.replace(page);
-        self.views.borrow_mut().remove(at);
-        self.rooms.borrow_mut().remove(at);
+        self.draws_again(host, cx);
+    }
+
+    pub(super) fn draws_again(&self, host: &Inside, cx: &mut App) {
+        self.views.borrow_mut().remove(&host.at);
+        self.rooms.borrow_mut().remove(&host.at);
         if let Some(window) = host.window.get() {
             cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.refresh())));
         }
     }
 
     pub(super) fn page_file(&self, at: &At, point: &PointEntry) -> Result<Option<PageFile>, Failure> {
-        let Some(path) = point.web_page().map_err(|why| Failure::new(Failure::BAD_PARAMS, why))? else { return Ok(None) };
+        let bad = |why| Failure::new(Failure::BAD_PARAMS, why);
+        let kernel = self.kernel().ok_or_else(missing)?;
+        let plugin = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).ok_or_else(missing)?;
+        let is_native = self.is_native(&plugin, point);
+        let Some(path) = (if is_native { point.native_page() } else { point.web_page() }).map_err(bad)? else { return Ok(None) };
         if point.page_by_choice() && !self.paged.borrow().contains(at.plugin.as_ref()) {
             return Ok(None);
         }
-        let open: Vec<_> = self.popups.borrow().iter().filter(|(_, held)| held.host.page.borrow().is_some()).map(|(open, _)| open.plugin == at.plugin).collect();
+        let misfit = is_native.then(|| point.native_page_fits().err()).flatten();
+        if let Some(why) = misfit {
+            log::info!("plugins: the page of {} was made with another NSH: {why:?}", at.plugin);
+            if point.page_by_choice() {
+                return Ok(None);
+            }
+        }
+        let open: Vec<_> = self.popups.borrow().iter().filter(|(open, held)| *open != at && (held.host.page.borrow().is_some() || held.host.trouble.get().is_some())).map(|(open, _)| open.plugin == at.plugin).collect();
         if open.iter().filter(|own| **own).count() >= PER_PLUGIN {
             return Err(Failure::new("busy", "a plugin may have one web page window open"));
         }
         if open.len() >= TOTAL {
             return Err(Failure::new("busy", "at most 3 web page windows may be open"));
         }
-        let kernel = self.kernel().ok_or_else(missing)?;
-        let package = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).ok_or_else(missing)?.folder;
-        PageFile::new(&package, path).map(Some).ok_or_else(missing)
+        PageFile::new(&plugin.folder, path).map(|page| Some(PageFile { is_native, misfit, ..page })).ok_or_else(missing)
     }
 
     pub(super) fn tell_page(&self, plugin: &str, message: &PageMessage, cx: &mut App) -> Result<(), Failure> {
         if message.data.to_string().len() > PAGE_MESSAGE_BYTES {
             return Err(Failure::new("too-large", "a page message may have 256 KB"));
         }
-        let host = self.popups.borrow().get(&At::new(plugin, Point::Window, &message.window)).map(|held| Rc::clone(&held.host)).ok_or_else(missing)?;
+        let held = self.popups.borrow().get(&At::new(plugin, Point::Window, &message.window)).cloned().ok_or_else(missing)?;
+        let host = held.host;
+        if let Native::Page(page) = held.native {
+            return page.tell(&message.data);
+        }
         if host.page.borrow().is_none() {
             return Err(unsupported());
         }

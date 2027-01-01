@@ -1,9 +1,12 @@
 use std::{borrow::Borrow, fmt, marker::PhantomData};
 
-use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
+use serde::{
+    de::{Deserialize, Deserializer, MapAccess, Visitor},
+    ser::{Serialize, Serializer},
+};
 
-/// 按键排好的小映射。顺序、覆盖和读法都跟 `BTreeMap` 一样，但每种键值只编出很少的代码，插件的 `.wasm` 小得多。
-#[derive(Debug)]
+/// 按键排好的小映射。顺序、覆盖和读写法都跟 `BTreeMap` 一样，但每种键值只编出很少的代码，插件的 `.wasm` 小得多。
+#[derive(Clone, Debug)]
 pub struct SmallMap<K, V>(Vec<(K, V)>);
 
 impl<K, V> Default for SmallMap<K, V> {
@@ -55,6 +58,11 @@ impl<K: Ord, V> SmallMap<K, V> {
         self.find(key).ok().map(|at| self.0.remove(at).1)
     }
 
+    /// 只留下合条件的项。
+    pub fn retain(&mut self, mut keep: impl FnMut(&K, &mut V) -> bool) {
+        self.0.retain_mut(|(key, value)| keep(key, value));
+    }
+
     /// 按键从小到大排好的全部项。
     pub fn entries(&self) -> &[(K, V)] {
         &self.0
@@ -63,6 +71,12 @@ impl<K: Ord, V> SmallMap<K, V> {
     /// 同 [`SmallMap::entries`]，连东西一起拿走。
     pub fn into_entries(self) -> Vec<(K, V)> {
         self.0
+    }
+}
+
+impl<K: Serialize, V: Serialize> Serialize for SmallMap<K, V> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.0.iter().map(|(key, value)| (key, value)))
     }
 }
 

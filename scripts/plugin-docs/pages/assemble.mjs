@@ -89,6 +89,8 @@ export function assemble(pages, read, urlOf, aliases = {}) {
   const missing = [];
   const chapters = (file, number) => read(file).sections.find((section) => section.depth === 2 && section.title.startsWith(`${number}. `));
   const linkFrom = (file, page) => (url) => {
+    const own = /^https:\/\/fuyu\.tix\.xin\/zh\/docs\/next\/(?:rust|node)\/([\w-]+)\/(#.*)?$/.exec(url);
+    if (own) return page.lang ? `/docs/next/${page.lang}/${own[1]}/${own[2] ?? ""}` : url.replace("https://fuyu.tix.xin/zh", "");
     if (!file || /^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(url)) return null;
     const { file: target, hash } = resolvePath(file, url);
     const line = /^L\d+/.test(hash);

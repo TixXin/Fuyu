@@ -1,4 +1,6 @@
 mod fake;
+#[path = "safety/hunt_owner.rs"]
+mod hunt_owner;
 
 use app_kernel::{Holder, Status, Verdict, Which, Why};
 use fake::{World, echo, lock, quiet};

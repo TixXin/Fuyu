@@ -1,6 +1,6 @@
 use fuyu_contracts_agents::{Session, Status};
 use fuyu_plugin::view::{
-    Align, Amount, Button, Clock, Columns, Icon, IconSource, List, Look, Menu, Node, ROWS_PER_ASK, Selection,
+    Align, Amount, Button, Clock, Icon, IconSource, List, Menu, Node, ROWS_PER_ASK,
     Size, Span, Text, Tone, badge, button, column, empty, icon, list, menu,
     menu_item, progress, row, row_item, text, time_text, toast,
 };
@@ -9,16 +9,15 @@ use fuyu_plugin::{Env, Row};
 use crate::page::arrange::{
     Arranged, Entry, Light, Sort, ViewMode, arrange, prepare,
 };
-use crate::page::detail::{detail_card, peek_card};
-use crate::page::{LIST, PageAct, UNDO_SECONDS};
+use crate::page::detail::peek_card;
+use crate::page::{LIST, PageAct, UNDO_SECONDS, can_clear};
 use crate::joined::JoinedAct;
 use crate::{Act, Agents};
 
+const PLAIN_HELPERS: [&str; 7] = ["workflow-subagent", "fork", "general-purpose", "claude", "web-fetch", "Explore", "Plan"];
+const MOST_HELPERS: usize = 12;
 const INLINE_ROWS: usize = 20;
-const SPLIT_WIDE: u32 = 520;
-const SPLIT_NARROW: u32 = 480;
 const NARROW_FRAME: u32 = 360;
-const BENTO_MIN_WIDTH: f32 = 180.0;
 const FOLDER_SHORT: usize = 18;
 const FOLDER_WIDE: usize = 32;
 
@@ -36,6 +35,8 @@ pub(crate) fn short(raw: &str, most: usize) -> String {
 pub(crate) fn shown_title<'a>(entry: &'a Entry, env: &'a Env) -> &'a str {
     if entry.title.is_empty() {
         env.t("row.untitled")
+    } else if !entry.session.parent_id.is_empty() && PLAIN_HELPERS.contains(&entry.title.as_str()) {
+        env.t("row.helper")
     } else {
         entry.title.as_str()
     }
@@ -51,9 +52,13 @@ pub(crate) fn shown_agent<'a>(entry: &'a Entry, env: &'a Env) -> &'a str {
     }
 }
 
-fn more_menu(agents: &Agents, archived: usize, env: &Env) -> Menu {
+fn more_menu(agents: &Agents, arranged: &Arranged, archived: usize, env: &Env) -> Menu {
+    let clearing = arranged.rows.iter().filter(|entry| can_clear(entry)).count();
     let mut top = vec![
-        menu_item("joined", env.t("joined.title")).icon("bot").on(Act::Joined(JoinedAct::Show(true))),
+        menu_item("archive-finished", env.tf("arrange.archiveFinished", &[("n", &clearing)]))
+            .icon("archive")
+            .disabled(clearing == 0)
+            .on(Act::Page(PageAct::ArchiveFinished)),
         menu_item("hide-finished", env.t("arrange.hideFinished"))
             .checked(agents.page.hide_finished)
             .stays()
@@ -61,7 +66,7 @@ fn more_menu(agents: &Agents, archived: usize, env: &Env) -> Menu {
     ];
     if archived > 0 {
         let count = env.tf("page.archivedCount", &[("n", &archived)]);
-        top.push(menu_item("archived", count).icon("archive").on(Act::Archived(true)));
+        top.push(menu_item("archived", count).icon("archive-restore").on(Act::Archived(true)));
     }
     if !agents.page.muted_folders.is_empty() {
         let count = agents.page.muted_folders.len();
@@ -81,7 +86,8 @@ fn more_menu(agents: &Agents, archived: usize, env: &Env) -> Menu {
                 .on(Act::Page(PageAct::ResetArrange)),
         );
     }
-    let views = ViewMode::ALL.map(|(mode, id)| {
+    let shows = |mode: ViewMode| mode != ViewMode::Projects || arranged.projects > 1 || agents.page.view == mode;
+    let views = ViewMode::ALL.into_iter().filter(|(mode, _)| shows(*mode)).map(|(mode, id)| {
         menu_item(format!("view-{id}"), env.t(&format!("view.{id}")))
             .checked(agents.page.view == mode)
             .on(Act::Page(PageAct::SetView(mode)))
@@ -96,6 +102,7 @@ fn more_menu(agents: &Agents, archived: usize, env: &Env) -> Menu {
         .size(Size::S)
         .group(env.t("arrange.view"), views)
         .group(env.t("arrange.sort"), sorts)
+        .group("", [menu_item("joined", env.t("joined.title")).icon("plug").on(Act::Joined(JoinedAct::Show(true)))])
 }
 
 fn row_menu(entry: &Entry, title: &str, env: &Env) -> Menu {
@@ -160,29 +167,100 @@ fn activity_text(entry: &Entry, env: &Env) -> Option<String> {
     }
     if entry.activity_is_prompt {
         Some(env.tf("row.prompt", &[("text", &entry.activity)]))
-    } else if entry.session.status == Status::Done {
+    } else if entry.session.status == Status::Done && !entry.session.last_reply.trim().is_empty() {
         Some(entry.activity.clone())
     } else {
-        Some(doing(&entry.activity, env))
+        let does = doing(&entry.activity, &entry.session.last_prompt, env);
+        Some(does).filter(|does| matches!(entry.light, Light::Working | Light::Waiting | Light::Stale) || does != env.t("do.tool"))
     }
 }
 
-fn doing(activity: &str, env: &Env) -> String {
+fn is_setup(word: &str) -> bool {
+    word.split_once('=').is_some_and(|(name, _)| !name.is_empty() && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_'))
+}
+
+fn is_told(text: &str) -> bool {
+    let text = text.trim_end_matches('…');
+    let first = text.chars().next().unwrap_or(' ');
+    let reads_as_words = !text.is_ascii() && !text.contains(" -") && !text.contains(['"', '\'']);
+    reads_as_words || (first.is_ascii_uppercase() && !text.split(' ').next().is_some_and(is_setup))
+}
+
+fn first_step(raw: &str) -> &str {
+    const JOINS: [&str; 5] = ["&&", "; ", " | ", "<<", " > "];
+    let mut rest = raw.trim();
+    loop {
+        rest = rest.trim_start_matches(['(', ' ', ';', '&']);
+        let step = rest.find([';', '&']).map_or(rest, |at| &rest[..at]).trim();
+        let (word, after) = step.split_once(' ').unwrap_or((step, ""));
+        let skipped = match word {
+            "cd" | "export" | "set" if step.len() < rest.len() || word == "cd" => step.len(),
+            _ if is_setup(word) => word.len(),
+            _ => break,
+        };
+        rest = &rest[skipped..];
+        if after.is_empty() && rest.trim().is_empty() {
+            break;
+        }
+    }
+    JOINS.iter().filter_map(|join| rest.find(join)).min().map_or(rest, |at| &rest[..at]).trim()
+}
+
+fn command(raw: &str) -> String {
+    if is_told(raw) {
+        return raw.to_owned();
+    }
+    let mut quote = None;
+    let mut plain = String::new();
+    for ch in first_step(raw).chars() {
+        match quote {
+            Some(open) if open == ch => quote = None,
+            Some(_) => {}
+            None if matches!(ch, '"' | '\'') => quote = Some(ch),
+            None => plain.push(ch),
+        }
+    }
+    let names = |word: &&str| word.starts_with(|ch: char| ch.is_ascii_alphabetic() || matches!(ch, '.' | '/' | '~'));
+    let mut words = plain.split_whitespace();
+    let program = words.next().map(crate::rules::folder_name);
+    let rest = words.filter(names).map(crate::rules::folder_name).filter(|word| !word.is_empty());
+    program.into_iter().chain(rest.take(2)).collect::<Vec<_>>().join(" ")
+}
+
+pub(crate) fn doing(activity: &str, prompt: &str, env: &Env) -> String {
+    if prompt.starts_with(activity.trim_end_matches('…')) {
+        return activity.to_owned();
+    }
+    let activity = activity.split_once("needs your permission to use ").map_or(activity, |(_, tool)| tool);
     let (tool, rest) = activity.split_once(' ').unwrap_or((activity, ""));
     let (key, is_path) = match tool {
-        "Bash" | "PowerShell" | "Shell" | "run_command" | "exec_command" => ("do.run", false),
+        "Bash" | "PowerShell" | "Shell" | "run_command" | "exec_command" | "run_in_terminal" | "Monitor" => ("do.run", false),
         "Read" | "read_file" | "view_file" => ("do.read", true),
         "Edit" | "MultiEdit" | "Write" | "NotebookEdit" | "write_to_file" | "replace_file_content" => ("do.edit", true),
         "Grep" | "Glob" | "grep_search" | "find_by_name" => ("do.search", false),
-        "WebFetch" | "WebSearch" | "search_web" => ("do.web", false),
+        "WebFetch" | "WebSearch" | "search_web" | "navigate" => ("do.web", false),
         "Agent" | "Task" => ("do.agent", false),
         "TodoWrite" | "update_plan" => ("do.plan", false),
         "Skill" => ("do.skill", false),
+        "SendMessage" | "send_message" => ("do.message", false),
+        "AskUserQuestion" | "ask_question" | "ask_user" => ("do.ask", false),
+        "ToolSearch" => return env.t("do.tool").to_owned(),
+        _ if !is_name(tool) => return activity.to_owned(),
+        _ if rest.trim().is_empty() => return env.t("do.tool").to_owned(),
+        _ if tool.contains('_') || tool.chars().skip(1).any(|ch| ch.is_ascii_uppercase()) => return rest.to_owned(),
         _ => return activity.to_owned(),
     };
-    let rest = if is_path { crate::rules::folder_name(rest) } else { rest };
+    let rest = match key {
+        "do.run" => command(rest),
+        _ if is_path => crate::rules::folder_name(rest).to_owned(),
+        _ => rest.to_owned(),
+    };
     let does = env.t(key);
     if rest.trim().is_empty() { does.to_owned() } else { format!("{does} · {rest}") }
+}
+
+fn is_name(word: &str) -> bool {
+    word.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || ch == '-')
 }
 
 const ICONS: [&str; 13] = [
@@ -199,36 +277,46 @@ fn agent_mark(entry: &Entry, env: &Env) -> Node {
     }
 }
 
-fn tokens(count: u64) -> String {
-    match count {
-        0..1_000 => count.to_string(),
-        1_000..1_000_000 => format!("{}K", count / 1_000),
-        _ => format!("{:.1}M", count as f64 / 1_000_000.0),
-    }
-}
-
 fn context(entry: &Entry, env: &Env) -> Vec<Node> {
     let (used, window) = (entry.session.context_used, entry.session.context_window);
-    let speed = (entry.session.speed > 0).then(|| text(format!("{} tok/s", entry.session.speed)).dim().size(Size::S).into());
+    let speed = (entry.session.speed > 0 && entry.light == Light::Working).then(|| text(format!("{} tok/s", entry.session.speed)).dim().size(Size::S).into());
     if used == 0 || used > window {
         return speed.into_iter().collect();
     }
     let share = used as f64 / window as f64;
-    let percent = (share * 100.0).round();
+    let percent = (used * 100 + window / 2) / window;
     let ring = progress(env.tf("row.context", &[("percent", &percent)]), Amount::Value(share)).ring().size(Size::Xs).tone(Tone::Dim).with_steps(vec![(NEARLY_FULL, Tone::Warn)]);
-    [ring.into(), text(format!("{percent}%")).dim().size(Size::S).into()].into_iter().chain(speed).collect()
-}
-
-pub(crate) fn context_chip(entry: &Entry, env: &Env) -> Option<String> {
-    let (used, window) = (entry.session.context_used, entry.session.context_window);
-    let percent = (used > 0 && window >= used).then(|| (used * 100 + window / 2) / window)?;
-    Some(format!("{} · {} tok", env.tf("row.context", &[("percent", &percent)]), tokens(used)))
+    speed.into_iter().chain([ring.into(), text(format!("{percent}%")).dim().size(Size::S).into()]).collect()
 }
 
 pub(crate) fn when(entry: &Entry) -> Option<Node> {
     let session = &entry.session;
     let clock = if entry.light == Light::Working && session.turn_ms > 0 { Clock::Elapsed(session.turn_ms) } else { Clock::Ago(session.updated_ms) };
     (session.updated_ms > 0).then(|| time_text(clock).size(Size::S).tone(Tone::Dim).into())
+}
+
+fn helper_lines(entry: &Entry, env: &Env) -> Vec<Node> {
+    let line = |helper: &Entry| {
+        let mut words = vec![Span::new(shown_title(helper, env))];
+        words.extend(activity_text(helper, env).map(|doing| Span::new(format!("  {doing}")).tone(Tone::Dim)));
+        let parts = [status_icon(helper, env), Text::rich(words).size(Size::S).lines(1).grow().into()];
+        row(parts.into_iter().chain(when(helper))).gap(Size::S).align(Align::Center).into()
+    };
+    let (over, going): (Vec<&Entry>, Vec<&Entry>) = entry.helpers.iter().partition(|helper| helper.session.ended || helper.is_finished());
+    let rest = going.len().saturating_sub(MOST_HELPERS);
+    let more = (rest > 0).then(|| text(env.tf("row.moreHelpers", &[("n", &rest)])).dim().size(Size::S).into());
+    let done = (!over.is_empty()).then(|| {
+        let mut names: Vec<&str> = Vec::new();
+        for name in over.iter().map(|helper| shown_title(helper, env)) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        let words = format!("{}  {}", env.tf("row.doneHelpers", &[("n", &over.len())]), names.join(env.t("row.and")));
+        let mark = icon("circle-check").tone(Tone::Dim).size(Size::S);
+        row([Node::from(mark), text(words).dim().size(Size::S).lines(2).grow().into()]).gap(Size::S).align(Align::Start).into()
+    });
+    going.into_iter().take(MOST_HELPERS).map(line).chain(more).chain(done).collect()
 }
 
 fn draw_row(
@@ -238,15 +326,8 @@ fn draw_row(
     width: u32,
     env: &Env,
 ) -> Row {
-    let view = agents.page.view;
     let title = shown_title(entry, env);
-    let is_big = entry.is_big() && !matches!(view, ViewMode::Minimal | ViewMode::Split);
-    let is_tile = view == ViewMode::Bento;
-    let on_press = if view == ViewMode::Split {
-        Act::Page(PageAct::SelectRow(entry.key.clone()))
-    } else {
-        Act::Jump(entry.key.clone())
-    };
+    let is_big = entry.is_big() && agents.page.view != ViewMode::Minimal;
     let tone = entry.light.tone(entry.session.unseen);
     let (words, problem) = match agents.row_problem(&entry.key) {
         Some((problem, tone)) => (Some(problem.to_owned()), Some(tone)),
@@ -257,12 +338,16 @@ fn draw_row(
         name = name.bold();
     }
     let mut spans = vec![name];
-    if !is_big && !is_tile
-        && let Some(words) = words.as_deref()
-    {
-        spans.push(Span::new(format!("  {words}")).tone(problem.unwrap_or(Tone::Dim)));
+    let at_work = entry.helpers_at_work();
+    let helpers = (at_work > 0).then(|| env.tf("row.helpers", &[("n", &at_work)]));
+    if !is_big {
+        let words = words.as_deref().map(|words| Span::new(words).tone(problem.unwrap_or(Tone::Dim)));
+        let parts: Vec<Span> = helpers.as_deref().map(|helpers| Span::new(helpers).tone(Tone::Accent)).into_iter().chain(words).collect();
+        for (at, part) in parts.into_iter().enumerate() {
+            spans.extend([Span::new(if at == 0 { "  " } else { " · " }).tone(Tone::Dim), part]);
+        }
     }
-    let mut line = Row::new().with_id(entry.id.clone()).with_title(spans).lead(status_icon(entry, env)).on(on_press);
+    let mut line = Row::new().with_id(entry.id.clone()).with_title(spans).lead(status_icon(entry, env)).on(Act::Jump(entry.key.clone())).with_children(helper_lines(entry, env));
 
     let mut about: Vec<Node> = Vec::new();
     if entry.session.pinned {
@@ -281,28 +366,17 @@ fn draw_row(
     about.extend(when(entry));
     about.push(agent_mark(entry, env));
 
-    if is_tile {
-        line = about.into_iter().fold(line, Row::meta);
-        if let Some(words) = &words {
-            line = line.extra(text(words.as_str()).tone(problem.unwrap_or(Tone::Dim)).size(Size::S).lines(1));
-        }
-    } else {
-        line = about.into_iter().fold(line, Row::trail);
-    }
-    if is_big && !is_tile {
+    line = about.into_iter().fold(line, Row::trail).keeps(u8::try_from(kept).unwrap_or(u8::MAX));
+    if is_big {
         let status = Span::new(env.t(entry.light.status_key())).tone(tone);
         let rest = words.map(|words| Span::new(format!(" · {words}")).tone(problem.unwrap_or(Tone::Dim)));
+        let helpers = helpers.map(|helpers| Span::new(format!(" · {helpers}")).tone(Tone::Accent));
         line = line
-            .extra(Text::rich(std::iter::once(status).chain(rest)).size(Size::S).lines(1))
+            .extra(Text::rich(std::iter::once(status).chain(helpers).chain(rest)).size(Size::S).lines(1))
             .card(tone);
         line = context(entry, env).into_iter().fold(line, Row::below);
-    }
-
-    if !is_tile {
-        line = line.keeps(u8::try_from(kept).unwrap_or(u8::MAX));
-        if !is_big {
-            line = line.card(Tone::Dim);
-        }
+    } else if agents.page.view != ViewMode::Minimal {
+        line = line.card(Tone::Dim);
     }
     line.button(Button::icon_only("archive", env.tf("row.archive", &[("title", &title)])).ghost().on(Act::Page(PageAct::ArchiveOne(entry.key.clone()))))
     .menu(row_menu(entry, title, env))
@@ -355,80 +429,38 @@ fn empty_view(agents: &Agents, arranged: &Arranged, env: &Env) -> Node {
         .into()
 }
 
+pub(crate) fn is_list(id: &str) -> bool {
+    id.strip_prefix(LIST).is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+}
+
 fn build_list(agents: &Agents, arranged: &Arranged, width: u32, env: &Env) -> List {
     let total = arranged.rows.len();
+    let name = match agents.screen.opened {
+        0 | 1 => LIST.to_owned(),
+        times => format!("{LIST}-{times}"),
+    };
     let mut table = if total <= INLINE_ROWS {
         let rows: Vec<Row> = arranged
             .rows
             .iter()
             .map(|entry| draw_row(agents, entry, arranged.names_folder, width, env))
             .collect();
-        List::of(LIST, rows)
+        List::of(name, rows)
     } else {
-        list(LIST, to_u32(total))
+        list(name, to_u32(total))
     };
     table = table
         .name(env.t("page.list"))
-        .empty(empty_view(agents, arranged, env))
-        .selection(Selection::Single, Act::Page(PageAct::Picked));
+        .empty(empty_view(agents, arranged, env));
 
     for group in &arranged.groups {
         table = table.group(group.id.as_str(), group.title.as_str(), group.count);
-        if let Some(badge_text) = &group.badge
-            && agents.page.view != ViewMode::Bento
-        {
+        if let Some(badge_text) = &group.badge {
             table = table.group_badge(&group.id, badge_text.as_str());
         }
     }
 
-    if agents.page.view == ViewMode::Bento {
-        table
-            .grid(Columns::Least(BENTO_MIN_WIDTH))
-            .look(Look::Tile)
-            .gap(Size::S)
-    } else {
-        table.peeks(Act::Page(PageAct::Peek))
-    }
-}
-
-fn split_view(agents: &Agents, arranged: &Arranged, width: u32, env: &Env) -> Node {
-    let selected = agents
-        .screen
-        .selected
-        .as_deref()
-        .and_then(|id| arranged.rows.iter().find(|entry| entry.id == id))
-        .or_else(|| arranged.rows.first());
-
-    if width < SPLIT_WIDE {
-        if agents.screen.detail_open
-            && let Some(entry) = selected
-        {
-            let back = button(env.t("detail.back"))
-                .icon("arrow-left")
-                .ghost()
-                .on(Act::Page(PageAct::CloseDetail));
-            return column([
-                Node::from(row([back])),
-                column([detail_card(agents, entry, env)]).card().into(),
-            ])
-            .gap(Size::S)
-            .into();
-        }
-        return build_list(agents, arranged, width, env).into();
-    }
-
-    let right = match selected {
-        Some(entry) => detail_card(agents, entry, env),
-        None => text(env.t("detail.choose")).dim().into(),
-    };
-    let left = build_list(agents, arranged, width, env);
-    row([
-            Node::from(column([left]).grow()),
-            column([right]).card().grow().into(),
-        ])
-        .align(Align::Start)
-        .gap(Size::M).with_narrow(SPLIT_NARROW)
-    .into()
+    table.peeks(Act::Page(PageAct::Peek))
 }
 
 fn archived_item(session: &Session, env: &Env) -> Row {
@@ -455,7 +487,7 @@ pub fn page(agents: &Agents, env: &Env) -> Node {
         return archived_view(known, env);
     }
 
-    let entries = prepare(known);
+    let entries = prepare(known, env.now_ms());
     let arranged = arrange(
         &entries,
         &agents.page,
@@ -487,8 +519,6 @@ pub fn page(agents: &Agents, env: &Env) -> Node {
 
     if arranged.rows.is_empty() {
         blocks.push(empty_view(agents, &arranged, env));
-    } else if agents.page.view == ViewMode::Split {
-        blocks.push(split_view(agents, &arranged, width, env));
     } else {
         blocks.push(build_list(agents, &arranged, width, env).into());
     }
@@ -513,22 +543,23 @@ pub fn page(agents: &Agents, env: &Env) -> Node {
 
     let hidden = known.iter().filter(|session| session.archived).count();
     let mut foot: Vec<Node> = Vec::new();
-    for (key, count, tone) in [("foot.need", arranged.counts[1], Tone::Warn), ("foot.run", arranged.counts[2], Tone::Accent), ("foot.done", arranged.counts[3], Tone::Dim)] {
+    for (key, count, light) in [("foot.need", arranged.counts[1], Light::Waiting), ("foot.run", arranged.counts[2], Light::Working), ("foot.done", arranged.counts[3], Light::Done)] {
         if count > 0 {
-            foot.push(text(env.tf(key, &[("n", &count)])).tone(tone).size(Size::S).into());
+            let words = text(env.tf(key, &[("n", &count)])).size(Size::S);
+            foot.push(row([Node::from(icon(light.icon()).tone(light.tone(true)).size(Size::S)), words.into()]).gap(Size::Xs).align(Align::Center).into());
         }
     }
-    foot.push(more_menu(agents, hidden, env).into());
+    foot.push(more_menu(agents, &arranged, hidden, env).into());
     blocks.push(row(foot).gap(Size::M).align(Align::Center).foot().into());
 
     column(blocks).gap(Size::S).padded().into()
 }
 
 pub fn rows(agents: &Agents, list_id: &str, from: u32, to: u32, env: &Env) -> Vec<Row> {
-    if list_id != LIST {
+    if !is_list(list_id) {
         return Vec::new();
     }
-    let entries = prepare(agents.sent.as_deref().unwrap_or_default());
+    let entries = prepare(agents.sent.as_deref().unwrap_or_default(), env.now_ms());
     let arranged = arrange(
         &entries,
         &agents.page,

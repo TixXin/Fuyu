@@ -51,7 +51,7 @@ function parseWorkflowJobs(yamlText) {
   return jobs;
 }
 
-const LONGER_LIMITS = { "release-macos.yml": 150, "release-next.yml": 150, "ci.yml/next": 90 };
+const LONGER_LIMITS = { "release-macos.yml": 150, "release-next.yml": 150, "release-next-page.yml/macos": 90, "ci.yml/next": 90 };
 
 test("every GitHub Actions workflow job sets a positive timeout-minutes within its limit, 60 minutes by default", () => {
   const workflowsDir = path.join(ROOT, ".github/workflows");

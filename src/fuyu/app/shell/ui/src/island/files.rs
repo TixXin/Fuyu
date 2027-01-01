@@ -5,13 +5,14 @@ use app_shell_core::open::{
     session::OpenedBy,
     tuck::{RETRACT_MS, TuckedBy},
 };
+use app_shell_core::pages::size::PanelSize;
 use app_shell_native::left_button_down;
 use gpui::{
     AnyWindowHandle, App, Context, Div, ExternalPaths, SharedString, Styled, Subscription, Task,
     Window, div, px,
 };
 
-use super::Island;
+use super::{Face, Island};
 
 mod finish;
 
@@ -22,6 +23,7 @@ const INSET: f32 = 3.0;
 struct Before {
     open: bool,
     page: Option<SharedString>,
+    card_serial: u64,
     tucked: Option<TuckedBy>,
     ringed: bool,
 }
@@ -73,6 +75,11 @@ impl Island {
     }
 
     fn file_page(&self) -> Option<SharedString> {
+        if self.showing_page().is_some_and(|page| {
+            page.key == "fuyu#home" && page.plugin.is_empty() && self.holds.holds(Some(&page.key))
+        }) {
+            return None;
+        }
         let order = self.book().order();
         let mut pages = order.into_iter().filter_map(|key| self.entry(key));
         pages
@@ -89,6 +96,7 @@ impl Island {
         &mut self,
         spot: (f64, f64),
         payload: *const ExternalPaths,
+        card_serial: u64,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -129,6 +137,7 @@ impl Island {
         self.files.held = Some(Before {
             open: self.is_open(),
             page: self.active.clone(),
+            card_serial,
             tucked: self.away.tuck.by().filter(|_| self.away.is_away()),
             ringed: !stays,
         });
@@ -154,19 +163,41 @@ impl Island {
         self.changed(window, cx);
     }
 
+    fn page_visible_for_files(&self, panel: Option<(PanelSize, bool)>, window: &Window) -> bool {
+        if self.desk.banners().shown().is_none() {
+            return true;
+        }
+        let Some((size, true)) = panel else { return false };
+        if self.face != Face::Panel || self.panel_size() != size || self.painted(window).is_none() {
+            return false;
+        }
+        let Some(outline) = self.outline_drawn() else { return false };
+        let clip = outline.intersect(&window.fully_visible_bounds()).intersect(&self.scroll.bounds());
+        self.scroll.bounds_for_item(0).is_some_and(|body| !body.intersect(&clip).is_empty())
+    }
+
     pub(super) fn files_dropped(
         &mut self,
         paths: &ExternalPaths,
+        card_serial: u64,
+        panel: Option<(PanelSize, bool)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(drag) = self.current_drag(window) else {
             return;
         };
-        if !self.files.is_over() || drag.release.is_none() || !std::ptr::eq(drag.payload, paths) {
+        let Some(before) = &self.files.held else { return };
+        if drag.release.is_none() || !std::ptr::eq(drag.payload, paths) {
             return;
         }
-        if let Some(page) = self.active.as_ref().filter(|_| !paths.paths().is_empty()) {
+        if !paths.paths().is_empty()
+            && before.card_serial == card_serial
+            && self.shown.scroll.serial == card_serial
+            && self.page_visible_for_files(panel, window)
+            && self.open_page_takes_files(cx)
+            && let Some(page) = &self.active
+        {
             self.host.files_dropped(page, paths.paths().to_vec(), cx);
         }
         self.finish_files(window, cx);

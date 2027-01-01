@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use super::{FreshSettings, before::Before, market, plugins::views::say};
 use crate::{NodeCache, NodeFailure, NodePhase, Word, shop::Shop};
 
-const MEGABYTE: f64 = 1_048_576.0;
+pub(super) const MEGABYTE: f64 = 1_048_576.0;
 
 #[derive(Default)]
 pub(super) struct NodePanel {
@@ -467,6 +467,7 @@ impl FreshSettings {
             let _ = this.update(cx, |this, cx| {
                 this.options = true;
                 this.read_node_cache(cx);
+                this.read_page_files(cx);
                 cx.notify();
             });
         });
@@ -478,6 +479,9 @@ impl FreshSettings {
             && let Some(node) = self.node_card(&Theme::of(cx), cx)
         {
             children.push(node);
+        }
+        if matches!(name, Word::PluginSettings | Word::MarketOptions) {
+            children.extend(self.page_card(Theme::of(cx).lang, cx));
         }
         let this = cx.weak_entity();
         let drawer = Drawer::new("page-options", name.shared(lang), Word::Close.shared(lang), self.options)

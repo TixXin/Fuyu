@@ -52,7 +52,7 @@ pub struct Picture {
 pub type PictureTask = BoxFuture<'static, Option<Decoded>>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WebWindow {
+pub struct PageMemory {
     pub mb: Option<u32>,
 }
 
@@ -72,7 +72,8 @@ pub struct Good {
     pub size: u64,
     pub needs: Vec<String>,
     pub part_of: Option<String>,
-    pub web_window: Option<WebWindow>,
+    pub web_window: Option<PageMemory>,
+    pub native_page: Option<PageMemory>,
     pub installed: Option<String>,
     pub can_update: bool,
     pub moved: Option<Moved>,
@@ -115,6 +116,7 @@ impl Good {
             && self.categories == other.categories
             && self.part_of == other.part_of
             && self.web_window == other.web_window
+            && self.native_page == other.native_page
     }
 }
 

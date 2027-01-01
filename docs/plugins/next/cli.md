@@ -48,13 +48,13 @@ fuyu plugin check water
 <!-- only:rust -->
 **Rust**
 
-它不编译 Rust 代码，能不能编过要跑 `build`。`plugin.wasm` 超过 600 KB 提醒，超过 1 MB 报错。
+它不编译 Rust 代码，能不能编过要跑 `build`。写了 `native_page` 时会真编一遍页面。`plugin.wasm` 超过 600 KB 提醒，超过 1 MB 报错。
 <!-- /only -->
 
 <!-- only:node -->
 **Node**
 
-它还会检查类型，并在内存里试打一次包。先在项目里跑过 `npm install`。
+它还会检查类型，并在内存里试打一次包。写了 `native_page` 时页面也编一遍。先在项目里跑过 `npm install`。
 <!-- /only -->
 
 也能检查打好的构建目录：`fuyu plugin check out/water`。
@@ -75,13 +75,14 @@ fuyu plugin pack out/water --out out/water.fuyu
 ## dev
 
 ```bash
-fuyu plugin dev water --app <调试版主程序的路径>
+fuyu plugin dev water --app <主程序的路径>
 ```
 
 保存就重编，再把新包交给主程序换上。编译失败时终端里有原因，岛上仍是上一次编好的。按 Ctrl+C 停止。
 
 - 路径也能放进环境变量 `FUYU_APP`。不给路径时只重编。
-- 只有从源码编的调试版收得到，安全模式下也不收。
+- 装好的 Fuyu Next 要先在「设置 → 更多 → 开发者」打开「开发者模式」，那一页有带好路径的命令。从源码编的调试版不用开。
+- 安全模式下不收。
 
 ## docs
 

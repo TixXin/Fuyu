@@ -34,6 +34,7 @@ pub use kept::{Chosen, FOLDER};
 pub use offer::{Offer, OfferError, OfferedShelf};
 pub use pictures::Picture;
 pub use place::Place;
+pub(crate) use place::MIRRORS;
 pub use putting::Agreed;
 pub use putting::ticket::{OfferOutcome, OfferStop, OfferTicket, StopStatus};
 pub use runtime::NodeCache;

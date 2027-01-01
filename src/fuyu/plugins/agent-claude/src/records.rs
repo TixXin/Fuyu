@@ -3,7 +3,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use fuyu_contracts_agents::Status;
 use fuyu_libs_agents::{
     Chat, Recorded, TAIL, base_name, folders, lines, said, tail,
-    text::{root_of, typed},
+    text::{closing, root_of, typed},
     timestamp, tool_line,
 };
 use fuyu_plugin::api::Caller;
@@ -96,6 +96,7 @@ fn asked(one: &mut Recorded, line: &Value) {
     one.status = Some(Status::Working);
     one.turn_ms = timestamp(&line["timestamp"]).unwrap_or(0);
     one.reply.clear();
+    one.closing.clear();
     one.prompt = typed(&text).trim().to_owned();
     one.detail.clone_from(&one.prompt);
 }
@@ -108,6 +109,10 @@ fn answered(one: &mut Recorded, line: &Value) {
     }
     let call = message["content"].as_array().and_then(|parts| parts.iter().rfind(|part| part["type"] == "tool_use"));
     if let Some(name) = call.and_then(|call| call["name"].as_str()) {
+        let closing = closing(name, &call.unwrap_or(&Value::Null)["input"]);
+        if !closing.is_empty() {
+            one.closing = closing;
+        }
         one.detail = tool_line(name.rsplit("__").next().unwrap_or(name), &call.unwrap_or(&Value::Null)["input"]);
     }
     one.status = Some(match message["stop_reason"].as_str() {

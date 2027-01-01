@@ -68,7 +68,9 @@ pub struct Card {
     pub head_off: bool,
     pub own_look: Option<bool>,
     pub web_page: Option<bool>,
+    pub native_page: Option<bool>,
     pub web_window: bool,
+    pub has_native_page: bool,
     pub services: Vec<app_kernel::Service>,
     pub traces: Vec<Trace>,
 }
@@ -607,6 +609,10 @@ pub trait Source: Send + Sync + 'static {
     }
 
     fn node_manager(&self) -> Option<std::sync::Arc<dyn crate::NodeManager>> {
+        None
+    }
+
+    fn page_program(&self) -> Option<std::sync::Arc<dyn crate::PageProgram>> {
         None
     }
 

@@ -15,7 +15,6 @@ mod services;
 mod vouch;
 pub mod widget;
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use fuyu_contracts_agents::{
@@ -381,12 +380,12 @@ impl Plugin for Agents {
             Act::PluginsChanged => self.ask_plugins(cx),
             Act::Plugins(asked, plugins) if !plugins.is_empty() => {
                 self.installed(&plugins);
-                let on: BTreeSet<String> = plugins
+                let on: Vec<String> = plugins
                     .into_iter()
                     .filter(|plugin| plugin.on)
                     .map(|plugin| plugin.id)
                     .collect();
-                self.deck.keep_plugins(|plugin| on.contains(plugin));
+                self.deck.keep_plugins(|plugin| on.iter().any(|one| one == plugin));
                 self.show_cards(cx);
                 if self.book.keep_only(&on, asked) {
                     cx.publish(HarnessV1::wanted(), &());

@@ -6,7 +6,7 @@ use super::{
 };
 
 const FOLDER: &str = "https://raw.githubusercontent.com/TixXin/fuyu-plugins/main";
-const MIRRORS: [&str; 4] = [
+pub(crate) const MIRRORS: [&str; 4] = [
     "https://gh-proxy.org/",
     "https://gh-proxy.com/",
     "https://hk.gh-proxy.org/",

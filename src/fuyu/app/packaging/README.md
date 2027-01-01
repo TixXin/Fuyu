@@ -115,6 +115,22 @@ pnpm release:next --plan
 
 工作流要先合进 `main` 才能启动。启动检查和两版并行安装在真机上做，流水线里没有。
 
+## 发原生页面的小程序
+
+画插件原生页面的 `fuyu-page`（`src/fuyu/page/`）单独发版，不跟主程序绑在一起。第一次公开发布要先问用户。
+
+```bash
+pnpm release:next-page --plan
+```
+
+1. 改 `src/fuyu/page/Cargo.toml` 的版本号，合进 `main`。管道里的消息改得两边不兼容，或者换了 NSH 的版本时，`src/fuyu/page/src/talk.rs` 和 `src/fuyu/app/market/src/page.rs` 里的 `PROTOCOL` 一起加一，对不上脚本不发。
+2. 不带参数跑：`release-next-page.yml` 在 GitHub 上编两个系统的包，Mac 的签名并公证；拿回来查格式、大小和 SHA-256；发成 `next-page-v<版本>`，标成预发布。`--no-publish` 停在发布前，`--revision`、`--run` 同上，`--from <文件夹>` 用现成的包。
+3. 脚本把新版的大小和 SHA-256 写进 `src/fuyu/app/market/src/page/pins.json`，上一版留着给人退回。提交它，**下一个 Fuyu Next 版本才会去下这一版**。
+
+只在本机出一个包看看：`FUYU_HEAVY_REMOTE=off pnpm heavy -- node src/fuyu/app/packaging/page/build.mjs --out <文件夹>`，打的是已提交的代码，Mac 上不给 `--sign` 就只做本机签名。包里的 `LICENSES.txt` 列出用到的库和许可，打包时自动收集。
+
+不发布就想试下载：让 `FUYU_NEXT_PAGE` 指向一个 `.json`，写 `{"server":"http://127.0.0.1:<端口>","table":[…]}`，`table` 的格式同 `pins.json`。只有开发版认，只收本机地址。
+
 ## 版本号
 
 `release` 身份打包前先问线上的正式版和测试版清单（`fuyu.tix.xin/api/update/…` 和 GitHub 的两处，地址在 `newer.mjs`）。版本号不严格高于问到的每一个就不出包：新版和旧版读同一个更新地址，版本低了会把自己「更新」回旧版。每个通道至少要问到一处，都问不到也不出包。`dev` 身份不查。

@@ -116,10 +116,69 @@ export const SERVICES = [
   ]),
 ];
 
+export const NODE_GROUPS = [
+  { key: "layout", title: "排版和文字", page: "view" },
+  { key: "button", title: "按钮和弹出", page: "view" },
+  { key: "input", title: "输入和选择", page: "view-input" },
+  { key: "list", title: "列表和表格", page: "view-input" },
+  { key: "picture", title: "图片和长内容", page: "view-media" },
+  { key: "chart", title: "数字、图表和画布", page: "view-media" },
+];
+
+const node = (group, title, about) => ({ group, title, about });
+
 export const NODES = {
-  stack: "排版容器", text: "文字", "time-text": "时间", icon: "图标", badge: "角标", empty: "空状态", button: "按钮", toggle: "开关",
-  choice: "单选和多选", select: "下拉", slider: "滑条", input: "单行输入", form: "表单", list: "列表", tabs: "标签条", metric: "大数字",
-  progress: "进度", image: "图片", menu: "菜单", popover: "弹层", toast: "提示条", textarea: "多行输入", viewer: "看图框", code: "代码",
-  diff: "代码改动", markdown: "Markdown", table: "表格", timeline: "时间线", calendar: "月历", canvas: "画布", chat: "对话", sprite: "雪碧图",
-  chart: "图表", waveform: "波形", "timed-text": "跟着时间走的文字", preview: "缩小预览",
+  stack: node("layout", "排版容器", "横排或竖排，能加间距、边距、底色、标题和折叠"),
+  text: node("layout", "文字", "一段字，能混排加粗、颜色和链接"),
+  "time-text": node("layout", "时间", "倒计时、过了多久、几点几分，浮屿自己走字"),
+  icon: node("layout", "图标", "线条图标、表情或包里的图"),
+  badge: node("layout", "角标", "一小块标签、数字或圆点"),
+  empty: node("layout", "空状态", "没内容、正在加载、没取到时的整块提示"),
+  tabs: node("layout", "标签条", "在几块内容之间切换"),
+  button: node("button", "按钮", "点一下交回一个动作，能要求点两次确认"),
+  menu: node("button", "菜单", "点开一列操作，能分组、带子菜单"),
+  popover: node("button", "弹层", "点或悬停时，在旁边弹出一块自己的内容"),
+  toast: node("button", "提示条", "页面底部的一句话，能带撤销"),
+  toggle: node("input", "开关", "开或关"),
+  choice: node("input", "单选和多选", "几个选项全摆出来"),
+  select: node("input", "下拉", "选项多时收起来，能搜索"),
+  slider: node("input", "滑条", "拖着选一个数"),
+  input: node("input", "单行输入", "文字、密码、数字或时间"),
+  textarea: node("input", "多行输入", "一段话，能收贴进来的图片"),
+  form: node("input", "表单", "一行一个设置，控件现成"),
+  list: node("list", "列表", "几万行也不卡，能分组、选中、拖动，也能排成宫格和瀑布流"),
+  table: node("list", "表格", "分列对齐，能排序、改列宽"),
+  timeline: node("list", "时间线", "按时间排下来的事"),
+  calendar: node("list", "月历", "一个月的格子，能标记和点选"),
+  image: node("picture", "图片", "包里、数据目录或内存里的图"),
+  viewer: node("picture", "看图框", "能缩放、拖动，能在图上盖字"),
+  sprite: node("picture", "雪碧图", "一张大图里的逐帧小动画"),
+  code: node("picture", "代码", "带高亮和复制按钮"),
+  diff: node("picture", "代码改动", "改前改后对照"),
+  markdown: node("picture", "Markdown", "排好版的长文，能边写边显示"),
+  chat: node("picture", "对话", "一问一答，能接着往后写"),
+  "timed-text": node("picture", "跟着时间走的文字", "歌词、字幕，浮屿跟着进度点亮"),
+  metric: node("chart", "大数字", "一个主要读数，带单位和涨跌"),
+  progress: node("chart", "进度", "条、环或小格子"),
+  chart: node("chart", "图表", "折线、面积、柱、迷你线、格子和占比"),
+  waveform: node("chart", "波形", "声音的起伏"),
+  canvas: node("chart", "画布", "按坐标画线、形状、字和图，能点能拖"),
+  preview: node("chart", "缩小预览", "把一段界面缩小当成图放进来"),
+};
+
+export const CONTENTS = {
+  Trail: { title: "收起条", rust: "cx.trail(id, &内容)", node: "cx.trail(id, 内容)", about: "收起的岛上的一项，图标加一小段字、时间或进度" },
+  Line: { title: "岛下浮条", rust: "cx.put_line(id, &内容)", node: "cx.line(id, 内容)", about: "岛下面多出的一行字" },
+  Hover: { title: "悬停卡", rust: "cx.hover(id, &内容)", node: "cx.hover(id, 内容)", about: "鼠标停在收起的岛上时长出的小卡" },
+  Banner: { title: "横幅", rust: "cx.banner(id, &内容)", node: "cx.banner(id, 内容)", about: "从岛里弹出的提醒，能带按钮" },
+};
+
+export const COMMON_TYPES = ["Tone", "Size", "Color", "Align", "Fill", "Radius", "Level", "Side", "IconSource", "Span", "Clock", "Amount", "Opt", "Action"];
+
+export const FIELD_WORDS = {
+  tone: "语气，决定颜色。", size: "大小档位。", disabled: "点不了。", gap: "里面的间距。", padded: "四周留边距。", align: "怎么对齐。",
+  fill: "底：卡片或凹陷。", grow: "占满剩下的地方。", across: "横着排。", bold: "加粗。", selectable: "字能选中复制。", spin: "一直转。",
+  blink: "一闪一闪。", busy: "转圈，点不了。", danger: "标成危险操作。", multiple: "能选几个。", cards: "选项画成卡片。", search: "带搜索框。",
+  min: "最小值。", max: "最大值。", step: "一格多少。", placeholder: "没填时的灰字。", hint: "小字说明。", radius: "圆角。",
+  max_chars: "最多几个字。", options: "有哪些选项。", level: "急不急，决定谁排前面。", on: "点了或改了交回的动作。",
 };

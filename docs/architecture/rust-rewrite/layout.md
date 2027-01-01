@@ -23,7 +23,7 @@ src/
 └── mobile/  website/  video/  bot/      不动
 ```
 
-要记的只有三个文件夹：
+要记的是三个文件夹，另有一个小的 `page`（画插件原生页面的小程序，只有它链接 NSH，见 [plugin-native-page](plugin-native-page.md)）：
 
 | 文件夹 | 编成什么 | 许可 | 能引用谁 |
 |---|---|---|---|

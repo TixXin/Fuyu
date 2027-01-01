@@ -14,6 +14,7 @@ const APP_TARGET = join(NEXT, "app", "target", "agents");
 const SDK_TARGET = join(NEXT, "target", "agents");
 const DEV = join(NEXT, "app", "target", "dev");
 const EXE = process.platform === "win32" ? ".exe" : "";
+const PAGE = join("page", `fuyu-page${EXE}`);
 const PROGRAM = process.platform === "darwin" ? "Fuyu" : `fuyu-next${EXE}`;
 
 const DRAWS_THE_SCREEN = [
@@ -22,7 +23,7 @@ const DRAWS_THE_SCREEN = [
   "etagere", "lyon_geom", "lyon_path", "resvg", "taffy", "tiny-skia", "tiny-skia-path", "usvg",
 ];
 
-const HELP = `pnpm dev:next [--no-watch] [--plugin <id>] [--no-plugins] [--build-only] [--win]
+const HELP = `pnpm dev:next [--no-watch] [--plugin <id>] [--no-plugins] [--build-only] [--win] [--page]
 
   在本机编译并启动新版浮屿的开发版，只重编改过的部分。按 Ctrl+C 退出。
   默认监听源码，设置布局和插件就地刷新，主程序编译成功后自动重启。
@@ -30,6 +31,7 @@ const HELP = `pnpm dev:next [--no-watch] [--plugin <id>] [--no-plugins] [--build
   --plugin <id>  同时开发指定插件（文件夹名，可重复）
   --no-plugins   只编主程序，插件用上次编好的
   --build-only   只编译，不启动
+  --page         连同原生页面的小程序一起编，插件的 native_page 才会生效；改了 src/fuyu/page 要重开
   --win          Mac 上用：转到远程 Windows 编译；编出来的是 Windows 版，留在那边，不启动`;
 
 export function filesUnder(dir, skip = new Set(["target", "node_modules", "tests"])) {
@@ -113,7 +115,7 @@ function buildPlugins(cli, stage, selected) {
   console.log(`[dev:next] 编了 ${stale.length} 个插件，共 ${all.length} 个`);
 }
 
-function build({ plugins, stage, part, selected }) {
+function build({ plugins, stage, part, selected, page }) {
   mkdirSync(stage, { recursive: true });
   if (part !== "plugins") {
     cargo(join("src", "fuyu", "app", "Cargo.toml"), "app-fuyu", APP_TARGET);
@@ -122,6 +124,10 @@ function build({ plugins, stage, part, selected }) {
   if (part === "all" || !existsSync(join(DEV, "bin", `fuyu${EXE}`))) {
     cargo(join("src", "fuyu", "Cargo.toml"), "fuyu-command", SDK_TARGET);
     put(join(SDK_TARGET, "debug", `fuyu${EXE}`), join(stage, "bin", `fuyu${EXE}`));
+  }
+  if (page && (part === "all" || !existsSync(join(DEV, PAGE)))) {
+    cargo(join("src", "fuyu", "page", "Cargo.toml"), "fuyu-page", SDK_TARGET);
+    put(join(SDK_TARGET, "debug", `fuyu-page${EXE}`), join(stage, PAGE));
   }
   if (plugins && part !== "host") {
     const cli = join("bin", `fuyu${EXE}`);
@@ -167,7 +173,7 @@ export function publish(stage, first, dev = DEV) {
       }
       if (first) plan.develop = manifest.develop;
     }
-    for (const file of [join("bin", `fuyu${EXE}`), PROGRAM]) {
+    for (const file of [join("bin", `fuyu${EXE}`), PAGE, PROGRAM]) {
       if (existsSync(join(stage, file))) replace(file);
     }
   } catch (error) {
@@ -192,9 +198,9 @@ function once(options) {
   }
 }
 
-export function environment(env, own) {
+export function environment(env, own, page) {
   const byAgent = env.CLAUDECODE || env.FUYU_NEXT_HOME || env.FUYU_USER_HOME;
-  return byAgent || !own ? { ...env } : { ...env, FUYU_USER_HOME: own };
+  return { ...env, ...(byAgent || !own ? {} : { FUYU_USER_HOME: own }), ...(page ? { FUYU_NEXT_PAGE: page } : {}) };
 }
 
 export function route({ win, buildOnly, env, platform }) {
@@ -203,11 +209,11 @@ export function route({ win, buildOnly, env, platform }) {
   return win ? { env: rest, launch: false } : { env: { ...rest, FUYU_HEAVY_REMOTE: "off" }, launch: !buildOnly };
 }
 
-function start() {
+function start(page) {
   const changed = join(DEV, "changed");
   const fresh = existsSync(changed) && readdirSync(changed).length > 0;
   const own = process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME;
-  const env = { ...environment(process.env, own), ...(fresh ? { FUYU_NEXT_PLUGINS: changed } : {}) };
+  const env = { ...environment(process.env, own, page), ...(fresh ? { FUYU_NEXT_PLUGINS: changed } : {}) };
   console.log("[dev:next] 开好了，岛在屏幕顶部中间。按 Ctrl+C 退出。");
   const child = spawn(join(DEV, PROGRAM), [], { cwd: DEV, stdio: "inherit", env });
   for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill());
@@ -223,7 +229,7 @@ async function main() {
     options: {
       watch: { type: "boolean" }, stage: { type: "string" }, part: { type: "string" },
       plugin: { type: "string", multiple: true, default: [] }, "no-watch": { type: "boolean" },
-      "no-plugins": { type: "boolean" }, "build-only": { type: "boolean" }, win: { type: "boolean" }, inside: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+      "no-plugins": { type: "boolean" }, "build-only": { type: "boolean" }, win: { type: "boolean" }, page: { type: "boolean" }, inside: { type: "boolean" }, help: { type: "boolean", short: "h" } },
   });
   if (values.help) return console.log(HELP);
   if (values.watch && (values["no-watch"] || values.win || values["build-only"])) throw new Error("--watch 与其他模式冲突 / Conflicting options");
@@ -231,20 +237,22 @@ async function main() {
   const plugins = !values["no-plugins"];
   if (selected.length && (!plugins || values["no-watch"] || values.win || values["build-only"])) throw new Error("--plugin 只能用于本机监听模式 / --plugin needs watch mode");
   if (values.inside) {
-    if (!values.stage) return once({ plugins, selected });
+    if (!values.stage) return once({ plugins, selected, page: values.page });
     const stage = resolve(values.stage);
     if (dirname(dirname(stage)) !== DEV || !["host", "all", "plugins"].includes(values.part)) throw new Error("Invalid development build");
-    return build({ plugins, selected, stage, part: values.part });
+    return build({ plugins, selected, stage, part: values.part, page: values.page });
   }
   if ((values["build-only"] || values["no-watch"]) && !values.win) requireIdle(DEV);
   const args = ["scripts/heavy/heavy.mjs", "--label", "dev-next", "--", "node", "scripts/next/dev.mjs", "--inside"];
   if (values["no-plugins"]) args.push("--no-plugins");
+  if (values.page) args.push("--page");
+  const page = values.page ? join(DEV, PAGE) : undefined;
   const { env, launch } = route({ win: values.win, buildOnly: values["build-only"], env: process.env, platform: process.platform });
   if (launch && !values["no-watch"]) {
     const own = process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME;
     return watchDevelopment({
       root: ROOT, dev: DEV, program: join(DEV, PROGRAM),
-      env: environment(process.env, own), buildEnv: buildEnvironment(env),
+      env: environment(process.env, own, page), buildEnv: buildEnvironment(env),
       args, plugins, selected, publish,
     });
   }
@@ -255,7 +263,7 @@ async function main() {
     if (!launch || !existsSync(join(DEV, PROGRAM))) throw error;
     console.error(`[dev:next] 这次没编过（可能有会话正改到一半），先开上次编好的那份。${error.message}`);
   }
-  if (launch) start();
+  if (launch) start(page);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === HERE) {

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { edgeProblem, expectedName, lockProblems, nodeKitProblems, packageProblems, sourceProblems, wasmProblems } from "../../../scripts/check/check-rust-crates.mjs";
+import { edgeProblem, expectedName, lockProblems, nodeKitProblems, NSH_OF_PROTOCOL, packageProblems, pageNshProblem, sourceProblems, wasmProblems } from "../../../scripts/check/check-rust-crates.mjs";
 
 test("package names follow the folder, and the command line keeps clear of the old fuyu-cli", () => {
   assert.equal(expectedName("plugins/system-indicators"), "system-indicators");
@@ -11,6 +11,18 @@ test("package names follow the folder, and the command line keeps clear of the o
   assert.equal(expectedName("app/fuyu"), "app-fuyu");
   assert.equal(expectedName("sdk/contracts/media"), "fuyu-contracts-media");
   assert.equal(expectedName("sdk/cli"), "fuyu-command");
+});
+
+test("a new NSH comes with a new protocol, and the contract names the one that is locked", () => {
+  const given = (nsh, told, protocol) => ({
+    manifest: { dependencies: { serde: "1", "nsh-core": { version: `=${nsh}` } }, target: { "cfg(windows)": { dependencies: { "nsh-platform-windows": { version: `=${nsh}` } } } } },
+    talk: `pub const PROTOCOL: u32 = ${protocol};`,
+    contract: `pub const OLDEST_PAGE_NSH: &str = "0.1.0";\npub const PAGE_NSH: &str = "${told}";`,
+  });
+  const now = NSH_OF_PROTOCOL[1];
+  assert.equal(pageNshProblem(given(now, now, 1)), null);
+  assert.match(pageNshProblem(given("9.9.9", now, 1)), /两处要一样/);
+  assert.match(pageNshProblem(given("9.9.9", "9.9.9", 1)), /PROTOCOL/);
 });
 
 test("references only go the allowed way", () => {

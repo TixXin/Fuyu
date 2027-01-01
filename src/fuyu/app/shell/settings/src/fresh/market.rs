@@ -3,7 +3,7 @@ mod notes;
 mod peek;
 mod shown;
 
-pub(super) use notes::web_note;
+pub(super) use notes::{measured, native_note, web_note};
 
 use std::{collections::HashSet, sync::Arc};
 

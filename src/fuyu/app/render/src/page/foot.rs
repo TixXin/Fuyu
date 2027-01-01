@@ -1,14 +1,32 @@
 use std::rc::Rc;
 
-use app_kit::{Size, Theme, scope};
+use app_kit::{Size, Theme, glass::plate, scope, unit};
 use fuyu_view::Node;
-use gpui::{AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, Styled, Window, div};
+use gpui::{AnyElement, App, Entity, InteractiveElement, IntoElement, ParentElement, RenderOnce, Styled, Window, div};
 
 use super::Page;
 use crate::{at::At, draw, leaving::inside};
 
+const BETWEEN: f32 = 6.0;
+
 fn gives_way(node: &Node) -> bool {
-    matches!(node, Node::Text(_) | Node::TimeText(_) | Node::Icon(_) | Node::Badge(_))
+    match node {
+        Node::Stack(row) => row.across && row.on.is_empty() && row.children.iter().all(gives_way),
+        _ => matches!(node, Node::Text(_) | Node::TimeText(_) | Node::Icon(_) | Node::Badge(_)),
+    }
+}
+
+#[derive(IntoElement)]
+struct Capsule(Vec<AnyElement>);
+
+impl RenderOnce for Capsule {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = Theme::of(cx);
+        let tall = theme.control_height(Size::M);
+        let words = self.0.into_iter().map(|word| div().h(tall).flex().flex_none().items_center().whitespace_nowrap().child(word));
+        let line = div().h(tall).min_w_0().flex().flex_wrap().content_start().justify_center().gap_x(theme.space(Size::M)).overflow_hidden().children(words);
+        plate(div().min_w_0().h(tall).px(theme.space(Size::M)), &theme, cx).child(line)
+    }
 }
 
 impl Page {
@@ -32,13 +50,14 @@ impl Page {
         for (name, child) in draw::names("", &row.children).into_iter().zip(&row.children) {
             let drawn = draw::node(child, name, &at, window, cx);
             if gives_way(child) {
-                words.push(div().h(theme.control_height(Size::S)).flex().flex_none().items_center().whitespace_nowrap().child(drawn));
+                words.push(drawn);
             } else {
                 stays.push(div().flex_none().child(drawn));
             }
         }
-        let words = div().h(theme.control_height(Size::S)).min_w_0().flex().flex_wrap().content_start().gap_x(theme.space(Size::M)).overflow_hidden().children(words);
-        let foot = div().id((gpui::ElementId::from(("foot", page.entity_id())), name)).min_w_0().flex().items_center().gap(theme.space(Size::M)).child(words).children(stays);
+        let foot = div().id((gpui::ElementId::from(("foot", page.entity_id())), name)).min_w_0().flex().items_center().gap(unit(BETWEEN));
+        let foot = foot.children((!words.is_empty()).then_some(Capsule(words))).children(stays);
+        let foot = scope(Rc::clone(&theme), foot).circles();
         if shared.is_plain.get() {
             return Some(scope(Rc::new(theme.plainly()), foot).into_any_element());
         }

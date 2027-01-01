@@ -9,7 +9,7 @@ import { classifyCiScope } from "../../../scripts/ci/scope.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const YML = readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8").replace(/\r\n/g, "\n");
-const NEW_JOBS = { next: "next", "next-app": "next_app", "next-app-macos": "next_app_macos" };
+const NEW_JOBS = { next: "next", "next-app": "next_app", "next-app-macos": "next_app_macos", "next-page": "next_page" };
 
 const crate = (dir, name, deps = []) => ({ workspace: dir.startsWith("app") ? "app" : "next", dir: `src/fuyu/${dir}`, name, manifest: { package: {} }, inherited: {}, deps: deps.map((dep) => ({ path: `src/fuyu/${dep}` })) });
 const PACKAGES = [crate("sdk/api", "fuyu-api"), crate("plugins/todos", "todos", ["sdk/api"]), crate("app/kit", "app-kit", ["sdk/api"])];
@@ -25,7 +25,7 @@ function scopes(files) {
 function wanted({ old, next }) {
   return {
     docs: old.docs, frontend: old.frontend, regression: old.regression, rust: old.rust, "rust-macos": old.rustMacos, mobile: old.mobile,
-    next: next.next, "next-app": next.nextApp, "next-app-macos": next.nextAppMacos,
+    next: next.next, "next-app": next.nextApp, "next-app-macos": next.nextAppMacos, "next-page": next.nextPage,
   };
 }
 
@@ -67,7 +67,7 @@ test("a batch that only changes src/fuyu skips every old compile job and the gat
 });
 
 test("the gate fails when a wanted new job failed, was cancelled or never ran", () => {
-  const want = wanted(scopes(["src/fuyu/app/kit/src/lib.rs", "src/fuyu/plugins/todos/src/lib.rs"]));
+  const want = wanted(scopes(["src/fuyu/app/kit/src/lib.rs", "src/fuyu/plugins/todos/src/lib.rs", "src/fuyu/page/src/main.rs"]));
   for (const job of Object.keys(NEW_JOBS)) {
     for (const result of ["failure", "cancelled", "skipped"]) assert.notEqual(gate(want, { [job]: result }), 0, `${job} ${result}`);
   }

@@ -12,7 +12,7 @@ use tempfile::{TempDir, tempdir};
 use tokio::time::timeout;
 
 use super::*;
-use crate::backup::files;
+use crate::{backup::files, node::NODE};
 
 fn executable() -> Vec<u8> {
     let mut bytes = vec![0; 128];
@@ -37,7 +37,7 @@ fn sample(version: &str) -> (Package, Vec<u8>) {
     program.extend_from_slice(version.as_bytes());
     let bytes = packed(&[(&format!("{name}/node.exe"), &program), (&format!("{name}/README"), b"ignored")]);
     let package = Package {
-        version: version.into(), protocol: 1, target: "win-x64", file: format!("{name}.zip"),
+        kind: &NODE, version: version.into(), protocol: 1, target: "win-x64", file: format!("{name}.zip"),
         size: bytes.len() as u64, sha256: files::sum_of(&bytes), program_sha256: files::sum_of(&program),
     };
     (package, bytes)
@@ -53,12 +53,12 @@ impl Setup {
         Self { data: tempdir().unwrap(), usage: Arc::default() }
     }
 
-    fn runtime(&self, pins: Vec<Package>, net: Net, sources: Vec<String>) -> NodeRuntime {
+    fn runtime(&self, pins: Vec<Package>, net: Net, sources: Vec<String>) -> Runtime {
         let usage = Arc::clone(&self.usage);
-        NodeRuntime::new(self.data.path(), net, move || usage.lock().unwrap().clone(), pins, sources).unwrap()
+        Runtime::new(self.data.path(), net, move || usage.lock().unwrap().clone(), pins, sources).unwrap()
     }
 
-    fn at(&self, package: &Package, server: &Server) -> NodeRuntime {
+    fn at(&self, package: &Package, server: &Server) -> Runtime {
         self.runtime(vec![package.clone()], net(None), vec![server.url()])
     }
 
@@ -79,7 +79,7 @@ impl Setup {
 
 #[test]
 fn all_four_names_come_from_exact_versions_and_the_host_platform() {
-    let mut table = serde_json::from_str::<serde_json::Value>(include_str!("pins.json")).unwrap();
+    let mut table = serde_json::from_str::<serde_json::Value>(include_str!("../node/pins.json")).unwrap();
     let version = table[0]["version"].as_str().unwrap().to_owned();
     let digest = files::sum_of(b"test");
     for pin in table.as_array_mut().unwrap() {
@@ -89,7 +89,7 @@ fn all_four_names_come_from_exact_versions_and_the_host_platform() {
             package["programSha256"] = digest.clone().into();
         }
     }
-    let find = |os, arch| pins::for_platform(&table.to_string(), os, arch);
+    let find = |os, arch| pins::for_platform(&NODE, &table.to_string(), os, arch);
     for (os, arch, suffix) in [
         ("windows", "x86_64", "win-x64.zip"),
         ("windows", "aarch64", "win-arm64.zip"),
@@ -102,14 +102,14 @@ fn all_four_names_come_from_exact_versions_and_the_host_platform() {
     }
     assert_eq!(find("linux", "x86_64"), Err(Failure::Unsupported));
     assert_eq!(find("windows", "x86"), Err(Failure::Unsupported));
-    let read = |table: &serde_json::Value| pins::for_platform(&table.to_string(), "windows", "x86_64");
+    let read = |table: &serde_json::Value| pins::for_platform(&NODE, &table.to_string(), "windows", "x86_64");
     let index = table[0]["packages"].as_array().unwrap().iter().position(|p| p["target"] == "win-x64").unwrap();
     for (key, value) in [("size", serde_json::json!(0)), ("sha256", "invalid".into()), ("programSha256", "".into())] {
         let mut broken = table.clone();
         broken[0]["packages"][index][key] = value;
         assert!(matches!(read(&broken), Err(Failure::Unpinned(_))));
     }
-    table[0]["packages"][index]["size"] = (pins::MOST + 1).into();
+    table[0]["packages"][index]["size"] = (NODE.most + 1).into();
     assert_eq!(read(&table), Err(Failure::InvalidTable));
     table[0]["packages"][index]["size"] = 17.into();
     for version in ["latest", "../1.0.0", "0.4", "0.5.1-rc.0", "0.4.0+other"] {
@@ -540,7 +540,7 @@ async fn a_failed_background_worker_leaves_no_waiters_or_permanent_lock() {
         assert!(!once.swap(false, Ordering::Relaxed), "the caller stopped");
         Usage::default()
     };
-    let runtime = NodeRuntime::new(setup.data.path(), net(None), usage, vec![pin], vec![server.url()]).unwrap();
+    let runtime = Runtime::new(setup.data.path(), net(None), usage, vec![pin], vec![server.url()]).unwrap();
     let (one, two) = tokio::join!(runtime.prepare(), runtime.prepare());
     assert!(matches!(one, Err(Failure::Worker(_))));
     assert_eq!(one, two);
@@ -590,6 +590,37 @@ async fn an_unpinned_previous_selection_recovers_on_prepare_and_offline_import()
     let prepared = setup.at(&new, &server).prepare().await.unwrap();
     assert_eq!(prepared.version, "2.0.0");
     assert_eq!(setup.at(&new, &empty).program().await.unwrap(), prepared);
+}
+
+#[tokio::test]
+async fn a_newer_version_is_taken_when_nothing_runs_and_one_that_was_given_up_is_not_taken_again() {
+    let setup = Setup::new();
+    let (first, first_bytes) = sample("1.0.0");
+    let (second, second_bytes) = sample("2.0.0");
+    let (third, third_bytes) = sample("3.0.0");
+    let server = Server::new([Reply::body(&second_bytes), Reply::body(&third_bytes)]);
+    setup.at(&first, &server).import(&setup.local(&first_bytes)).await.unwrap();
+    setup.usage.lock().unwrap().installed = 1;
+    let runtime = setup.runtime(vec![second.clone(), first.clone()], net(None), vec![server.url()]);
+    assert_eq!(runtime.keep_up().await, Err(Failure::Missing));
+    runtime.refresh().await.unwrap();
+    setup.usage.lock().unwrap().running = true;
+    assert_eq!(runtime.keep_up().await, Err(Failure::Busy));
+    assert_eq!(runtime.active().unwrap().version, "1.0.0");
+    setup.usage.lock().unwrap().running = false;
+    runtime.keep_up().await.unwrap();
+    assert_eq!(runtime.active().unwrap().version, "2.0.0");
+    assert_eq!(runtime.rollback().await.unwrap().version, "1.0.0");
+    runtime.keep_up().await.unwrap();
+    assert_eq!(runtime.active().unwrap().version, "1.0.0");
+    assert_eq!(server.requests().len(), 1);
+
+    let runtime = setup.runtime(vec![third, second.clone(), first.clone()], net(None), vec![server.url()]);
+    runtime.refresh().await.unwrap();
+    runtime.keep_up().await.unwrap();
+    assert_eq!(runtime.active().unwrap().version, "3.0.0");
+    let home = setup.data.path().join("runtime");
+    assert!(home.join(first.folder()).exists() && !home.join(second.folder()).exists());
 }
 
 #[cfg(target_os = "macos")]

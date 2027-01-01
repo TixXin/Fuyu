@@ -130,6 +130,13 @@ fn inspect(options: &Options, report: &mut Report) {
         }
     }
     metadata::check(&doc, &package, dir, report);
+    if !packed
+        && report.errors.is_empty()
+        && let Ok(mut manifest) = crate::manifest_of(&package)
+        && let Err(error) = crate::native_page::make(dir, &mut manifest)
+    {
+        doc.issue(report, "points", error.0, "按上面的提示修好原生页面后重新检查 / fix the native page as described above and check again");
+    }
     if package["metadata"]["fuyu"]["runtime"] == "node" {
         if packed {
             size::check(dir, true, report);

@@ -231,7 +231,11 @@ impl Bridge {
         self.faces.borrow_mut().faces.retain(|id, face| {
             let (own, item) = Place::of(id);
             let keep = own != place || is_there(item);
-            if !keep { self.refresh.borrow_mut().cancel(&face.at); }
+            if !keep {
+                let mut refresh = self.refresh.borrow_mut();
+                refresh.cancel(&face.at);
+                if own == Place::Desktop { refresh.forget(&face.at); }
+            }
             keep
         });
     }
@@ -259,6 +263,7 @@ impl Bridge {
             }
             kernel.visible(&gone.plugin, gone.surface.clone(), false);
             self.refresh.borrow_mut().cancel(gone);
+            if place == Place::Desktop { self.refresh.borrow_mut().forget(gone); }
             self.failed.borrow_mut().remove(gone);
             self.unbind(gone, cx);
             self.pictures.forget(gone, cx);
@@ -339,16 +344,20 @@ impl Bridge {
         let there = self.faces.borrow().faces.get(&piece.id)
             .filter(|face| face.at == at && face.size == piece.widget_size && face.own == own)
             .map(|face| face.page.clone());
-        let page = there.unwrap_or_else(|| {
-            let page = self.page_for(&kernel, &at, Some(piece.room.height), cx);
-            let face = Face { at: at.clone(), size: piece.widget_size, preview: None, page: page.clone(), own };
-            self.faces.borrow_mut().faces.insert(piece.id.clone(), face);
-            page
-        });
+
         let failed = tree.is_err();
         let tree = tree.unwrap_or_else(|issue| self.failure_node(&at, issue));
         let takes = Takes::of(&tree);
         self.in_face(&at, own, window, cx, |window, cx| {
+            let page = there.filter(|page| {
+                desktop.is_none() || owner.as_ref().is_none_or(|owner| !self.replaced_page(&at, page.entity_id(), owner))
+            }).unwrap_or_else(|| {
+                if desktop.is_some() { self.unbind(&at, cx); }
+                let page = self.page_for(&kernel, &at, Some(piece.room.height), cx);
+                let face = Face { at: at.clone(), size: piece.widget_size, preview: None, page: page.clone(), own };
+                self.faces.borrow_mut().faces.insert(piece.id.clone(), face);
+                page
+            });
             self.pictures.renew(&at, None, cx);
             let is_plain = self.is_plain(&at.plugin);
             page.update(cx, |view, cx| {
@@ -356,7 +365,7 @@ impl Bridge {
                 view.set(tree, window, cx);
                 let preview = request.filter(|_| !failed)
                     .and_then(|saved| saved.installed(&kernel, &at, owner.as_deref()?));
-                self.installed_page(&at, page.entity_id(), owner, failed, desktop);
+                self.record_page(&at, page.entity_id(), owner, failed, desktop);
                 if place == Place::Home && let Some(face) = self.faces.borrow_mut().faces.get_mut(&piece.id)
                     && face.page.entity_id() == page.entity_id()
                 {

@@ -1,19 +1,36 @@
 use fuyu_contracts_agents::{Session, Status};
 
-use crate::hook::{Body, first_line, gist, one_line, plain, root_of, tool_text, typed};
+use crate::harness::Helper;
+use crate::hook::{Body, closing, first_line, gist, one_line, plain, root_of, to_the_user, tool_text, typed};
 use crate::mask::mask;
 
 const KEPT: usize = 50;
 pub const TITLE: usize = 60;
 pub const DETAIL: usize = 100;
 pub const PROMPT: usize = 200;
+const CLOSING: usize = 400;
+const ASKS_LEAVE: &str = "needs your permission to use";
 
+pub const QUIET_MS: u64 = 60_000;
 const REPLY_END: usize = 200;
 
 pub fn ending(reply: &str) -> String {
     let reply = reply.trim_end();
     let skip = reply.chars().count().saturating_sub(REPLY_END);
     reply.chars().skip(skip).collect()
+}
+
+pub fn comes_to(closing: &str, reply: &str, your_turn: bool) -> String {
+    match closing.trim() {
+        "" => mask(&first_line(&gist(reply), PROMPT)),
+        closing if your_turn => {
+            let (told, last) = (to_the_user(closing), gist(reply));
+            let asks = |text: &str| text.ends_with(['？', '?']);
+            let told = if told == closing && !asks(closing) && asks(&last) { &last } else { told };
+            mask(&first_line(told, PROMPT))
+        }
+        closing => mask(&first_line(closing, PROMPT)),
+    }
 }
 
 pub fn find<'a>(sessions: &'a mut Vec<Session>, id: &str, now: u64) -> &'a mut Session {
@@ -52,7 +69,11 @@ fn tool_detail(body: &Body) -> String {
     };
     let text = match text.starts_with('{') && !shell {
         true => {
-            let told = TELLING.iter().find_map(|key| field(key)).unwrap_or_default().to_owned();
+            let question = body.tool_input["questions"][0]["question"].as_str();
+            let told = TELLING.iter().find_map(|key| field(key)).or(question).unwrap_or_default().to_owned();
+            if question.is_some() {
+                return first_line(&format!("{name} {}", plain(&told)), DETAIL);
+            }
             named = told.is_empty() || KINDS.contains(&name);
             told
         }
@@ -115,7 +136,9 @@ fn apply_subagent(
         }
         "Notification" => {
             sub.status = Status::Waiting;
-            sub.detail = first_line(&body.message, DETAIL);
+            if sub.detail.is_empty() || !body.message.contains(ASKS_LEAVE) {
+                sub.detail = first_line(&body.message, DETAIL);
+            }
         }
         "SubagentStop" => {
             sub.status = Status::Done;
@@ -220,6 +243,14 @@ pub fn apply(
             }
         }
         "PreToolUse" => {
+            if !matches!(session.status, Status::Working | Status::Waiting) {
+                session.turn_ms = now;
+                session.last_reply.clear();
+            }
+            let closing = closing(&body.tool_name, &body.tool_input);
+            if !closing.is_empty() {
+                session.last_reply = mask(&first_line(&closing, CLOSING));
+            }
             session.status = Status::Working;
             session.your_turn = false;
             session.detail = tool_detail(body);
@@ -247,16 +278,20 @@ pub fn apply(
         "Notification" => {
             session.status = Status::Waiting;
             session.your_turn = false;
-            session.detail = first_line(&body.message, DETAIL);
+            if session.detail.is_empty() || !body.message.contains(ASKS_LEAVE) {
+                session.detail = first_line(&body.message, DETAIL);
+            }
         }
         "Stop" if body.waits_for_itself() => {
+            session.last_reply.clear();
             session.status = Status::Working;
             session.your_turn = false;
         }
         "Stop" => {
-            session.last_reply = mask(&first_line(&gist(&body.last_assistant_message), PROMPT));
-            session.status = Status::Done;
             session.your_turn = body.your_turn();
+            let closing = if session.status == Status::Done { String::new() } else { std::mem::take(&mut session.last_reply) };
+            session.last_reply = comes_to(&closing, &body.last_assistant_message, session.your_turn);
+            session.status = Status::Done;
         }
         "StopFailure" => {
             session.status = Status::Failed;
@@ -276,6 +311,35 @@ pub fn apply(
     }
     trim(sessions);
     body.session_id.clone()
+}
+
+pub fn is_helper(session: &Session) -> bool {
+    !session.parent_id.is_empty() && session.turn_ms == 0 && session.link.is_empty()
+}
+
+pub fn runs_for_another(session: &Session) -> bool {
+    is_helper(session) && !session.ended && session.status == Status::Working
+}
+
+pub fn is_bare(session: &Session) -> bool {
+    is_helper(session) && session.title.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+}
+
+pub fn is_unnamed(sessions: &[Session], id: &str, body: &Body) -> bool {
+    let bare = first_line(&body.agent_type, TITLE);
+    matches!(body.hook_event_name.as_str(), "PostToolUse" | "SubagentStop")
+        && sessions.iter().any(|one| one.id == id && one.parent_id == body.session_id && (one.title.is_empty() || one.title == bare))
+}
+
+pub fn helped(sessions: &mut [Session], id: &str, helper: &Helper, now: u64) {
+    let Some(session) = sessions.iter_mut().find(|one| one.id == id) else { return };
+    if !helper.title.trim().is_empty() {
+        session.title = first_line(&helper.title, TITLE);
+    }
+    if helper.over && runs_for_another(session) && now.saturating_sub(session.updated_ms) >= QUIET_MS {
+        session.status = Status::Done;
+        session.ended = true;
+    }
 }
 
 pub fn set(sessions: &mut Vec<Session>, id: &str, status: Status, now: u64) {

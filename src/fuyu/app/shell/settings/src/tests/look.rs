@@ -110,13 +110,23 @@ fn what_is_not_a_look_is_left_alone() {
 
 #[test]
 fn a_font_that_was_removed_stays_picked_and_sideways_ones_are_not_offered() {
-    let fonts = listed(vec!["@Arial".into(), ".Hidden".into(), "Arial".into()]);
+    let raw = vec![
+        "".into(),
+        "   ".into(),
+        " Arial ".into(),
+        "Bad\nFont".into(),
+        "face:serif".into(),
+        "@Arial".into(),
+        ".Hidden".into(),
+        "Arial".into(),
+    ];
+    let fonts = listed(raw.clone());
     assert_eq!(fonts, ["Arial"]);
     let look = LookSettings {
         font: Some("Gone".into()),
         ..LookSettings::default()
     };
-    let all = fields(&look, &fonts);
+    let all = fields(&look, &raw);
     let font = all.iter().find(|field| field.key == "look/font");
     let Some(Control::Select { options, value, .. }) = font.map(|font| &font.control) else {
         panic!("the font is picked from a list");
@@ -124,6 +134,14 @@ fn a_font_that_was_removed_stays_picked_and_sideways_ones_are_not_offered() {
     let ids: Vec<_> = options.iter().map(|option| option.id.as_ref()).collect();
     assert_eq!(ids, ["", "face:rounded", "face:serif", "face:mono", "Gone", "Arial"]);
     assert_eq!(value, "Gone");
+    let default_all = fields(&LookSettings::default(), &raw);
+    let Some(Control::Select { options, value, .. }) =
+        default_all.iter().find(|field| field.key == "look/font").map(|font| &font.control)
+    else {
+        panic!("the font is picked from a list");
+    };
+    assert_eq!(value, "");
+    assert_eq!(options.iter().filter(|option| option.id.is_empty()).count(), 1);
 }
 
 #[test]

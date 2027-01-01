@@ -1,7 +1,7 @@
 use app_kit::{Size, Theme, stack::{Fill, Stack}, toggle::Toggle};
 use gpui::{AnyElement, AppContext, Context, IntoElement, ParentElement, SharedString, Window};
 
-use super::super::{FreshSettings, changes::Problem, try_update::TryUpdate};
+use super::super::{FreshSettings, changes::Problem, market::measured, try_update::TryUpdate};
 use crate::{Card, Source, Word};
 
 type Save = fn(&dyn Source, &str, bool) -> Result<(), String>;
@@ -9,26 +9,30 @@ type Save = fn(&dyn Source, &str, bool) -> Result<(), String>;
 impl FreshSettings {
     pub(in crate::fresh) fn plugin_look(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let lang = theme.lang;
-        let measured = self.known.facts.shop.as_ref()
-            .and_then(|shop| shop.goods.iter().find(|good| good.id == card.plugin))
-            .and_then(|good| good.web_window?.mb);
-        let help: SharedString = match measured {
-            Some(mb) => Word::WebPageMeasured.text(lang).replace("{}", &mb.to_string()).into(),
-            None => Word::WebPageHelp.shared(lang),
-        };
-        let page = card.web_page.map(|on| self.pick(card, Word::WebPage, help, on, |source, id, on| source.set_web_page(id, on), cx));
+        let good = self.known.facts.shop.as_ref().and_then(|shop| shop.goods.iter().find(|good| good.id == card.plugin));
+        let web_help = measured(good.and_then(|good| good.web_window?.mb), Word::WebPageMeasured, Word::WebPageHelp, lang);
+        let native_help = measured(good.and_then(|good| good.native_page?.mb), Word::NativePageMeasured, Word::NativePageHelp, lang);
+        let page = card.web_page.map(|on| self.pick(card, Word::WebPage, web_help, on, |source, id, on| source.set_web_page(id, on), cx));
+        let native = card.native_page.map(|on| {
+            self.pick(card, Word::NativePage, native_help, on, |source, id, on| source.set_web_page(id, on), cx)
+        });
         let look = card.own_look.map(|on| {
             self.pick(card, Word::OwnLook, Word::OwnLookHelp.shared(lang), on, |source, id, on| source.set_own_look(id, on), cx)
         });
-        if page.is_none() && look.is_none() {
+        if page.is_none() && native.is_none() && look.is_none() {
             return None;
         }
-        Some(Stack::new("look").fill(Fill::Card).padded(Size::L).gap(Size::L).children(page).children(look).into_any_element())
+        Some(Stack::new("look").fill(Fill::Card).padded(Size::L).gap(Size::L).children(page).children(native).children(look).into_any_element())
     }
 
     fn pick(&self, card: &Card, what: Word, help: SharedString, on: bool, save: Save, cx: &Context<Self>) -> Toggle {
         let (this, plugin) = (cx.weak_entity(), card.plugin.clone());
-        Toggle::new(if what == Word::WebPage { "web-page" } else { "own-look" }, what.shared(Theme::of(cx).lang), on)
+        let id = match what {
+            Word::WebPage => "web-page",
+            Word::NativePage => "native-page",
+            _ => "own-look",
+        };
+        Toggle::new(id, what.shared(Theme::of(cx).lang), on)
             .hint(help)
             .disabled(self.busy.contains_key(&card.plugin))
             .on_change(move |on, window, cx| {

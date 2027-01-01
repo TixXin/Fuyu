@@ -1,5 +1,6 @@
 mod bar_items;
 mod behavior_edit;
+pub(crate) mod card_origin;
 pub(crate) mod command_edit;
 mod desktop_edit;
 mod general_edit;
@@ -28,6 +29,7 @@ pub use desktop_edit::DesktopSave;
 pub use login_edit::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 pub(crate) use look_edit::side as side_edit;
+pub(crate) use look_edit::reset_all;
 pub use notice_edit::{NoticeReceipt, NoticeSeconds, NoticeSnapshot, NoticeSourceState};
 pub use secrets::{PluginSecrets, SecretError};
 
@@ -73,6 +75,7 @@ pub struct Desk {
     save_issues: crate::SaveIssues,
     widget_targets: crate::widget_target::Openings,
     kernel: Mutex<Option<Arc<Kernel>>>,
+    desktop_instances: card_origin::Registration,
     password: Mutex<Option<Arc<dyn ProxyPassword>>>,
     secrets: Mutex<Option<Arc<dyn PluginSecrets>>>,
     phones: Mutex<Option<Arc<dyn Phones>>>,
@@ -85,6 +88,7 @@ pub struct Desk {
     updates: updates::UpdateSlot,
     art: Art,
     notes: crate::developer::Notes,
+    page_program: std::sync::OnceLock<Arc<dyn crate::PageProgram>>,
 }
 
 impl Desk {
@@ -95,6 +99,7 @@ impl Desk {
             save_issues: Default::default(),
             widget_targets: Default::default(),
             kernel: Mutex::new(None),
+            desktop_instances: Default::default(),
             password: Mutex::new(None),
             secrets: Mutex::new(None),
             phones: Mutex::new(None),
@@ -107,7 +112,12 @@ impl Desk {
             updates: Default::default(),
             art: Default::default(),
             notes: Default::default(),
+            page_program: Default::default(),
         }
+    }
+
+    pub fn native_pages_ready(&self, program: Arc<dyn crate::PageProgram>) {
+        self.page_program.get_or_init(|| program);
     }
 
     pub fn update_dialog_ready(&self, open: impl Fn() + Send + Sync + 'static) { self.updates.set_dialog(open); }
@@ -178,7 +188,11 @@ impl Desk {
     }
 
     pub fn ready(&self, kernel: Arc<Kernel>) {
-        *self.kernel.lock().unwrap_or_else(PoisonError::into_inner) = Some(kernel);
+        let mut current = self.kernel.lock().unwrap_or_else(PoisonError::into_inner);
+        if current.as_ref().is_some_and(|old| !Arc::ptr_eq(old, &kernel)) {
+            self.desktop_instances.clear();
+        }
+        *current = Some(kernel);
     }
 
     pub fn developer_notes(&self) -> crate::developer::Notes {
@@ -218,11 +232,14 @@ fn named(id: &str) -> Words {
 struct Picks {
     plain: BTreeSet<String>,
     paged: BTreeSet<String>,
+    page_program: Option<Arc<dyn crate::PageProgram>>,
 }
 
 fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool, on: &HashSet<Arc<str>>, picks: &Picks) -> Card {
     let manifest = plugin.manifest.as_deref();
     let part_of = manifest.and_then(|manifest| manifest.part_of()).map(str::to_owned);
+    let page = manifest.and_then(|manifest| manifest.native_page_window())
+        .filter(|page| page.native_page_fits().is_ok() && picks.page_program.as_ref().is_some_and(|program| program.lets(&plugin)));
     Card {
         runtime: plugin.runtime,
         title: manifest.map_or_else(|| named(&plugin.id), |manifest| manifest.title.clone()),
@@ -233,8 +250,10 @@ fn card(kernel: &Kernel, art: &Art, plugin: Plugin, settings: bool, on: &HashSet
         head_off: part_of.as_deref().is_some_and(|head| !on.contains(head)),
         part_of,
         web_window: manifest.is_some_and(|manifest| manifest.has_web_window()),
+        has_native_page: page.is_some(),
         own_look: manifest.filter(|manifest| manifest.has_own_look()).map(|_| !picks.plain.contains(plugin.id.as_ref())),
         web_page: manifest.filter(|manifest| manifest.has_page_choice()).map(|_| picks.paged.contains(plugin.id.as_ref())),
+        native_page: page.filter(|page| page.page_by_choice()).map(|_| picks.paged.contains(plugin.id.as_ref())),
         services: manifest.map_or_else(Vec::new, |m| kernel.resolve_services(&m.uses)),
         traces: kernel.traces(&plugin.id),
         plugin: plugin.id.to_string(),

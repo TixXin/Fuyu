@@ -442,6 +442,13 @@ impl Island {
     }
 
     pub(super) fn draws_a_card(&self) -> bool {
-        self.is_open() || self.shows_card()
+        if self.is_open() { !self.page_says_it() } else { self.shows_card() }
+    }
+
+    fn page_says_it(&self) -> bool {
+        let banners = self.desk.banners();
+        let Some(banner) = banners.shown().filter(|banner| !banner.sealed && banners.more() == 0) else { return false };
+        let head = self.notices.iter().find(|notice| notice.banner.is(&banner.plugin, &banner.id)).and_then(|notice| notice.head.as_ref());
+        head.is_some_and(|head| self.active_entry().is_some_and(|page| page.plugin == *head))
     }
 }

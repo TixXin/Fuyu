@@ -119,26 +119,19 @@ node --watch preview.mjs
 
 ## 想在真的岛上边改边看
 
-装好的正式版不会自动换上你刚编的插件。经常写的话，从源码编一个调试版：
+装好的 Fuyu Next（0.1.3 起）就行。在「设置 → 更多 → 开发者」里打开「开发者模式」，那一页有带好路径的命令可以直接复制：
 
 ```bash
-git clone https://github.com/TixXin/fuyu
+fuyu plugin dev node-count --app <主程序的路径>
 ```
 
-```bash
-cd fuyu && pnpm install && pnpm dev:next
-```
+它先打一次包，之后盯着你的文件，保存就重编并换上。编译失败时终端里有原因，岛上仍是上一次编好的。按 Ctrl+C 停止。
 
-它编好会自己启动。再到插件文件夹运行：
-
-```bash
-fuyu plugin dev --app <调试版主程序的路径>
-```
-
-看到「要先下载 Node」，说明调试版还没有可用的 Node，等它准备好再试，或先用上面的假主程序。
+看到「要先下载 Node」，是浮屿还没有可用的 Node，等它准备好再试，或先用上面的假主程序。
 
 ## 接下来
 
 - [状态、界面和动作](../../../src/fuyu/sdk/node/GUIDE.md#2-写状态和界面--state-and-views)：弄懂插件怎么运转。
+- [画界面的四种办法](drawing.md)：先看看界面能怎么画、放在哪。
 - [把内容放在哪](places-node.md)：收起条、横幅、桌面组件。
 - [写测试](../../../src/fuyu/sdk/node/GUIDE.md#4-测试和打包--test-and-bundle)：把上面的假主程序写成测试。

@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc, time::Instant};
+use std::{cell::RefCell, rc::Rc, sync::Arc, time::Instant};
 
 use app_kernel::Preferences;
 use app_shell_core::{
@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::{
     app::Event,
+    page_program::{ForSettings, Slot},
     plugins::Bridge,
     tastes::{Tastes, WINGS},
 };
@@ -158,13 +159,17 @@ pub fn picks(bridge: &Bridge, tastes: &Tastes, cx: &AsyncApp) {
     });
 }
 
-pub fn windows(bridge: &Bridge, tastes: &Tastes) {
+pub fn windows(bridge: &Bridge, tastes: &Tastes, settings: &app_shell_settings::Desk) -> Slot {
+    let pages = Slot::default();
+    settings.native_pages_ready(Arc::new(ForSettings(Arc::clone(&pages))));
+    bridge.runs_native_pages_with(Arc::clone(&pages));
     let windows = tastes.windows();
     bridge.keeps_windows(windows.read().unwrap_or_default(), move |put, cx| {
         let windows = windows.clone();
         windows.note(put);
         cx.background_executor().spawn(async move { windows.save() }).detach();
     });
+    pages
 }
 
 pub fn interrupting(bridge: &Bridge, island: IslandRoute) {

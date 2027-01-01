@@ -35,6 +35,13 @@ test("each new job runs for the part of the tree it covers", () => {
   assert.deepEqual([cli.nextCli, cli.nextAppMacos, cli.nextPlugins], [true, true, ""]);
 });
 
+test("the page program is built on both systems only when it changes", () => {
+  const page = next(["src/fuyu/page/src/mac.rs"]);
+  assert.deepEqual([page.next, page.nextPage, page.nextCompile, page.nextApp, page.nextAppMacos], [true, true, false, false, false]);
+  assert.equal(next(["src/fuyu/app/kernel/src/lib.rs"]).nextPage, false);
+  assert.equal(next(["rust-toolchain.toml"]).nextPage, true);
+});
+
 test("the command line is tested when the app changes the names both go by", () => {
   for (const file of ["src/fuyu/app/fuyu/src/places.rs", "src/fuyu/app/kernel/src/home.rs"]) assert.deepEqual([next([file]).nextApp, next([file]).nextCli], [true, true], file);
   assert.equal(next(["src/fuyu/app/kernel/src/lib.rs"]).nextCli, false);

@@ -1,0 +1,4 @@
+{
+  "entry": "main.tsx",
+  "capabilities": { "host": ["send", "ready", "close"] }
+}

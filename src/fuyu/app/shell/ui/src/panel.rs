@@ -6,7 +6,6 @@ use app_kit::{
     Size, Theme, Tone,
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
-    glass::shade,
     icon::Icon,
     lively, scope, unit,
 };
@@ -160,7 +159,7 @@ impl Panel<'_> {
         let (panel, focus) = self.page_focus(lettered(theme), alone, window, cx);
         let body = (!alone).then(|| self.body(host, theme, (left, inset), &focus, window, cx));
         let has_footer = !is_tight && !must_read;
-        let foot = foot.filter(|_| has_footer && !alone).map(|foot| self.foot(theme, foot, inset, row, cx));
+        let foot = foot.filter(|_| has_footer && !alone).map(|foot| self.foot(foot, inset, row, cx));
         let footer = has_footer.then(|| footer(theme, self.locked, self.update_cue, inset, cx));
         let drawn = panel
             .relative()
@@ -172,7 +171,12 @@ impl Panel<'_> {
             .flex_col()
             .gap(px(gap))
             .child(header)
-            .children(card.map(|card| card.element))
+            .children(card.map(|card| {
+                div()
+                    .flex_none()
+                    .on_drop(|_: &gpui::ExternalPaths, _, _| {})
+                    .child(card.element)
+            }))
             .children(body)
             .children(foot)
             .children(footer)
@@ -180,11 +184,8 @@ impl Panel<'_> {
         (drawn, !alone)
     }
 
-    fn foot(&self, theme: &Theme, foot: AnyElement, inset: f32, tall: f32, cx: &mut Context<Island>) -> AnyElement {
+    fn foot(&self, foot: AnyElement, inset: f32, tall: f32, cx: &mut Context<Island>) -> AnyElement {
         let most = (self.width / 2.0 - inset - HALF_HANDLE * self.scale).max(0.0);
-        let foot = div().min_w_0().flex().child(foot).when(self.glass, |made| {
-            made.px(theme.space(Size::S)).rounded_full().bg(shade(theme))
-        });
         div()
             .absolute()
             .left(px(inset))

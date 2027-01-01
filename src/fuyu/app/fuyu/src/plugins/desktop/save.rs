@@ -1,5 +1,6 @@
 mod configuration;
 mod moves;
+mod origin;
 
 use std::{rc::Rc, sync::{Arc, Weak}};
 
@@ -113,6 +114,7 @@ impl State {
             return false;
         }
         if self.confirmed.as_ref() == Some(saved) && self.instances.complete(saved) {
+            self.publish(Some(saved));
             return false;
         }
         if let Some(store) = self.failure.as_ref().and_then(|failure| failure.unreadable.as_ref()) {
@@ -122,6 +124,7 @@ impl State {
             }
         }
         self.confirm(saved);
+        self.publish(Some(saved));
         self.observed = None;
         self.moves = Moves::default();
         self.failure = None;
@@ -130,7 +133,11 @@ impl State {
 
     pub(super) fn select(&mut self, before: &Saved, after: &Saved, approval: menu::Approval, source: &dyn Source) -> bool {
         let Some(confirmed) = &self.confirmed else { return false };
-        self.cards.select(confirmed, before, after, approval, source, &mut self.instances)
+        let selected = self.cards.select(confirmed, before, after, approval, source, &mut self.instances);
+        if selected && self.cards.has_removal() {
+            self.publish(Some(after));
+        }
+        selected
     }
 
     fn observe(&mut self, visible: Saved, store: &dyn Source, kernel: Option<&Arc<Kernel>>) -> Option<Job> {
@@ -262,11 +269,12 @@ impl State {
         if let Some(confirmed) = &self.confirmed {
             self.moves.retain_pending(confirmed, &show, result.is_err());
         }
-        self.display(show)
+        self.display(show, true)
     }
 
-    fn display(&mut self, mut show: Saved) -> Saved {
+    fn display(&mut self, mut show: Saved, readable: bool) -> Saved {
         self.cards.overlay(&mut show);
+        self.publish(readable.then_some(&show));
         self.observed = (self.confirmed.as_ref() != Some(&show)).then(|| show.clone());
         show
     }
@@ -286,7 +294,7 @@ impl State {
             self.moves.retain_pending(base, visible, write_failed);
         }
         self.moves.preview(&mut show, visible, kernel);
-        let show = self.display(show);
+        let show = self.display(show, false);
         let next = if self.moves.is_empty() && self.cards.front().is_none() {
             None
         } else {

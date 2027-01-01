@@ -1,0 +1,231 @@
+#[cfg(not(windows))]
+#[path = "native/mac.rs"]
+mod system;
+#[cfg(windows)]
+#[path = "native/win.rs"]
+mod system;
+
+mod fetch;
+mod process;
+mod swap;
+
+use std::{
+    cell::{Cell, RefCell},
+    rc::{Rc, Weak},
+    time::Duration,
+};
+
+use app_kernel::Plugin;
+use app_kit::{Look, Theme, on_theme};
+use app_shell_core::place::Rect;
+use app_shell_ui::{Popup, Stays};
+use fuyu_api::{Failure, Json, PointEntry};
+use fuyu_contracts_island::{PageMessage, UpdateWindow};
+use futures::{StreamExt, channel::mpsc};
+use gpui::{App, AppContext, Entity, Rgba, Subscription, Task};
+use serde_json::json;
+
+use super::{Bridge, Inside, unsupported, web::{color, look}};
+use process::{Process, Said};
+use crate::page_program::Slot;
+
+pub(super) use {fetch::Getting, swap::Trouble};
+
+const HEARD: usize = 256;
+const SHOWS_WITHIN: Duration = Duration::from_secs(15);
+
+impl Bridge {
+    pub fn runs_native_pages_with(&self, program: Slot) {
+        self.places.page_program.replace(program);
+    }
+
+    pub(super) fn is_native(&self, plugin: &Plugin, point: &PointEntry) -> bool {
+        point.extra.contains_key("native_page") && self.places.page_program.borrow().get().is_some_and(|program| program.lets(plugin))
+    }
+}
+
+fn dress(theme: &Theme) -> Json {
+    let colors = theme.colors;
+    let Rgba { r, g, b, .. } = colors.base.into();
+    let base = [r, g, b].map(|part| (part * 255.0).round() as u8);
+    let tokens = json!({
+        "background": color(colors.base), "foreground": color(colors.text),
+        "card": color(colors.card), "card-foreground": color(colors.text),
+        "popover": color(colors.popup), "popover-foreground": color(colors.text),
+        "primary": color(colors.accent), "primary-foreground": color(colors.on_accent),
+        "secondary": color(colors.hover), "secondary-foreground": color(colors.text),
+        "muted": color(colors.surface), "muted-foreground": color(colors.dim),
+        "accent": color(colors.hover), "accent-foreground": color(colors.text),
+        "destructive": color(colors.danger), "border": color(colors.line), "input": color(colors.line), "ring": color(colors.accent),
+    });
+    json!({
+        "dark": theme.look == Look::Dark,
+        "base": base,
+        "theme": { "cssVars": { "light": tokens, "dark": tokens } },
+        "seen": look(theme),
+    })
+}
+
+#[derive(Default)]
+pub(super) struct NativePage {
+    process: RefCell<Option<Process>>,
+    hears: RefCell<Vec<Task<()>>>,
+    dresses: RefCell<Option<Subscription>>,
+    look: RefCell<Json>,
+    round: Cell<u64>,
+    greeted: Cell<bool>,
+    cover: RefCell<Option<Entity<Popup>>>,
+}
+
+impl NativePage {
+    pub(super) fn open(self: &Rc<Self>, host: &Rc<Inside>, where_it_was: bool, cx: &mut App) -> Result<(), Failure> {
+        if let Some(process) = &*self.process.borrow() {
+            process.come_up();
+            return Ok(());
+        }
+        let bridge = host.bridge().ok_or_else(unsupported)?;
+        let misfit = host.page.borrow().as_ref().and_then(|page| page.misfit);
+        if let Some(why) = misfit {
+            bridge.draws_itself(host, Some(Trouble::Misfit(why)), cx);
+            return Ok(());
+        }
+        let program = bridge.places.page_program.borrow().get().cloned().ok_or_else(unsupported)?;
+        let Some(path) = program.ready() else {
+            bridge.waits_for_program(host, cx);
+            return Ok(());
+        };
+        let page = host.page.borrow().clone().ok_or_else(unsupported)?;
+        let look = dress(&Theme::of(cx));
+        let info = host.info.borrow();
+        let place = if host.ready.get() {
+            Some((info.bounds.x, info.bounds.y))
+        } else {
+            bridge.places.put.borrow().get(&host.at.name()).copied().filter(|_| where_it_was && host.stays != Stays::UntilClosed)
+        };
+        let start = json!({ "start": {
+            "folder": page.folder, "file": page.name, "title": info.title,
+            "width": info.bounds.width, "height": info.bounds.height, "place": place, "look": look,
+        } });
+        drop(info);
+        let (told, mut heard) = mpsc::channel(HEARD);
+        let process = Process::start(program, path, page.folder, start.to_string(), told).map_err(|error| Failure::new(Failure::UNSUPPORTED, error.to_string()))?;
+        self.process.replace(Some(process));
+        self.look.replace(look);
+        self.greeted.set(false);
+        let round = self.round.get() + 1;
+        self.round.set(round);
+        let (own, weak) = (Rc::downgrade(self), Rc::downgrade(host));
+        let hears = cx.spawn(async move |cx| {
+            while let Some(said) = heard.next().await {
+                let Some(host) = weak.upgrade() else { return };
+                let Some(page) = own.upgrade() else { return };
+                cx.update(|cx| host.hear_page(&page, said, cx));
+            }
+            cx.update(|cx| Self::fell(&own, &weak, round, cx));
+        });
+        let (own, weak) = (Rc::downgrade(self), Rc::downgrade(host));
+        let waits = cx.spawn(async move |cx| {
+            cx.background_executor().timer(SHOWS_WITHIN).await;
+            if weak.upgrade().is_some_and(|host| !host.info.borrow().visible) {
+                cx.update(|cx| Self::fell(&own, &weak, round, cx));
+            }
+        });
+        self.hears.replace(vec![hears, waits]);
+        let own = Rc::downgrade(self);
+        self.dresses.replace(Some(on_theme(cx, move |cx| {
+            if let Some(own) = own.upgrade() {
+                own.dress(dress(&Theme::of(cx)));
+            }
+        })));
+        Ok(())
+    }
+
+    fn dress(&self, look: Json) {
+        if *self.look.borrow() == look {
+            return;
+        }
+        if self.process.borrow().as_ref().is_some_and(|process| process.say(&json!({ "look": look }))) {
+            self.look.replace(look);
+        }
+    }
+
+    fn fell(own: &Weak<Self>, host: &Weak<Inside>, round: u64, cx: &mut App) {
+        let (Some(own), Some(host)) = (own.upgrade(), host.upgrade()) else { return };
+        if own.round.get() == round && let Some(bridge) = host.callback(cx) {
+            bridge.page_fell(&host, own.greeted.get(), cx);
+        }
+    }
+
+    pub(super) fn tell(&self, data: &Json) -> Result<(), Failure> {
+        let process = self.process.borrow();
+        let process = process.as_ref().ok_or_else(|| Failure::new(Failure::NOT_READY, "the page is not shown"))?;
+        if process.say(&json!({ "data": data })) { Ok(()) } else { Err(Failure::new("busy", "too much is waiting for the page")) }
+    }
+
+    pub(super) fn change(&self, request: &UpdateWindow, cx: &mut App) -> Result<(), Failure> {
+        if request.topmost.is_some() || request.click_through.is_some() {
+            return Err(unsupported());
+        }
+        if let Some(process) = &*self.process.borrow() {
+            let title = request.title.as_ref().map(|title| json!({ "title": title }));
+            let frame = request.bounds.map(|to| json!({ "frame": [i64::from(to.x), i64::from(to.y), i64::from(to.width), i64::from(to.height)] }));
+            if !title.iter().chain(&frame).all(|order| process.say(order)) {
+                return Err(Failure::new("busy", "too much is waiting for the page"));
+            }
+        }
+        if request.visible == Some(false) {
+            self.stop(cx);
+        }
+        Ok(())
+    }
+
+    fn uncover(&self, cx: &mut App) {
+        if let Some(cover) = self.cover.take() {
+            cover.update(cx, Popup::close);
+        }
+    }
+
+    pub(super) fn stop(&self, cx: &mut App) {
+        self.uncover(cx);
+        self.round.set(self.round.get() + 1);
+        self.dresses.take();
+        let hears = self.hears.take();
+        cx.defer(move |_| drop(hears));
+        if let Some(process) = self.process.take() {
+            let last = process.leave();
+            cx.background_spawn(last).detach();
+        }
+    }
+}
+
+impl Inside {
+    fn hear_page(self: &Rc<Self>, page: &NativePage, said: Said, cx: &mut App) {
+        let Some(bridge) = self.callback(cx) else { return };
+        match said {
+            Said::Hello { version, protocol } => {
+                log::info!("plugins: the page of {} runs in {version}, protocol {protocol}", self.at.plugin);
+                page.greeted.set(true);
+            }
+            Said::Unfit => page.greeted.set(true),
+            Said::Damaged => bridge.waits_for_program(self, cx),
+            Said::Ready(()) => {
+                self.trouble.take();
+                page.uncover(cx);
+                if !self.hidden.get() && self.confirm_popup(&bridge, cx) {
+                    self.shown(&bridge, true, cx);
+                }
+            }
+            Said::Send(data) => self.said(&bridge, data),
+            Said::Log(text) => log::info!("plugins: the page of {} says: {text}", self.at.plugin),
+            Said::Closed(()) => bridge.remove_window(&self.at, cx),
+            Said::Frame([left, top, width, height]) => self.frame(&bridge, Rect::new(left, top, width, height), false, cx),
+        }
+    }
+
+    fn said(&self, bridge: &Bridge, data: Json) {
+        bridge.places.said.send(&self.at.plugin, &PageMessage::new(self.at.surface.id.clone(), data));
+    }
+}
+
+#[cfg(test)]
+mod tests;

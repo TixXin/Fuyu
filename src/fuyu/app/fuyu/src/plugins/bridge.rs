@@ -21,12 +21,9 @@ use futures::{StreamExt, channel::mpsc::{UnboundedReceiver, UnboundedSender, unb
 use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div};
 
 use super::{
-    assets, convert, desktop::Desk, faces::Faces, home,
-    pictures, live::Bindings, refresh::{Load, Refresh, Request},
-    placed::{LinePress, Presses},
-    popups::{Held, Places},
-    takes::Takes,
-    wings::Wings,
+    assets, convert, desktop::Desk, faces::Faces, home, live::Bindings, pictures,
+    placed::{LinePress, Presses}, popups::{Held, Places},
+    refresh::{Load, Refresh, Request}, takes::Takes, wings::Wings,
 };
 
 pub(super) mod answer;
@@ -45,6 +42,7 @@ pub(super) enum Msg {
     News(News),
     Told { at: At, source: EntityId, version: u64, event: Event },
     PageAct(page_act::Input),
+    Slider(super::live::drive::Event),
     Pressed { at: At, source: EntityId, origin: Option<page_act::Origin>, event: Event },
     BannerBody(body::Input),
     BannerRows { at: At, list: String, through: u64 },
@@ -266,6 +264,7 @@ impl Bridge {
 
     fn feed_route(self: &Rc<Self>, route: Option<IslandRoute>, cx: &mut App) {
         let Some(mut messages) = self.messages.borrow_mut().take() else { return };
+        self.watch_hover_shutdown(cx);
         if route.is_some() && self.places.connected.get() {
             self.windows.get_or_init(|| self.window_host(cx));
         }
@@ -278,6 +277,7 @@ impl Bridge {
         cx.spawn(async move |cx| {
             while let Some(msg) = messages.next().await {
                 let Some(msg) = bridge.route_settings(msg, cx) else { continue };
+                let refresh_hovers = bridge.observe_hovers(&msg);
                 let Some(route) = &route else {
                     cx.update(|cx| bridge.undelivered(msg, cx));
                     continue;
@@ -286,7 +286,7 @@ impl Bridge {
                 let mut deliver = |island: &mut app_shell_ui::Island, window: &mut Window, cx: &mut gpui::Context<app_shell_ui::Island>| {
                     if let Some(msg) = pending.take() {
                         bridge.invalidate_previews(&msg, cx);
-                        bridge.refresh_hovers(&msg, cx);
+                        if refresh_hovers { bridge.read_all(Point::Hover, Self::hovers, cx); }
                         if let Msg::News(news) = &msg {
                             bridge.refresh_trails(news, cx);
                         }
@@ -359,27 +359,26 @@ impl Bridge {
         cx.new(|cx| {
             let source = cx.entity_id();
             let page = Page::new(move |event| {
+                let Some(bridge) = host.upgrade() else { return };
                 if told.surface.point == Point::Settings {
-                    if let Some(bridge) = host.upgrade() { bridge.tell_settings(&told, source, event); }
-                    return;
+                    return bridge.tell_settings(&told, source, event);
                 }
                 if told.surface.point == Point::Banner && matches!(event, Event::Act(_) | Event::Press { .. }) {
-                    if let Some(bridge) = host.upgrade() { bridge.tell_body(&told, source, event); }
-                    return;
+                    return bridge.tell_body(&told, source, event);
+                }
+                if super::live::drive::handles(&told, &event) {
+                    return bridge.tell_slider(&told, source, event);
                 }
                 if page_act::handles(&told, &event) {
-                    if let Some(bridge) = host.upgrade() { bridge.tell_page_action(&told, source, event); }
-                    return;
+                    return bridge.tell_page_action(&told, source, event);
                 }
                 if page_act::guarded(&told, &event) {
-                    let Some(bridge) = host.upgrade() else { return };
                     let origin = bridge.press_origin(&told, source);
                     drop(inbox.unbounded_send(Msg::Pressed { at: told.clone(), source, origin, event }));
                     return;
                 }
                 let version = match &event {
                     Event::Rows { list, .. } => {
-                        let Some(bridge) = host.upgrade() else { return };
                         let Some(version) = bridge.refresh.borrow().row_version(&told, source, list) else { return };
                         version
                     }
@@ -659,7 +658,7 @@ impl Host for Bridge {
             Deed::PageSeen { key, seen } => self.page_seen(key, seen),
             Deed::TrailPressed { .. } => {}
             Deed::HoverSeen { keys } => self.hovers_seen(&keys),
-            Deed::HoverPressed { key, action } => self.hover_pressed(&key, action),
+            Deed::HoverPressed { key, action } => self.hover_pressed(&key, action, cx),
             Deed::BannerPressed { plugin, id, action } => {
                 let at = At::new(&plugin, Point::Banner, &id);
                 let revision = self.legacy_press_revision(&at);

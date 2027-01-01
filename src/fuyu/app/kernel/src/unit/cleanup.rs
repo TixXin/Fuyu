@@ -53,7 +53,7 @@ impl Unit {
             }
         }
         self.queue
-            .retain(|queued| !matches!(queued, Queued::Raw(_) | Queued::LineExpired(_) | Queued::BannerNotice(_)));
+            .retain(|queued| !matches!(queued, Queued::Raw(_) | Queued::CheckedDrive(_) | Queued::LineExpired(_) | Queued::BannerNotice(_)));
         if let Some(copy) = copy {
             copy.stopped().await;
             self.shared.runner.wait_stopped(&self.id).await;

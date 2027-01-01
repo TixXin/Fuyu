@@ -22,6 +22,7 @@ pub mod facts;
 pub mod fade;
 pub mod form;
 pub mod glass;
+mod glint;
 pub mod grid;
 pub mod group_order;
 pub mod icon;
@@ -92,7 +93,7 @@ pub use paste_hold::hold_while_pasting;
 pub use shortcut::{Catch, Keys, cancel_latest_confirmation, catch as catch_keys, measuring, on_escape_after_confirmation};
 pub use smaller::smaller;
 pub use stage::{install, stage};
-pub use theme::{Dress, Ground, Look, Motion, Paint, Palette, PopupStack, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, glassy, has_open_popup, hex, legible, lively, openings, over, scope, unit, with_latin_letters};
+pub use theme::{Dress, Ground, Look, Motion, Paint, Palette, PopupStack, Radius, Scope, Size, Skin, Spec, Theme, Tone, contrast, glassy, has_open_popup, hex, legible, lively, on_theme, openings, over, scope, unit, with_latin_letters};
 pub use tween::Tween;
 pub use words::{Lang, Word};
 

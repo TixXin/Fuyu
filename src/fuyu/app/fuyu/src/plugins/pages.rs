@@ -69,6 +69,7 @@ impl Bridge {
             Msg::News(news) => self.news(news, island, window, cx),
             Msg::Told { ref at, ref event, .. } if page_act::handles(at, event) => {}
             Msg::Told { at, source, version, event } => self.heard(at, source, version, event, cx),
+            Msg::Slider(input) => self.receive_slider(input, cx),
             Msg::PageAct(input) => self.receive_page(input, cx),
             Msg::Pressed { at, source, origin, event } => self.page_pressed(at, source, origin, event),
             Msg::BannerBody(input) => { self.receive_body(input, island, window, cx); }
@@ -129,9 +130,10 @@ impl Bridge {
                     };
                     self.in_window(&at, window, cx, |window, cx| {
                         let escape = self.prepare_escape(&at, &tree, window, request.escaped, &owner);
+                        self.prepare_window_page(&at, &owner, cx);
                         self.install(&at, *tree, window, cx, |source| {
                             if at.surface.point == Point::Window {
-                                self.installed_page(&at, source, Some(owner), failed, None);
+                                self.record_page(&at, source, Some(owner), failed, None);
                             } else {
                                 self.refresh.borrow_mut().installed_rows(&at, source, (!failed).then_some(owner));
                             }
@@ -247,6 +249,7 @@ impl Bridge {
     }
 
     pub(super) fn heard(&self, at: At, source: EntityId, version: u64, event: Event, cx: &mut App) {
+        if super::live::drive::handles(&at, &event) { return; }
         if at.surface.point == Point::Banner && matches!(event, Event::Act(_) | Event::Press { .. }) {
             return;
         }

@@ -4,11 +4,13 @@ use app_kit::slider::{SlideId, SlidePhase};
 use app_render::DriveValue;
 use gpui::{App, EntityId};
 
+use super::drive::Stamp;
 use super::{At, Bindings, Bridge, Key, Owner, Point, Watcher};
 
 pub(super) struct Slide {
     pub(super) writer: Arc<str>,
     owner: Option<Owner>,
+    pub(super) stamp: Option<Stamp>,
 }
 
 pub(super) struct Input {
@@ -16,6 +18,7 @@ pub(super) struct Input {
     entity: EntityId,
     binding: u64,
     pub(super) owner: Option<Owner>,
+    pub(super) stamp: Option<Stamp>,
     order: u64,
     pub(super) writer: Arc<str>,
     slide: Option<SlideId>,
@@ -53,6 +56,10 @@ impl Pending {
         }
     }
 
+    pub(super) fn finish(&mut self, input: &Input) -> bool {
+        self.retain(|prior| !prior.belongs_to(&input.at, input.binding, &input.writer, input.slide))
+    }
+
     fn has_final(&self) -> bool {
         !self.finals.is_empty()
     }
@@ -83,6 +90,13 @@ impl Bridge {
     }
 
     pub(super) fn input(&self, at: &At, channel: &Key, writer: Arc<str>, change: DriveValue, final_value: bool, cx: &mut App) -> Option<Input> {
+        self.bound_input(at, channel, writer, (change, final_value), None, cx)
+    }
+
+    pub(super) fn bound_input(
+        &self, at: &At, channel: &Key, writer: Arc<str>, (change, final_value): (DriveValue, bool),
+        stamp: Option<Stamp>, cx: &mut App,
+    ) -> Option<Input> {
         let mut bindings = self.bindings.borrow_mut();
         let Bindings { channels, pending, clock, .. } = &mut *bindings;
         let source = channels.get_mut(channel)?;
@@ -102,11 +116,16 @@ impl Bridge {
         let mut owner = watcher.owner.clone();
         if let DriveValue::Slide(event) = change {
             let id = event.id;
+            if event.phase != SlidePhase::Start && let Some(now) = &stamp
+                && !watcher.slides.get(&id).and_then(|active| active.stamp.as_ref()).is_some_and(|start| start.same_writer(now))
+            {
+                return None;
+            }
             match event.phase {
                 SlidePhase::Start => {
                     if valid && event.start.is_finite() && self.accepts_input(at, channel, owner.as_ref()) {
                         watcher.slides.retain(|other, _| other.control != id.control || *other == id);
-                        watcher.slides.entry(id).or_insert(Slide { writer, owner });
+                        watcher.slides.entry(id).or_insert(Slide { writer, owner, stamp });
                     }
                     return None;
                 }
@@ -134,6 +153,7 @@ impl Bridge {
             entity: watcher.page.entity_id(),
             binding: watcher.binding,
             owner,
+            stamp,
             order: *clock,
             writer,
             slide,
@@ -177,8 +197,12 @@ impl Bridge {
         let mut bindings = self.bindings.borrow_mut();
         let Some(queue) = bindings.pending.get_mut(channel).filter(|queue| queue.id == id) else { return false };
         if !self.accepts_input(&input.at, channel, input.owner.as_ref()) { return false; }
+        if let Some(stamp) = &input.stamp {
+            if !stamp.current(self, &input.at) { return false; }
+        } else {
+            queue.moving.retain(|other| other.stamp.is_some() || other.order > input.order);
+        }
         queue.writing = true;
-        queue.moving.retain(|other| other.order > input.order);
         true
     }
 
@@ -231,7 +255,7 @@ impl Bridge {
                 drop(bindings);
                 if !succeeded {
                     cx.update(|cx| {
-                        if let Some(source) = bridge.bindings.borrow().channels.get(&channel) {
+                        if let Some(source) = bridge.bindings.borrow_mut().channels.get_mut(&channel) {
                             source.show(&channel.1, cx);
                         }
                     });

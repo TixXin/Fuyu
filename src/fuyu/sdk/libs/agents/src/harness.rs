@@ -68,6 +68,15 @@ pub struct Known {
     pub speed: u32,
 }
 
+/// What the agent keeps of a helper that runs under a conversation.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Helper {
+    /// What it was sent to do, in a few words; empty when not known.
+    pub title: String,
+    /// It has finished its work.
+    pub over: bool,
+}
+
 /// What differs from one agent to the next. [`Desk`](crate::Desk) does the rest.
 pub trait Harness: Default + 'static {
     /// The agent's name in `relay/v1` and in the manifest's `hooks`.
@@ -127,6 +136,14 @@ pub trait Harness: Default + 'static {
     fn called(fs: Arc<dyn Fs>, link: String) -> impl Future<Output = String> + Movable + 'static {
         drop((fs, link));
         std::future::ready(String::new())
+    }
+
+    /// What the agent keeps of the helper `id` under the conversation that `record` holds; `None` when
+    /// it keeps nothing. Asked for its name, and when its end may have been missed; `ended` says that
+    /// only the name is wanted.
+    fn helper(fs: Arc<dyn Fs>, record: String, id: String, ended: bool) -> impl Future<Output = Option<Helper>> + Movable + 'static {
+        drop((fs, record, id, ended));
+        std::future::ready(None)
     }
 
     /// What the hook prints for this answer, for an agent Fuyu does not know how to answer; its own

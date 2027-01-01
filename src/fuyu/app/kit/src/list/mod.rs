@@ -508,6 +508,16 @@ impl List {
             (None, false) => (None, None, hover),
         };
 
+        let fold = folds.then(|| {
+            let button = self.fold_button(&row.id, open, &name, theme, cx);
+            div().flex_none().h(theme.line_height(Size::S)).flex().items_center().child(button)
+        });
+        let (beside_words, at_end) = if row.keeps.is_some() { (fold, None) } else { (None, fold) };
+        let (beside_title, beside_extra) = if extra.is_some() { (None, beside_words) } else { (beside_words, None) };
+        let with_fold = |words: AnyElement, fold: Option<Div>| match fold {
+            Some(fold) => div().min_w_0().flex().items_center().gap(theme.space(Size::S)).child(div().min_w_0().child(words)).child(fold).into_any_element(),
+            None => words,
+        };
         let middle = div()
             .flex_1()
             .min_w_0()
@@ -516,10 +526,10 @@ impl List {
             .gap(unit(2.0))
             .child(match renaming.clone() {
                 Some(input) => input.into_any_element(),
-                None => Text::new("title", row.title.clone()).lines(1).into_any_element(),
+                None => with_fold(Text::new("title", row.title.clone()).lines(1).into_any_element(), beside_title),
             })
             .when(!meta.is_empty(), |made| made.child(div().min_w_0().flex().flex_wrap().items_center().gap(theme.space(Size::S)).sized(theme, Size::S).text_color(colors.dim).children(meta)))
-            .children(extra.map(|extra| div().min_w_0().child(extra)));
+            .children(extra.map(|extra| with_fold(div().min_w_0().child(extra).into_any_element(), beside_extra)));
         let rem = window.rem_size();
         let padding = theme.space(Size::M).to_pixels(rem);
         let vertical = self.spec.tallest.map_or(padding, |limit| {
@@ -555,18 +565,7 @@ impl List {
                 let digit = digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit));
                 made.child(across().flex_none().whitespace_nowrap().sized(theme, Size::S).text_color(colors.dim).child(beside).children(digit))
             })
-            .when(folds, |made| {
-                let this = cx.entity().downgrade();
-                let id = row.id.clone();
-                let word = if open { Word::Less } else { Word::More };
-                made.child(Button::icon_only("unfold", if open { "chevron-up" } else { "chevron-down" }, format!("{} {name}", word.text(theme.lang))).size(Size::Xs).expanded(open).on_press(move |window, cx| {
-                    let _ = this.update(cx, |this, cx| {
-                        if let Some(item) = this.clicked(&id, window, cx) {
-                            this.unfold_row(item, !open, cx);
-                        }
-                    });
-                }))
-            })
+            .children(at_end)
             .children(over_row);
         let made = div()
             .id(SharedString::from(format!("row-{}", row.id)))
@@ -756,7 +755,7 @@ impl Render for List {
             })
             .child(finish)
             .children(reveal)
-            .child(bar(&theme, &self.state))
+            .child(bar(&theme, &self.state, cx))
             .children(self.menu())
             .on_hover(cx.listener(|this, inside: &bool, _, cx| this.pointer(*inside, cx)))
             .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, cx| {

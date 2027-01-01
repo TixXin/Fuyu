@@ -10,12 +10,13 @@ use fuyu_api::Failure;
 use fuyu_contracts_island::WindowInfo;
 use gpui::{AnyElement, AnyWindowHandle, App, Entity, IntoElement, ParentElement, Styled, Window, div};
 
-use super::{Answer, At, Bridge, bounds, busy, edge, reconcile, unsupported, web};
+use super::{Answer, At, Bridge, bounds, busy, edge, native::{NativePage, Trouble}, reconcile, unsupported, web};
 
 #[derive(Clone)]
 pub(super) enum Native {
     Popup(Entity<Popup>),
     Strip(Entity<Strip>),
+    Page(Rc<NativePage>),
 }
 
 #[derive(Clone)]
@@ -28,7 +29,7 @@ impl Held {
     pub(super) fn popup(&self) -> Option<Entity<Popup>> {
         match &self.native {
             Native::Popup(popup) => Some(popup.clone()),
-            Native::Strip(_) => None,
+            Native::Strip(_) | Native::Page(_) => None,
         }
     }
 }
@@ -49,6 +50,7 @@ pub(super) struct Inside {
     pub(super) page: RefCell<Option<web::PageFile>>,
     pub(super) pane: RefCell<Option<Entity<web::WebPane>>>,
     pub(super) readers: RefCell<Option<web::Readers>>,
+    pub(super) trouble: Cell<Option<Trouble>>,
 }
 
 impl Inside {
@@ -84,11 +86,14 @@ impl Inside {
     }
 
     pub(super) fn seen(&self, bridge: &Bridge, own: Option<AnyWindowHandle>, cx: &mut App) {
-        let seen = own.is_some();
+        self.window.set(own);
+        self.shown(bridge, own.is_some(), cx);
+    }
+
+    pub(super) fn shown(&self, bridge: &Bridge, seen: bool, cx: &mut App) {
         if seen {
             self.opening.take();
         }
-        self.window.set(own);
         let changed = self.info.borrow().visible != seen;
         self.info.borrow_mut().visible = seen;
         if changed {
@@ -158,6 +163,9 @@ impl StripHost for Inside {
 
 impl PopupHost for Inside {
     fn content(&self, window: &mut Window, cx: &mut App) -> AnyElement {
+        if let Some(trouble) = self.trouble.get() {
+            return self.explain(trouble, cx);
+        }
         let page = self.page.borrow().clone();
         match page {
             Some(page) => self.web_content(&page, window, cx),
@@ -170,7 +178,7 @@ impl PopupHost for Inside {
     }
 
     fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App) {
-        let Some(bridge) = self.callback(cx) else { return };
+        let Some(bridge) = self.callback(cx).filter(|bridge| !bridge.runs_page(&self.at)) else { return };
         match deed {
             PopupDeed::Pinned(place) if self.stays != Stays::UntilClosed => bridge.put_down(&self.at, place, cx),
             PopupDeed::Pinned(_) => {}
@@ -193,7 +201,7 @@ impl PopupHost for Inside {
     }
 
     fn changed(&self, frame: Rect, through: bool, cx: &mut App) {
-        if !self.hidden.get() && let Some(bridge) = self.bridge() {
+        if !self.hidden.get() && let Some(bridge) = self.bridge().filter(|bridge| !bridge.runs_page(&self.at)) {
             self.frame(&bridge, frame, through, cx);
             if bridge.is_edge(&self.at, cx) {
                 bridge.measured(&self.at, (frame.width as u32, frame.height as u32), cx);
@@ -202,6 +210,8 @@ impl PopupHost for Inside {
     }
 
     fn failed(&self, cx: &mut App) {
-        self.fail(unsupported(), cx);
+        if self.bridge().is_some_and(|bridge| !bridge.runs_page(&self.at)) {
+            self.fail(unsupported(), cx);
+        }
     }
 }

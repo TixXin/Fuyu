@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use fuyu_contracts_agents::{
@@ -8,7 +7,7 @@ use fuyu_contracts_agents::{
     harness::{Answered, Harness},
     jump::{Landed, Terminals},
 };
-use fuyu_plugin::api::{BoxFuture, Caller};
+use fuyu_plugin::api::{BoxFuture, Caller, SmallMap};
 use fuyu_plugin::{Failure, Handle};
 use fuyu_libs_agents::Records;
 
@@ -20,11 +19,11 @@ use crate::{Act, jump, vouch};
 pub struct Mirror {
     pub known: Vec<Session>,
     pub choices: u64,
-    pub cards: BTreeMap<String, Vec<Approval>>,
-    pub waiting: BTreeMap<String, Waiting>,
-    pub decided: BTreeMap<String, Verdict>,
+    pub cards: SmallMap<String, Vec<Approval>>,
+    pub waiting: SmallMap<String, Waiting>,
+    pub decided: SmallMap<String, Verdict>,
     puts: u64,
-    newest: BTreeMap<String, u64>,
+    newest: SmallMap<String, u64>,
 }
 
 pub type Shared = Arc<Mutex<Mirror>>;

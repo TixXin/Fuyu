@@ -1155,6 +1155,10 @@ fn write_all(folder: &Path, names: &[&str]) {
 const WHAT_A_LONG_RUN_LEAVES: &[&str] = &[
     "bin/fuyu.exe",
     "bin/fuyu.old",
+    "runtime/.fuyu-node-active.json",
+    "runtime/.fuyu-page.lock",
+    "runtime/node-v26.15.1-win-x64/node.exe",
+    "runtime/fuyu-page-v0.1.0-win-x64/fuyu-page.exe",
     "bundled.json",
     "bundled.tmp",
     "moved.json",
@@ -1218,7 +1222,7 @@ fn everything_a_long_run_leaves_goes_and_is_written_down_first() {
 #[test]
 fn everything_a_long_run_leaves_is_backed_up_or_left_out_on_purpose() {
     let left_out = |name: &str| {
-        let tops = ["backups/", "bin/", "logs/", "pictures/", "crashes.", "moved.", "moving.", "relay.", "relay-pending.", ".fuyu-"];
+        let tops = ["backups/", "bin/", "runtime/", "logs/", "pictures/", "crashes.", "moved.", "moving.", "relay.", "relay-pending.", ".fuyu-"];
         let inside = ["undo.", "plugin-secrets.", "blobs/", "trash/", "logs/", "data/native-osd-state."];
         let is_inside = name.strip_prefix("engine/").is_some_and(|name| inside.iter().any(|start| name.starts_with(start)));
         is_inside || tops.iter().any(|start| name.starts_with(start))
@@ -1243,6 +1247,7 @@ fn files_of_the_user_in_a_folder_they_chose_stay() {
         "engine/src/main.rs",
         "logs/other.log",
         "bin/tool.exe",
+        "runtime/mine/tool.exe",
         "sounds/mine.wav",
         "sounds/start.wav",
         "pictures/cat.png",

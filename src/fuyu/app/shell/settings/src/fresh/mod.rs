@@ -29,6 +29,7 @@ mod navigate;
 mod notices;
 mod open_apps;
 mod place;
+mod page_card;
 mod pages;
 mod panels;
 mod places;
@@ -132,6 +133,7 @@ pub struct FreshSettings {
     topics: topics::Topics,
     market: market::Market,
     node: toolbar::NodePanel,
+    page: page_card::PagePanel,
     helping: trouble::Helping,
     safe: backup::Safe,
     workshop: developer::Workshop,
@@ -294,6 +296,7 @@ impl FreshSettings {
             topics: topics::Topics::default(),
             market: market::Market::new(&kept, Theme::of(cx).lang, window, cx),
             node: toolbar::NodePanel::default(),
+            page: page_card::PagePanel::default(),
             helping: trouble::Helping::default(),
             safe: backup::Safe::default(),
             workshop: developer::Workshop::default(),

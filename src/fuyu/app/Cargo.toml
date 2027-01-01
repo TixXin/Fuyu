@@ -27,7 +27,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 license = "AGPL-3.0-only"
 repository = "https://github.com/TixXin/fuyu"
@@ -159,6 +159,15 @@ debug = "line-tables-only"
 debug = false
 
 [profile.dev.package.wasmi]
+opt-level = 3
+
+[profile.dev.package.wasmi_core]
+opt-level = 3
+
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+
+[profile.dev.package.wasmi_collections]
 opt-level = 3
 
 [profile.dev.package.app-shell-native]

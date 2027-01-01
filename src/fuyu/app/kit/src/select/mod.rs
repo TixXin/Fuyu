@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{AccessibleAction, App, AppContext, Bounds, Entity, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Enter, Escape, Input as Editor, InputEvent, InputState, MoveDown, MoveUp};
 
-use crate::{reach::Reached, control::{Cut, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Options, notify_later, options, popup, room, watch_bounds}, shortcut::{PICKING, TYPING}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
+use crate::{reach::Reached, control::{Choose, Cut, Edged, FADED, Opt, Ring, by_keyboard, plain_key, ring_width, step_index}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Drawn, Options, mirror, notify_later, options, popup_in, room, watch_bounds}, shortcut::{PICKING, TYPING}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, unit}, words::Word};
 
 pub use session::Selection;
 use session::{Listener, Session, Tracking};
@@ -243,6 +243,17 @@ impl Hand {
     }
 }
 
+fn image(state: &Entity<Opened>, shown: &Rc<Vec<Opt>>, picked: &SharedString, tallest: Pixels) -> Drawn {
+    let (state, shown, picked, echo) = (state.downgrade(), Rc::clone(shown), picked.clone(), ScrollHandle::new());
+    Rc::new(move |_, cx| {
+        let Some(state) = state.upgrade() else { return div().into_any_element() };
+        let state = state.read(cx);
+        echo.set_offset(state.scroll.offset());
+        let nothing = || -> Choose<usize> { Rc::new(|_, _, _| {}) };
+        options(&Theme::of(cx), Options { shown: shown.to_vec(), picked: picked.clone(), at: state.at.min(shown.len() - 1), scroll: echo.clone(), tallest, on_pick: nothing(), on_point: nothing() })
+    })
+}
+
 impl RenderOnce for Select {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = Theme::of(cx);
@@ -304,10 +315,12 @@ impl RenderOnce for Select {
                     .child(Icon::new("search").size(Size::S).paint(crate::Tone::Dim))
                     .child(div().flex_1().min_w_0().pasted_in_turn().child(Editor::new(search)))
             });
+            let tallest = room(target, window, cx) - if search.is_some() { theme.control_height(Size::L).to_pixels(window.rem_size()) } else { gpui::px(0.0) };
             let body = if shown.is_empty() {
                 Empty::new("none", EmptyKind::NoMatch, "").into_any_element()
             } else {
                 let pick = hand.clone();
+                let scroll = scroll.clone();
                 let (choose, point) = (current.clone(), current.clone());
                 options(
                     &theme,
@@ -316,7 +329,7 @@ impl RenderOnce for Select {
                         picked: self.value.clone(),
                         at: at.min(shown.len() - 1),
                         scroll,
-                        tallest: room(target, window, cx) - if search.is_some() { theme.control_height(Size::L).to_pixels(window.rem_size()) } else { gpui::px(0.0) },
+                        tallest,
                         on_pick: Rc::new(move |at, window, cx| {
                             if choose() { pick.pick(at, window, cx); }
                         }),
@@ -326,7 +339,8 @@ impl RenderOnce for Select {
                     },
                 )
             };
-            popup(
+            let mirror = if search.is_some() || shown.is_empty() { None } else { mirror(&theme, &state, image(&state, &shown, &self.value, tallest), window, cx) };
+            popup_in(
                 &theme,
                 target,
                 360.0,
@@ -335,6 +349,7 @@ impl RenderOnce for Select {
                         out.close(window, cx);
                     }
                 }),
+                mirror,
                 window,
                 cx,
             )

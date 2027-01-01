@@ -93,3 +93,30 @@ fn an_oversized_popup_fits_inside_a_narrow_stage(cx: &mut TestAppContext) {
         assert!(bounds.top().0 >= 0.0 && bounds.bottom().0 <= 90.0 * scale && bounds.size.height.0 > 0.0, "{bounds:?}");
     });
 }
+
+#[gpui::test]
+fn a_popup_over_glass_hides_what_is_written_under_it(cx: &mut TestAppContext) {
+    for glass in [false, true] {
+        let cx = show(cx, move |_, cx| {
+            let target = Bounds::new(gpui::point(px(30.0), px(10.0)), size(px(60.0), px(20.0)));
+            crate::theme::scope(crate::Theme::of(cx), Popped(target)).glass(glass)
+        });
+        cx.redraw();
+        cx.update(|window, cx| {
+            let colors = crate::Theme::of(cx).colors;
+            let covered = window.painted_quads().into_iter().any(|quad| quad.background == colors.popup.into());
+            assert!(covered, "{glass}");
+            let framed = window.painted_quads().into_iter().any(|quad| quad.border_color == colors.line_strong);
+            assert_eq!(framed, !glass, "{glass}");
+        });
+    }
+}
+
+#[derive(gpui::IntoElement)]
+struct Popped(Bounds<gpui::Pixels>);
+
+impl gpui::RenderOnce for Popped {
+    fn render(self, window: &mut gpui::Window, cx: &mut gpui::App) -> impl gpui::IntoElement {
+        div().child(super::popup(&crate::Theme::of(cx), self.0, 200.0, div().h(px(40.0)), window, cx))
+    }
+}

@@ -4,7 +4,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::{Ears, Launch, Msg, Package, Phase, Refusal, Status, Unit};
 use crate::{
-    Runner, Running, Why,
+    InstallError, Runner, Running, Why,
     copy::Run,
     lock,
     shared::{Book, Shared},
@@ -59,6 +59,23 @@ fn check(
 }
 
 impl Unit {
+    pub(super) async fn process_lost(&mut self, running: bool) {
+        if self.give_up_trial(InstallError::Failed("its process went away".into())).await {
+            return;
+        }
+        self.crashed = true;
+        self.recovering_loss = true;
+        if matches!(self.phase, Phase::Launching | Phase::Starting { .. }) {
+            self.end_run(true).await;
+            if self.finish_pending_rest() || !self.may_resume() {
+                return;
+            }
+            return self.launch_later("its process went away before it was up".into());
+        }
+        self.log("its process went away; starting it again");
+        self.again(None, running).await;
+    }
+
     pub(super) fn finish_pending_rest(&mut self) -> bool {
         let closing = self.is_closing();
         if !closing && self.rest.is_none() {
@@ -75,7 +92,7 @@ impl Unit {
     }
 
     pub(super) fn recovery(&self) -> Option<Arc<Shared>> {
-        let retrying = matches!(self.phase, Phase::Pausing { .. } | Phase::Launching);
+        let retrying = self.recovering_loss || matches!(self.phase, Phase::Pausing { .. } | Phase::Launching);
         (self.crashed && self.trial.is_none() && (retrying || !self.faults.is_empty()))
             .then(|| Arc::clone(&self.shared))
     }

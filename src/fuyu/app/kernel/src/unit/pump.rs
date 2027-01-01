@@ -324,6 +324,7 @@ impl Unit {
         let (mut expiries, mut notices) = (Vec::new(), Vec::new());
         let (mut actions, mut bodies, mut pages) = (Vec::new(), Vec::new(), Vec::new());
         let mut escapes = Vec::new();
+        let mut drives = Vec::new();
         let mut options = Vec::new();
         let mut size = 0;
         let mut turn = Turn { events: Vec::new() };
@@ -338,7 +339,7 @@ impl Unit {
                 kept.push_back(queued);
                 break;
             }
-            if !open && matches!(queued, Queued::LineExpired(_)) { continue; }
+            if !open && matches!(queued, Queued::LineExpired(_) | Queued::CheckedDrive(_)) { continue; }
             if !open && !matches!(queued, Queued::Raw(_) | Queued::BannerNotice(_)) {
                 kept.push_back(queued);
                 continue;
@@ -441,7 +442,9 @@ impl Unit {
                 });
                 break;
             }
-            if let Some((_, Queued::LineExpired(expiry))) = request {
+            if let Some((_, Queued::CheckedDrive(input))) = request {
+                drives.push((texts.len(), input));
+            } else if let Some((_, Queued::LineExpired(expiry))) = request {
                 expiries.push((texts.len(), expiry));
             } else if let Some((_, Queued::BannerNotice(notice))) = request {
                 notices.push((texts.len(), notice));
@@ -472,13 +475,21 @@ impl Unit {
         let pages_removed = self.commit_pages(&mut texts, pages);
         let notices_removed = self.recheck_banner_notices(&mut texts, notices);
         let escapes_removed = self.commit_escapes(&mut texts, escapes);
-        if options.is_empty() {
+        let mut filtered = removed || bodies_removed || pages_removed || notices_removed || escapes_removed;
+        if options.is_empty() && drives.is_empty() {
             self.recheck_lines(&mut texts, expiries);
-            if removed || bodies_removed || pages_removed || notices_removed || escapes_removed { texts.retain(|text| !text.is_empty()); }
         } else {
             for (index, expiry) in expiries {
-                if !self.owns_line(&expiry) { texts[index].clear(); }
+                if !self.owns_line(&expiry) {
+                    texts[index].clear();
+                    filtered = true;
+                }
             }
+            filtered |= self.recheck_drives(&mut texts, drives);
+        }
+        if filtered && options.is_empty() {
+            texts.retain(|text| !text.is_empty());
+            if texts.is_empty() && !self.queue.is_empty() { let _ = self.tx.send(super::Msg::Nudge); }
         }
         self.deliver_batch(copy, turn, texts, options);
         self.open_settings_actions(views);
@@ -579,6 +590,8 @@ impl Queued {
             Self::LineExpired(expiry) if unit.owns_line(expiry) => expiry.message(),
             Self::LineExpired(_) => return Ok(None),
             Self::BannerNotice(notice) => notice.message(),
+            Self::CheckedDrive(input) if unit.owns_drive(input) => input.message(),
+            Self::CheckedDrive(_) => return Ok(None),
             Self::Call(incoming) => {
                 if incoming.reply.is_closed() {
                     return Ok(None);

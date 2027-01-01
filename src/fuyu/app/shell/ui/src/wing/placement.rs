@@ -8,7 +8,7 @@ use app_shell_core::{
 use app_shell_native::{Fullscreen, Outline, Panel, Reason};
 use gpui::{AnyWindowHandle, Context};
 
-use super::{Ground, Pane, SideWing, Which, window::pixels};
+use super::{Ground, Loan, Pane, SideWing, Which, window::pixels};
 use crate::desktop::recovery::deliver;
 
 #[derive(Clone, PartialEq)]
@@ -190,7 +190,6 @@ impl SideWing {
         }
         if !self.visible() {
             self.reset_frame();
-            self.wants_keyboard = false;
             self.view.forget_pointer();
             self.grab = None;
         }
@@ -305,7 +304,11 @@ impl SideWing {
 
     fn send(&mut self, which: Which, work: Placement, panel: &Panel, cx: &mut Context<Self>) {
         if which == Which::Drawer {
-            self.loan = None;
+            let keep_touch = matches!(self.loan.as_deref(), Some(Loan::Touch))
+                && matches!(&work, Placement::Show(at, _) if panel.inside() == pixels(*at));
+            if !keep_touch {
+                self.loan = None;
+            }
         }
         let pane = self.pane_mut(which);
         let Some(window) = pane.window() else { return };

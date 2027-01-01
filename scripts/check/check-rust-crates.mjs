@@ -15,6 +15,8 @@ const UNSAFE_ALLOWED = /\/(?:win|mac|tests)(?:\.rs$|\/)/;
 const UNSAFE_LEFT = ["app/fuyu/src/goodbye.rs", "app/system/input/src/wheel.rs", "app/system/net/src/sockets.rs"];
 const NODE_KIT = `${NEXT_DIR}/sdk/node/scripts/generate.mjs`;
 const REQUIRED_METADATA = ["id", "title", "summary", "icon", "categories"];
+const PAGE_PROGRAM = { manifest: `${NEXT_DIR}/page/Cargo.toml`, talk: `${NEXT_DIR}/page/src/talk.rs`, contract: `${NEXT_DIR}/sdk/api/src/page.rs` };
+export const NSH_OF_PROTOCOL = { 1: "0.12.0" };
 export const WASM_LIMIT = 1024 * 1024;
 export const SMALL_WASM_LIMIT = 600 * 1024;
 export const BIG_PLUGINS = ["actions", "agent-antigravity", "agent-claude", "agent-codex", "agent-copilot", "agent-cost", "agent-cursor", "agent-droid", "agent-grok", "agent-kimi", "agent-notices", "agent-opencode", "agent-qoder", "agent-usage", "agents", "ai-services", "backup", "calculator", "calendar", "clipboard-history", "countdown", "file-search", "file-shelf", "launcher", "local-api", "lyrics", "mail", "messages", "mobile-bridge", "music", "notes", "pins", "screenshot", "search", "snippets", "stock", "sync", "terminals", "todos", "translation"];
@@ -184,6 +186,16 @@ export function nodeKitProblems(root) {
   return [`${NODE_KIT}: ${why}。契约改了，Node 开发包要跟着重新生成：node ${NODE_KIT}`];
 }
 
+export function pageNshProblem({ manifest, talk, contract }) {
+  const tables = [manifest, ...Object.values(manifest.target ?? {})].flatMap((part) => Object.entries(part.dependencies ?? {}));
+  const locked = [...new Set(tables.filter(([name]) => name.startsWith("nsh-")).map(([, wanted]) => wanted.version ?? wanted))];
+  const told = /const PAGE_NSH: &str = "([^"]+)"/.exec(contract)?.[1];
+  const protocol = /PROTOCOL: u32 = (\d+);/.exec(talk)?.[1];
+  if (locked.length !== 1 || locked[0] !== `=${told}`) return `${PAGE_PROGRAM.manifest}: 锁的 NSH 是 ${locked.join("、")}，${PAGE_PROGRAM.contract} 的 PAGE_NSH 是 ${told}，两处要一样`;
+  if (NSH_OF_PROTOCOL[protocol] !== told) return `${PAGE_PROGRAM.talk}: 换了 NSH 要给 PROTOCOL 加一，再在 NSH_OF_PROTOCOL 里添一行：不加的话，旧小程序会拿去开新页面`;
+  return null;
+}
+
 export function checkCrates(root) {
   const [desktop, next, app] = RUST_WORKSPACES;
   const top = readManifest(root, next.manifest);
@@ -202,6 +214,9 @@ export function checkCrates(root) {
   }
   for (const found of plugins) problems.push(...pluginProblems(root, found));
   problems.push(...nodeKitProblems(root));
+  const page = readManifest(root, PAGE_PROGRAM.manifest);
+  const nsh = page && pageNshProblem({ manifest: page, talk: readFileSync(join(root, PAGE_PROGRAM.talk), "utf8"), contract: readFileSync(join(root, PAGE_PROGRAM.contract), "utf8") });
+  if (nsh) problems.push(nsh);
   return { checked: packages.length, problems };
 }
 

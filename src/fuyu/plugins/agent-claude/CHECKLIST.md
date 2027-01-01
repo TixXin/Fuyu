@@ -41,6 +41,12 @@
 - [x] 记下会话在哪跑（钩子上面的进程链和几个环境变量）、本轮开始时间和最后一句话
 - [x] Claude 桌面版开的会话按 `cliSessionId` 查出它的链接与 `spawnedFrom` 父会话（桌面版可能挪过数据目录：`a_session_of_the_desktop_app_gets_its_link`、`a_spawned_desktop_session_reports_its_parent_session_id`）
 - [x] Orca 里没有卡、又等了超过一小时的会话标 `stale`，不再算在跑
+- [x] 在跑的会话 10 分钟没有动静标 `stale`；自己等后台（`⋯`）的、子代理还在动的不标。子代理一小时没有动静算结束
+- [x] 漏了结束通知的子代理照 `subagents/` 里的文件改成结束，名字取 `*.meta.json` 的 `description`
+- [x] 一轮的摘要先用代理收尾时自己写的（`wrap_up` 的问题或小结），没有才取回复里的一句
+- [x] 等用户批准或回答时，问题本身不被「needs your permission」盖掉
+- [x] 只有时间往前走的变化 5 秒内最多报一次，状态变化马上报
+- [x] 漏了开始通知的那一轮从发现时算起，读到会话文件后改成真正的开始时间
 - [x] 归档、置顶、已读（在「AI 会话」插件里做）
 - [ ] 回复标记的开关和写入；没有标记时看回复像不像在问
 - [x] 审批、提问的提醒开关分开（在 `agent-notices` 里，有测试）

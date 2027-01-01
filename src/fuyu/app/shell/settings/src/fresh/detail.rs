@@ -19,7 +19,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div,
 };
 
-use super::{FreshSettings, abilities, body::headed, market::web_note, pages, plugin_trail, plugins::{switch::Switch, views::{Category, say}}};
+use super::{FreshSettings, abilities, body::headed, market::{native_note, web_note}, pages, plugin_trail, plugins::{switch::Switch, views::{Category, say}}};
 use crate::{Card, Good, Moved, Word, card_state::{did, state}, spec::said};
 
 pub(super) use target::Target;
@@ -312,6 +312,8 @@ impl FreshSettings {
                 .children(Self::plugin_off(card, theme))
                 .children((card.web_window && card.web_page.is_none() && shown.good.is_none_or(|good| good.web_window.is_none()))
                     .then(|| web_note(None, lang)))
+                .children((card.has_native_page && card.native_page.is_none() && shown.good.is_none_or(|good| good.native_page.is_none()))
+                    .then(|| native_note(None, lang)))
                 .children(self.plugin_look(card, theme, cx))
         });
         let market = shown.good.map(|good| {
@@ -413,6 +415,7 @@ mod tests {
             needs: Vec::new(),
             part_of: None,
             web_window: None,
+            native_page: None,
             installed: Some("1.0.0".into()),
             can_update: true,
             moved: None,

@@ -1,4 +1,5 @@
-import { nodeReference, serviceReference } from "./next-reference.mjs";
+import { nodesReference } from "./next-nodes.mjs";
+import { serviceReference } from "./next-reference.mjs";
 
 const RUST = "src/fuyu/sdk/GUIDE.md";
 const NODE = "src/fuyu/sdk/node/GUIDE.md";
@@ -21,6 +22,8 @@ const own = (file) => [{ from: `${OWN}${file}`, mixed: file === "dialog.md" }];
 
 const DEPENDENCIES = "服务和它的类型放在单独的包里，用到哪个加哪个。用 `fuyu plugin new` 直接建的项目从 GitHub 取，和 `fuyu-plugin` 写法一样：\n\n```toml\n[dependencies]\nfuyu-system-base = { git = \"https://github.com/TixXin/fuyu\" }\n```\n\n下文写 `path = \"<sdk>/…\"` 的地方，是给用本地源码的人看的。每个服务在哪个包，见[接口参考](/docs/next/rust/ref-fuyu/)。";
 
+const ENGLISH = ["A normal window can", "`hide_from_capture` keeps"];
+
 const REFERENCE = [
   ["ref-fuyu", "fuyu", "浮屿的服务", "岛、窗口、命令、设置、插件之间互相调用"],
   ["ref-agents", "agents", "AI 和翻译的服务", "看和控制 AI 会话，提问，翻译"],
@@ -41,13 +44,16 @@ const shared = [
   { slug: "services", group: "basics", rename: { "两种插件能用什么": "怎么调用" }, title: "调用服务", summary: "读文件、联网、发通知都是调服务。也讲怎么订阅变化，怎么给别的插件提供服务。", parts: { rust: [{ text: DEPENDENCIES }, { from: RUST, at: "系统服务和插件间调用", drop: ["下表按当前源码核对", "| 服务 | Rust 插件", "| `pointer-monitor/v1` | 支持", "Node 用 `cx.service(CommandsV1)"] }], node: [{ from: NODE, at: "调用和订阅" }] } },
   { slug: "text", group: "basics", title: "中英文文案", summary: "界面上的字放哪、怎么取、数字怎么填进去。", parts: { rust: [{ from: RUST, at: "文案" }], node: own("text-node.md") } },
 
+  { slug: "ui-ways", group: "ui", title: "画界面的四种办法", summary: "填内容、组件、原生页面、网页窗口：各自谁来画、能放哪、占多少内存，怎么选。", parts: { rust: own("drawing.md"), node: own("drawing.md") } },
   { slug: "places", group: "ui", title: "把内容放在哪", summary: "岛页、收起条、横幅、浮条、托盘、侧边翼：每个位置能放什么、最多几个。", parts: { rust: [{ from: RUST, at: "放在哪：页、收起条、横幅、首页组件" }], node: [...own("places-node.md"), ...node("投递和回执", "侧翼快捷按钮", "收起条正中和引导步骤")] } },
-  { slug: "view", group: "ui", title: "排版、文字和按钮", summary: "最常用的界面节点：横竖排、文字、图标、按钮、菜单、弹层、进度。", parts: { rust: [{ from: RUST, at: "界面节点" }] } },
-  { slug: "view-input", group: "ui", title: "输入、表单和列表", summary: "输入框、开关、下拉、表单、长列表、表格、时间线和月历。", parts: { rust: rust("输入和选择", "表单", "列表", "表格", "时间线", "月历") } },
-  { slug: "view-media", group: "ui", title: "图片、代码、对话和图表", summary: "图片、二维码、代码和改动、Markdown、对话、画布、图表、歌词。", parts: { rust: rust("图片", "网址图片和二维码", "雪碧图", "看图框", "代码、改动、Markdown", "对话", "画布", "图表", "波形", "带时间的文字", "缩小预览") } },
-  { slug: "view", group: "ui", title: "界面节点一览", summary: "`view` 上的每个构造方法收哪些字段。", parts: { node: [{ text: nodeReference }] } },
+  { slug: "view", group: "ui", title: "排版、文字和按钮", summary: "最常用的组件：横竖排、文字、图标、按钮、菜单和弹层。", parts: { rust: [{ from: RUST, at: "界面节点" }], node: own("view-node.md") } },
+  { slug: "view-input", group: "ui", title: "输入、表单和列表", summary: "输入框、开关、下拉、表单、长列表、表格、时间线和月历。", parts: { rust: rust("输入和选择", "表单", "列表", "表格", "时间线", "月历"), node: own("view-input-node.md") } },
+  { slug: "view-media", group: "ui", title: "图片、图表和画布", summary: "图片、二维码、代码、Markdown、对话、图表、歌词，还有按坐标画的画布。", parts: { rust: rust("图片", "网址图片和二维码", "雪碧图", "看图框", "代码、改动、Markdown", "对话", "画布", "图表", "波形", "带时间的文字", "缩小预览"), node: own("view-media-node.md") } },
+  { slug: "style", group: "ui", title: "自己的颜色和动效", summary: "换颜色、铺渐变底、整页配色，进场、离场和呼吸。", parts: { rust: rust("自己的颜色", "整块的底和整页配色", "进场、离场和呼吸"), node: own("style-node.md") } },
   { slug: "widgets", group: "ui", title: "首页和桌面组件", summary: "用户能摆在首页和桌面上的小卡片，每张可以单独设置。", parts: { rust: [{ from: RUST, at: "首页组件" }], node: node("桌面组件整张收文件", "插件自己把组件放上桌面、拿下来", "每张组件卡单独设置") } },
-  { slug: "windows", group: "ui", title: "自己的窗口", summary: "开独立窗口、小窗和菜单栏弹窗，控制能不能被截屏。", parts: { rust: [{ from: RUST, at: "自己的窗口" }], node: [{ from: NODE, at: "自己的窗口" }] } },
+  { slug: "windows", group: "ui", title: "自己的窗口", summary: "五种窗口怎么选、怎么开、怎么改，哪些时候开不了。", rename: { "窗口种类和平台": "尺寸、位置和平台差别" }, parts: { rust: [...own("windows.md"), { from: RUST, at: "自己的窗口", intro: true, drop: ["用 `FUYU plugin docs island` 查", "把下面的字段", "```toml"] }, ...rust("一份声明开两扇窗", "只改第二扇窗", "后台开不抢焦点的小窗", "窗口种类和平台", "什么时候算生效", "点 Mac 菜单栏项目打开弹窗"), { from: RUST, at: "不让截屏、录屏和投屏拍到", heading: true, drop: ENGLISH }], node: [...own("windows.md"), { text: "## 一份声明开两扇窗" }, { from: NODE, at: "自己的窗口" }] } },
+  { slug: "web-page", group: "ui", title: "用网页画窗口", summary: "一扇窗口直接显示包里的 HTML：怎么写清单、怎么和插件说话、有哪些限制。", parts: { rust: [{ from: RUST, at: "用自己的网页画窗口", drop: ENGLISH }], node: [{ from: NODE, at: "用自己的网页画窗口" }] } },
+  { slug: "native-page", group: "ui", title: "用原生页面画窗口（试用）", summary: "用 TSX 写页面，由系统控件画，内存约是网页的一半。", parts: { rust: [{ from: RUST, at: "用原生页面画窗口", drop: ENGLISH }], node: [{ from: NODE, at: "用原生页面画窗口" }] } },
   { slug: "settings", group: "ui", title: "插件设置", summary: "在清单里写设置项，浮屿自动画出设置页。需要时再自己画一块。", parts: { rust: [{ from: RUST, at: "设置" }, { from: RUST, at: "自画设置块", heading: true, drop: ["[离屏示例]"] }], node: [...own("settings-node.md"), ...node("插件改自己的设置", "自画设置块")] } },
 
   { slug: "commands", group: "system", title: "命令和快捷键", summary: "登记命令和全局快捷键，拿选中的文字，接链接和文件，把内容递给别的插件。", parts: { rust: [{ from: RUST, at: "命令和快捷键" }], node: own("commands-node.md") } },
@@ -66,6 +72,7 @@ const shared = [
 
   { slug: "publish", group: "publish", title: "打包和发布", summary: "打出安装包，签名，以及市场会检查什么。", parts: { rust: own("publish.md"), node: own("publish.md") } },
   { slug: "from-v3", group: "publish", title: "从 Fuyu 的插件搬过来", summary: "把 Tauri 版的第 3 版插件改写成 Fuyu Next 插件。", parts: { rust: own("from-v3.md"), node: own("from-v3.md") } },
+  { slug: "ref-view", group: "reference", title: "界面组件", summary: "全部 36 种组件，加上收起条、横幅这些内容：怎么写，有哪些字段。", parts: { rust: [{ text: () => nodesReference("rust") }], node: [{ text: () => nodesReference("node") }] } },
   ...REFERENCE.map(([slug, group, title, summary]) => ({ slug, group: "reference", title, summary, parts: { rust: [{ text: () => serviceReference("rust", group) }], node: [{ text: () => serviceReference("node", group) }] } })),
   { slug: "runtime", group: "reference", title: "运行时接口", summary: "只有自己写宿主或调试开发包时才用得到。", parts: { node: [{ from: NODE, at: "SDK 的宿主接口" }] } },
 ];

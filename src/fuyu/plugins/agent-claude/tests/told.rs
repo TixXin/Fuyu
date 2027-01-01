@@ -32,11 +32,11 @@ fn a_message_of_another_session_names_nothing_and_the_record_gives_the_name() {
 }
 
 #[test]
-fn an_answer_that_asks_is_told_by_its_question_and_another_by_its_first_line() {
+fn an_answer_that_asks_is_told_by_its_question_and_another_by_its_summary() {
     for (reply, said, asks) in [
         ("## 做完了 **两件**事\n\n细节\n\n要现在发吗？\n\n↩", "要现在发吗？", true),
-        ("## 做完了 **两件**事\n\n细节\n\n✓", "做完了 两件事", false),
-        ("↩", "↩", true),
+        ("## 做完了 **两件**事\n\n细节\n\n✓", "好了", false),
+        ("↩", "好了", true),
     ] {
         let mut world = World::new(None);
         world.says("UserPromptSubmit", json!({ "prompt": "看一下" }));

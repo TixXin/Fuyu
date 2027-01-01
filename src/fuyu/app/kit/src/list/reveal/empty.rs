@@ -76,6 +76,6 @@ impl List {
         whole.track_focus(&self.handle.clone().tab_stop(false))
             .child(div().id("empty-body").w_full().max_h(most).overflow_y_scroll().track_scroll(&scroll).child(empty))
             .child(watch.absolute().size_0())
-            .child(bar(theme, &scroll))
+            .child(bar(theme, &scroll, cx))
     }
 }

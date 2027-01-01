@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use fuyu_api::{Manifest, PluginRuntime};
 use serde_json::Value;
 
-use crate::{Failed, manifest_of, problems, to_toml};
+use crate::{Failed, manifest_of, native_page, problems, to_toml};
 
 mod used;
 
@@ -130,17 +130,18 @@ pub(crate) fn attempt(options: &Options, mut said: Option<&mut String>) -> Resul
     let manifest_path = options.dir.join("Cargo.toml");
     let (package, default_target, optimize) = described(&manifest_path)?;
     let name = package["name"].as_str().unwrap_or_default().to_owned();
-    let manifest = manifest_of(&package)?;
+    let mut manifest = manifest_of(&package)?;
     let found = problems(&manifest, &options.dir);
     if !found.is_empty() {
         return Err(Failed(found.join("\n")));
     }
+    let page = native_page::make(&options.dir, &mut manifest)?;
 
     let target_dir = options.target_dir.clone().unwrap_or(default_target);
     let folder = options.out.clone().unwrap_or_else(|| target_dir.join("fuyu").join(&name));
     let runtime = manifest.runtime;
     if runtime == PluginRuntime::Node {
-        fill(&folder, &options.dir, None, &manifest)?;
+        fill(&folder, &options.dir, None, &manifest, page.as_ref())?;
         return Ok(Built { folder, runtime, wasm_bytes: 0 });
     }
     let mut command = cargo();
@@ -179,17 +180,16 @@ pub(crate) fn attempt(options: &Options, mut said: Option<&mut String>) -> Resul
     } else {
         wasm
     };
-    let mut manifest = manifest;
     for name in used::services(&std::fs::read(&artifact)?) {
         if !manifest.uses.contains(&name) && !manifest.provides.contains(&name) {
             manifest.uses.push(name);
         }
     }
-    fill(&folder, &options.dir, Some(&artifact), &manifest)?;
+    fill(&folder, &options.dir, Some(&artifact), &manifest, page.as_ref())?;
     Ok(Built { runtime, wasm_bytes: std::fs::metadata(folder.join("plugin.wasm"))?.len(), folder })
 }
 
-fn fill(folder: &Path, source: &Path, wasm: Option<&Path>, manifest: &Manifest) -> Result<(), Failed> {
+fn fill(folder: &Path, source: &Path, wasm: Option<&Path>, manifest: &Manifest, page: Option<&tempfile::TempDir>) -> Result<(), Failed> {
     let written = to_toml(manifest)?;
     std::fs::create_dir_all(folder)?;
     let output = folder.canonicalize()?;
@@ -217,6 +217,7 @@ fn fill(folder: &Path, source: &Path, wasm: Option<&Path>, manifest: &Manifest) 
         std::fs::remove_dir_all(&assets)?;
     }
     copy_tree(&source.join("assets"), &assets)?;
+    native_page::place(page, &assets)?;
     for name in SHIPPED {
         let from = source.join(name);
         if from.is_file() {

@@ -1,12 +1,15 @@
+mod measure;
+
 use std::{cell::Cell, rc::Rc};
 
 use app_kit::{Lang, Size, Theme, button::Button, measuring, popover::Popover, unit};
 use app_shell_core::pages::layout::{Dock, Sides};
 use gpui::{
-    AnyElement, App, AvailableSpace, Context, InteractiveElement, IntoElement, ParentElement, Pixels,
-    SharedString, Styled, Window, canvas, div, point, prelude::FluentBuilder, px, size,
+    AnyElement, AnyWindowHandle, App, AvailableSpace, Context, InteractiveElement, IntoElement,
+    ParentElement, Pixels, SharedString, Styled, Window, canvas, div, point, prelude::FluentBuilder, px, size,
 };
 
+use self::measure::Menu;
 use super::Island;
 use crate::{
     host::{HeaderEntry, Host},
@@ -22,6 +25,8 @@ type Widths = [Option<f32>; MOST];
 #[derive(Clone, PartialEq)]
 struct Metrics {
     page: Option<SharedString>,
+    window: Option<AnyWindowHandle>,
+    density: f32,
     rem: Pixels,
     scale: f32,
     font: f32,
@@ -34,7 +39,8 @@ pub(super) struct Headers {
     seen: Vec<SharedString>,
     metrics: Option<Metrics>,
     widths: Widths,
-    expanded: bool,
+    menu: Option<Rc<Menu>>,
+    generation: u64,
 }
 
 struct Plan {
@@ -63,7 +69,15 @@ impl Island {
     fn reset_headers(&mut self) {
         self.headers.metrics = None;
         self.headers.widths = [None; MOST];
-        self.headers.expanded = false;
+        self.headers.menu = None;
+        self.headers.generation += 1;
+    }
+
+    fn close_header_menu(&mut self) {
+        if let Some(menu) = self.headers.menu.take() {
+            self.headers.widths = menu.measured.get();
+        }
+        self.headers.generation += 1;
     }
 
     fn headers_here(&self) -> Vec<&HeaderEntry> {
@@ -110,14 +124,29 @@ impl Island {
         self.host.fresh_settings_wanted(cx);
     }
 
-    fn header_metrics(&self, rem: Pixels, theme: &Theme) -> Metrics {
+    fn header_metrics(&self, rem: Pixels, density: f32, theme: &Theme) -> Metrics {
         Metrics {
             page: self.active_page().cloned(),
+            window: self.window.get(),
+            density,
             rem,
             scale: self.panel_scale() as f32,
             font: theme.font_scale,
             lang: theme.lang,
         }
+    }
+
+    fn accepts_headers(&self, generation: u64, metrics: &Metrics, window: &Window, cx: &App) -> bool {
+        if self.headers.generation != generation || !self.is_open() || self.is_hidden()
+            || metrics.window != Some(window.window_handle())
+        {
+            return false;
+        }
+        if self.picture.is_some() {
+            return self.window.get() == metrics.window && self.active_page() == metrics.page.as_ref()
+                && self.panel_scale() as f32 == metrics.scale && window.scale_factor() == metrics.density;
+        }
+        self.header_metrics(window.rem_size(), window.scale_factor(), &Self::theme(cx)) == *metrics
     }
 
     fn header_plan(&self, total: usize, metrics: &Metrics, theme: &Theme, widths: Widths) -> Plan {
@@ -167,11 +196,13 @@ impl Island {
     pub(super) fn draw_headers(&self, window: &mut Window, cx: &mut Context<Self>) -> HeaderRow {
         let theme = Self::theme(cx);
         let entries = self.headers_here();
-        let metrics = self.header_metrics(window.rem_size(), &theme);
+        let metrics = self.header_metrics(window.rem_size(), window.scale_factor(), &theme);
         let current = self.headers.metrics.as_ref() == Some(&metrics);
         let widths = if current { self.headers.widths } else { [None; MOST] };
         let plan = self.header_plan(entries.len(), &metrics, &theme, widths);
-        let measured = Rc::new(Cell::new(widths));
+        let menu = self.headers.menu.as_ref().filter(|menu| current && menu.count == plan.count);
+        let measured = menu.map(|menu| menu.measured.clone()).unwrap_or_default();
+        measured.set(widths);
         let mut items: Vec<_> = entries[..plan.count]
             .iter()
             .copied()
@@ -181,30 +212,37 @@ impl Island {
             .collect();
         if entries.len() > plan.count {
             let extra = entries[plan.count..].iter().copied().cloned().collect();
-            items.push(self.more_actions(extra, &metrics, &theme, cx));
+            items.push(self.more_actions(extra, plan.count, &metrics, menu.cloned(), cx));
         }
-        if !entries.is_empty() {
+        if !entries.is_empty() && menu.is_none() && self.is_open() && !self.is_hidden() {
             let owner = cx.weak_entity();
-            let expanded = self.headers.expanded && plan.count < entries.len();
-            let visible = if expanded { entries.len() } else { plan.count };
+            let generation = self.headers.generation;
             let refresh = !current
-                || (self.picture.is_none() && visible != self.headers.seen.len())
-                || expanded != self.headers.expanded;
+                || (self.picture.is_none() && plan.count != self.headers.seen.len())
+                || self.headers.menu.is_some();
+            let handle = window.window_handle();
             cx.defer(move |cx| {
                 let actual = measured.get();
                 if !refresh && actual == widths {
                     return;
                 }
-                drop(owner.update(cx, |island, cx| {
-                    if island.active_page() != metrics.page.as_ref() || !island.is_open() || island.is_hidden() {
-                        return;
-                    }
-                    island.headers.metrics = Some(metrics);
-                    island.headers.widths = actual;
-                    island.report_headers(cx);
-                    if !current || actual != widths {
+                drop(handle.update(cx, |_, window, cx| {
+                    drop(owner.update(cx, |island, cx| {
+                        if !island.accepts_headers(generation, &metrics, window, cx) {
+                            return;
+                        }
+                        if !current {
+                            island.reset_headers();
+                        }
+                        island.headers.metrics = Some(metrics);
+                        if island.headers.menu.is_some() {
+                            island.close_header_menu();
+                        } else {
+                            island.headers.widths = actual;
+                        }
+                        island.report_headers(cx);
                         cx.notify();
-                    }
+                    }));
                 }));
             });
         }
@@ -214,31 +252,47 @@ impl Island {
     fn more_actions(
         &self,
         extra: Vec<HeaderEntry>,
+        count: usize,
         metrics: &Metrics,
-        theme: &Theme,
+        menu: Option<Rc<Menu>>,
         cx: &Context<Self>,
     ) -> AnyElement {
-        let name = Word::MoreHeaders.shared(theme.lang);
+        let name = Word::MoreHeaders.shared(metrics.lang);
         let button = Button::icon_only("more-actions", "ellipsis", name.clone()).size(Size::S);
         let island = cx.weak_entity();
         let host = self.host.clone();
-        let page = metrics.page.clone();
+        let metrics = metrics.clone();
+        let generation = self.headers.generation;
+        let expanded = menu.is_some();
         Popover::button("extra-actions", button, move |window, cx| {
-            let rows = extra.iter().map(|entry| {
-                div().id(entry.key.clone()).flex_none().child(host.header(entry, window, cx))
+            let rows = extra.iter().enumerate().map(|(index, entry)| {
+                let child = host.header(entry, window, cx);
+                let child = match &menu {
+                    Some(menu) => menu.row(index, child),
+                    None => child,
+                };
+                div().id(entry.key.clone()).flex_none().child(child)
             });
             div().flex().flex_col().gap(unit(4.0)).children(rows).into_any_element()
         })
         .name(name)
         .width(self.panel_size().width as f32 / metrics.scale)
-        .open(self.headers.expanded)
-        .on_open(move |open, _, cx| {
+        .open(expanded)
+        .on_open(move |open, window, cx| {
             drop(island.update(cx, |island, cx| {
-                if island.active_page() == page.as_ref() {
-                    island.headers.expanded = open && island.is_open();
-                    island.report_headers(cx);
-                    cx.notify();
+                if island.picture.is_some() || island.headers.metrics.as_ref() != Some(&metrics)
+                    || !island.accepts_headers(generation, &metrics, window, cx)
+                {
+                    return;
                 }
+                if open {
+                    island.headers.generation += 1;
+                    island.headers.menu = Some(Rc::new(Menu::new(count, island.headers.widths)));
+                } else {
+                    island.close_header_menu();
+                }
+                island.report_headers(cx);
+                cx.notify();
             }));
         })
         .into_any_element()
@@ -261,19 +315,30 @@ impl Island {
             return;
         }
         let theme = Self::theme(cx);
-        let rem = self.headers.metrics.as_ref().map_or(px(16.0), |metrics| metrics.rem);
-        let metrics = self.header_metrics(rem, &theme);
+        let (rem, density) = self.headers.metrics.as_ref().map_or((px(16.0), 1.0), |m| (m.rem, m.density));
+        let metrics = self.header_metrics(rem, density, &theme);
         if self.headers.metrics.as_ref() != Some(&metrics) {
             self.reset_headers();
             self.headers.metrics = Some(metrics.clone());
         }
         let showing = self.session.is_open() && !self.is_hidden();
         let entries = self.headers_here();
-        let plan = self.header_plan(entries.len(), &metrics, &theme, self.headers.widths);
-        let expanded = showing && self.headers.expanded && plan.count < entries.len();
-        let count = if !showing { 0 } else if expanded { entries.len() } else { plan.count };
+        let fits = |widths| self.header_plan(entries.len(), &metrics, &theme, widths).count;
+        let inline = fits(self.headers.widths);
+        let expanded = showing && self.headers.menu.as_ref().is_some_and(|menu| menu.count == inline);
+        let count = if !showing {
+            0
+        } else if expanded {
+            entries.len()
+        } else if let Some(menu) = &self.headers.menu {
+            fits(menu.measured.get())
+        } else {
+            inline
+        };
         let keys: Vec<_> = entries.into_iter().take(count).map(|entry| entry.key.clone()).collect();
-        self.headers.expanded = expanded;
+        if !expanded && (self.headers.menu.is_some() || !showing && !self.headers.seen.is_empty()) {
+            self.close_header_menu();
+        }
         if keys != self.headers.seen {
             self.host.headers_seen(&keys, cx);
             self.headers.seen = keys;

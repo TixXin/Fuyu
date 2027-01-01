@@ -1,12 +1,13 @@
+mod draw;
 mod keys;
 mod spec;
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Subscription, Toggled, Window, div, prelude::FluentBuilder};
+use gpui::{AnyElement, App, AppContext, Bounds, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement, Pixels, Render, RenderOnce, ScrollHandle, SharedString, Styled, Subscription, Window, div, prelude::FluentBuilder};
 use gpui_base::input::{Input as Editor, InputEvent, InputState};
 
-use crate::{reach::Reached, button::Button, control::{Choose, Cut, FADED, Lettered, Outlined, Press, plain_key}, empty::{Empty, EmptyKind}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{give_back, height, menu_room, popup, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
+use crate::{button::Button, control::{Choose, Press, plain_key}, icon::{Icon, IconSource}, input::dress, paste_hold::InTurn, popup::{Drawn, give_back, height, menu_room, mirror, popup_in, watch_bounds}, shortcut::TYPING, strip::{StripButton, SwapIcon}, theme::{Size, Theme, Tone, unit}, words::Word};
 
 pub use spec::{MenuGroup, MenuItem, MenuShortcut, MenuSpec};
 use keys::KeyPass;
@@ -58,6 +59,8 @@ pub struct Menu {
     open: Option<Open>,
     handle: FocusHandle,
     scroll: ScrollHandle,
+    echo: ScrollHandle,
+    tallest: Pixels,
     revision: usize,
 }
 
@@ -71,7 +74,7 @@ impl Focusable for Menu {
 
 impl Menu {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        Self { open: None, handle: cx.focus_handle(), scroll: ScrollHandle::new(), revision: 0 }
+        Self { open: None, handle: cx.focus_handle(), scroll: ScrollHandle::new(), echo: ScrollHandle::new(), tallest: Pixels::ZERO, revision: 0 }
     }
 
     pub fn is_open(&self) -> bool {
@@ -143,6 +146,7 @@ impl Menu {
 
     fn new_rows(&mut self, cx: &mut Context<Self>) {
         self.scroll = ScrollHandle::new();
+        self.echo = ScrollHandle::new();
         self.revision = self.revision.wrapping_add(1);
         cx.notify();
     }
@@ -342,71 +346,6 @@ impl Menu {
         }
         true
     }
-
-    fn row((at, count): (usize, usize), item: MenuItem, here: bool, columns: (bool, bool), theme: &Theme, cx: &Context<Self>, revision: usize) -> AnyElement {
-        let colors = theme.colors;
-        let folds = !item.inside.is_empty();
-        let keys = item.keys();
-        let words = if item.danger { theme.tone(Tone::Danger) } else { colors.text };
-        div()
-            .id(("item", at))
-            .role(match (item.checked, item.stays) {
-                (Some(_), true) => Role::MenuItemCheckBox,
-                (Some(_), false) => Role::MenuItemRadio,
-                _ => Role::MenuItem,
-            })
-            .aria_label(item.label.clone())
-            .aria_position_in_set(at + 1)
-            .aria_size_of_set(count)
-            .aria_disabled(item.disabled)
-            .when_some(item.checked, |made, checked| made.aria_toggled(Toggled::from(checked)))
-            .when(folds, |made| made.aria_expanded(false))
-            .when(!item.hint.is_empty(), |made| made.aria_description(item.hint.clone()))
-            .when(!keys.is_empty(), |made| made.aria_keyshortcuts(keys.clone()))
-            .when(here, |made| made.aria_active_descendant().bg(if item.danger { theme.wash(Tone::Danger) } else { colors.press }))
-            .flex()
-            .items_center()
-            .gap(theme.space(Size::M))
-            .px(theme.space(Size::M))
-            .py(unit(5.0))
-            .rounded(theme.radius(Radius::Small))
-            .chosen(here, theme)
-            .text_color(words)
-            .when(columns.0, |made| made.child(div().w(theme.icon_size(Size::S)).flex_none().children(match (item.checked, item.stays) {
-                (Some(true), true) => Some(("square-check", Tone::Accent)),
-                (Some(false), true) => Some(("square", Tone::Dim)),
-                (Some(true), false) => Some(("check", Tone::Accent)),
-                _ => None,
-            }.map(|(icon, tone)| Icon::new(icon).size(Size::S).paint(tone)))))
-            .when(columns.1, |made| made.child(div().w(theme.icon_size(Size::S)).flex_none().children(item.icon.map(|icon| Icon::new(icon).size(Size::S)))))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(div().cut().child(item.label))
-                    .when(!item.hint.is_empty(), |made| made.child(div().sized(theme, Size::Xs).text_color(colors.dim).child(item.hint))),
-            )
-            .when(!item.note.is_empty(), |made| made.child(div().flex_none().pl(theme.space(Size::L)).sized(theme, Size::S).text_color(colors.dim).child(item.note)))
-            .when(!keys.is_empty(), |made| made.child(div().flex_none().pl(theme.space(Size::L)).sized(theme, Size::S).text_color(colors.dim).child(keys)))
-            .when(folds, |made| made.child(Icon::new("chevron-right").size(Size::S).paint(Tone::Dim)))
-            .when(item.disabled, |made| made.opacity(FADED))
-            .when(!item.disabled, |made| {
-                made.cursor_pointer().on_mouse_move(cx.listener(move |this, _, _, cx| {
-                    if this.revision == revision {
-                        this.point(at, false, cx);
-                    }
-                })).on_activate(cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    if this.revision == revision {
-                        this.point(at, false, cx);
-                        this.pick(at, window, cx);
-                    }
-                }))
-            })
-            .into_any_element()
-    }
 }
 
 fn way(groups: &[MenuGroup], id: &SharedString) -> Option<Vec<SharedString>> {
@@ -451,12 +390,8 @@ impl Render for Menu {
                 drop(menu.update(cx, |menu, cx| menu.close(window, cx)));
             }
         });
-        let (place, at, search) = (open.place, open.at, open.search.clone());
-        let name = open.spec.name.clone();
-        let parent = open.spec.page(&open.path).and_then(|(_, parent)| parent.map(|item| item.label.clone()));
-        let shown = self.shown(cx);
-        let count = shown.len();
-        let columns = (shown.iter().any(|(_, item)| item.checked.is_some()), shown.iter().any(|(_, item)| item.icon.is_some()));
+        let (place, search) = (open.place, open.search.clone());
+        let parent = open.spec.page(&open.path).is_some_and(|(_, parent)| parent.is_some());
         let field = search.as_ref().map(|search| {
             dress(search, &theme, &Word::Search.shared(theme.lang), &Word::Search.shared(theme.lang), false, cx);
             div()
@@ -471,45 +406,10 @@ impl Render for Menu {
                 .child(div().flex_1().min_w_0().when(!search.read(cx).is_composing(), |field| field.key_context(keys::SEARCH)).pasted_in_turn().child(Editor::new(search)))
         });
         let above = field.is_some();
-        let back = open.picking.current();
-        let heading = parent.map(|title| {
-            div()
-                .id("back")
-                .role(Role::Button)
-                .aria_label(format!("{} {title}", Word::Back.text(theme.lang)))
-                .flex()
-                .items_center()
-                .gap(theme.space(Size::S))
-                .h(theme.control_height(Size::M))
-                .px(theme.space(Size::M))
-                .border_b_1()
-                .border_color(colors.line)
-                .text_color(colors.dim)
-                .cursor_pointer()
-                .hover(move |style| style.text_color(colors.text))
-                .child(Icon::new("chevron-left").size(Size::S))
-                .child(div().min_w_0().cut().child(title))
-                .on_activate(cx.listener(move |this, _, window, cx| {
-                    if back() { this.back(window, cx); }
-                }))
-        });
-        let taken = [above.then(|| theme.control_height(Size::L)), heading.is_some().then(|| theme.control_height(Size::M))].into_iter().flatten().map(|height| height.to_pixels(window.rem_size())).fold(gpui::px(0.0), |sum, one| sum + one);
+        let taken = [above.then(|| theme.control_height(Size::L)), parent.then(|| theme.control_height(Size::M))].into_iter().flatten().map(|height| height.to_pixels(window.rem_size())).fold(gpui::px(0.0), |sum, one| sum + one);
         let tallest = if open.button.is_some() { menu_room(place, window, cx) } else { height(window, cx) } - taken;
-        let body = if shown.is_empty() {
-            Empty::new("none", EmptyKind::NoMatch, "").into_any_element()
-        } else {
-            let mut last: Option<SharedString> = None;
-            let mut rows = Vec::with_capacity(count);
-            let starts: Vec<bool> = starts(open, &shown, search.as_ref().is_some_and(|search| !search.read(cx).value().is_empty()));
-            for (place, (title, item)) in shown.into_iter().enumerate() {
-                let new = last.as_ref() != Some(&title) || starts[place];
-                let line = new && place > 0;
-                let words = (new && !title.is_empty()).then(|| div().px(theme.space(Size::M)).pt(theme.space(Size::Xs)).pb(unit(2.0)).sized(&theme, Size::Xs).text_color(colors.faint).child(title.clone()));
-                last = Some(title);
-                rows.push(div().flex().flex_col().when(line, |made| made.child(div().h(unit(1.0)).my(unit(4.0)).bg(colors.line))).children(words).child(Self::row((place, count), item, at == Some(place), columns, &theme, cx, self.revision)));
-            }
-            div().id(("items", self.revision)).role(Role::Menu).aria_label(name).aria_size_of_set(count).p(unit(4.0)).max_h(tallest.max(gpui::px(0.0))).overflow_y_scroll().track_scroll(&self.scroll).children(rows).into_any_element()
-        };
+        self.tallest = tallest;
+        let (heading, body) = self.page(&self.scroll, &theme, cx);
         let (outside, down, protect) = (open.picking.current(), open.picking.current(), open.picking.current());
         let sheet = div()
             .id("menu")
@@ -536,13 +436,11 @@ impl Render for Menu {
                     cx.stop_propagation();
                 }
             }));
-        div().child(popup(&theme, place, 360.0, sheet, window, cx))
+        let seen = cx.weak_entity();
+        let draw: Drawn = Rc::new(move |_, cx| seen.update(cx, |menu, cx| menu.image(cx)).unwrap_or_else(|_| div().into_any_element()));
+        let mirror = if above { None } else { mirror(&theme, &cx.entity(), draw, window, cx) };
+        div().child(popup_in(&theme, place, 360.0, sheet, mirror, window, cx))
     }
-}
-
-fn starts(open: &Open, shown: &[(SharedString, MenuItem)], searching: bool) -> Vec<bool> {
-    let firsts: Vec<&SharedString> = if searching { Vec::new() } else { open.spec.page(&open.path).map(|(groups, _)| groups.iter().filter_map(|group| group.items.first()).map(|item| &item.id).collect()).unwrap_or_default() };
-    shown.iter().map(|(_, item)| firsts.contains(&&item.id)).collect()
 }
 
 pub type MenuOf = Rc<dyn Fn(&mut Window, &mut App) -> MenuSpec>;

@@ -410,7 +410,7 @@ fn delayed_conflict_and_success_notifications_both_read_the_latest_order(cx: &mu
 }
 
 #[test]
-fn regular_sizes_only_notify_for_committed_changes() {
+fn regular_sizes_notify_once_each_and_a_refused_bar_width_restores_the_display() {
     let page = PanelSize { width: 640.0, height: 400.0 };
     let panel = PanelSize { width: 720.0, height: 480.0 };
     let changes = [
@@ -433,7 +433,8 @@ fn regular_sizes_only_notify_for_committed_changes() {
     })), 4);
     let mut blocked = Case::new(Some(Value::Null));
     assert!(blocked.drain(queued(changes)).is_empty());
-    blocked.check(Some(Value::Null), 0);
+    blocked.expect_tastes(2);
+    blocked.check_storage(Some(Value::Null), 0);
 }
 
 #[test]

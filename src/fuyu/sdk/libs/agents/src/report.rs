@@ -13,10 +13,12 @@ use crate::{
     desk::{Act, Desk},
     files::Found,
     harness::Harness,
+    sessions::is_helper,
 };
 
 const MOST_INPUT: usize = 64 * 1024;
 const MOST_IN_FLIGHT: usize = 64;
+const CALM_MS: u64 = 5_000;
 
 /// One of the lists that go to the AI sessions plugin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +33,8 @@ pub(crate) struct Elsewhere {
     sessions: Delivery<Session>,
     cards: Delivery<Approval>,
     about: Delivery<About>,
+    sent_ms: u64,
+    later: bool,
 }
 
 #[derive(Default)]
@@ -42,6 +46,18 @@ struct Delivery<T> {
     revision: u64,
     failures: u32,
     retry_at: Option<u64>,
+}
+
+fn only_goes_on(before: &Session, now: &Session) -> bool {
+    if before == now {
+        return true;
+    }
+    let mut same = before.clone();
+    same.updated_ms = now.updated_ms;
+    if is_helper(now) {
+        same.detail.clone_from(&now.detail);
+    }
+    same == *now
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -81,6 +97,10 @@ impl<T: PartialEq + Clone> Delivery<T> {
         Some(self.revision)
     }
 
+    fn last(&self) -> Option<&[T]> {
+        self.sending.as_deref().or(self.confirmed.as_deref())
+    }
+
     fn finish(&mut self, revision: u64, success: bool, now: u64) -> Landed {
         let tracked = self
             .in_flight
@@ -109,6 +129,14 @@ impl<T: PartialEq + Clone> Delivery<T> {
 }
 
 impl Elsewhere {
+    fn can_wait(&self, sessions: &[Session], now: u64) -> bool {
+        let Some(last) = self.sessions.last() else { return false };
+        now.saturating_sub(self.sent_ms) < CALM_MS
+            && last != sessions
+            && last.len() == sessions.len()
+            && last.iter().zip(sessions).all(|(before, now)| only_goes_on(before, now))
+    }
+
     pub(crate) fn request_all(&mut self) {
         self.sessions.request();
         self.cards.request();
@@ -143,7 +171,16 @@ impl<H: Harness> Desk<H> {
                 Act::Reported { what: Part::Cards, revision, success: result.is_ok() }
             });
         }
+        if self.elsewhere.can_wait(&self.sessions, now) {
+            if !std::mem::replace(&mut self.elsewhere.later, true) {
+                let timer = cx.service::<TimerV1>();
+                let left = CALM_MS - now.saturating_sub(self.elsewhere.sent_ms);
+                cx.run(async move { timer.wait(Caller::default(), Wait::new(left)).await }, |_| Act::Later);
+            }
+            return;
+        }
         if let Some(revision) = self.elsewhere.sessions.begin(&self.sessions, now) {
+            self.elsewhere.sent_ms = now;
             let harness = cx.client::<HarnessV1>();
             let list = self.sessions.clone();
             cx.run(async move { harness.put(Caller::default(), list.into()).await }, move |result| {
@@ -178,6 +215,11 @@ impl<H: Harness> Desk<H> {
             .with_taken(self.taken)
             .with_note(note)
             .with_trouble(self.trouble.clone())
+    }
+
+    pub(crate) fn report_later(&mut self, cx: &mut Cx<Act>) {
+        (self.elsewhere.later, self.elsewhere.sent_ms) = (false, 0);
+        self.report(cx);
     }
 
     pub(crate) fn reported(&mut self, what: Part, revision: u64, success: bool, cx: &mut Cx<Act>) {
