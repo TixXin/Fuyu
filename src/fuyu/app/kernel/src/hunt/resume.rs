@@ -1,12 +1,11 @@
 use std::{
     collections::BTreeMap,
     path::Path,
-    sync::{Arc, atomic::Ordering},
+    sync::{Arc, Weak, atomic::{AtomicBool, Ordering}},
 };
 
 use tokio::{
-    sync::mpsc::UnboundedSender,
-    task::JoinHandle,
+    sync::{mpsc::UnboundedSender, oneshot},
     time::timeout,
 };
 
@@ -20,10 +19,12 @@ use crate::{
     unit::Msg,
 };
 
+mod pending;
+
 #[cfg(test)]
 mod tests;
 
-type Receipt = JoinHandle<Result<Result<(), String>, String>>;
+type Receipt = oneshot::Receiver<Result<(), String>>;
 
 pub(super) fn restored(path: &Path, hunt: &Hunt) -> (BTreeMap<String, Entry>, BTreeMap<String, Owner>) {
     let roster = path.with_file_name("roster.json");
@@ -54,6 +55,7 @@ pub(super) struct Pause {
     id: Arc<str>,
     entry: Entry,
     live: Identity,
+    waiting: AtomicBool,
 }
 
 impl Book {
@@ -72,6 +74,7 @@ impl Book {
             id: Arc::clone(id),
             entry: entry.clone(),
             live: Identity::capture(package, unit),
+            waiting: AtomicBool::new(false),
         };
         self.hunting.pauses.insert(Arc::clone(id), Arc::new(pause));
     }
@@ -129,13 +132,26 @@ impl Shared {
     }
 
     fn can_resume(&self, book: &Book, pause: &Arc<Pause>) -> bool {
+        self.resume_candidate(book, pause, false)
+    }
+
+    fn resume_candidate(&self, book: &Book, pause: &Arc<Pause>, allow_update: bool) -> bool {
         let id = &*pause.id;
         !self.closing.load(Ordering::SeqCst)
             && book.roster.paused.contains(id)
             && !book.hunted(id)
             && book.hunting.pauses.get(id).is_some_and(|held| Arc::ptr_eq(held, pause))
             && book.roster.plugins.get(id).is_some_and(|entry| {
-                entry == &pause.entry && !safe_paused(*lock(&self.started), entry)
+                if safe_paused(*lock(&self.started), entry) {
+                    return false;
+                }
+                if allow_update && entry.updating.is_some() {
+                    let mut original = entry.clone();
+                    original.updating = None;
+                    original == pause.entry
+                } else {
+                    entry == &pause.entry
+                }
             })
             && pause.live.matches(self, book, id, &pause.entry)
             && book.units.get(id).is_some_and(|unit| {
@@ -146,34 +162,52 @@ impl Shared {
     pub(super) async fn resume_hunt_pause(self: &Arc<Self>, pause: &Arc<Pause>) -> Result<(), String> {
         let id = &pause.id;
         let Some(gate) = pause.live.gate.upgrade() else { return Ok(()) };
-        let _one_at_a_time = timeout(self.limits.update_wait, gate.serial.lock()).await
-            .map_err(|_| format!("{id} 仍在忙，请重试 / {id} is still busy, try again"))?;
-        let Some(pause) = lock(&self.book).hunting.pauses.get(id).cloned() else { return Ok(()) };
-        let pause = &pause;
-        if !self.can_resume(&lock(&self.book), pause) {
-            return Ok(());
+        let busy = || format!("{id} 仍在忙，请重试 / {id} is still busy, try again");
+        let updating = lock(&self.book).roster.plugins.get(&**id).is_some_and(|entry| entry.updating.is_some());
+        if updating {
+            return if self.queue_resume(pause) { Err(busy()) } else { Ok(()) };
         }
-        let (shared, name) = (Arc::clone(self), Arc::clone(id));
-        let mut receipt = self.runtime.spawn(async move { shared.ask_unit(&name, Msg::Released).await });
-        match timeout(self.limits.ask, &mut receipt).await {
-            Ok(done) => done.map_err(|error| error.to_string())???,
+        let Ok(_one_at_a_time) = timeout(self.limits.update_wait, gate.serial.lock()).await else {
+            self.queue_resume(pause);
+            return Err(busy());
+        };
+        Self::resume_locked(Arc::downgrade(self), pause).await
+    }
+
+    async fn resume_locked(shared: Weak<Self>, pause: &Arc<Pause>) -> Result<(), String> {
+        let id = &pause.id;
+        let (done, mut receipt) = oneshot::channel();
+        let ask = {
+            let Some(shared) = shared.upgrade() else { return Ok(()) };
+            let book = lock(&shared.book);
+            if !shared.can_resume(&book, pause) {
+                return Ok(());
+            }
+            book.units[id].tx.send(Msg::Released(done)).map_err(|_| format!("{id} is not installed"))?;
+            shared.limits.ask
+        };
+        let result = timeout(ask, &mut receipt).await;
+        let Some(shared) = shared.upgrade() else { return Ok(()) };
+        match result {
+            Ok(done) => done.map_err(|_| "Fuyu is closing")??,
             Err(_) => {
-                self.resume_when_released(pause, receipt);
+                shared.resume_when_released(pause, receipt);
                 return Err(format!("{id} 的清理尚未完成 / Cleanup for {id} is still pending"));
             }
         }
-        self.finish_resume(pause)
+        shared.finish_resume(pause)
     }
 
     fn resume_when_released(self: &Arc<Self>, pause: &Arc<Pause>, receipt: Receipt) {
-        let (shared, pause) = (Arc::clone(self), Arc::clone(pause));
+        let (shared, pause) = (Arc::downgrade(self), Arc::downgrade(pause));
         self.runtime.spawn(async move {
-            if !matches!(receipt.await, Ok(Ok(Ok(())))) {
+            if !matches!(receipt.await, Ok(Ok(()))) {
                 return;
             }
-            let _hunt = shared.hunting.lock().await;
+            let Some(pause) = pause.upgrade() else { return };
             let Some(gate) = pause.live.gate.upgrade() else { return };
             let _current = gate.serial.lock().await;
+            let Some(shared) = shared.upgrade() else { return };
             if let Err(error) = shared.finish_resume(&pause) {
                 shared.trouble(Some(&pause.id), error);
             }
@@ -208,20 +242,6 @@ impl Shared {
             }
             Arc::clone(pause)
         };
-        let shared = Arc::clone(self);
-        self.runtime.spawn(async move {
-            let Some(gate) = pause.live.gate.upgrade() else { return };
-            {
-                let _current = gate.serial.lock().await;
-                if !shared.can_resume(&lock(&shared.book), &pause) {
-                    return;
-                }
-            }
-            let _hunt = shared.hunting.lock().await;
-            if let Err(error) = shared.resume_hunt_pause(&pause).await {
-                shared.trouble(Some(&pause.id), error);
-            }
-            shared.tell(News::Plugins);
-        });
+        self.queue_resume(&pause);
     }
 }

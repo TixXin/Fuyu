@@ -144,7 +144,7 @@ impl Shared {
             let before = &book.roster.paused;
             let mut next: BTreeSet<String> = paused.iter().cloned().collect();
             for (id, entry) in &book.roster.plugins {
-                if before.contains(id) && (entry.updating.is_some() || resume::safe_paused(which, entry)) {
+                if before.contains(id) && resume::safe_paused(which, entry) {
                     next.insert(id.clone());
                 }
             }
