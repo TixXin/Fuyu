@@ -189,7 +189,7 @@ export function nodeKitProblems(root) {
 export function pageNshProblem({ manifest, talk, contract }) {
   const tables = [manifest, ...Object.values(manifest.target ?? {})].flatMap((part) => Object.entries(part.dependencies ?? {}));
   const locked = [...new Set(tables.filter(([name]) => name.startsWith("nsh-")).map(([, wanted]) => wanted.version ?? wanted))];
-  const told = /PAGE_NSH: &str = "([^"]+)"/.exec(contract)?.[1];
+  const told = /const PAGE_NSH: &str = "([^"]+)"/.exec(contract)?.[1];
   const protocol = /PROTOCOL: u32 = (\d+);/.exec(talk)?.[1];
   if (locked.length !== 1 || locked[0] !== `=${told}`) return `${PAGE_PROGRAM.manifest}: 锁的 NSH 是 ${locked.join("、")}，${PAGE_PROGRAM.contract} 的 PAGE_NSH 是 ${told}，两处要一样`;
   if (NSH_OF_PROTOCOL[protocol] !== told) return `${PAGE_PROGRAM.talk}: 换了 NSH 要给 PROTOCOL 加一，再在 NSH_OF_PROTOCOL 里添一行：不加的话，旧小程序会拿去开新页面`;
