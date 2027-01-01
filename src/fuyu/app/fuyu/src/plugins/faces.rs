@@ -1,6 +1,6 @@
 use std::{collections::{HashMap, HashSet}, sync::Arc};
 
-use app_kernel::PluginState;
+use app_kernel::{Kernel, PluginState};
 
 #[cfg(test)]
 use app_kit::{Lang, Theme, smaller};
@@ -14,8 +14,10 @@ use fuyu_view::Node;
 use gpui::{AnyElement, AnyWindowHandle, App, Entity, SharedString, Window, WindowId};
 
 mod history;
+mod preview_owner;
 
 use history::Preview;
+use preview_owner::{Requested, Source};
 
 use super::{
     bridge::{At, Bridge},
@@ -41,14 +43,14 @@ pub(super) enum DesktopFace {
 struct Face {
     at: At,
     size: WidgetSize,
-    revision: Option<u64>,
+    preview: Option<Source>,
     page: Entity<Page>,
     own: Option<AnyWindowHandle>,
 }
 
 struct Last {
     size: WidgetSize,
-    revision: u64,
+    source: Source,
     picture: PagePicture,
 }
 
@@ -59,7 +61,7 @@ pub(super) struct Faces {
     desktop: Vec<Piece>,
     reported_desktop: Option<gpui::EntityId>,
     last: HashMap<At, Last>,
-    requested: HashMap<At, (WidgetSize, u64)>,
+    requested: HashMap<At, Requested>,
     pub(super) previews: HashSet<WindowId>,
 }
 
@@ -95,28 +97,31 @@ impl Faces {
     pub(super) fn forget_previews(&mut self, plugin: &str, cx: &mut App) {
         self.last.retain(|at, _| &*at.plugin != plugin);
         self.requested.retain(|at, _| &*at.plugin != plugin);
-        for face in self.faces.values().filter(|face| face.own.is_none() && &*face.at.plugin == plugin) {
+        for face in self.faces.values_mut().filter(|face| face.own.is_none() && &*face.at.plugin == plugin) {
+            face.preview = None;
             face.page.update(cx, Page::forget_picture);
         }
     }
 
-    fn home_face(&self, piece: &Piece, at: &At, revision: u64) -> Option<Entity<Page>> {
+    fn home_face(&self, piece: &Piece, at: &At, revision: u64, kernel: Option<&Arc<Kernel>>) -> Option<Entity<Page>> {
         let face = self.faces.get(&piece.id)?;
-        (face.at == *at && face.own.is_none() && face.size == piece.widget_size && face.revision == Some(revision)
-            && self.home.iter().any(|shown| same_room(shown, piece))).then(|| face.page.clone())
+        let source = face.preview.as_ref()?;
+        (face.at == *at && face.own.is_none() && face.size == piece.widget_size && source.revision == revision
+            && self.home.iter().any(|shown| same_room(shown, piece)) && source.current(kernel, at)).then(|| face.page.clone())
     }
 
-    fn preview(&self, piece: &Piece, at: &At, revision: u64) -> Option<Preview> {
+    fn preview(&self, piece: &Piece, at: &At, revision: u64, kernel: Option<&Arc<Kernel>>) -> Option<Preview> {
         if self.home.iter().any(|shown| shown.id == piece.id) {
-            return self.home_face(piece, at, revision).map(Preview::Current);
+            return self.home_face(piece, at, revision, kernel).map(Preview::Current);
         }
         let last = self.last.get(at)?;
-        (last.size == piece.widget_size && last.revision == revision).then(|| Preview::Last(last.picture.clone()))
+        (last.size == piece.widget_size && last.source.revision == revision && last.source.current(kernel, at))
+            .then(|| Preview::Last(last.picture.clone()))
     }
 
-    fn drawn_revision(&mut self, layout: &Layout, at: &At, size: WidgetSize) -> Option<u64> {
-        let (requested_size, saved) = self.requested.remove(at)?;
-        (requested_size == size && revision(layout, at, size) == Some(saved)).then_some(saved)
+    fn drawn_request(&mut self, layout: &Layout, at: &At, size: WidgetSize) -> Option<Requested> {
+        let request = self.requested.remove(at)?;
+        (request.size == size && revision(layout, at, size) == Some(request.revision)).then_some(request)
     }
 }
 
@@ -151,11 +156,11 @@ pub(super) fn on_desktop(card: &str) -> SharedString {
 impl Bridge {
     pub(super) fn retain_previews(&self, layout: &Layout) {
         let mut faces = self.faces.borrow_mut();
-        faces.last.retain(|at, last| revision(layout, at, last.size) == Some(last.revision));
-        faces.requested.retain(|at, (size, saved)| revision(layout, at, *size) == Some(*saved));
+        faces.last.retain(|at, last| revision(layout, at, last.size) == Some(last.source.revision));
+        faces.requested.retain(|at, request| revision(layout, at, request.size) == Some(request.revision));
         for face in faces.faces.values_mut().filter(|face| face.own.is_none()) {
-            if face.revision != revision(layout, &face.at, face.size) {
-                face.revision = None;
+            if face.preview.as_ref().is_some_and(|source| revision(layout, &face.at, face.size) != Some(source.revision)) {
+                face.preview = None;
             }
         }
     }
@@ -166,14 +171,15 @@ impl Bridge {
         let mut faces = self.faces.borrow_mut();
         faces.last.remove(at);
         let Some(face) = faces.faces.get(id) else { return };
-        let Some(saved) = face.revision else { return };
+        let Some(source) = &face.preview else { return };
         if face.at != *at || face.own.is_some() || !self.preview_ready(at)
-            || revision(board.read(cx).layout(), at, face.size) != Some(saved)
+            || revision(board.read(cx).layout(), at, face.size) != Some(source.revision)
+            || !source.current(self.kernel().as_ref(), at)
         {
             return;
         }
         if let Some(picture) = PagePicture::of(&face.page, cx) {
-            let last = Last { size: face.size, revision: saved, picture };
+            let last = Last { size: face.size, source: source.clone(), picture };
             faces.last.insert(at.clone(), last);
         }
     }
@@ -185,7 +191,7 @@ impl Bridge {
         }
         let board = self.board()?;
         let revision = revision(board.read(cx).layout(), &at, piece.widget_size)?;
-        let preview = self.faces.borrow().preview(piece, &at, revision)?;
+        let preview = self.faces.borrow().preview(piece, &at, revision, self.kernel().as_ref())?;
         preview.element(window, cx)
     }
 
@@ -261,8 +267,9 @@ impl Bridge {
 
     fn piece_request(&self, at: &At, piece: Piece, cx: &mut App) -> Request {
         let widget = self.context_for(&piece, cx);
-        if !piece.id.starts_with(DESKTOP) {
-            self.faces.borrow_mut().requested.insert(at.clone(), (piece.widget_size, widget.revision));
+        if !piece.id.starts_with(DESKTOP) && let Some(kernel) = self.kernel() {
+            let request = Requested { size: piece.widget_size, revision: widget.revision, kernel: Arc::downgrade(&kernel) };
+            self.faces.borrow_mut().requested.insert(at.clone(), request);
         }
         let frame = Frame::new(piece.room.width as u32, piece.room.height as u32, is_dark(cx));
         Request { frame, widget: Some((piece, Box::new(widget))), escaped: 0, retry: false }
@@ -302,22 +309,17 @@ impl Bridge {
         } else {
             (None, None)
         };
-        let revision = if card.is_none() {
-            self.board().and_then(|board| self.faces.borrow_mut().drawn_revision(board.read(cx).layout(), &at, piece.widget_size))
+        let request = if card.is_none() {
+            self.board().and_then(|board| self.faces.borrow_mut().drawn_request(board.read(cx).layout(), &at, piece.widget_size))
         } else {
             None
         };
-        let there = {
-            let mut faces = self.faces.borrow_mut();
-            let face = faces.faces.get_mut(&piece.id).filter(|face| face.at == at && face.size == piece.widget_size && face.own == own);
-            face.map(|face| {
-                face.revision = revision;
-                face.page.clone()
-            })
-        };
+        let there = self.faces.borrow().faces.get(&piece.id)
+            .filter(|face| face.at == at && face.size == piece.widget_size && face.own == own)
+            .map(|face| face.page.clone());
         let page = there.unwrap_or_else(|| {
             let page = self.page_for(&kernel, &at, Some(piece.room.height), cx);
-            let face = Face { at: at.clone(), size: piece.widget_size, revision, page: page.clone(), own };
+            let face = Face { at: at.clone(), size: piece.widget_size, preview: None, page: page.clone(), own };
             self.faces.borrow_mut().faces.insert(piece.id.clone(), face);
             page
         });
@@ -328,7 +330,14 @@ impl Bridge {
             self.pictures.renew(&at, None, cx);
             page.update(cx, |view, cx| {
                 view.set(tree, window, cx);
+                let preview = request.filter(|_| !failed)
+                    .and_then(|saved| saved.installed(&kernel, &at, owner.as_deref()?));
                 self.installed_page(&at, page.entity_id(), owner, failed, desktop);
+                if card.is_none() && let Some(face) = self.faces.borrow_mut().faces.get_mut(&piece.id)
+                    && face.page.entity_id() == page.entity_id()
+                {
+                    face.preview = preview.filter(|_| self.refresh.borrow().page_input(&at).is_some());
+                }
             });
             self.bind(&at, &page, cx);
             window.refresh();
@@ -404,10 +413,10 @@ mod tests {
         for piece in [&first, &second] {
             let page = cx.new(|_| Page::new(|_| {}));
             faces.home.push(piece.clone());
-            let face = Face { at: surface_of(piece), size: piece.widget_size, revision: Some(1), page, own: None };
+            let face = Face { at: surface_of(piece), size: piece.widget_size, preview: Some(Source::example(1)), page, own: None };
             faces.faces.insert(piece.id.clone(), face);
         }
-        let lookup = |piece: &Piece, revision| faces.home_face(piece, &surface_of(piece), revision);
+        let lookup = |piece: &Piece, revision| faces.home_face(piece, &surface_of(piece), revision, None);
         let one = lookup(&first, 1).unwrap();
         let two = lookup(&second, 1).unwrap();
         assert_ne!(one.entity_id(), two.entity_id());
@@ -425,7 +434,7 @@ mod tests {
             id: id.into(), plugin: "one".into(), widget: "city".into(), widget_size: WidgetSize::S,
             room: size(96.0, 98.0), scale: 1.0,
         };
-        let face = |piece: &Piece, page| Face { at: surface_of(piece), size: piece.widget_size, revision: Some(0), page, own: None };
+        let face = |piece: &Piece, page| Face { at: surface_of(piece), size: piece.widget_size, preview: Some(Source::example(0)), page, own: None };
         let (one, two) = (piece("1"), piece("desktop/1"));
         let first = cx.new(|_| Page::new(|_| {}));
         let second = cx.new(|_| Page::new(|_| {}));
