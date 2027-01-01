@@ -1,5 +1,6 @@
 pub(super) mod bar;
 pub(super) mod rows;
+pub(super) mod seat;
 
 use std::{collections::HashSet, rc::Rc};
 
@@ -15,7 +16,6 @@ use app_kit::{
     text::Text,
     unit,
 };
-use app_shell_core::pages::layout::Dock;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, SharedString, Styled,
     Role, StatefulInteractiveElement, Subscription, WeakEntity, Window, div,
@@ -23,7 +23,7 @@ use gpui::{
 
 use super::{FreshSettings, before::Before, body::FORM_WIDTH, kept::{Provider, read}, pages, panels::looks, topics::order::BesideStep};
 use crate::{
-    Source, Word, desktop, island, writes::Write,
+    Source, Word, desktop, writes::Write,
     pages::{DESKTOP, GENERAL, LAYOUT, MARKET, TRAY},
     tray,
 };
@@ -34,8 +34,6 @@ const OUTDENT: f32 = 8.0;
 enum Position {
     Tray(Vec<String>),
     Widget(bool),
-    Page(bool),
-    Dock(Dock, bool),
 }
 
 impl Position {
@@ -43,11 +41,6 @@ impl Position {
         Ok(match self {
             Self::Tray(cards) => read(source.tray())?.cards == *cards,
             Self::Widget(on) => desktop::is_on(&read(source.desktop())?, id) == *on,
-            Self::Page(on) => island::is_page_on(&read(source.island())?, id) == *on,
-            Self::Dock(side, hidden) => {
-                let layout = read(source.island())?.layout;
-                layout.docks.get(id).copied().unwrap_or_default() == *side && layout.is_hidden(id) == *hidden
-            }
         })
     }
 }
@@ -96,7 +89,7 @@ impl PlaceStep {
         self.target.owner.is_some()
     }
 
-    pub(super) fn current(&self, view: &FreshSettings, plugin: &str, key: &str) -> bool {
+    pub(super) fn current(&self, view: &FreshSettings, plugin: &str, _key: &str) -> bool {
         let target = &self.target;
         let known = &view.known;
         let id = &target.id;
@@ -106,12 +99,6 @@ impl PlaceStep {
         let (offers, same) = match &target.after {
             Position::Tray(cards) => (&known.tray_cards, known.tray.cards == *cards),
             Position::Widget(on) => (&known.facts.widgets, desktop::is_on(&known.desktop, id) == *on),
-            Position::Page(on) => (&known.facts.pages, island::is_page_on(&known.island, id) == *on),
-            Position::Dock(side, hidden) => {
-                let layout = &known.island.layout;
-                (&known.facts.pages, layout.docks.get(id).copied().unwrap_or_default() == *side
-                    && layout.is_hidden(id) == *hidden && (!key.starts_with("island/wing_page/") || crate::wings::is_on(&known.wings)))
-            }
         };
         same && offers.iter().filter(|offer| offer.key == *id).count() == 1
     }
@@ -211,10 +198,14 @@ impl FreshSettings {
                 }
             }
         }
+        let columns = rows::columns(&self.known);
+        if self.at == LAYOUT {
+            self.topics.seats.table(&self.source, &self.known, &mut made.rows, &columns, lang);
+        }
         let spec = SwitchTableSpec {
             name: pages::title(LAYOUT, &self.known.facts.cards, lang, &self.panels.layout),
             head: Word::PlacesPlugin.shared(lang),
-            ways: ways(&rows::columns(&self.known), lang),
+            ways: ways(&columns, lang),
             rows: made.rows,
             on: Word::PlacesShown.shared(lang),
             off: Word::PlacesHidden.shared(lang),
@@ -261,6 +252,7 @@ impl FreshSettings {
     fn placed(&mut self, event: &SwitchEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             SwitchEvent::Open(plugin) => {
+                let Some(plugin) = self.topics.seats.plugin(plugin) else { return };
                 let offset = self.scroll.offset().y;
                 self.enter(pages::plugin_page(plugin).into(), window, cx);
                 self.trail.remember_scroll(LAYOUT.into(), offset);
@@ -269,8 +261,16 @@ impl FreshSettings {
                 cx.notify();
             }
             SwitchEvent::Turn { row, way, switch, on } if way == rows::BAR => {
+                let Some(row) = self.topics.seats.plugin(row).cloned() else { return };
                 if self.at == LAYOUT && self.places.as_ref().is_some_and(|places| places.visible_bar.contains(switch)) {
-                    self.place_bar(row, switch, *on, window, cx);
+                    self.place_bar(&row, switch, *on, window, cx);
+                } else {
+                    self.show_places(cx);
+                }
+            }
+            SwitchEvent::Turn { row, way, switch, on } if way == rows::PAGES || way == rows::WINGS => {
+                if self.at == LAYOUT && let Some(plugin) = self.topics.seats.plugin(row).cloned() {
+                    self.change_seat(&plugin, way, switch, &Value::Flag(*on), window, cx);
                 } else {
                     self.show_places(cx);
                 }
@@ -279,132 +279,23 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn seat(
-        &mut self, page: &str, side: &str, control: (SharedString, SharedString), window: &mut Window, cx: &mut Context<Self>,
-    ) {
-        self.dock(page, rows::dock_named(side), Some(control), window, cx);
-    }
-
-    fn dock(
-        &mut self, page: &str, dock: Dock, control: Option<(SharedString, SharedString)>, window: &mut Window, cx: &mut Context<Self>,
-    ) {
-        let lang = Theme::of(cx).lang;
-        if dock != Dock::Top && rows::is_on_top(&self.known, page)
-            && self.known.facts.pages.iter().filter(|one| rows::is_on_top(&self.known, &one.key)).count() <= 1
-        {
-            self.say_problem(Word::NotSaved, Word::PlacesKeepOne.text(lang), cx);
-            self.show_places(cx);
-            return;
-        }
-        let name = self.known.facts.pages.iter().find(|offer| offer.key == page).map_or_else(|| page.to_owned().into(), |offer| offer.name(lang));
-        let key: SharedString = format!("island/wing_page/{page}").into();
-        let row = match super::topics::docks::Row::read(&self.known, key, name.clone()) {
-            Ok(row) => row,
-            Err(why) => {
-                self.say_problem_of(&name, Word::NotSaved, &why.message(lang), cx);
-                self.reload(cx);
-                self.show_places(cx);
-                return;
-            }
-        };
-        let edit = match row.plan(&self.known, dock) {
-            Ok(edit) => edit,
-            Err(why) => {
-                self.say_problem_of(&name, Word::NotSaved, &why.message(lang), cx);
-                self.reload(cx);
-                self.show_places(cx);
-                return;
-            }
-        };
-        let was_hidden = self.known.island.layout.is_hidden(page);
-        let before = Before::Page { hidden: was_hidden, dock: row.before_dock() };
-        let unhide = if was_hidden && dock != Dock::Top {
-            let (field, value) = island::turned_page(&self.known.island, &self.known.facts, page, true);
-            self.known.keep(&field, &value)
-        } else {
-            None
-        };
-        let page_id = page.to_owned();
-        if let Some((control, name)) = control {
-            let original = Position::Dock(row.before_dock(), was_hidden);
-            let after = Position::Dock(dock, self.known.island.layout.is_hidden(page));
-            let Some(target) = self.place_target(page, original, after) else { return self.reload(cx) };
-            let step = PlaceStep { target: target.clone(), field: page_id.into(), before };
-            self.begin_beside(control, name.clone(), BesideStep::Place(step), cx);
-            let write: Write = Box::new(move |source| {
-                let aside = unhide.map(|write| write(source)).transpose()?.flatten();
-                row.write(source, &edit, dock).map_err(|why| why.message(lang).to_string())?;
-                Ok(aside)
-            });
-            self.write_place(target, name, write, false, window, cx);
-            return;
-        }
-        if let Some(write) = unhide {
-            self.send(write, cx);
-        }
-        self.changes += 1;
-        self.problem = None;
-        self.save(
-            move |source| row.write(source, &edit, dock),
-            move |this, result, _, cx| {
-                match result {
-                    Ok(snapshot) => {
-                        let snapshot = std::sync::Arc::new(snapshot);
-                        this.known.island.layout.docks.clone_from(&snapshot.shown.layout.docks);
-                        this.known.island.gestures.clone_from(&snapshot.shown.gestures);
-                        this.known.gestures = Some(snapshot);
-                        this.remember(page_id.into(), name, Some(before), cx);
-                    }
-                    Err(why) => {
-                        let lang = Theme::of(cx).lang;
-                        this.say_problem_of(&name, Word::NotSaved, &why.message(lang), cx);
-                        this.reload(cx);
-                    }
-                }
-                this.panels.look_again(cx);
-                this.show_places(cx);
-                cx.notify();
-            },
-            window,
-            cx,
-        );
-        self.show_places(cx);
-        cx.notify();
-    }
-
     pub(super) fn place(
         &mut self, way: &str, key: &str, on: bool, control: Option<(SharedString, SharedString)>, window: &mut Window, cx: &mut Context<Self>,
     ) {
-        if let Some((dock, page)) = rows::side_of(key).filter(|_| way == rows::WINGS) {
-            return self.dock(page, if on { dock } else { Dock::Top }, control, window, cx);
-        }
-        if way == rows::PAGES && on && rows::docked(&self.known, key) != Dock::Top {
-            return self.dock(key, Dock::Top, control, window, cx);
-        }
-        if way == rows::PAGES && !on && rows::is_on_top(&self.known, key)
-            && self.known.facts.pages.iter().filter(|page| rows::is_on_top(&self.known, &page.key)).count() <= 1
-        {
-            self.say_problem(Word::NotSaved, Word::PlacesKeepOne.text(Theme::of(cx).lang), cx);
-            self.show_places(cx);
-            return;
-        }
         let (field, value) = match way {
-            rows::PAGES => island::turned_page(&self.known.island, &self.known.facts, key, on),
             rows::WIDGETS => (desktop::card_key(key), Value::Flag(on)),
             rows::TRAY => (tray::card_key(key), Value::Flag(on)),
             _ => return,
         };
         let name = [&self.known.facts.bar, &self.known.facts.pages, &self.known.facts.widgets, &self.known.tray_cards].into_iter()
             .flatten().find(|offer| offer.key == key).map_or_else(|| key.to_owned().into(), |offer| offer.name(Theme::of(cx).lang));
-        let tabs = (way == rows::PAGES).then(|| island::turned_page(&self.known.island, &self.known.facts, key, !on).1);
-        let undo = self.before(&field, tabs);
+        let undo = self.before(&field, None);
         if let Some(write) = self.known.keep(&field, &value) {
             if let Some((control, name)) = control {
                 let Some(before) = undo else { return self.reload(cx) };
                 let (original, after) = match &before {
                     Before::Tray(cards) => (Position::Tray(cards.clone()), Position::Tray(self.known.tray.cards.clone())),
                     Before::Widgets(_) => (Position::Widget(!on), Position::Widget(on)),
-                    Before::Value(_) => (Position::Page(!on), Position::Page(on)),
                     _ => return self.reload(cx),
                 };
                 let Some(target) = self.place_target(key, original, after) else { return self.reload(cx) };
@@ -440,35 +331,11 @@ impl FreshSettings {
     pub(super) fn undo_place(&mut self, step: &PlaceStep, title: SharedString, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let field = &step.field;
         let write: Write = match &step.before {
-            Before::Value(_) => {
-                let Position::Page(on) = step.target.before else { return false };
-                let (_, value) = island::turned_page(&self.known.island, &self.known.facts, &step.target.id, on);
-                let Some(write) = self.known.keep(field, &value) else { return false };
-                write
-            }
             Before::Widgets(widgets) => {
                 let Some(write) = self.known.put_widgets(field, widgets) else { return false };
                 write
             }
             Before::Tray(cards) => super::before::put_tray_back(cards.clone()),
-            Before::Page { hidden, dock } => {
-                let key = format!("island/wing_page/{field}").into();
-                let Ok(row) = super::topics::docks::Row::read(&self.known, key, title.clone()) else { return false };
-                let Ok(edit) = row.plan(&self.known, *dock) else { return false };
-                let hide = if *hidden != self.known.island.layout.is_hidden(field) {
-                    let (key, value) = island::turned_page(&self.known.island, &self.known.facts, field, !hidden);
-                    let Some(write) = self.known.keep(&key, &value) else { return false };
-                    Some(write)
-                } else {
-                    None
-                };
-                let dock = *dock;
-                let lang = Theme::of(cx).lang;
-                Box::new(move |source| {
-                    row.write(source, &edit, dock).map_err(|why| why.message(lang).to_string())?;
-                    hide.map(|write| write(source)).transpose().map(Option::flatten)
-                })
-            }
             _ => return false,
         };
         self.changes += 1;
@@ -480,7 +347,7 @@ impl FreshSettings {
         &mut self, target: Target, title: SharedString, write: Write, reverting: bool, window: &mut Window, cx: &mut Context<Self>,
     ) {
         let serial = self.changes;
-        let reload = matches!(target.after, Position::Dock(..) | Position::Widget(_));
+        let reload = matches!(target.after, Position::Widget(_));
         let tray = match if reverting { &target.before } else { &target.after } {
             Position::Tray(cards) => Some(cards.clone()),
             _ => None,

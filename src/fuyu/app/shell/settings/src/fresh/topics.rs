@@ -72,6 +72,7 @@ const HOME_PAGE: &str = "fuyu#home";
 
 #[derive(Default)]
 pub(super) struct Topics {
+    pub(super) seats: super::places::seat::Seats,
     pub(super) visibility: super::places::bar::State,
     docks: docks::State,
     gestures: gestures::State,
@@ -86,6 +87,7 @@ pub(super) struct Topics {
 
 impl FreshSettings {
     pub(super) fn leave_topic(&mut self, stays: bool) {
+        self.topics.seats.leave();
         self.topics.visibility.leave();
         if !stays {
             self.forget_topic();
@@ -539,10 +541,60 @@ impl FreshSettings {
         }
     }
 
+    pub(super) fn seat_waiting(&self) -> bool {
+        self.topics.done.iter().chain(&self.topics.older).any(|done| {
+            matches!(done.from, Some(Before::Seat(_))) && matches!(done.stage, Stage::Saving(_))
+        })
+    }
+
+    pub(super) fn mark_seat_undo(&mut self, serial: u64) {
+        if self.topics.done.as_ref().is_some_and(|done| done.undone || done.status_only()) {
+            self.topics.done = self.topics.older.pop();
+        }
+        if let Some(done) = &mut self.topics.done {
+            done.stage = Stage::Saving(serial);
+        }
+        self.next_undo_stamp();
+    }
+
+    pub(super) fn seat_answer(
+        &mut self, serial: u64, undo: bool, saved: Option<Arc<super::places::seat::Change>>, unconfirmed: bool,
+    ) -> bool {
+        let topics = &mut self.topics;
+        let matches = |done: &Done| done.page == self.at && done.stage == Stage::Saving(serial)
+            && matches!(done.from, Some(Before::Seat(_)));
+        let top = topics.done.as_ref().is_some_and(matches);
+        let Some(done) = topics.done.iter_mut().chain(&mut topics.older).find(|done| matches(done)) else { return false };
+        match (saved, undo) {
+            (Some(change), false) => {
+                done.from = Some(Before::Seat(Some(change)));
+                done.stage = Stage::Saved;
+                self.can_undo(UndoOf::Topic);
+            }
+            (Some(_), true) if top => {
+                done.from = None;
+                done.undone = true;
+                done.stage = Stage::Saved;
+                self.undid(UndoOf::Topic);
+            }
+            (None, true) if !unconfirmed => done.stage = Stage::Missed,
+            _ if top => {
+                topics.done = topics.older.pop();
+                if undo { self.undid(UndoOf::Topic); } else { self.next_undo_stamp(); }
+            }
+            _ => {
+                topics.older.retain(|done| !matches(done));
+                self.next_undo_stamp();
+            }
+        }
+        top
+    }
+
     pub(super) fn undo_topic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.topics.visibility.busy() || !self.has_topic_undo() {
             return;
         }
+        if self.at == old::LAYOUT && self.detail_blocked(window, cx) { return; }
         if pages::plugin_of(&self.at).is_some() && (self.detail_blocked(window, cx) || self.undo_detail(window, cx)) {
             return;
         }
@@ -566,6 +618,9 @@ impl FreshSettings {
             return;
         }
         let next = self.topics.done.as_ref().filter(|done| !done.undone && !done.status_only()).or_else(|| self.topics.older.last());
+        if let Some(done) = next && let Some(Before::Seat(Some(saved))) = &done.from {
+            return self.undo_seat(saved.clone(), done.title.clone(), window, cx);
+        }
         if let Some(Before::Visibility(saved)) = next.and_then(|done| done.from.as_ref()) {
             return self.undo_visibility(Arc::clone(saved), window, cx);
         }
@@ -604,6 +659,13 @@ impl FreshSettings {
     }
 
     pub(super) fn has_topic_undo(&self) -> bool {
+        if self.seat_waiting() { return false; }
+        let next = self.topics.done.as_ref().filter(|done| !done.undone && !done.status_only()).or_else(|| self.topics.older.last());
+        if let Some(Before::Seat(Some(_))) = next.and_then(|done| done.from.as_ref())
+            && !self.plugin_edit.has_read(self.reading.get())
+        {
+            return false;
+        }
         if pages::plugin_of(&self.at).is_some() && let Some(ready) = self.detail_ready() {
             return ready;
         }
@@ -649,7 +711,7 @@ impl FreshSettings {
         let done = self.topics.done.as_ref()?;
         let detail = pages::plugin_of(&self.at).is_some();
         let can_undo = self.has_topic_undo();
-        let previous = (self.topics.visibility.show_previous || detail) && self.problem.is_some();
+        let previous = (self.topics.visibility.show_previous || detail || self.at == old::LAYOUT) && self.problem.is_some();
         let message = if (previous || done.status_only()) && can_undo && done.stage != Stage::Missed {
             let prior = if done.undone || done.status_only() { self.topics.older.last()? } else { done };
             let action = format!("{} · {}", Word::PlaceBarPrevious.text(lang), prior.title);
@@ -664,7 +726,7 @@ impl FreshSettings {
         let undo = can_undo.then(|| {
             let label = if done.undone { Word::UndoMore } else { Word::UndoSetting };
             let table = self.table_button();
-            let stamp = detail.then_some((self.undo_stamp, self.changes, self.reading.get()));
+            let stamp = (detail || self.at == old::LAYOUT).then_some((self.undo_stamp, self.changes, self.reading.get()));
             let id = match (table, stamp) {
                 (Some((serial, stamp, change)), _) => format!("undo-table-{serial}-{stamp}-{change}"),
                 (_, Some((stamp, change, read))) => format!("undo-topic-{stamp}-{change}-{read}"),

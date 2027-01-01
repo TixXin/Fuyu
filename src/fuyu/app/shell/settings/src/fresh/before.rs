@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use app_kit::{Theme, form::Value};
-use app_shell_core::{settings::IslandSettings, bar::items::Placement, pages::layout::Dock};
+use app_shell_core::{settings::IslandSettings, bar::items::Placement};
 use futures::channel::oneshot;
 use gpui::{Context, SharedString, Window};
 
@@ -25,7 +25,7 @@ pub(super) enum Before {
     Proxy(Box<Proxy>),
     Widgets(Box<Widgets>),
     Tray(Vec<String>),
-    Page { hidden: bool, dock: Dock },
+    Seat(Option<Arc<super::places::seat::Change>>),
     Table(Arc<super::plugin_edit::table_undo::TableUndo>),
     Market { beta_of: Option<String>, on: bool },
 }
@@ -104,7 +104,7 @@ impl FreshSettings {
             Before::Bar(items) => known.keep_bar(items),
             Before::Visibility(_) => return false,
             Before::Preview(size) => known.keep_preview(size.1, size.0),
-            Before::Page { hidden, dock } => known.seat_page(key, hidden, dock),
+            Before::Seat(_) => return false,
             Before::Proxy(before) => known.swap_proxy(*before),
             Before::Tray(cards) => {
                 known.tray.cards.clone_from(&cards);
