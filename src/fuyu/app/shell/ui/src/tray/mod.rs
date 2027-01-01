@@ -2,6 +2,7 @@ mod draw;
 mod menu;
 mod parts;
 mod retry;
+mod selection;
 mod state;
 mod walk;
 pub mod words;
@@ -100,6 +101,7 @@ pub struct TrayCard {
     closed_at: Option<Instant>,
     walk: Walk,
     seen: Vec<SharedString>,
+    selection: selection::Selection,
 }
 
 struct DrawnCard {
@@ -147,6 +149,7 @@ impl PopupHost for Inside {
             self.window.set(None);
         }
         drop(self.card.update(cx, |card, cx| {
+            card.selection.presented = on.then(|| window.window_handle());
             if on {
                 card.walk.begin(window, cx);
             } else {
@@ -154,6 +157,7 @@ impl PopupHost for Inside {
                 card.retries.closed();
             }
             card.tell_seen(cx);
+            card.tell_selection(cx);
         }));
     }
 }
@@ -221,6 +225,7 @@ impl TrayCard {
             closed_at: None,
             walk: Walk::new(cx),
             seen: Vec::new(),
+            selection: selection::Selection::default(),
         }
     }
 
@@ -255,9 +260,13 @@ impl TrayCard {
     pub fn set_settings(&mut self, settings: TraySettings, cx: &mut Context<Self>) {
         let settings = settings.cleaned();
         if self.settings != settings {
+            let changed = self.settings.cards != settings.cards;
             self.retries.show(&self.state, &settings);
             self.settings = settings;
             self.tell_seen(cx);
+            if changed {
+                self.tell_selection(cx);
+            }
             self.refresh(cx);
         }
     }
