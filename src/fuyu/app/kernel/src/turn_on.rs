@@ -1,10 +1,12 @@
 mod apply;
+mod incident;
 mod snapshot;
 
 #[cfg(test)]
 mod tests;
 
 pub use apply::{SwitchAction, SwitchError, SwitchOutcome, SwitchStart};
+pub(crate) use incident::Incident;
 pub use snapshot::{SwitchReason, SwitchSnapshot};
 
 use std::sync::Arc;
@@ -38,7 +40,11 @@ impl Shared {
             if !current(&book) {
                 return Ok(false);
             }
-            book.roster.change(|roster| roster.turn_off(id, why.clone()))
+            let result = book.roster.change(|roster| roster.turn_off(id, why.clone()));
+            if matches!(result, Ok(true)) && let Some(unit) = book.units.get(id) {
+                unit.gate.incident.end();
+            }
+            result
         };
         if !there.map_err(|error| error.to_string())? {
             return Err(format!("{id} is not installed"));
@@ -98,6 +104,7 @@ impl Kernel {
             if !there.map_err(|error| error.to_string())? {
                 return Err(format!("{id} is not installed"));
             }
+            unit.gate.incident.end();
             shared.wake(&id);
             Ok(())
         })
