@@ -1,19 +1,18 @@
 use std::{
     collections::BTreeMap,
     path::Path,
-    sync::{Arc, Weak, atomic::Ordering},
+    sync::{Arc, atomic::Ordering},
 };
 
 use tokio::{
-    sync::mpsc::{UnboundedSender, WeakUnboundedSender},
+    sync::mpsc::UnboundedSender,
     task::JoinHandle,
     time::timeout,
 };
 
-use super::Hunt;
+use super::{Hunt, owner::{Identity, Owner}};
 use crate::{
-    News, Package, Status, Which, Why, files,
-    install::Gate,
+    News, Status, Which, Why, files,
     lock,
     paper::{Written, last},
     roster::{Entry, Roster},
@@ -26,13 +25,20 @@ mod tests;
 
 type Receipt = JoinHandle<Result<Result<(), String>, String>>;
 
-pub(super) fn restored(path: &Path, hunt: &Hunt) -> BTreeMap<String, Entry> {
+pub(super) fn restored(path: &Path, hunt: &Hunt) -> (BTreeMap<String, Entry>, BTreeMap<String, Owner>) {
     let roster = path.with_file_name("roster.json");
     let read = |path: &Path| Roster::parse(&files::read(path).ok()??);
     let Some(mut roster) = read(&roster).or_else(|| read(&last(&roster))) else {
-        return BTreeMap::new();
+        return Default::default();
     };
-    hunt.paused.iter().filter_map(|id| roster.plugins.remove_entry(id)).collect()
+    let pauses = hunt.paused.iter().filter_map(|id| {
+        Some((id.clone(), roster.plugins.get(id)?.clone()))
+    }).collect();
+    let owners = hunt.suspects.iter().map(|id| {
+        let (id, entry) = roster.plugins.remove_entry(id)?;
+        Some((id, Owner::saved(entry)))
+    }).collect::<Option<_>>().unwrap_or_default();
+    (pauses, owners)
 }
 
 pub(super) fn safe_paused(which: Which, entry: &Entry) -> bool {
@@ -47,9 +53,7 @@ pub(super) fn safe_paused(which: Which, entry: &Entry) -> bool {
 pub(super) struct Pause {
     id: Arc<str>,
     entry: Entry,
-    package: Weak<Package>,
-    gate: Weak<Gate>,
-    tx: WeakUnboundedSender<Msg>,
+    live: Identity,
 }
 
 impl Book {
@@ -67,14 +71,13 @@ impl Book {
         let pause = Pause {
             id: Arc::clone(id),
             entry: entry.clone(),
-            package: Arc::downgrade(package),
-            gate: Arc::downgrade(&unit.gate),
-            tx: unit.tx.downgrade(),
+            live: Identity::capture(package, unit),
         };
         self.hunting.pauses.insert(Arc::clone(id), Arc::new(pause));
     }
 
     pub(crate) fn follow_update(&mut self, id: &Arc<str>) {
+        self.invalidate_hunt(id);
         if let Some(entry) = self.roster.plugins.get(&**id)
             && let Some(restored) = self.hunting.restored.get_mut(&**id)
         {
@@ -110,6 +113,7 @@ impl Shared {
             return;
         }
         if book.roster.plugins.get(&**id).is_none_or(|entry| entry.off.is_some()) {
+            book.invalidate_hunt(id);
             let held = book.hunting.pauses.remove(id);
             let restored = book.hunting.restored.remove(&**id);
             if held.is_some() || restored.is_some() {
@@ -118,6 +122,7 @@ impl Shared {
         } else if matches!(why, Some(Why::Paused)) && book.roster.paused.insert(id.to_string()) {
             book.remember_pause(id);
         } else if why.is_none() {
+            book.invalidate_hunt(id);
             book.hunting.pauses.remove(id);
             book.hunting.restored.remove(&**id);
         }
@@ -132,23 +137,15 @@ impl Shared {
             && book.roster.plugins.get(id).is_some_and(|entry| {
                 entry == &pause.entry && !safe_paused(*lock(&self.started), entry)
             })
-            && book.packages.get(id).is_some_and(|package| {
-                pause.package.ptr_eq(&Arc::downgrade(package))
-                    && package.manifest.id == id
-                    && package.manifest.runtime == pause.entry.runtime
-                    && package.manifest.version == pause.entry.version
-                    && package.folder == self.packages().join(&pause.entry.folder)
-            })
+            && pause.live.matches(self, book, id, &pause.entry)
             && book.units.get(id).is_some_and(|unit| {
-                pause.gate.ptr_eq(&Arc::downgrade(&unit.gate))
-                    && pause.tx.upgrade().is_some_and(|tx| tx.same_channel(&unit.tx))
-                    && matches!(*lock(&unit.status), Status::Off { why: Some(Why::Paused) } | Status::Broken { .. })
+                matches!(*lock(&unit.status), Status::Off { why: Some(Why::Paused) } | Status::Broken { .. })
             })
     }
 
     pub(super) async fn resume_hunt_pause(self: &Arc<Self>, pause: &Arc<Pause>) -> Result<(), String> {
         let id = &pause.id;
-        let Some(gate) = pause.gate.upgrade() else { return Ok(()) };
+        let Some(gate) = pause.live.gate.upgrade() else { return Ok(()) };
         let _one_at_a_time = timeout(self.limits.update_wait, gate.serial.lock()).await
             .map_err(|_| format!("{id} 仍在忙，请重试 / {id} is still busy, try again"))?;
         let Some(pause) = lock(&self.book).hunting.pauses.get(id).cloned() else { return Ok(()) };
@@ -175,7 +172,7 @@ impl Shared {
                 return;
             }
             let _hunt = shared.hunting.lock().await;
-            let Some(gate) = pause.gate.upgrade() else { return };
+            let Some(gate) = pause.live.gate.upgrade() else { return };
             let _current = gate.serial.lock().await;
             if let Err(error) = shared.finish_resume(&pause) {
                 shared.trouble(Some(&pause.id), error);
@@ -206,14 +203,14 @@ impl Shared {
         let pause = {
             let book = lock(&self.book);
             let Some(pause) = book.hunting.pauses.get(id) else { return };
-            if book.hunted(id) || !pause.tx.upgrade().is_some_and(|owner| owner.same_channel(tx)) {
+            if book.hunted(id) || !pause.live.tx.upgrade().is_some_and(|owner| owner.same_channel(tx)) {
                 return;
             }
             Arc::clone(pause)
         };
         let shared = Arc::clone(self);
         self.runtime.spawn(async move {
-            let Some(gate) = pause.gate.upgrade() else { return };
+            let Some(gate) = pause.live.gate.upgrade() else { return };
             {
                 let _current = gate.serial.lock().await;
                 if !shared.can_resume(&lock(&shared.book), &pause) {
