@@ -6,6 +6,7 @@ use tokio::time::{Duration, Instant};
 
 use super::{Afresh, Msg, Outgoing, Phase, Unit, Waiting, is_fresh};
 use crate::{
+    board::LineAcceptance,
     hub::Publish,
     news::{EditOrigin, News},
     shared::{STATE, Shared},
@@ -116,6 +117,10 @@ impl Unit {
     }
 
     pub(super) fn obey(&mut self, message: Outbound) {
+        self.obey_with_lines(message, None);
+    }
+
+    pub(super) fn obey_with_lines(&mut self, message: Outbound, lines: Option<&mut LineAcceptance>) {
         match message {
             Outbound::Done { .. } | Outbound::Failed { .. } => unreachable!(),
             Outbound::Part { id, body } => {
@@ -195,7 +200,11 @@ impl Unit {
                     let owner = self.package.as_ref().map(Arc::downgrade).unwrap_or_default();
                     board.put_from(&self.id, &surface, content.into(), self.run, by_user, owner)
                 } else if surface.point == fuyu_api::Point::Line {
-                    board.put_line(&self.id, &surface, content.into(), self.run, by_user, self.line_publisher())
+                    let publisher = self.line_publisher();
+                    match lines {
+                        Some(lines) => lines.put(board, &surface, content.into(), by_user, publisher),
+                        None => board.put_line(&self.id, &surface, content.into(), self.run, by_user, publisher),
+                    }
                 } else {
                     board.put(&self.id, &surface, content.into(), self.run, by_user)
                 };
@@ -214,7 +223,9 @@ impl Unit {
                 }
             }
             Outbound::Remove { surface } => {
-                if let Some((revision, delivered)) = self.shared.board.remove(&self.id, &surface) {
+                let removed = self.shared.board.remove(&self.id, &surface)
+                    .or_else(|| lines?.withdraw(&surface).map(|revision| (revision, false)));
+                if let Some((revision, delivered)) = removed {
                     self.trail_changed(&surface);
                     if surface.point == fuyu_api::Point::Banner {
                         if !delivered {

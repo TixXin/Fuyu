@@ -1,4 +1,5 @@
 mod fault;
+mod lines;
 mod relaunch;
 
 use std::sync::{Arc, atomic::Ordering};
@@ -365,7 +366,11 @@ impl Unit {
     }
 
     pub(super) fn clear_board(&mut self, run: u64, keep: &dyn Fn(&Surface) -> bool) {
-        for surface in self.shared.board.drop_older(&self.id, run, keep) {
+        self.report_removals(self.shared.board.drop_older(&self.id, run, keep));
+    }
+
+    fn report_removals(&mut self, gone: Vec<Surface>) {
+        for surface in gone {
             self.trail_changed(&surface);
             self.shared.tell(News::Placed {
                 plugin: Arc::clone(&self.id),
@@ -630,6 +635,7 @@ impl Unit {
     pub(super) fn accept(&mut self) {
         let Some(held) = self.held.take() else { return };
         self.discard_line_expiries();
+        self.queue.retain(|queued| !matches!(queued, Queued::User(at, ..) if at.point == Point::Line));
         self.discard_banner_notices();
         self.discard_replaced_answers();
         self.discard_replaced_trails();
@@ -645,18 +651,7 @@ impl Unit {
             if let Some(state) = self.state.clone() {
                 self.keep_state(state);
             }
-            let mut seen_lines = std::collections::BTreeSet::new();
-            for message in held.messages() {
-                let first_line_put = matches!(&message, Outbound::Put { surface, .. }
-                    if surface.point == Point::Line && seen_lines.insert(surface.clone()));
-                if first_line_put || !self.shows_it_already(&message) {
-                    self.obey(message);
-                }
-            }
-            let declared = self.declared_banners();
-            self.clear_board(self.run, &|surface| {
-                surface.point == Point::Banner && declared.contains(&surface.id)
-            });
+            self.replay_accepted(held);
             self.settled();
             for surface in self.visible.clone() {
                 self.shared.tell(News::Changed {

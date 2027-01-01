@@ -4,8 +4,11 @@ use fuyu_api::{Closed, Inbound, Point, Surface};
 use serde_json::value::RawValue;
 use tokio::sync::mpsc::WeakUnboundedSender;
 
-use super::{Board, Stored};
+use super::{Board, Publisher, Stored};
 use crate::{BATCH_LIMIT, Kernel, News, copy::Run, lock, shared::Shared, unit::Msg};
+
+mod accept;
+pub(crate) use accept::LineAcceptance;
 
 #[cfg(test)]
 mod tests;
@@ -135,7 +138,7 @@ impl Board {
         by_user: bool,
         publisher: Option<Box<LinePublisher>>,
     ) -> Result<Option<u64>, (u64, String)> {
-        self.store(plugin, surface, content, run, by_user, (Weak::new(), publisher))
+        self.store(plugin, surface, content, run, by_user, Publisher { line: publisher, ..Default::default() })
     }
 
     pub(crate) fn end_line_run(&self, run: &Arc<Run>) {

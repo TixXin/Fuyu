@@ -1,4 +1,6 @@
 mod fake;
+#[path = "line_install/accept.rs"]
+mod accept;
 
 use std::{
     fs,
