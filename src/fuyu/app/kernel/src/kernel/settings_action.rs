@@ -1,3 +1,5 @@
+mod gesture;
+
 use fuyu_api::{BoxFuture, Command, Failure, SettingsBlock};
 
 use crate::{Kernel, PluginState, unit::{Question, SettingsAction}};
