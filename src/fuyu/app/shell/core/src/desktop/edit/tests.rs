@@ -1,6 +1,8 @@
 use super::{Card, Frame, Saved, merge};
 use crate::{board::layout::Setting, desktop::ground::Home};
 
+mod number;
+
 fn pair() -> Saved {
     let mut saved = Saved::default();
     for x in [16.0, 256.0] {
