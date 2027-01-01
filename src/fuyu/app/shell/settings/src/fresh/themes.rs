@@ -1,5 +1,4 @@
-#[expect(dead_code, reason = "旧的 apply_side 和 reject_side 尚在整组还原模块中")]
-mod change;
+mod reset_all;
 mod receipt;
 mod reveal;
 pub(super) mod side;
@@ -31,9 +30,11 @@ const FIRST_COLORS: [&str; 5] = ["obsidian", "pixel", "frost", "vinyl", "aurora"
 const FADE_TIP: Say = ("靠屏幕边的一头是实的，往外慢慢透出后面", "Solid at the screen edge, and shows more of what is behind further out");
 
 pub(super) struct Worn {
+    #[expect(dead_code, reason = "单侧历史仍提供显示值，整组撤销以原始字段为准")]
     before: LookSettings,
+    #[expect(dead_code, reason = "单侧历史仍提供显示值，整组撤销以原始字段为准")]
     after: LookSettings,
-    prior: Option<History>,
+    prior: Option<Box<reset_all::Saved>>,
 }
 
 const SIDES: [(Side, &str, Say); 3] = [
@@ -111,6 +112,47 @@ impl FreshSettings {
 
     pub(super) fn is_narrow(&self, window: &Window, cx: &App) -> bool {
         self.room(window, cx) < ROOMY
+    }
+
+    fn choose_dress(&mut self, dress: Dress, window: &mut Window, cx: &mut Context<Self>) {
+        if self.stage.pending_edits > 0 || !self.loaded || !pages::is_look(&self.at) || self.worn.busy() || self.known.theme.latest.is_err() {
+            return;
+        }
+        let side = self.side_shown();
+        if side != Side::Open || self.wears(dress, &self.shown_look().on(side)) {
+            return;
+        }
+        self.problem = None;
+        self.put_on(dress, window, cx);
+    }
+
+    pub(super) fn change_side(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_replay();
+        self.end_act(window, cx);
+        self.stage.opacity = None;
+        self.stage.dimmed = false;
+        self.stage.side = side;
+        self.show_tried(None, cx);
+        self.worn.reveal.set(None);
+        self.scroll.set_offset(Default::default());
+        if pages::is_size(&self.at) && self.at != pages::size_of(side) {
+            self.go(pages::size_of(side).into(), window, cx);
+        } else {
+            self.turn_stage(window, cx);
+            self.fill(window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn wears(&self, dress: Dress, look: &LookSettings) -> bool {
+        if self.side_shown() == Side::Open {
+            return self.known.theme.latest.as_ref().is_ok_and(|snapshot| snapshot.wears(dress));
+        }
+        match dress {
+            Dress::Colors(preset) => look.wears(preset),
+            Dress::Material(material) => look.material() == material,
+            Dress::Fade(preset) => look.fades_like(preset),
+        }
     }
 
     fn try_on(&mut self, dress: Dress, over: bool, cx: &mut Context<Self>) {
@@ -247,6 +289,7 @@ impl FreshSettings {
     }
 
     pub(super) fn theme_feedback(&self, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
+        self.review_reset(cx);
         self.refresh_theme(cx);
         if let Some(feedback) = self.side_feedback(theme, cx) {
             return Some(feedback);

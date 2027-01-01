@@ -29,6 +29,7 @@ pub use desktop_edit::DesktopSave;
 pub use login_edit::{LoginOutcome, LoginReceipt, LoginRequest, LoginSaves};
 pub use look_edit::{LookError, LookReceipt, LookSave, LookSnapshot, LookUndo};
 pub(crate) use look_edit::side as side_edit;
+pub(crate) use look_edit::reset_all;
 pub use notice_edit::{NoticeReceipt, NoticeSeconds, NoticeSnapshot, NoticeSourceState};
 pub use secrets::{PluginSecrets, SecretError};
 

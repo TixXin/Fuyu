@@ -64,21 +64,6 @@ impl Snapshot {
         }
     }
 
-    pub(super) fn preview_clear(&mut self, keys: &[String]) {
-        if let Ok(snapshot) = &mut self.raw {
-            snapshot.preview_clear(keys);
-        }
-    }
-
-    pub(super) fn explicit_defaults(&self, keys: &[&str]) -> Vec<String> {
-        let Ok(snapshot) = &self.raw else { return Vec::new() };
-        keys.iter()
-            .copied()
-            .filter(|key| snapshot.is_explicit(key) == Ok(true) && snapshot.changed(key) == Ok(false))
-            .map(str::to_owned)
-            .collect()
-    }
-
     pub(super) fn on(&self, side: Side) -> Self {
         let raw = match &self.raw {
             Ok(raw) => Ok(raw.on(side)),
@@ -180,6 +165,8 @@ pub(super) struct Page {
     rechecking: bool,
     registered: HashMap<SharedString, Arc<LookSnapshot>>,
     pub(super) sides: side::State,
+    pub(super) reset_original: Option<(u64, crate::desk::reset_all::Original)>,
+    pub(super) reset_stack: u64,
     side_slide: Option<(SharedString, f64)>,
     seconds: seconds::Seconds,
     pending: HashSet<SharedString>,
@@ -203,6 +190,7 @@ impl Page {
     }
 
     pub(super) fn leave(&mut self) {
+        self.reset_original = None;
         self.sides.visit += 1;
         self.sides.original = None;
         self.side_slide = None;
@@ -224,8 +212,14 @@ impl Page {
     }
 
     pub(super) fn clear_undo(&mut self) {
+        self.reset_stack += 1;
         self.older.clear();
         self.notices.retain(|notice| notice.outcome.problem());
+    }
+
+    pub(super) fn reset_idle(&self) -> bool {
+        !self.reading.get() && !self.sides.busy() && self.pending.is_empty()
+            && self.moving.is_empty() && !self.seconds.busy()
     }
 
     pub(super) fn begin_read(&self) {
