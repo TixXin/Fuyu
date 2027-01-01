@@ -79,7 +79,7 @@
   </p>
 </div>
 
-> **La réécriture en Rust pur est aussi disponible en avant-première** (installée sous le nom Fuyu Next, elle cohabite avec la version actuelle ; tout passe par des plugins et la boutique est encore vide) : [téléchargement et notes](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.3)
+> **La réécriture en Rust pur est aussi disponible en avant-première** (installée sous le nom Fuyu Next, elle cohabite avec la version actuelle ; tout passe par des plugins et la boutique est encore vide) : [téléchargement et notes](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)
 
 ## Qu'est-ce que c'est ?
 

@@ -78,7 +78,7 @@
   </p>
 </div>
 
-> **순수 Rust로 다시 만든 새 버전도 미리 써 볼 수 있습니다**(설치 이름은 Fuyu Next이며 기존 버전과 함께 설치할 수 있습니다. 모든 기능은 플러그인으로 제공되며 플러그인 마켓은 아직 비어 있습니다): [다운로드 및 안내](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.3)
+> **순수 Rust로 다시 만든 새 버전도 미리 써 볼 수 있습니다**(설치 이름은 Fuyu Next이며 기존 버전과 함께 설치할 수 있습니다. 모든 기능은 플러그인으로 제공되며 플러그인 마켓은 아직 비어 있습니다): [다운로드 및 안내](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)
 
 ## 무엇인가요
 
