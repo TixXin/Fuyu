@@ -3,10 +3,13 @@ packages:
 patchedDependencies:
   expo-dev-launcher@58.1.0: patches/expo-dev-launcher@58.1.0.patch
 overrides:
-  '@bacons/apple-targets>glob': ^14.0.9
+  '@bacons/apple-targets>glob': ^15.0.14
   '@bacons/xcode>uuid': ^11.1.1
   '@expo/plist@0.0.18>@xmldom/xmldom': ^0.8.15
-  'glob@>=13.0.5 <14.0.6': ^14.0.9
+  'glob@>=13.0.5 <15.0.14': ^15.0.14
   'css-select>domutils': ^4.1.2
   css-what: ^8.1.0
-  minimatch@>=7 <11.0.8: ^11.0.12
+  minimatch@>=7 <11.0.25: ^11.0.25
+  '@isaacs/nonrecursive-glob-match@<1.1.11': ^1.1.14
+  'ws@>=7.0.0 <7.5.16': ^7.5.16
+  'ws@>=8.0.0 <8.23.4': ^8.23.4
