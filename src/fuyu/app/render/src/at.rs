@@ -33,6 +33,7 @@ pub(crate) struct Shared {
     pub is_shared_place: Cell<bool>,
     pub is_plain: Cell<bool>,
     pub is_calm: Cell<bool>,
+    pub is_foot_lifted: Cell<bool>,
     pub moving: Cell<usize>,
     pub ghosts: RefCell<Vec<crate::leaving::Ghost>>,
 }

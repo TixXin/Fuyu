@@ -134,6 +134,11 @@ impl Host for Told {
         480
     }
 
+    fn page_foot(&self, page: &PageEntry, _: &mut Window, _: &mut App) -> Option<AnyElement> {
+        let wide = || div().id("foot").role(Role::Group).aria_label("foot of the page").w(px(2_000.0)).h(px(20.0));
+        (page.key == "foot").then(|| wide().into_any_element())
+    }
+
     fn page(
         &self,
         page: &PageEntry,

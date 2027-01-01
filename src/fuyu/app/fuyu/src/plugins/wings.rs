@@ -389,6 +389,7 @@ impl Bridge {
         if self.wings.window_of(&at) != Some(handle) || self.owners.borrow().get(&at) != Some(&handle) {
             return div().into_any_element();
         }
+        self.lower_foot(&at, cx);
         let made = self.page(page, size, window, cx);
         let room = whole(size);
         let other = self.wings.shown.borrow_mut().get_mut(&at).is_some_and(|shown| std::mem::replace(&mut shown.room, room) != room);

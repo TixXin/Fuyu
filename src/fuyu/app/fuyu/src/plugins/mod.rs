@@ -10,6 +10,7 @@ mod desktop;
 mod escape;
 mod faces;
 mod failed;
+mod foot;
 mod headers;
 mod home;
 mod hovers;

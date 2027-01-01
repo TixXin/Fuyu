@@ -91,7 +91,7 @@ export default {
   "view.Fill": ["enum",{"none":null,"card":null,"sunken":null,"unknown":null},null,"unknown"],
   "view.Colors": ["object",{"accent?":["option","view.Color"],"base?":["option","view.Color"],"ink?":["option","view.Color"]}],
   "view.Backdrop": ["object",{"color":"view.Color","to?":["option","view.Color"],"across?":"bool","border?":["option","view.Color"],"radius?":["option","view.Radius"]}],
-  "view.Stack": ["object",{"key?":"String","across?":"bool","gap?":"view.Size","padded?":"bool","align?":"view.Align","fill?":"view.Fill","grow?":"bool","wrap?":"bool","narrow?":"u32","title?":"String","open?":["option","bool"],"on?":"view.Action","name?":"String","on_escape?":"view.Action","colors?":["option","view.Colors"],"backdrop?":["option","view.Backdrop"],"motion?":["option","view.Motion"],"children":["array","view.Node"]}],
+  "view.Stack": ["object",{"key?":"String","across?":"bool","gap?":"view.Size","padded?":"bool","align?":"view.Align","fill?":"view.Fill","grow?":"bool","wrap?":"bool","narrow?":"u32","title?":"String","open?":["option","bool"],"on?":"view.Action","name?":"String","on_escape?":"view.Action","foot?":"bool","colors?":["option","view.Colors"],"backdrop?":["option","view.Backdrop"],"motion?":["option","view.Motion"],"children":["array","view.Node"]}],
   "view.ColumnSide": ["enum",{"start":null,"center":null,"end":null,"unknown":null},null,"unknown"],
   "view.ColumnWidth": ["enum",{"fixed":"f32","share":"f32"},null],
   "view.TableColumn": ["object",{"id":"String","title":"String","side?":"view.ColumnSide","width?":"view.ColumnWidth","least?":"u32","sorts?":"bool","wide?":["option","f32"]}],

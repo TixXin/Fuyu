@@ -512,7 +512,7 @@ impl Host for Bridge {
                 self.measured(at, (f32::from(size.width) as u32, f32::from(size.height) as u32), cx);
             }
         }
-        if let Some(view) = at.as_ref().and_then(|at| self.element(at)) { view.update(cx, |page, _| page.set_room(size.height)); }
+        self.fit_page(at.as_ref(), size.height, cx);
         self.page_body(at.as_ref(), size, cx)
     }
 
@@ -522,6 +522,8 @@ impl Host for Bridge {
             || At::of(Point::IslandPage, &page.key).is_some_and(|at| self.holds_body(&at, cx));
         (element, filled)
     }
+
+    fn page_foot(&self, page: &PageEntry, window: &mut Window, cx: &mut App) -> Option<AnyElement> { self.lifted_foot(page, window, cx) }
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.preview(page, size, window, cx)

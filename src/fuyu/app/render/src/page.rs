@@ -1,3 +1,4 @@
+mod foot;
 #[cfg(test)]
 mod list_height;
 mod picture;
@@ -62,6 +63,7 @@ impl Page {
             is_shared_place: Default::default(),
             is_plain: Default::default(),
             is_calm: Default::default(),
+            is_foot_lifted: Default::default(),
             moving: Default::default(),
             ghosts: Default::default(),
         };
@@ -296,7 +298,7 @@ impl Render for Page {
         leaving::forget_gone(&mut self.shared.ghosts.borrow_mut(), cx.background_executor().now());
         self.shared.moving.set(0);
         let at = At::top(&self.shared);
-        let tree = self.tree.clone().map(|tree| draw::node(&tree, "root".into(), &at, window, cx));
+        let tree = self.tree.clone().map(|tree| draw::node(&tree, draw::ROOT.into(), &at, window, cx));
         let measured = self.measured(window, cx);
         let page = div().id(("page", cx.entity_id())).relative().w_full().min_w_0().flex().flex_col().children(tree).children(measured);
         if self.shared.is_plain.get() {
