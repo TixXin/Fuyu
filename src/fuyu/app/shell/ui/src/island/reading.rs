@@ -22,6 +22,8 @@ mod tests;
 #[derive(Default)]
 pub(super) struct Shown {
     of: Option<Banner>,
+    pub(super) display: crate::AnswerDisplay,
+    window: Option<gpui::AnyWindowHandle>,
     pub scroll: CardScroll,
     reading: Reading,
     tail: Tail,
@@ -39,6 +41,18 @@ pub(super) struct Shown {
 }
 
 impl Shown {
+    pub(super) fn renew_input(&mut self) {
+        self.display = crate::AnswerDisplay::new();
+        self.scroll.serial = self.scroll.serial.wrapping_add(1);
+        self.scroll.query = None;
+        self.published.measured = false;
+        self.held = None;
+        self.asking = None;
+        self.asked_at = None;
+        self.forget = None;
+        self.unlock = None;
+    }
+
     fn can_finish(&self) -> bool {
         self.of.as_ref().is_some_and(|card| !card.has_view || self.tail.ready())
     }
@@ -109,6 +123,34 @@ impl Shown {
 }
 
 impl Island {
+    pub(super) fn in_answer_window(&self, window: &Window) -> bool {
+        let handle = Some(window.window_handle());
+        self.picture.is_none() && self.window.get() == handle && self.relay != handle
+            && self.shown.window == handle && self.shown.published.measured
+            && self.measured_card().is_some_and(|banner| self.shown.same_request(banner))
+    }
+
+    pub(super) fn sync_targets(&mut self, cx: &mut Context<Self>) {
+        let locked = self.visible_banner().filter(|banner| self.sent.locked(banner));
+        if let Some(banner) = locked {
+            self.shown.scroll.query = self.sent.answer_to(banner)
+                .filter(|state| state.outcome() == Some(crate::AnswerOutcome::Unknown))
+                .and_then(|state| state.request().cloned());
+            self.shown.held = None;
+            if !self.shown.published.targets.is_empty() {
+                self.shown.published.targets.clear();
+                self.host.card_targets(&[], true, cx);
+            }
+            self.shown.scroll.keys.clear();
+        } else {
+            self.shown.scroll.query = None;
+            if self.visible_banner().is_none() && self.shown.window.take().is_some() {
+                self.shown.renew_input();
+            }
+            self.publish_targets(cx);
+        }
+    }
+
     fn visible_banner(&self) -> Option<&Banner> {
         self.desk.banners().shown().filter(|_| !self.is_hidden() && self.draws_a_card())
     }
@@ -192,7 +234,9 @@ impl Island {
         cx: &mut Context<Self>,
     ) -> bool {
         let button = &slot.button;
-        if button.disabled || button.busy || !self.reading_current(cx) {
+        if button.disabled || button.busy || !self.reading_current(cx)
+            || self.measured_card().is_some_and(|banner| self.sent.locked(banner))
+        {
             return false;
         }
         if let Some(pressed) = pressed_at
@@ -230,6 +274,8 @@ impl Island {
         let at = cx.background_executor().now();
         let pressed = pressed_at.unwrap_or(at);
         if self.picture.is_some() || !self.shown.published.measured
+            || self.sent.locked(banner)
+            || (self.request_card(banner).is_some() && !self.in_answer_window(window))
             || !self.shown.same_request(banner) || !slot.matches(banner, self.shown.scroll.serial)
             || (button.after_reading && !self.shown.is_read())
             || button.disabled || button.busy || !self.shown.scroll.is_ready(button, pressed)
@@ -266,8 +312,7 @@ impl Island {
                 return true;
             }
         }
-        self.answer_at(&slot.plugin, &slot.id, slot.index(), &button.action, window, cx);
-        true
+        self.submit_slot(slot, window, cx)
     }
 
     pub(super) fn reset_card(&mut self, cx: &mut Context<Self>) {
@@ -303,12 +348,18 @@ impl Island {
         self.sync_card(cx);
         let shown = self.visible_banner();
         self.host.banner_seen(shown.map(|banner| (banner.plugin.as_str(), banner.id.as_str())), cx);
-        self.publish_targets(cx);
+        self.sync_targets(cx);
     }
 
-    pub(super) fn turn_to_card(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn turn_to_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_card(cx);
-        self.publish_targets(cx);
+        let handle = window.window_handle();
+        if self.visible_banner().is_some()
+            && self.shown.window.replace(handle).is_some_and(|old| old != handle)
+        {
+            self.shown.renew_input();
+        }
+        self.sync_targets(cx);
         let Some(banner) = self.desk.banners().shown() else { return };
         if self.shown.asking.as_ref().is_some_and(|slot| !slot.matches(banner, self.shown.scroll.serial)) {
             self.shown.asking = None;
