@@ -10,13 +10,13 @@ use crate::{
 };
 
 pub(super) struct Saved {
-    proof: Restore,
+    proof: Box<Restore>,
     theme: Option<History>,
 }
 
 enum Request {
-    Reset(Original),
-    Undo(u64, Restore),
+    Reset(Box<Original>),
+    Undo(u64, Box<Restore>),
 }
 
 impl FreshSettings {
@@ -75,7 +75,7 @@ impl FreshSettings {
             return;
         }
         let Some((_, original)) = self.appearance.reset_original.take() else { return };
-        self.send_reset(Request::Reset(original), window, cx);
+        self.send_reset(Request::Reset(Box::new(original)), window, cx);
     }
 
     pub(in crate::fresh) fn undo_dress(&mut self, window: &mut Window, cx: &mut Context<Self>) {

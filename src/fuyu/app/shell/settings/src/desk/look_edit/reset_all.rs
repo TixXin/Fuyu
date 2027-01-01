@@ -22,7 +22,7 @@ pub(crate) struct Restore {
 }
 
 pub(crate) enum Outcome {
-    Saved(Restore),
+    Saved(Box<Restore>),
     Undone,
     Same,
     Rejected(LookError),
@@ -138,7 +138,7 @@ impl Original {
             Err(_) => Outcome::Unverified,
             Ok(now) if now.as_ref() != Some(&after) => Outcome::Changed,
             Ok(_) if restore.is_some() => Outcome::Undone,
-            Ok(_) => Outcome::Saved(Restore { before: self, after }),
+            Ok(_) => Outcome::Saved(Box::new(Restore { before: self, after })),
         }
     }
 }
