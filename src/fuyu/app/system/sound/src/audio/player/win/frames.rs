@@ -107,7 +107,7 @@ mod tests {
         let mut levels = Vec::new();
         while levels.len() < 2_015 {
             assert_eq!(source.fill(&mut buffer), buffer.len());
-            for frame in buffer.chunks_exact(4) {
+            for frame in buffer.as_chunks::<4>().0 {
                 let left = i16::from_le_bytes([frame[0], frame[1]]);
                 let right = i16::from_le_bytes([frame[2], frame[3]]);
                 assert!((left + right).abs() <= 1);
@@ -163,7 +163,7 @@ mod tests {
             let mut buffer = [0u8; 32];
             for _ in 0..260 {
                 assert_eq!(source.fill(&mut buffer), buffer.len());
-                for frame in buffer.chunks_exact(4) {
+                for frame in buffer.as_chunks::<4>().0 {
                     let left = i16::from_le_bytes([frame[0], frame[1]]);
                     assert!((left - level).abs() <= 1);
                 }
