@@ -42,6 +42,7 @@ pub(super) enum Msg {
     News(News),
     Told { at: At, source: EntityId, version: u64, event: Event },
     PageAct(page_act::Input),
+    Slider(super::live::drive::Event),
     Pressed { at: At, source: EntityId, origin: Option<page_act::Origin>, event: Event },
     BannerBody(body::Input),
     BannerRows { at: At, list: String, through: u64 },
@@ -358,27 +359,26 @@ impl Bridge {
         cx.new(|cx| {
             let source = cx.entity_id();
             let page = Page::new(move |event| {
+                let Some(bridge) = host.upgrade() else { return };
                 if told.surface.point == Point::Settings {
-                    if let Some(bridge) = host.upgrade() { bridge.tell_settings(&told, source, event); }
-                    return;
+                    return bridge.tell_settings(&told, source, event);
                 }
                 if told.surface.point == Point::Banner && matches!(event, Event::Act(_) | Event::Press { .. }) {
-                    if let Some(bridge) = host.upgrade() { bridge.tell_body(&told, source, event); }
-                    return;
+                    return bridge.tell_body(&told, source, event);
+                }
+                if super::live::drive::handles(&told, &event) {
+                    return bridge.tell_slider(&told, source, event);
                 }
                 if page_act::handles(&told, &event) {
-                    if let Some(bridge) = host.upgrade() { bridge.tell_page_action(&told, source, event); }
-                    return;
+                    return bridge.tell_page_action(&told, source, event);
                 }
                 if page_act::guarded(&told, &event) {
-                    let Some(bridge) = host.upgrade() else { return };
                     let origin = bridge.press_origin(&told, source);
                     drop(inbox.unbounded_send(Msg::Pressed { at: told.clone(), source, origin, event }));
                     return;
                 }
                 let version = match &event {
                     Event::Rows { list, .. } => {
-                        let Some(bridge) = host.upgrade() else { return };
                         let Some(version) = bridge.refresh.borrow().row_version(&told, source, list) else { return };
                         version
                     }

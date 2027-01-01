@@ -537,11 +537,12 @@ impl Unit {
             || self
                 .queue
                 .iter()
-                .any(|queued| !matches!(queued, Queued::Raw(_) | Queued::LineExpired(_) | Queued::BannerNotice(_)))
+                .any(|queued| !matches!(queued, Queued::Raw(_) | Queued::CheckedDrive(_) | Queued::LineExpired(_) | Queued::BannerNotice(_)))
     }
 
     pub(super) fn rest(&mut self, patience: Option<Duration>, done: Told<Option<Box<RawValue>>>) {
         self.discard_line_expiries();
+        self.discard_drives();
         self.rest = Some((patience.map(|patience| Instant::now() + patience), done));
     }
 
@@ -616,6 +617,7 @@ impl Unit {
     pub(super) fn accept(&mut self) {
         let Some(held) = self.held.take() else { return };
         self.discard_line_expiries();
+        self.discard_drives();
         self.queue.retain(|queued| !matches!(queued, Queued::User(at, ..) if at.point == Point::Line));
         self.discard_banner_notices();
         self.discard_replaced_answers();
@@ -769,7 +771,7 @@ impl Queued {
         match self {
             Self::Call(incoming) => drop(incoming.reply.send(Err(failure.clone()))),
             Self::Ask(ask) => drop(ask.reply.send(Err(failure.clone()))),
-            Self::User(..) | Self::LineExpired(_) | Self::BannerNotice(_) | Self::Raw(_) => {}
+            Self::User(..) | Self::CheckedDrive(_) | Self::LineExpired(_) | Self::BannerNotice(_) | Self::Raw(_) => {}
         }
     }
 }
