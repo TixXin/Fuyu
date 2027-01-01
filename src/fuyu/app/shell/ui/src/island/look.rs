@@ -83,7 +83,7 @@ impl Island {
         panel.card = notice.as_ref().map(|notice| self.card(notice, room, true));
         let glass = panel.glass;
         let (drawn, body) = panel.draw(self.host.as_ref(), &theme, window, cx);
-        (scope(theme, drawn).glass(glass).into_any_element(), body)
+        (scope(theme, drawn).glass(glass).without_bars().into_any_element(), body)
     }
 
     fn beside(&self) -> Option<[&PageEntry; 2]> {

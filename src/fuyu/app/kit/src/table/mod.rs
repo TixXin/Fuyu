@@ -369,7 +369,7 @@ impl Render for Table {
                 made.child(div().id("across").w_full().when(tallest.is_none(), |made| made.h_full()).overflow_x_scroll().restrict_scroll_to_axis().track_scroll(&self.across).on_scroll(hold_sideways(self.across.clone())).child(body))
             })
             .children(empty)
-            .child(bar(&theme, &self.state))
+            .child(bar(&theme, &self.state, cx))
             .on_drag_move(cx.listener(move |this, event: &DragMoveEvent<Pulled>, _, cx| this.pull(event, scale, cx)))
             .capture_any_mouse_up(cx.listener(|this, _, _, _| this.pulled = None))
             .on_mouse_up_out(gpui::MouseButton::Left, cx.listener(|this, _, _, _| this.pulled = None))

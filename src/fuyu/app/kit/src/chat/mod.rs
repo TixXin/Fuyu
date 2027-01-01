@@ -245,7 +245,7 @@ impl Render for Chat {
             }))
             .flex().flex_col()
             .child(div().relative().w_full().min_h_0().flex_1()
-                .child(rows.size_full()).child(bar(&theme, &self.list)).child(watch(self.list.clone(), cx.entity())))
+                .child(rows.size_full()).child(bar(&theme, &self.list, cx)).child(watch(self.list.clone(), cx.entity())))
             .when(self.missing, |made| made.child(Text::plain("gap", gap).paint(Tone::Warn).size(Size::S)))
             .when(self.away, |made| made.child(div().absolute().right(unit(12.0)).bottom(unit(4.0))
                 .child(Button::new("bottom", label).size(Size::S).on_press(move |_, cx| {

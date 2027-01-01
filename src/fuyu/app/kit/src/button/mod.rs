@@ -359,18 +359,16 @@ impl RenderOnce for Button {
 
         let glass = glassy(cx) && !theme.contrast && (filled || style != ButtonStyle::Ghost);
         let tint = |plain: gpui::Hsla, strength: f32| {
-            if !glass {
-                plain.into()
+            if !glass || toned && !filled {
+                plain
             } else if filled {
-                crate::glass::fill(plain.opacity(0.74))
-            } else if toned {
-                crate::glass::fill(plain)
+                plain.opacity(0.74)
             } else {
                 let pane = crate::glass::pane(&theme);
-                crate::glass::fill(pane.opacity((pane.a * strength).min(1.0)))
+                gpui::Hsla { a: (pane.a * strength).min(1.0), ..pane }
             }
         };
-        let (back, over, down): (gpui::Background, gpui::Background, gpui::Background) = (tint(back, 1.0), tint(over, 1.7), tint(down, 2.2));
+        let (back, over, down) = (tint(back, 1.0), tint(over, 1.7), tint(down, 2.2));
         let gloss = if glass { crate::glass::gloss(&theme) } else { Vec::new() };
 
         let label = if asking {
