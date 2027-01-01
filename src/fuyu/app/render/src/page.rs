@@ -179,6 +179,7 @@ impl Page {
         self.frames.received(list, from..end, &self.kept);
         let renew = Renew::Rows(SharedString::from(list.to_owned()), from..end);
         self.keep(&renew, window, cx);
+        self.discard_claimed_drafts();
         self.bind_read_presses(&renew);
         cx.notify();
         true
@@ -221,7 +222,7 @@ impl Page {
                 area.text(cx)
             })
         } else {
-            return false;
+            return self.edit_row_draft(key, edit);
         };
         if let Some(typing) = self.shared.typing.borrow_mut().get_mut(key) {
             typing.edited(text, inserted);
