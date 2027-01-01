@@ -212,6 +212,7 @@ pub fn problems(manifest: &Manifest) -> Vec<String> {
     }
     found.extend(needed::problems(manifest));
     found.extend(manifest.family_problems());
+    found.extend(manifest.wants_problems());
     found
 }
 
