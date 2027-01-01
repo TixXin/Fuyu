@@ -529,6 +529,18 @@ pub trait Source: Send + Sync + 'static {
         Err(app_kernel::KeyError::Unavailable)
     }
 
+    fn set_command_key_with_receipt(
+        &self,
+        original: &crate::CommandKey,
+        key: Option<&str>,
+    ) -> Result<(app_kernel::KeyOutcome, Option<crate::CommandKey>), app_kernel::KeyError> {
+        original.snapshot()?;
+        if let Some(desk) = self.review_desk() {
+            return desk.write_command_key(original, key);
+        }
+        self.set_command_key(original, key).map(|outcome| (outcome, None))
+    }
+
     fn act(&self, plugin: &str, act: Act) -> Doing;
 
     fn cancel_put(&self, _plugin: &str) {}

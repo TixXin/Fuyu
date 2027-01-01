@@ -10,28 +10,31 @@ use gpui::{Context, Entity, SharedString, Window};
 use super::{FreshSettings, known::Known};
 use crate::{CommandKey, Word, commands, spec::said};
 
+pub(super) mod receipt;
 #[cfg(test)]
 mod tests;
 
 struct Heard {
     key: SharedString,
-    original: CommandKey,
+    original: Option<CommandKey>,
+    place: receipt::Place,
 }
 
 #[derive(Default)]
 pub(super) struct State {
     heard: Option<Heard>,
     round: u64,
+    pending: Option<u64>,
+    reload: bool,
+    saved: std::collections::VecDeque<receipt::Saved>,
 }
 
 impl Known {
     fn command_key(&self, key: &str) -> Option<&CommandKey> {
         let (plugin, command) = commands::parts(key)?;
-        self.keys.rows().iter().find(|one| one.row().plugin == plugin && one.row().id == command)
-    }
-
-    fn guarded(&self, key: &str) -> Option<&CommandKey> {
-        self.command_key(key).filter(|one| self.keys.available() && !one.is_builtin())
+        let mut matches = self.keys.rows().iter().filter(|one| one.row().plugin == plugin && one.row().id == command);
+        let first = matches.next()?;
+        matches.next().is_none().then_some(first)
     }
 
     fn why_no_keys(&self, plugin: &str, why: &KeyError, lang: Lang) -> SharedString {
@@ -53,8 +56,12 @@ impl Known {
     }
 
     pub(super) fn command_blocked(&self, key: &str, lang: Lang) -> Option<SharedString> {
-        let Err(why) = self.guarded(key).map(CommandKey::snapshot)? else { return None };
-        let plugin = commands::parts(key).map_or("", |(plugin, _)| plugin);
+        let (plugin, _) = commands::parts(key)?;
+        let why = match self.command_key(key) {
+            Some(one) if one.is_builtin() => return None,
+            Some(one) => one.snapshot().err()?,
+            None => KeyError::Unavailable,
+        };
         Some(self.why_no_keys(plugin, &why, lang))
     }
 
@@ -69,68 +76,70 @@ impl Known {
 
 impl FreshSettings {
     pub(super) fn begin_command_listen(&mut self, key: &SharedString) {
-        let state = &mut self.command_keys;
-        state.round += 1;
-        state.heard = self.known.guarded(key).cloned().map(|original| Heard { key: key.clone(), original });
+        self.command_keys.round += 1;
+        self.command_keys.heard = Some(Heard {
+            key: key.clone(),
+            original: self.known.command_key(key).cloned(),
+            place: receipt::Place::capture(self),
+        });
     }
 
     pub(super) fn end_command_listen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let state = &mut self.command_keys;
-        state.round += 1;
-        let round = state.round;
-        cx.defer_in(window, move |this, _, _| {
+        let round = self.command_keys.round;
+        cx.defer_in(window, move |this, _, cx| {
             if this.command_keys.round == round {
                 this.command_keys.heard = None;
+                if std::mem::take(&mut this.command_keys.reload) {
+                    this.reload(cx);
+                }
             }
         });
     }
 
-    pub(super) fn keys_listening(&mut self, _: &Entity<Form>, event: &FormListening, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn keys_listening(&mut self, form: &Entity<Form>, event: &FormListening, window: &mut Window, cx: &mut Context<Self>) {
+        if form != &self.form { return; }
         if event.on {
             self.begin_command_listen(&event.key);
-        } else {
+        } else if self.command_keys.heard.as_ref().is_some_and(|heard| heard.key == event.key) {
             self.end_command_listen(window, cx);
         }
     }
 
     pub(super) fn set_keys(&mut self, key: &str, keys: String, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((plugin, command)) = commands::parts(key) else { return false };
-        let lang = Theme::of(cx).lang;
-        let heard = self.command_keys.heard.take().filter(|heard| heard.key == key).map(|heard| heard.original);
-        let original = heard.or_else(|| self.known.guarded(key).cloned());
-        let Some(at) = self.known.facts.commands.iter().position(|one| one.plugin == plugin && one.id == command) else { return false };
-        let title = said(&self.known.facts.commands[at].title, lang);
-        if let Some(Err(why)) = original.as_ref().map(CommandKey::snapshot) {
-            let why = self.known.why_no_keys(plugin, &why, lang);
-            self.say_problem_of(&title, Word::NotSaved, &why, cx);
-            self.fill(window, cx);
-            return false;
-        }
-        let row = &mut Arc::make_mut(&mut self.known.facts).commands[at];
-        let kept = (keys != row.usual).then(|| keys.clone());
-        row.key = keys;
-        row.not_free = None;
-        let Some(original) = original else {
+        if self.restore_command_key(key, &keys, window, cx) { return false; }
+        let recorded = self.command_keys.heard.is_some();
+        let original = match &self.command_keys.heard {
+            Some(start) if start.key == key && start.place.here(self, window) => {
+                self.command_keys.heard.take().and_then(|start| start.original)
+            }
+            Some(_) => return false,
+            None => self.known.command_key(key).cloned(),
+        };
+        let Some(original) = original else { return false };
+        if original.is_builtin() {
+            let Some(at) = self.known.facts.commands.iter().position(|one| one.plugin == plugin && one.id == command) else { return false };
+            let row = &mut Arc::make_mut(&mut self.known.facts).commands[at];
+            let kept = (keys != row.usual).then(|| keys.clone());
+            row.key = keys;
+            row.not_free = None;
             let (plugin, command) = (plugin.to_owned(), command.to_owned());
             self.tell(move |source| source.set_key(&plugin, &command, kept.as_deref()).map(|()| None), window, cx);
             self.reload(cx);
             return true;
-        };
-        self.changes += 1;
+        }
+        if !super::pages::is_shortcut_area(&self.at)
+            || !recorded && self.panels.panel == super::panels::Panel::Changed
+        {
+            return false;
+        }
+        let kept = (recorded || keys.is_empty() || keys != original.row().usual).then_some(keys);
         self.problem = None;
-        let key = SharedString::from(key.to_owned());
-        self.save(move |source| source.set_command_key(&original, kept.as_deref()), move |this, done, _, cx| {
-            if let Err(why) = done {
-                this.forget_change(&key);
-                let plugin = commands::parts(&key).map_or("", |(plugin, _)| plugin);
-                let why = this.known.why_no_keys(plugin, &why, lang);
-                this.say_problem_of(&title, Word::NotSaved, &why, cx);
-            }
-            this.reload(cx);
+        self.command_keys.reload = false;
+        self.submit_command_key(original, kept, |this, reply, _, cx| {
+            this.command_saved(reply, None, cx);
         }, window, cx);
-        self.fill(window, cx);
-        self.panels.look_again(cx);
-        true
+        false
     }
 
     pub(super) fn point_command(&mut self, plugin: &str, command: &str, window: &mut Window, cx: &mut Context<Self>) {
