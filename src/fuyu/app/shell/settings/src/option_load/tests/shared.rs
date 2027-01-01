@@ -8,6 +8,8 @@ use tokio::runtime::{Builder, Runtime};
 
 use super::*;
 
+include!("shared/consumers.rs");
+
 const ID: &str = "@demo/screens";
 const KEY: &str = "@demo/screens options layout";
 const LAYOUT: &str = "@demo/screens layout";
@@ -308,9 +310,12 @@ fn a_query_queued_during_startup_never_reaches_the_next_installation(cx: &mut Te
     world.until(cx, |_| matches!(kernel.status(ID), Some(Status::Starting)) && !lock(&world.log).block_launch);
     let manifest = kernel.plugins().pop().unwrap().manifest.unwrap();
     let entry = Entry::from_manifest(&manifest, kernel.settings(ID), true);
+    let mut load = kernel.load_settings_options(manifest.clone(), entry.query("layout").unwrap());
     let mut queued = kernel.settings_options_for(manifest, entry.query("layout").unwrap());
+    assert!(load.as_mut().now_or_never().is_none());
     assert!(queued.as_mut().now_or_never().is_none());
     world.install(cx);
+    assert!(world.runtime.block_on(load).unwrap_err().is(Failure::PEER_GONE));
     assert!(world.runtime.block_on(queued).unwrap_err().is(Failure::PEER_GONE));
     assert!(lock(&world.log).calls.is_empty());
     let current = world.page(cx);
@@ -327,8 +332,11 @@ fn disabling_and_enabling_the_same_installation_keeps_its_unstarted_query(cx: &m
     let manifest = kernel.plugins().pop().unwrap().manifest.unwrap();
     let entry = Entry::from_manifest(&manifest, kernel.settings(ID), true);
     let query = entry.query("layout").unwrap();
-    let delayed = kernel.settings_options_for(manifest, query);
+    let delayed = kernel.settings_options_for(manifest.clone(), query.clone());
     world.runtime.block_on(kernel.turn_off(ID, Why::User)).unwrap();
+    let blocked = kernel.load_settings_options(manifest, query);
+    assert!(world.runtime.block_on(blocked).unwrap_err().is(Failure::NOT_READY));
+    assert!(lock(&world.log).calls.is_empty());
     world.runtime.block_on(kernel.turn_on(ID)).unwrap();
     world.until(cx, |_| matches!(kernel.status(ID), Some(Status::Running)));
     let answer = world.runtime.spawn(delayed);
@@ -401,23 +409,32 @@ fn external_change_fails_both_waiters_and_a_stale_retry_cannot_evict_the_valid_q
 }
 
 #[gpui::test]
-fn another_kernel_caller_supersedes_the_query_without_an_automatic_retry(cx: &mut TestAppContext) {
-    let world = World::new(cx, "rust");
+fn direct_callers_replace_each_other_without_replacing_the_shared_read(cx: &mut TestAppContext) {
+    let world = World::searchable(cx, "rust");
     let a = world.page(cx);
     let b = world.page(cx);
     world.calls(cx, &["left"]);
     let query = lock(&world.log).calls[0].1.clone();
-    let other = world.runtime.spawn(world.kernel.settings_options(ID, query));
-    world.calls(cx, &["left", "left"]);
-    world.reply(1, &["elsewhere"], cx);
-    let answer = world.runtime.block_on(other).unwrap().unwrap();
-    assert_eq!(answer, choices("layout", &["elsewhere"]));
-    for page in [a, b] { visible(page, cx, None); }
-    world.calls(cx, &["left", "left"]);
-    for page in [a, b] { retry(page, cx); }
-    world.calls(cx, &["left", "left", "left"]);
-    world.reply(2, &["retry"], cx);
-    for page in [a, b] { visible(page, cx, Some(&["retry"])); }
+    let manifest = world.kernel.plugins().pop().unwrap().manifest.unwrap();
+    let named = |word: &str| world.runtime.spawn(world.kernel.settings_options(ID, SettingsQuery {
+        query: word.into(), ..query.clone()
+    }));
+    let first = named("red");
+    world.traffic(cx, &["", "red"], &[]);
+    let second = world.runtime.spawn(world.kernel.settings_options_for(manifest, query.clone()));
+    world.traffic(cx, &["", "red", ""], &[1]);
+    let last = named("blue");
+    world.traffic(cx, &["", "red", "", "blue"], &[1, 2]);
+    for old in [first, second] {
+        assert!(world.runtime.block_on(old).unwrap().unwrap_err().is(Failure::CANCELLED));
+    }
+    world.reply(1, &["late red"], cx);
+    world.reply(2, &["late direct"], cx);
+    world.reply(3, &["elsewhere"], cx);
+    assert_eq!(world.runtime.block_on(last).unwrap().unwrap(), choices("layout", &["elsewhere"]));
+    world.reply(0, &["shared"], cx);
+    for page in [a, b] { received(page, cx, 1, &["shared"]); }
+    world.traffic(cx, &["", "red", "", "blue"], &[1, 2]);
     world.finish(&[]);
 }
 
@@ -438,6 +455,7 @@ fn shared_deadline_is_not_extended_and_a_late_reply_cannot_overwrite_a_retry(cx:
     world.reply(1, &["new"], cx);
     world.reply(0, &["late"], cx);
     for page in [a, b] { visible(page, cx, Some(&["new"])); }
+    world.traffic(cx, &["", ""], &[0]);
     world.finish(&[]);
 }
 

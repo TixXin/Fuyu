@@ -26,7 +26,7 @@ impl Source {
     fn ask(&self, query: &Query) -> BoxFuture<'static, Answer> {
         match self {
             Self::Kernel(kernel) => match &query.manifest {
-                Some(manifest) => kernel.settings_options_for(Arc::clone(manifest), query.query.clone()),
+                Some(manifest) => kernel.load_settings_options(Arc::clone(manifest), query.query.clone()),
                 None => Box::pin(async { Err(Failure::new(Failure::PEER_GONE, "missing settings owner")) }),
             },
             #[cfg(test)]
