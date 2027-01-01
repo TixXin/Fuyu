@@ -1,4 +1,4 @@
-use std::{path::Path, sync::Weak};
+use std::{mem::{Discriminant, discriminant}, path::Path, sync::Weak};
 
 use app_system_net::Net;
 use fuyu_api::PluginRuntime;
@@ -9,6 +9,32 @@ use crate::node::{Failure, NodeRuntime, Package, Phase, Program, State, Usage};
 #[cfg(test)]
 mod tests;
 mod wake;
+
+enum Message {
+    Pending(Discriminant<Stuck>),
+    Paired,
+    Separate,
+}
+
+pub(super) struct NodeFailure {
+    pub(super) why: Failure,
+    message: Message,
+    recovery: Weak<()>,
+}
+
+impl NodeFailure {
+    pub(super) fn reported(&mut self, stuck: &Stuck) {
+        self.recovery = Weak::new();
+        self.message = match self.message {
+            Message::Pending(kind) if kind == discriminant(stuck) => Message::Paired,
+            _ => Message::Separate,
+        };
+    }
+
+    pub(super) fn retrying(&self) -> bool {
+        self.recovery.strong_count() != 0
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NodeCache {
@@ -133,7 +159,16 @@ impl Market {
     }
 
     fn node_error(&self, id: &str, why: &Failure) -> Stuck {
-        self.now().node_failures.insert(id.to_owned(), why.clone());
+        let stuck = self.node_message(why);
+        self.now().node_failures.insert(id.to_owned(), NodeFailure {
+            why: why.clone(),
+            message: Message::Pending(discriminant(&stuck)),
+            recovery: Weak::new(),
+        });
+        stuck
+    }
+
+    fn node_message(&self, why: &Failure) -> Stuck {
         let zh = (self.locale)().starts_with("zh");
         let say = |a: &str, b: &str| if zh { a.to_owned() } else { b.to_owned() };
         let detail = match why {

@@ -1,8 +1,8 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use app_kernel::{Plugin, Status, SwitchAction, SwitchError, SwitchOutcome, SwitchSnapshot, SwitchStart};
 
-use super::{Failure, Market, PluginRuntime, Stuck};
+use super::{Market, Message, NodeFailure, PluginRuntime};
 
 fn blocked(plugin: &Plugin, switch: &SwitchSnapshot) -> bool {
     plugin.runtime == PluginRuntime::Node
@@ -14,14 +14,21 @@ fn blocked(plugin: &Plugin, switch: &SwitchSnapshot) -> bool {
 }
 
 struct Notice<'a> {
-    market: &'a Market,
     original: &'a SwitchSnapshot,
-    failure: Failure,
-    stuck: Option<Stuck>,
+    claim: Arc<()>,
 }
 
 impl Notice<'_> {
-    fn clear(&self, current: &SwitchSnapshot) -> bool {
+    fn owns(&self, failure: &NodeFailure) -> bool {
+        failure.recovery.ptr_eq(&Arc::downgrade(&self.claim))
+    }
+
+    fn taken_over(&self, market: &Market) -> bool {
+        market.now().node_failures.get(self.original.id())
+            .is_some_and(|failure| failure.retrying() && !self.owns(failure))
+    }
+
+    fn clear(&self, market: &Market, current: &SwitchSnapshot) -> bool {
         if !self.original.same_installation(current)
             || !current.saved_on()
             || current.paused()
@@ -32,34 +39,16 @@ impl Notice<'_> {
             return false;
         }
         let id = self.original.id();
-        let mut now = self.market.now();
-        if now.doing.contains_key(id)
-            || !now.retrying.contains(id)
-            || now.node_failures.get(id) != Some(&self.failure)
-            || now.stuck.get(id) != self.stuck.as_ref()
-        {
+        let mut now = market.now();
+        let Some(failure) = now.node_failures.get(id) else { return false };
+        if now.doing.contains_key(id) || !self.owns(failure) {
             return false;
         }
-        now.node_failures.remove(id);
-        let paired = match self.failure {
-            Failure::Network(_) => matches!(self.stuck, Some(Stuck::Offline(_))),
-            Failure::DiskFull | Failure::Disk(_) | Failure::BadPath => matches!(self.stuck, Some(Stuck::Disk(_))),
-            _ => matches!(self.stuck, Some(Stuck::Refused(_))),
-        };
-        if paired {
+        if matches!(failure.message, Message::Paired) {
             now.stuck.remove(id);
         }
+        now.node_failures.remove(id);
         true
-    }
-}
-
-impl Drop for Notice<'_> {
-    fn drop(&mut self) {
-        let id = self.original.id();
-        let mut now = self.market.now();
-        if !now.doing.contains_key(id) {
-            now.retrying.remove(id);
-        }
     }
 }
 
@@ -95,11 +84,13 @@ pub(super) async fn recover(market: &Market) {
         }
         let id = original.id();
         let mut now = market.now();
-        let notice = if !now.doing.contains_key(id) && let Some(failure) = now.node_failures.get(id).cloned() {
-            if !now.retrying.insert(id.to_owned()) {
+        let notice = if !now.doing.contains_key(id) && let Some(failure) = now.node_failures.get_mut(id) {
+            if failure.retrying() {
                 continue;
             }
-            Some(Notice { market, original, failure, stuck: now.stuck.get(id).cloned() })
+            let claim = Arc::new(());
+            failure.recovery = Arc::downgrade(&claim);
+            Some(Notice { original, claim })
         } else {
             None
         };
@@ -109,6 +100,7 @@ pub(super) async fn recover(market: &Market) {
     for (plugin, original, notice) in pending {
         if !market.allows_installed(plugin)
             || market.kernel.status(original.id()).as_ref() != Some(&plugin.status)
+            || notice.as_ref().is_some_and(|notice| notice.taken_over(market))
         {
             continue;
         }
@@ -125,7 +117,7 @@ pub(super) async fn recover(market: &Market) {
         if let Some(notice) = resolved.remove(current.id())
             && market.allows_installed(&plugin)
         {
-            changed |= notice.clear(&current);
+            changed |= notice.clear(market, &current);
         }
     }
     drop(resolved);

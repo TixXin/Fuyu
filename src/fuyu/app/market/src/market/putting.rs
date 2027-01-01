@@ -364,7 +364,11 @@ impl Market {
 
     pub(super) fn report(&self, id: &str, why: &Stuck) {
         if !matches!(why, Stuck::NothingNewer | Stuck::Busy) {
-            self.now().stuck.insert(id.to_owned(), why.clone());
+            let mut now = self.now();
+            if let Some(failure) = now.node_failures.get_mut(id) {
+                failure.reported(why);
+            }
+            now.stuck.insert(id.to_owned(), why.clone());
         }
     }
 
