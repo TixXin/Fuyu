@@ -1,5 +1,6 @@
 use fuyu_contracts_agents::{Session, Status};
 
+use crate::harness::Helper;
 use crate::hook::{Body, first_line, gist, one_line, plain, root_of, tool_text, typed};
 use crate::mask::mask;
 
@@ -8,6 +9,7 @@ pub const TITLE: usize = 60;
 pub const DETAIL: usize = 100;
 pub const PROMPT: usize = 200;
 
+pub const QUIET_MS: u64 = 60_000;
 const REPLY_END: usize = 200;
 
 pub fn ending(reply: &str) -> String {
@@ -220,6 +222,9 @@ pub fn apply(
             }
         }
         "PreToolUse" => {
+            if !matches!(session.status, Status::Working | Status::Waiting) {
+                session.turn_ms = now;
+            }
             session.status = Status::Working;
             session.your_turn = false;
             session.detail = tool_detail(body);
@@ -276,6 +281,35 @@ pub fn apply(
     }
     trim(sessions);
     body.session_id.clone()
+}
+
+pub fn is_helper(session: &Session) -> bool {
+    !session.parent_id.is_empty() && session.turn_ms == 0 && session.link.is_empty()
+}
+
+pub fn runs_for_another(session: &Session) -> bool {
+    is_helper(session) && !session.ended && session.status == Status::Working
+}
+
+pub fn is_bare(session: &Session) -> bool {
+    is_helper(session) && session.title.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+}
+
+pub fn is_unnamed(sessions: &[Session], id: &str, body: &Body) -> bool {
+    let bare = first_line(&body.agent_type, TITLE);
+    matches!(body.hook_event_name.as_str(), "PostToolUse" | "SubagentStop")
+        && sessions.iter().any(|one| one.id == id && one.parent_id == body.session_id && (one.title.is_empty() || one.title == bare))
+}
+
+pub fn helped(sessions: &mut [Session], id: &str, helper: &Helper, now: u64) {
+    let Some(session) = sessions.iter_mut().find(|one| one.id == id) else { return };
+    if !helper.title.trim().is_empty() {
+        session.title = first_line(&helper.title, TITLE);
+    }
+    if helper.over && runs_for_another(session) && now.saturating_sub(session.updated_ms) >= QUIET_MS {
+        session.status = Status::Done;
+        session.ended = true;
+    }
 }
 
 pub fn set(sessions: &mut Vec<Session>, id: &str, status: Status, now: u64) {

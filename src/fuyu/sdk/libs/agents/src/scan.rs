@@ -17,7 +17,7 @@ use crate::{
     harness::Harness,
     hook::{Body, first_line, gist},
     mask::mask,
-    sessions::{self, DETAIL, PROMPT, TITLE},
+    sessions::{self, DETAIL, PROMPT, QUIET_MS, TITLE},
 };
 
 /// How far back a conversation is still listed.
@@ -25,7 +25,7 @@ pub const WINDOW_MS: u64 = 24 * 3_600_000;
 /// The most bytes read from the end of a file.
 pub const TAIL: u64 = 256 << 10;
 const STALE_MS: u64 = 30 * 60_000;
-const QUIET_MS: u64 = 60_000;
+const SAME_TURN_MS: u64 = 2_000;
 const LIMIT: usize = 50;
 const TELLING: [&str; 8] = ["command", "file_path", "target_file", "path", "pattern", "url", "query", "description"];
 
@@ -264,6 +264,10 @@ pub(crate) fn merge(list: &mut Vec<Session>, found: Vec<Recorded>, now: u64) {
         }
         let over = matches!(one.status, Some(Status::Done | Status::Failed | Status::Idle));
         let missed = over && session.status == Status::Working && one.at_ms >= session.turn_ms && now.saturating_sub(session.updated_ms) >= QUIET_MS;
+        let runs = session.status == Status::Working && one.status == Some(Status::Working);
+        if runs && one.turn_ms > 0 && one.at_ms >= session.turn_ms && one.turn_ms.abs_diff(session.turn_ms) > SAME_TURN_MS {
+            session.turn_ms = one.turn_ms;
+        }
         if !newer && !missed {
             continue;
         }

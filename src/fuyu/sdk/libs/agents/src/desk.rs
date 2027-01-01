@@ -20,7 +20,7 @@ use crate::{
     card::{Card, Kind, Verdict},
     crew::{agents, listen, moved, places},
     files::{CHANGED, Found},
-    harness::{Harness, HookContext, Known, Uninstall},
+    harness::{Harness, Helper, HookContext, Known, Uninstall},
     hook::{Body, first_line, typed},
     host,
     old,
@@ -97,6 +97,10 @@ pub struct Desk<H> {
     #[serde(skip)]
     learning: Vec<String>,
     #[serde(skip)]
+    helping: Vec<String>,
+    #[serde(skip)]
+    named: Vec<String>,
+    #[serde(skip)]
     pub(crate) alarm: Option<u64>,
     #[serde(skip)]
     pub(crate) elsewhere: Elsewhere,
@@ -147,6 +151,7 @@ pub enum Act {
         #[serde(default)]
         link: String,
     },
+    Helped { id: String, helper: Option<Helper> },
     Due(Due),
     Wanted,
     #[serde(skip)]
@@ -326,6 +331,12 @@ impl<H: Harness> Plugin for Desk<H> {
                 map::take(&mut self.learning, &id);
                 self.learned(&id, &known, &link);
             }
+            Act::Helped { id, helper } => {
+                map::take(&mut self.helping, &id);
+                if let Some(helper) = helper {
+                    sessions::helped(&mut self.sessions, &id, &helper, cx.now_ms());
+                }
+            }
             Act::Due(due) => {
                 if due.id == upkeep::ALARM {
                     self.alarm = None;
@@ -437,6 +448,8 @@ impl<H: Harness> Desk<H> {
         if H::LINKS {
             found.iter().for_each(|id| self.find_link(id, cx));
         }
+        let helpers: Vec<String> = self.sessions.iter().filter(|one| sessions::runs_for_another(one) || sessions::is_bare(one)).map(|one| one.id.clone()).collect();
+        helpers.iter().for_each(|id| self.ask_helper(id, cx));
         for card in &self.cards {
             sessions::set(&mut self.sessions, &card.body.session_id, Status::Waiting, now);
         }
@@ -611,6 +624,30 @@ impl<H: Harness> Desk<H> {
         cx.run(read, move |known| Act::Known { id, known, link });
     }
 
+    pub(crate) fn ask_helper(&mut self, id: &str, cx: &mut Cx<Act>) {
+        if !H::SUBAGENTS {
+            return;
+        }
+        let Some(helper) = self.sessions.iter().find(|one| one.id == id) else { return };
+        let ended = helper.ended;
+        let record = self.sessions.iter().find(|one| one.id == helper.parent_id).map(|one| one.record.clone()).unwrap_or_default();
+        if record.is_empty() || !map::add(&mut self.helping, id) {
+            return;
+        }
+        let (fs, id) = (cx.service::<FsV1>(), id.to_owned());
+        cx.run(H::helper(fs, record, id.clone(), ended), move |helper| Act::Helped { id, helper });
+    }
+
+    pub(crate) fn look_again(&mut self, quiet: &[String], cx: &mut Cx<Act>) {
+        let helpers: Vec<&String> = quiet.iter().filter(|id| self.sessions.iter().any(|one| one.id == **id && sessions::runs_for_another(one))).collect();
+        if helpers.len() < quiet.len() {
+            self.scan(cx);
+        }
+        for id in helpers.into_iter().cloned().collect::<Vec<_>>() {
+            self.ask_helper(&id, cx);
+        }
+    }
+
     fn learned(&mut self, id: &str, known: &Known, link: &str) {
         let Some(session) = self.sessions.iter_mut().find(|one| one.id == id) else { return };
         if !known.title.trim().is_empty() && session.link == link {
@@ -647,6 +684,10 @@ impl<H: Harness> Desk<H> {
         self.tag(&body.session_id, &told.args);
         if target_id != body.session_id && !target_id.is_empty() {
             host::place(&mut self.sessions, &target_id, &told.ancestors, &told.env);
+            self.named.retain(|id| self.sessions.iter().any(|one| one.id == *id));
+            if sessions::is_unnamed(&self.sessions, &target_id, &body) && (body.hook_event_name == "SubagentStop" || map::add(&mut self.named, &target_id)) {
+                self.ask_helper(&target_id, cx);
+            }
         }
         if body.agent_id.is_none() && !body.last_assistant_message.trim().is_empty() {
             let its = self.sessions.iter_mut().find(|one| one.id == body.session_id);

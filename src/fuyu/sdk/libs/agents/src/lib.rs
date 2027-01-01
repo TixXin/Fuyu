@@ -25,7 +25,7 @@ pub use crew::{named, overall, there};
 pub use desk::{Act, Desk, Place};
 pub use toml_tree::toml_table;
 pub use files::{CHANGED, Found, RETRIES, SET_ASIDE, config_file, edit, read, set_aside, undo};
-pub use harness::{Desktop, Harness, HookContext, Known, Uninstall};
+pub use harness::{Desktop, Harness, Helper, HookContext, Known, Uninstall};
 pub use hook::{Body, renamed};
 
 /// Text from an agent, made safe to show.
