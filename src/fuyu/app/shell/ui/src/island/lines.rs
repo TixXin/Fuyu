@@ -315,7 +315,7 @@ impl Island {
         self.line_showing().is_some_and(|line| line.page.is_none())
     }
 
-    fn line_marker(&self, entry: &LineEntry) -> Option<AnyElement> {
+    fn line_marker(&self, entry: &LineEntry, stamp: press::Stamp) -> Option<AnyElement> {
         if self.picture.is_some() || self.lines.retired || self.lines.opacity as f32 <= 0.0
             || (self.lines.notch.is_none() && self.plan.line <= 0.0)
         {
@@ -333,8 +333,12 @@ impl Island {
             |_, _, _| (),
             move |bounds, (), window, _| {
                 let mut frame = live.borrow_mut();
-                if frame.bar && !bounds.intersect(&window.content_mask().bounds).is_empty() {
-                    painted.set(true);
+                let clip = bounds.intersect(&window.content_mask().bounds);
+                if frame.bar && !clip.is_empty() {
+                    let bounds = clip.intersect(&window.fully_visible_bounds());
+                    if !bounds.is_empty() {
+                        painted.set(Some(press::LineHit { stamp, bounds }));
+                    }
                     if let Some(source) = source {
                         frame.line = Some(source);
                     }
@@ -402,7 +406,8 @@ impl Island {
             text.lines(1).size(Size::S).into_any_element()
         });
         let focus = theme.colors.focus;
-        let made = self.line_button(row(theme), entry, window, cx)
+        let stamp = self.line_stamp(window);
+        let made = self.line_button(row(theme), entry, stamp, window, cx)
             .role(Role::Button)
             .aria_label(named(&entry.name, &written(entry), theme.lang))
             .focus_visible(move |style| style.bg(focus.opacity(0.25)))
@@ -412,7 +417,7 @@ impl Island {
             .cursor_pointer()
             .opacity(self.lines.opacity as f32)
             .children(icon(entry))
-            .children(self.line_marker(entry))
+            .children(self.line_marker(entry, stamp))
             .when_some(width, |made, width| made.w(width))
             .child(
                 div()

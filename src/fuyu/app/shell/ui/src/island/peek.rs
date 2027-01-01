@@ -32,6 +32,7 @@ pub(super) struct PeekState {
     targets: targets::Targets,
     pub(super) item_spots: ItemSpots,
     pub(super) pressed_item: Option<(AnyWindowHandle, SharedString)>,
+    pressed_line: Option<AnyWindowHandle>,
     hovered_item: Option<SharedString>,
     open: bool,
     armed: bool,
@@ -61,6 +62,7 @@ impl Default for PeekState {
             targets: targets::Targets::default(),
             item_spots: ItemSpots::default(),
             pressed_item: None,
+            pressed_line: None,
             hovered_item: None,
             open: false,
             armed: true,
@@ -288,6 +290,7 @@ impl Island {
     pub(super) fn close_peek(&mut self, disarm: bool) {
         self.peek.targets.clear();
         self.peek.pressed_item = None;
+        self.peek.pressed_line = None;
         self.peek.open = false;
         self.peek.asked = false;
         self.peek.opening = None;
@@ -405,6 +408,7 @@ impl Island {
         cx: &mut Context<Self>,
     ) {
         self.peek.pressed_item = None;
+        self.peek.pressed_line = None;
         let at = event.position;
         if self.in_peek_drawer(at) {
             return;
@@ -416,11 +420,16 @@ impl Island {
             && !self.shows_column()
             && self.painted(window).is_some_and(|frame| frame.bar)
             && self.covers((at.x.into(), at.y.into()))
-            && let Some(key) = self.bar_item_at((at.x.into(), at.y.into()))
         {
-            self.peek.pressed_item = Some((window.window_handle(), key));
-            self.peek.expand_at = None;
-            return;
+            if let Some(key) = self.bar_item_at((at.x.into(), at.y.into())) {
+                self.peek.pressed_item = Some((window.window_handle(), key));
+            } else if self.peek_line_at(at, window, cx) {
+                self.peek.pressed_line = Some(window.window_handle());
+            }
+            if self.peek.pressed_item.is_some() || self.peek.pressed_line.is_some() {
+                self.peek.expand_at = None;
+                return;
+            }
         }
         let had = self.peek.open || self.peek.opening.is_some();
         self.close_peek(true);
@@ -430,7 +439,8 @@ impl Island {
     }
 
     pub(super) fn finish_peek_press(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some((owner, _)) = self.peek.pressed_item.take()
+        let line = self.peek.pressed_line.take();
+        if let Some(owner) = self.peek.pressed_item.take().map(|(owner, _)| owner).or(line)
             && owner == window.window_handle()
             && self.window.get() == Some(owner)
             && self.shows_peek()
