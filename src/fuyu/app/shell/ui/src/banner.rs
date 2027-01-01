@@ -2,6 +2,7 @@ mod intent;
 mod keys;
 mod labels;
 mod layout;
+mod receipt;
 mod spoken;
 
 pub(crate) use keys::{AnswerKey, local_keys};
@@ -80,6 +81,7 @@ pub(crate) struct CardScroll {
     pub handle: ScrollHandle,
     pub serial: u64,
     pub keys: Vec<AnswerKey>,
+    pub query: Option<crate::AnswerRequest>,
     pub shown_at: Option<Instant>,
     pub read_at: Option<Instant>,
 }
@@ -145,7 +147,7 @@ pub struct Card<'a> {
 
 impl Card<'_> {
     fn is_answered(&self) -> bool {
-        matches!(self.answered, Some(None | Some(AnswerOutcome::Queued | AnswerOutcome::Stale)))
+        !matches!(self.answered, None | Some(Some(AnswerOutcome::NotQueued)))
     }
 
     fn next_page(&self, theme: &Theme, icon_only: bool, cx: &mut Context<Island>) -> AnyElement {
@@ -384,8 +386,8 @@ impl Card<'_> {
                 Some(detail) => detail.draw(theme),
                 None => Layout::caption("", close_label.clone(), theme),
             })
-        } else if let Some(outcome) = self.answered {
-            Some(Layout::caption("", answer_words(outcome, theme.lang).into(), theme))
+        } else if self.is_answered() {
+            None
         } else if let Some(detail) = preview.filter(|_| hints.iter().all(|(_, why)| why.is_shortcut())) {
             Some(detail.draw(theme))
         } else {
@@ -501,6 +503,7 @@ impl Card<'_> {
         });
         let one_line = !has_text && !has_foot;
         let column = div().min_w_0().flex().flex_col().gap(unit(2.0));
+        let receipt = self.receipt(theme, cx);
         let content = if layout.compact {
             let header = div()
                 .w_full()
@@ -510,7 +513,7 @@ impl Card<'_> {
                 .children(icon)
                 .child(title.flex_1())
                 .child(close);
-            column.w_full().child(header).children(reading).children(foot)
+            column.w_full().child(header).children(receipt).children(reading).children(foot)
         } else {
             div()
                 .w_full()
@@ -518,7 +521,7 @@ impl Card<'_> {
                 .map(|made| if one_line { made.items_center() } else { made.items_start() })
                 .gap(theme.space(Size::L))
                 .children(icon)
-                .child(column.flex_1().child(title.w_full()).children(reading).children(foot))
+                .child(column.flex_1().child(title.w_full()).children(receipt).children(reading).children(foot))
                 .child(close)
         };
         let live = if banner.stays() {

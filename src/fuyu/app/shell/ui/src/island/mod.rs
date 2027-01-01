@@ -570,6 +570,7 @@ impl Island {
     }
 
     pub(crate) fn unseat(&mut self) {
+        self.shown.renew_input();
         self.leave_pause();
         self.live = Default::default();
         self.outside = Default::default();
