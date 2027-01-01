@@ -33,6 +33,7 @@ pub(super) mod answer;
 mod body;
 pub(super) mod page_act;
 mod trail;
+pub(super) mod waiting_rows;
 
 type Keeping = (PathBuf, home::OldLayout);
 type OpenSettings = Box<dyn Fn(super::widget_target::Pick)>;
@@ -46,6 +47,7 @@ pub(super) enum Msg {
     PageAct(page_act::Input),
     Pressed { at: At, source: EntityId, origin: Option<page_act::Origin>, event: Event },
     BannerBody(body::Input),
+    BannerRows { at: At, list: String, through: u64 },
     Seen { key: SharedString, seen: bool },
     Headers { keys: Vec<SharedString> },
     Center { key: Option<SharedString> },
@@ -90,6 +92,7 @@ impl At {
 #[derive(Clone)]
 pub struct Teller {
     inbox: UnboundedSender<Msg>,
+    banner_clock: waiting_rows::Clock,
     pub windows: Arc<OnceLock<Arc<dyn WindowHost>>>,
 }
 
@@ -104,7 +107,7 @@ impl Teller {
     }
 
     pub fn news(&self, news: News) {
-        drop(self.inbox.unbounded_send(Msg::News(news)));
+        drop(self.inbox.unbounded_send(self.banner_clock.message(news)));
     }
 
     pub fn built(&self, plugin: &str, failure: Option<String>) {
@@ -124,6 +127,7 @@ pub struct Bridge {
     pub(super) shown: RefCell<HashSet<At>>,
     read: RefCell<HashSet<At>>,
     pub(super) banner_visible: RefCell<Option<At>>,
+    banner_clock: waiting_rows::Clock,
     pub(super) drawn: RefCell<HashMap<At, super::inspect::DrawnBanner>>,
     pub(super) bodies: RefCell<HashMap<At, Arc<body::Installed>>>,
     pub(super) pending_banners: RefCell<HashMap<At, u64>>,
@@ -172,7 +176,7 @@ pub struct Bridge {
 impl Bridge {
     pub fn new(chinese: bool) -> (Rc<Self>, Teller) {
         let (inbox, messages) = unbounded();
-        let teller = Teller { inbox: inbox.clone(), windows: Arc::default() };
+        let teller = Teller { inbox: inbox.clone(), windows: Arc::default(), banner_clock: Default::default() };
         let bridge = Rc::new_cyclic(|me| Self {
             kernel: RefCell::default(),
             inbox,
@@ -184,6 +188,7 @@ impl Bridge {
             replacing: RefCell::default(),
             read: RefCell::default(),
             banner_visible: RefCell::default(),
+            banner_clock: teller.banner_clock.clone(),
             shown: RefCell::default(),
             drawn: RefCell::default(),
             bodies: RefCell::default(),
@@ -545,16 +550,7 @@ impl Host for Bridge {
     }
 
     fn banner_seen(&self, visible: Option<(&str, &str)>, cx: &mut App) {
-        let at = visible.map(|(plugin, id)| At::new(plugin, Point::Banner, id));
-        if *self.banner_visible.borrow() == at {
-            return;
-        }
-        if let Some(before) = self.banner_visible.replace(at.clone()) {
-            self.unbind(&before, cx);
-        }
-        if let Some(at) = at && let Some(view) = self.element(&at) {
-            self.bind(&at, &view, cx);
-        }
+        self.show_banner(visible, cx);
     }
 
     fn banner_read(&self, plugin: &str, id: &str, read: bool, cx: &mut App) {

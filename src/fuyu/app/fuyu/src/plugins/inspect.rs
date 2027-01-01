@@ -7,10 +7,12 @@ use serde_json::json;
 
 use super::bridge::{At, Bridge};
 use super::bridge::answer::Answers;
+use super::bridge::waiting_rows::BannerRows;
 
 pub(super) struct DrawnBanner {
     pub(super) revision: u64,
     pub(super) answers: Option<Box<Answers>>,
+    pub(super) rows: Option<BannerRows>,
     body: Option<Body>,
 }
 
@@ -21,7 +23,7 @@ struct Body {
 
 impl DrawnBanner {
     pub(super) fn new(revision: u64) -> Self {
-        Self { revision, answers: None, body: None }
+        Self { revision, answers: None, rows: None, body: None }
     }
 }
 
