@@ -49,6 +49,7 @@ struct Stored {
 struct Table {
     revision: u64,
     notices: BTreeMap<(Arc<str>, Surface), u64>,
+    lines: line::LineState,
     all: BTreeMap<(Arc<str>, Surface), Stored>,
 }
 
@@ -354,6 +355,7 @@ impl Board {
             }
         }
         let trail = trail.map(|post| table.place_trail(&key, post));
+        table.lines.published(plugin, surface);
         let before = table.all.insert(
             key,
             Stored {
@@ -396,6 +398,7 @@ impl Board {
 
     pub fn remove(&self, plugin: &Arc<str>, surface: &Surface) -> Option<(u64, bool)> {
         let mut table = lock(&self.0);
+        table.lines.revoke(plugin, surface);
         let item = table.all.remove(&(Arc::clone(plugin), surface.clone()))?;
         table.trail_removed(plugin, surface);
         Some((item.revision, item.delivery.is_some()))
