@@ -89,7 +89,7 @@ impl Refresh {
         let page = self.tick();
         match &owner {
             Some(owner) if at.surface.point != Point::Banner => {
-                self.shown.insert(at.clone(), (source, owner.clone()));
+                self.shown.insert(at.clone(), installed::Shown { source, owner: owner.clone(), kernel: None, failed: false });
             }
             _ => { self.shown.remove(at); }
         }
@@ -105,7 +105,7 @@ impl Refresh {
     }
 
     pub(in crate::plugins) fn shown_owner(&self, at: &At, source: EntityId) -> Option<&PluginState> {
-        self.shown.get(at).filter(|(shown, _)| *shown == source).map(|(_, owner)| &**owner)
+        self.shown.get(at).filter(|shown| shown.source == source && !shown.failed).map(|shown| &*shown.owner)
     }
 
     pub(in crate::plugins) fn has_installed_tree(&self, at: &At) -> bool {

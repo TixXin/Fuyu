@@ -1,3 +1,4 @@
+mod installed;
 mod resume;
 mod rows;
 
@@ -61,7 +62,7 @@ pub(super) struct Refresh {
     clock: u64,
     flights: HashMap<At, Flight>,
     versions: HashMap<At, rows::Versions>,
-    shown: HashMap<At, (EntityId, Arc<PluginState>)>,
+    shown: HashMap<At, installed::Shown>,
     resume: resume::Resume,
 }
 

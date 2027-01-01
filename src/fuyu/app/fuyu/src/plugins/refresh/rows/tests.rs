@@ -1,4 +1,5 @@
 mod banner;
+mod cache;
 mod fixture;
 mod surfaces;
 
