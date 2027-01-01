@@ -35,7 +35,7 @@ impl Unit {
         if !matches!(self.phase, Phase::Off) || self.retry.is_some() {
             return;
         }
-        self.settings = package.settings(&self.stored_settings());
+        self.settings = self.load_settings(&package);
         self.package = Some(package);
         self.state = self.stored_state();
         self.faults.clear();
@@ -49,16 +49,6 @@ impl Unit {
         } else {
             self.show(Status::Idle);
         }
-    }
-
-    fn stored_settings(&self) -> std::collections::BTreeMap<String, serde_json::Value> {
-        self.shared.settings_of(&self.id).unwrap_or_else(|error| {
-            self.shared.trouble(
-                Some(&self.id),
-                format!("its settings could not be read, so the defaults are used: {error}"),
-            );
-            std::collections::BTreeMap::new()
-        })
     }
 
     fn stored_state(&self) -> Option<Box<RawValue>> {
@@ -614,7 +604,7 @@ impl Unit {
             self.phase = Phase::Resting;
             self.show(Status::Updating);
         }
-        self.settings = package.settings(&self.stored_settings());
+        self.settings = self.load_settings(&package);
         let runs = package.code.is_some();
         self.package = Some(package);
         self.state = state;
@@ -680,7 +670,7 @@ impl Unit {
         if let Some(status) = restore {
             self.settings = package
                 .as_ref()
-                .map(|pkg| pkg.settings(&self.stored_settings()))
+                .map(|pkg| self.load_settings(pkg))
                 .unwrap_or_default();
             self.package = package;
             self.state = state;
@@ -699,7 +689,7 @@ impl Unit {
             let _ = done.send(());
             return;
         };
-        self.settings = package.settings(&self.stored_settings());
+        self.settings = self.load_settings(&package);
         self.package = Some(package);
         self.state = state;
         self.phase = Phase::Idle;

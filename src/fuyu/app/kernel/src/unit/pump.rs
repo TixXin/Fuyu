@@ -197,7 +197,7 @@ impl Unit {
             if ask.reply.is_closed() {
                 return;
             }
-            if let Err(failure) = self.admit_options(request) {
+            if let Err(failure) = self.admit_committed_options(request) {
                 let _ = ask.reply.send(Err(failure));
                 return;
             }
@@ -324,6 +324,7 @@ impl Unit {
         let (mut expiries, mut notices) = (Vec::new(), Vec::new());
         let (mut actions, mut bodies, mut pages) = (Vec::new(), Vec::new(), Vec::new());
         let mut escapes = Vec::new();
+        let mut options = Vec::new();
         let mut size = 0;
         let mut turn = Turn { events: Vec::new() };
         if open && std::mem::take(&mut self.news) {
@@ -447,6 +448,9 @@ impl Unit {
             } else if let Some((id, Queued::Ask(ask @ Ask { question: Question::SettingsAction(_), .. }))) = request {
                 self.next = id;
                 actions.push((texts.len(), id, ask));
+            } else if let Some((id, Queued::Ask(ask @ Ask { question: Question::SettingsOptions(_), .. }))) = request {
+                self.next = id;
+                options.push((texts.len(), id, ask));
             } else if let Some((id, request)) = request {
                 if let Err(failure) = self.prepare_intent(&request) {
                     request.refuse(&failure);
@@ -468,18 +472,15 @@ impl Unit {
         let pages_removed = self.commit_pages(&mut texts, pages);
         let notices_removed = self.recheck_banner_notices(&mut texts, notices);
         let escapes_removed = self.commit_escapes(&mut texts, escapes);
-        self.recheck_lines(&mut texts, expiries);
-        if removed || bodies_removed || pages_removed || notices_removed || escapes_removed { texts.retain(|text| !text.is_empty()); }
-        if texts.is_empty() { return; }
-        self.turn = Some(turn);
-        let messages = texts.len() as u32;
-        let mut batch = String::with_capacity(texts.iter().map(|text| text.len() + 1).sum::<usize>() + 1);
-        for text in texts {
-            batch.push(if batch.is_empty() { '[' } else { ',' });
-            batch.push_str(&text);
+        if options.is_empty() {
+            self.recheck_lines(&mut texts, expiries);
+            if removed || bodies_removed || pages_removed || notices_removed || escapes_removed { texts.retain(|text| !text.is_empty()); }
+        } else {
+            for (index, expiry) in expiries {
+                if !self.owns_line(&expiry) { texts[index].clear(); }
+            }
         }
-        batch.push(']');
-        copy.turn(messages, batch.into_bytes());
+        self.deliver_batch(copy, turn, texts, options);
         self.open_settings_actions(views);
     }
 
