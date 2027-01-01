@@ -57,6 +57,13 @@ pub(crate) fn slab(theme: &Theme, tone: Tone, over: bool) -> Hsla {
     laid(theme.tone(tone).opacity(share), pane)
 }
 
+pub(crate) fn sheet(theme: &Theme) -> Hsla {
+    match theme.look {
+        Look::Dark => Hsla { h: 0.0, s: 0.0, l: 0.12, a: 0.2 },
+        Look::Light => white().opacity(0.4),
+    }
+}
+
 pub(crate) fn slab_rim(theme: &Theme) -> Vec<BoxShadow> {
     let dark = theme.look == Look::Dark;
     rim(dark, if dark { 0.31 } else { 0.5 }, if dark { [0.27, 0.26] } else { [0.5, 0.6] })

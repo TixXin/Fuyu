@@ -1,12 +1,14 @@
+mod clearing;
 mod within;
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, App, Bounds, BoxShadow, Context, Deferred, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, canvas, deferred, div, point, prelude::FluentBuilder, px};
+use gpui::{AnyElement, App, Bounds, BoxShadow, Context, Deferred, Div, FocusHandle, InteractiveElement, IntoElement, ParentElement, Pixels, Role, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, canvas, deferred, div, point, prelude::FluentBuilder, px, transparent_black};
 
-use crate::{reach::Reached, control::{Choose, Cut, Lettered, Opt, Outlined, frame}, icon::Icon, shortcut::on_floor, theme::{Radius, Size, Theme, Tone, area, layer, pressed_layer, scope, unit}};
+use crate::{glass, reach::Reached, control::{Choose, Cut, Lettered, Opt, Outlined, frame}, icon::Icon, shortcut::on_floor, theme::{Radius, Size, Theme, Tone, area, glassy, layer, pressed_layer, scope, unit}};
 
 pub(crate) use within::placed;
+use clearing::clearing;
 use within::within;
 
 const EDGE: f32 = 8.0;
@@ -72,14 +74,27 @@ pub(crate) fn sheet(theme: &Theme) -> Div {
     paper(theme).occlude()
 }
 
+fn lifted(theme: &Theme) -> BoxShadow {
+    BoxShadow { color: theme.colors.shadow, offset: point(px(0.0), px(6.0)), blur_radius: px(18.0), spread_radius: px(0.0), inset: false }
+}
+
 pub(crate) fn paper(theme: &Theme) -> Div {
     frame(theme)
         .rounded(theme.around(Radius::Small, unit(5.0)))
         .bg(theme.colors.popup)
         .border_1()
         .border_color(theme.colors.line_strong)
-        .shadow(vec![BoxShadow { color: theme.colors.shadow, offset: point(px(0.0), px(6.0)), blur_radius: px(18.0), spread_radius: px(0.0), inset: false }])
+        .shadow(vec![lifted(theme)])
         .overflow_hidden()
+}
+
+fn glazed(theme: &Theme, sheet: Div, cx: &App) -> Div {
+    if !glassy(cx) || theme.contrast {
+        return sheet;
+    }
+    let radius = theme.around(Radius::Small, unit(5.0));
+    let under = div().absolute().top_0().left_0().size_full().rounded(radius).shadow(vec![lifted(theme)]);
+    div().relative().child(under).child(clearing(radius, theme)).child(sheet.rounded(radius).border_color(transparent_black()).bg(glass::sheet(theme)).shadow(glass::slab_rim(theme)))
 }
 
 pub(crate) fn raise(theme: &Rc<Theme>, place: impl ParentElement + IntoElement, shell: Div, cx: &App) -> Deferred {
@@ -94,11 +109,11 @@ pub(crate) fn popup(theme: &Rc<Theme>, target: Bounds<Pixels>, widest: f32, chil
     let available = within::available(area);
     let width = unit(widest).to_pixels(window.rem_size()).clamp(px(0.0), available.width);
     let shell = sheet(theme).min_w(target.size.width.min(width)).max_w(width).max_h(available.height).child(child);
-    raise(theme, within(target, area, below), shell, cx)
+    raise(theme, within(target, area, below), glazed(theme, shell, cx), cx)
 }
 
 pub(crate) fn beside(theme: &Rc<Theme>, target: Bounds<Pixels>, below: bool, child: impl IntoElement, window: &Window, cx: &App) -> Deferred {
-    let shell = paper(theme).child(child);
+    let shell = glazed(theme, paper(theme).child(child), cx);
     let placed = within(target, area(window, cx), below).child(shell);
     deferred(scope(Rc::clone(theme), placed).raised()).with_priority(10 + layer(cx) as usize)
 }
