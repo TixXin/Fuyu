@@ -1,1 +1,20 @@
-[]
+[
+  {
+    "version": "0.1.0",
+    "protocol": 1,
+    "packages": [
+      {
+        "target": "win-x64",
+        "size": 12868541,
+        "sha256": "bfc9d6bdd7a11be1eacd7d11c2a8beed4b3a0085612916b97384f91064e9615a",
+        "programSha256": "0d97713fc014d23c045c95b614699eeb0a364efce038771eba8626420010171f"
+      },
+      {
+        "target": "darwin-arm64",
+        "size": 8280836,
+        "sha256": "4be20d5c3d5113a03131fbf8dc3bd7f506e10cf8ffcda7204b1ebc85237256e8",
+        "programSha256": "179e1f2130f0c7970659059653f7946568d8e6784423448f5e76e3eb66d116bb"
+      }
+    ]
+  }
+]

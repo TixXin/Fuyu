@@ -274,7 +274,8 @@ pub struct Manifest {
     pub settings_groups: Vec<SettingsGroup>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings_blocks: Vec<SettingsBlock>,
-    /// `screenshots`、`min_fuyu`、`start_if`、`listens`、`cache`、`files`、`themes`、`part_of`、`parts` 等。
+    /// `screenshots`、`min_fuyu`、`start_if`、`listens`、`cache`、`files`、`themes`、`part_of`、`parts`、
+    /// `requires`、`better_with` 等。
     ///
     /// `start_if` 写插件要配合的软件放在哪，一个或几个，有一个在就启动插件，都没有就先不启动，
     /// 装上以后一分钟内会自己启动。能写 `~/.tea`、`{config}/tea`、环境变量 `$TEA_HOME` 或

@@ -35,6 +35,9 @@ icon = "assets/icon.svg"
 categories = ["productivity", "utilities"]
 keywords = ["外部存储", "U盘", "优盘", "移动硬盘", "可移动磁盘", "安全弹出", "挂载", "USB", "external storage", "removable drive", "flash drive", "eject", "disk", "volumes"]
 uses = ["fs/v1", "process/v1", "volumes/v1", "shell-integration/v1", "timer/v1", "island/v1", "file-shelf/v1", "legacy/v1"]
+better_with = [
+  { service = "file-shelf/v1", zh = "把盘里的文件放进文件中转", en = "Put files from the drive on the file shelf" },
+]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "外部存储", en = "External storage" }, height = 420 },
   { kind = "island.collapsed/v2", id = "drives", title = { zh = "外部存储", en = "External storage" } },

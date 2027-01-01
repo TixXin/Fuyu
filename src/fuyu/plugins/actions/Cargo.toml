@@ -58,6 +58,11 @@ uses = [
   "todos/v1",
   "translator/v1",
 ]
+better_with = [
+  { service = "ai/v1", zh = "动作里能让 AI 处理文字", en = "Let AI work on text in an action" },
+  { service = "todos/v1", zh = "动作里能建待办", en = "Add tasks from an action" },
+  { service = "notes/v1", zh = "动作里能写每日笔记", en = "Write to your daily notes from an action" },
+]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "动作", en = "Actions" }, height = 560 },
   { kind = "island.banner/v2", id = "result", title = { zh = "动作结果", en = "Action result" } },

@@ -4,7 +4,7 @@
 
 它是主插件，下面的子插件（清单里写 `part_of = "@fuyu/agents"`）分两种：
 
-- **功能**：会话提醒 `agent-notices`、会话历史 `agent-history`。
+- **功能**：会话提醒 `agent-notices`、会话历史 `agent-history`、终端和编辑器 `terminals`。
 - **代理适配**：Claude Code、Codex 等十家自带，别人也能写。没装那家软件时适配插件不启动。写法见 `src/fuyu/sdk/GUIDE.md`「接一家 AI 代理」。
 
 自带的写在清单的 `parts` 里，从市场装「AI 会话」时一起装。

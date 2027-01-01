@@ -49,6 +49,8 @@ fn good(id: &str, runtime: PluginRuntime) -> Good {
         size: 20,
         needs: Vec::new(),
         part_of: None,
+        company: Default::default(),
+        bundle: None,
         web_window: None,
         native_page: None,
         installed: None,

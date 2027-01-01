@@ -34,8 +34,8 @@ use app_shell_settings::{
     BarItemsSave, BarMove, BarMoveSave, Desk, LookError, LookReceipt, LookSnapshot,
     FreshFacts, PluginPatchError, PluginSnapshot, SecretError,
     NoticeEdit, NoticeSave, NoticeSaveError, NoticeSnapshot,
-    Act, Answer, AtLogin, Card, Command, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
-    DesktopSave, GeneralSave, MacSettings, Moved, Offer, Picture, PictureTask, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
+    Act, Answer, AtLogin, Because, Better, Card, Command, Company, Deputy, Doing, Entry, Facts, Going, Good, Hitch, Level,
+    DesktopSave, GeneralSave, MacSettings, Mate, Moved, Offer, Picture, PictureTask, Proxy, ProxyMode, Reopen, Reporting, Safe, Searching, Shop, Source, Step,
     Stock, Tell, Trouble, Watching, good_icon,
 };
 use fuyu_api::{Setting, SettingKind, Words};

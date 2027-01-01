@@ -1,4 +1,5 @@
 pub(crate) mod node;
+mod company;
 #[cfg_attr(not(test), expect(dead_code))]
 mod offers;
 mod ticket;
@@ -107,6 +108,8 @@ fn good(item: Item) -> Good {
         size: item.size,
         needs: item.needs,
         part_of: item.part_of,
+        company: company::company(item.company),
+        bundle: item.bundle.map(|bundle| (bundle.done, bundle.all)),
         web_window: item.web_window.map(|window| PageMemory { mb: window.here() }),
         native_page: item.native_page.filter(|_| item.official).map(|page| PageMemory { mb: page.here() }),
         installed: item.installed,
@@ -114,11 +117,6 @@ fn good(item: Item) -> Good {
         beta: item.beta,
         has_beta: item.has_beta,
     }
-}
-
-fn bring_parts(market: &Arc<Market>, plugin: String) {
-    let market = Arc::clone(market);
-    drop(tokio::spawn(async move { market.put_parts(&plugin).await }));
 }
 
 impl Seller for Stall {
@@ -155,19 +153,32 @@ impl Seller for Stall {
         let (market, plugin) = (Arc::clone(&self.market), plugin.to_owned());
         let agreed = if also_moved { Agreed::AlsoMoved } else { Agreed::Pressed };
         let work = self.runtime.spawn(async move {
-            match market.put(&plugin, Patience::User, agreed).await {
+            match company::together(&market, &plugin, market.put(&plugin, Patience::User, agreed), |_| true).await {
                 Ok(version) => {
                     log::info!("{plugin} {version} is installed from the market");
-                    bring_parts(&market, plugin);
                     Ok(())
                 }
                 Err(why) => {
-                    log::warn!("{plugin} was not installed from the market: {why}");
-                    Err(why.to_string())
+                    log::warn!("{plugin} was not installed from the market: {why:?}");
+                    Err(match why {
+                        company::Halt::Itself(why) => why.to_string(),
+                        company::Halt::Before(title, why) => format!("{}: {why}", title.en),
+                    })
                 }
             }
         });
         Box::pin(async move { work.await.map_err(|error| error.to_string())? })
+    }
+
+    fn fill_up(&self, plugin: &str) {
+        let (market, plugin) = (Arc::clone(&self.market), plugin.to_owned());
+        drop(self.runtime.spawn(async move {
+            let mut company = market.company(&plugin);
+            company.after.splice(0..0, std::mem::take(&mut company.before));
+            market.begin(&plugin, &company);
+            market.arrived(&plugin);
+            company::rest(&market, plugin, company);
+        }));
     }
 
     fn cancel_put(&self, plugin: &str) {

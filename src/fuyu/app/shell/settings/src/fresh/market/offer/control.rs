@@ -28,7 +28,7 @@ impl Control {
         self
     }
 
-    pub(super) fn size(mut self, size: Size) -> Self {
+    pub(in crate::fresh) fn size(mut self, size: Size) -> Self {
         self.button = self.button.size(size);
         self
     }
@@ -182,7 +182,7 @@ impl FreshSettings {
         };
         let detail = layout.is_none();
         let offer = self.known.market_row(good).and_then(|row| row.offer);
-        let busy = good.going.is_some() || self.busy.contains_key(&good.id);
+        let busy = good.going.is_some() || good.bundle.is_some() || self.busy.contains_key(&good.id);
         let blocked = self.blocked_reason(good, detail, &offer);
         let label = blocked.unwrap_or(match good.going {
             Some(Going::Downloading(_)) => Word::GoingDownloading,
@@ -218,6 +218,8 @@ impl FreshSettings {
                 Moved::Signer => Word::MarketAskSigner,
             };
             button = button.confirm(prompt.shared(lang)).confirm_name(format!("{} · {name}", Word::MarketAgree.text(lang)));
+        } else if let Some(asks) = super::super::company::asks_about(good, lang) {
+            button = button.confirm(asks.clone()).confirm_name(format!("{asks} · {name}"));
         }
         Some(Control { view, button, request, prepare: false, wide: false })
     }

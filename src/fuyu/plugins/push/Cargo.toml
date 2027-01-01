@@ -30,6 +30,7 @@ icon = "assets/icon.svg"
 categories = ["ai", "tools"]
 keywords = ["push", "bark", "phone", "notify", "notification", "cc-connect", "推送", "手机推送", "通知", "提醒"]
 uses = ["agents/v1", "legacy/v1", "net/v1", "power/v1", "secrets/v1", "timer/v1"]
+requires = ["agents/v1"]
 points = [
   { kind = "settings.page/v2", id = "push", title = { zh = "手机推送", en = "Phone push" } },
   { kind = "onboarding.step/v1", id = "setup", title = { zh = "推送到手机", en = "Push to phone" } },

@@ -56,8 +56,9 @@ impl FreshSettings {
         let (lang, facts) = (theme.lang, &self.known.facts);
         let mut parts: Vec<&Card> = facts.parts_of(plugin).collect();
         parts.sort_by_cached_key(|card| (matches!(card.status, app_kernel::Status::NotNeeded), self.spelling.order(&said(&card.title, lang), lang)));
-        let goods = facts.shop.iter().flat_map(|shop| &shop.goods);
-        let more: Vec<&Good> = goods.filter(|good| good.part_of.as_deref() == Some(plugin) && facts.card(&good.id).is_none()).collect();
+        let goods = || facts.shop.iter().flat_map(|shop| &shop.goods);
+        let coming: Vec<&str> = goods().filter(|good| good.id == plugin).flat_map(|good| good.company.mates()).map(|mate| mate.id.as_str()).collect();
+        let more: Vec<&Good> = goods().filter(|good| good.part_of.as_deref() == Some(plugin) && facts.card(&good.id).is_none() && !coming.contains(&good.id.as_str())).collect();
         if parts.is_empty() && more.is_empty() {
             return None;
         }
@@ -78,7 +79,11 @@ impl FreshSettings {
         let good = || facts.shop.as_ref()?.goods.iter().find(|good| good.id == id);
         let title = head.map(|card| said(&card.title, lang)).or_else(|| good().map(|good| said(&good.title, lang)));
         let title = title.unwrap_or_else(|| id.to_owned().into());
+        let comes = head.is_none() && facts.shop.iter().flat_map(|shop| &shop.goods).filter(|good| good.id == plugin)
+            .any(|good| good.company.before.iter().any(|mate| mate.id == id));
         let words = match (head, lang) {
+            (None, app_kit::Lang::Zh) if comes => format!("「{title}」的子插件，安装时会先装上它"),
+            (None, app_kit::Lang::En) if comes => format!("Part of {title}, which is installed first"),
             (Some(_), app_kit::Lang::Zh) => format!("「{title}」的子插件，跟着它一起开关"),
             (Some(_), app_kit::Lang::En) => format!("Part of {title}; it runs only while that is on"),
             (None, app_kit::Lang::Zh) => format!("「{title}」的子插件，先装上它才能用"),

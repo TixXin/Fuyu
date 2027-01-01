@@ -1,8 +1,10 @@
 mod cancel;
+mod company;
 mod notes;
 mod peek;
 mod shown;
 
+pub(super) use company::whole_size;
 pub(super) use notes::{measured, native_note, web_note};
 
 use std::{collections::HashSet, sync::Arc};

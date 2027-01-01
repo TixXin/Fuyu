@@ -80,7 +80,12 @@ impl FreshSettings {
             let sep = if column >= 360.0 { " · " } else { "\n" };
             format!("{} · {}{sep}{source}", moved_word(moved).text(lang), versions(good)).into()
         } else {
-            format!("{maker} · {summary}").into()
+            let now = super::super::company::under_way(good, lang).map(|(words, _)| words);
+            match (now.or_else(|| super::super::company::still_missing(good, lang)), self.kin(good, lang)) {
+                (Some(words), _) => words,
+                (None, Some(kin)) => format!("{maker} · {kin} · {summary}").into(),
+                (None, None) => format!("{maker} · {summary}").into(),
+            }
         };
         let roomy = view == View::Compact && column >= 360.0;
         let title = if view == View::Compact && column >= 290.0 && good.moved.is_some() {
@@ -158,6 +163,7 @@ impl FreshSettings {
         let heading = Stack::new("heading").across().wrap(true).gap(Size::S)
             .child(Text::plain("title", title.clone()).bold(true))
             .child(Badge::text(Word::runtime(good.runtime).shared(lang)).paint(Tone::Dim))
+            .children(self.kin(good, lang).map(|kin| Badge::text(kin).paint(Tone::Dim)))
             .child(Text::plain("version", format!("{from} · {versions}")).size(Size::Xs).paint(Tone::Dim))
             .children((good.installed.is_some() && !good.can_update).then(|| Badge::text(Word::ShopInstalled.shared(lang)).paint(Tone::Good)));
         let about = Stack::new("about").gap(Size::Xs)

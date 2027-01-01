@@ -1,6 +1,6 @@
 [package]
 name = "terminals"
-version = "0.1.0"
+version = "0.1.1"
 edition.workspace = true
 license = "AGPL-3.0-only"
 repository.workspace = true
@@ -28,6 +28,7 @@ serde_json.workspace = true
 id = "@fuyu/terminals"
 title = { zh = "终端和编辑器", en = "Terminals and editors" }
 summary = { zh = "点 AI 会话就跳到它所在的终端标签、编辑器窗口", en = "Jump from an AI session to its terminal tab or editor window" }
+part_of = "@fuyu/agents"
 icon = "assets/icon.svg"
 categories = ["ai"]
 keywords = ["terminal", "editor", "jump", "focus", "终端", "编辑器", "跳转"]

@@ -6,7 +6,7 @@
 
 仓库里有两个同时在发的桌面版，文档大多只讲其中一个：
 
-| | Fuyu（正式版） | Fuyu Next（纯 Rust 新版，抢先试用） |
+| | Fuyu（正式版） | Fuyu Next（纯 Rust 新版） |
 |---|---|---|
 | 代码 | `src/desktop/`、`packages/`、`plugins/` | `src/fuyu/` |
 | 先读 | [架构总览](architecture/overview.md) | [新版代码说明](../src/fuyu/README.md)、[目录结构](architecture/rust-rewrite/layout.md) |

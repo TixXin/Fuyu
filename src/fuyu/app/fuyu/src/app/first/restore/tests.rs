@@ -30,6 +30,8 @@ fn shelf(guide: &Guide, names: &[(&str, PluginRuntime)]) -> Shelf {
         size: 1,
         needs: Vec::new(),
         part_of: None,
+        company: Default::default(),
+        bundle: None,
         web_window: None,
         native_page: None,
         installed: None,

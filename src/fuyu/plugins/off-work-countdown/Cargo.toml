@@ -31,6 +31,9 @@ icon = "assets/icon.svg"
 categories = ["productivity"]
 keywords = ["off-work", "countdown", "workday", "lunch", "payday", "holiday", "earnings", "下班倒计时", "下班", "午休", "发薪日", "大小周", "调休", "今日已赚"]
 uses = ["fs/v1", "holidays/v1", "island/v1", "legacy/v1", "timer/v1"]
+better_with = [
+  { service = "holidays/v1", zh = "按法定节假日和调休算", en = "Count public holidays and their make-up days" },
+]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "下班倒计时", en = "Off-Work Countdown" }, height = 340 },
   { kind = "island.collapsed/v2", id = "bar", title = { zh = "下班倒计时", en = "Off-Work Countdown" } },

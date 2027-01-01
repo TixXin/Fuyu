@@ -9,7 +9,7 @@ last_reviewed: 2026-12-30
 
 仓库里有两个同时在发、互不影响的桌面版：
 
-| | Fuyu（正式版） | Fuyu Next（纯 Rust 新版，抢先试用） |
+| | Fuyu（正式版） | Fuyu Next（纯 Rust 新版） |
 |---|---|---|
 | 代码 | `src/desktop/` | `src/fuyu/` |
 | 界面 | React 跑在系统 WebView 里（Tauri 2） | GPUI 原生绘制，没有网页 |

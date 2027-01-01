@@ -40,6 +40,12 @@ pub struct Known {
     pub refused: Option<String>,
 }
 
+impl Known {
+    pub fn was_here(&self) -> bool {
+        self.installed_once || !self.pin.repository.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Chosen {

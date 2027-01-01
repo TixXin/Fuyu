@@ -79,7 +79,7 @@
   </p>
 </div>
 
-> **Die Neufassung in reinem Rust kann schon ausprobiert werden** (sie wird als Fuyu Next installiert und läuft neben der aktuellen Version; alle Funktionen kommen als Plugins, der Plugin-Marktplatz ist noch leer): [Download und Hinweise](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)
+> **Es gibt auch Fuyu Next, neu geschrieben in reinem Rust** (läuft neben Fuyu; jede Funktion ist ein Plugin, noch gibt es nur wenige, weitere folgen): [Download und Hinweise](https://github.com/TixXin/fuyu/releases/tag/next-v0.1.4)
 
 ## Was ist das?
 

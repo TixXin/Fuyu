@@ -51,6 +51,8 @@ pub fn good(id: &str, installed: Option<&str>) -> Good {
         size: 700_000,
         needs: Vec::new(),
         part_of: None,
+        company: Default::default(),
+        bundle: None,
         web_window: None,
         native_page: None,
         installed: installed.map(str::to_owned),

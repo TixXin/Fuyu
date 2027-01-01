@@ -29,6 +29,7 @@ use tokio::sync::Notify;
 
 pub use author::Moved;
 pub use batch::{BatchItem, BatchMode, Outcome, Skipped};
+pub use family::{Because, Better, Company, Mate, Progress};
 pub use index::Hosts;
 pub use kept::{Chosen, FOLDER};
 pub use offer::{Offer, OfferError, OfferedShelf};
@@ -111,6 +112,7 @@ struct Now {
     using_node: BTreeSet<String>,
     node_failures: BTreeMap<String, runtime::NodeFailure>,
     stuck: BTreeMap<String, Stuck>,
+    bundles: BTreeMap<String, Progress>,
     trouble: Option<Stuck>,
     checking: Option<tokio::sync::watch::Sender<Option<Result<(), Stuck>>>>,
     is_checking: bool,

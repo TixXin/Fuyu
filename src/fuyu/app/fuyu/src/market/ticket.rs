@@ -4,7 +4,7 @@ use app_market::market::{OfferError, OfferOutcome, OfferTicket, StopStatus, Stuc
 use app_shell_settings::{Hitch, PutError, ShopReader};
 use tokio::task::JoinHandle;
 
-use super::{Offer, Stall, hitch, moved, offers};
+use super::{Offer, Stall, company::{Halt, together}, hitch, moved, offers};
 
 fn put_error(error: OfferError) -> PutError {
     match error {
@@ -18,7 +18,7 @@ fn put_error(error: OfferError) -> PutError {
     }
 }
 
-async fn result(task: JoinHandle<Result<OfferOutcome, OfferError>>) -> Result<Option<String>, PutError> {
+async fn result(task: JoinHandle<Result<OfferOutcome, Halt<OfferError>>>) -> Result<Option<String>, PutError> {
     match task.await {
         Ok(Ok(OfferOutcome::Installed(version))) => {
             log::info!("installed plugin version {version} from the market");
@@ -27,7 +27,7 @@ async fn result(task: JoinHandle<Result<OfferOutcome, OfferError>>) -> Result<Op
         Ok(Ok(OfferOutcome::Stopped)) => Ok(None),
         Ok(Err(why)) => {
             log::warn!("plugin was not installed from the market: {why:?}");
-            Err(put_error(why))
+            Err(why.told(put_error))
         }
         Err(error) => {
             log::warn!("market installation task stopped: {error}");
@@ -55,14 +55,13 @@ pub(super) fn reader(stall: Arc<Stall>) -> ShopReader {
         move |offer, ticket| {
             let market = Arc::clone(&stall.market);
             let task = stall.runtime.spawn(async move {
-                let put = match ticket {
-                    Some(ticket) => market.put_offer_checked(&offer, ticket).await,
-                    None => market.put_offer(&offer).await.map(OfferOutcome::Installed),
+                let put = async {
+                    match ticket {
+                        Some(ticket) => market.put_offer_checked(&offer, ticket).await,
+                        None => market.put_offer(&offer).await.map(OfferOutcome::Installed),
+                    }
                 };
-                if matches!(put, Ok(OfferOutcome::Installed(_))) {
-                    super::bring_parts(&market, offer.id().to_owned());
-                }
-                put
+                together(&market, offer.id(), put, |done| matches!(done, OfferOutcome::Installed(_))).await
             });
             Box::pin(result(task))
         },
@@ -95,7 +94,7 @@ mod tests {
             (OfferError::Failed(Stuck::Disk("full".into())), PutError::WriteFailed("full".into())),
             (OfferError::Failed(Stuck::Offline("down".into())), PutError::Failed(Hitch::Offline)),
         ] {
-            let failed = tokio::spawn(async move { Err(why) });
+            let failed = tokio::spawn(async move { Err(Halt::Itself(why)) });
             assert_eq!(result(failed).await, Err(expected));
         }
     }

@@ -36,6 +36,11 @@ categories = ["productivity"]
 keywords = ["todo", "task", "待办", "todo-ring", "todo-digest"]
 provides = ["todos/v1"]
 uses = ["db/v1", "fs/v1", "legacy/v1", "timer/v1", "holidays/v1", "notes/v1", "search.source/v1", "screenshot.actions/v1", "island/v1", "sync.data/v1"]
+better_with = [
+  { service = "holidays/v1", zh = "重复的待办能避开节假日", en = "Let repeating tasks skip holidays" },
+  { service = "screenshot.actions/v1", zh = "截图直接建成待办", en = "Turn a screenshot into a task" },
+  { service = "sync.data/v1", zh = "在几台电脑之间同步待办", en = "Sync tasks between computers" },
+]
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "待办", en = "To-dos" }, height = 520 },
   { kind = "island.collapsed/v2", id = "todo", title = { zh = "待办", en = "To-dos" } },
