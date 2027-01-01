@@ -21,12 +21,9 @@ use futures::{StreamExt, channel::mpsc::{UnboundedReceiver, UnboundedSender, unb
 use gpui::{AnyElement, AnyWindowHandle, App, AppContext, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div};
 
 use super::{
-    assets, convert, desktop::Desk, faces::Faces, home,
-    pictures, live::Bindings, refresh::{Load, Refresh, Request},
-    placed::{LinePress, Presses},
-    popups::{Held, Places},
-    takes::Takes,
-    wings::Wings,
+    assets, convert, desktop::Desk, faces::Faces, home, live::Bindings, pictures,
+    placed::{LinePress, Presses}, popups::{Held, Places},
+    refresh::{Load, Refresh, Request}, takes::Takes, wings::Wings,
 };
 
 pub(super) mod answer;
