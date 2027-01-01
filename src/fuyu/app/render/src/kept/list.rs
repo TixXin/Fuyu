@@ -1,4 +1,5 @@
 mod reading;
+mod receiver;
 mod reorder;
 
 use std::{cell::RefCell, collections::{BTreeMap, HashMap, HashSet}, path::PathBuf, rc::Rc};
@@ -9,6 +10,7 @@ use serde_json::Value as Json;
 use gpui::{AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, SharedString, Styled, Subscription, Window, div};
 
 use crate::{at::At, convert, draw, event::Event, page::Page, walk::{Found, pop, stateful, walk, walk_moment, walk_row}};
+use receiver::{Receiver, Target};
 
 pub(crate) struct Held {
     pub row: Rc<view::Row>,
@@ -51,8 +53,8 @@ fn row_files(files: ById) -> RowFiles {
 
 #[derive(Clone)]
 pub(crate) enum Shown {
-    List(Entity<List>),
-    Grid(Entity<Grid>),
+    List(Target<List>),
+    Grid(Target<Grid>),
 }
 
 fn falls(cells: Option<view::Cells>) -> bool {
@@ -86,21 +88,21 @@ fn grid_spec(spec: ListSpec, cells: view::Cells, ratios: &[f32]) -> GridSpec {
 impl Shown {
     pub fn element(&self) -> AnyElement {
         match self {
-            Self::List(list) => list.clone().into_any_element(),
-            Self::Grid(grid) => grid.clone().into_any_element(),
+            Self::List(list) => list.element(),
+            Self::Grid(grid) => grid.element(),
         }
     }
 
     pub fn list(&self) -> Option<Entity<List>> {
         match self {
-            Self::List(list) => Some(list.clone()),
+            Self::List(list) => Some(list.entity.clone()),
             Self::Grid(_) => None,
         }
     }
 
     pub fn grid(&self) -> Option<Entity<Grid>> {
         match self {
-            Self::Grid(grid) => Some(grid.clone()),
+            Self::Grid(grid) => Some(grid.entity.clone()),
             Self::List(_) => None,
         }
     }
@@ -153,6 +155,7 @@ pub(crate) struct ListKept {
     pub empty: Option<Rc<view::Node>>,
     spec: ListSpec,
     wants: Wants,
+    receiver: Option<Rc<Receiver>>,
     ways: Ways,
     menus: ById,
     menued: bool,
@@ -168,7 +171,6 @@ struct Wants {
     sort: view::Action,
     rename: view::Action,
     peek: view::Action,
-    files: view::Action,
     dragged: view::Action,
 }
 
@@ -419,7 +421,7 @@ impl Page {
             let many = made.selection == view::Selection::Multi;
             let ways = Ways { many, sorts: made.sorts, digits: made.digits.map(|first| first as usize), renames: made.renames, peeks: made.peeks, crosses: made.crosses, takes: made.takes && !top.still, file_target_revision: Some(0), ..Ways::default() };
             let badges: HashMap<SharedString, SharedString> = made.groups.iter().filter_map(|group| Some((group.id.clone().into(), group.badge.clone()?.into()))).collect();
-            let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone(), rename: made.on_rename.clone(), peek: made.on_peek.clone(), files: made.on_files.clone(), dragged: made.on_dragged.clone() };
+            let wants = Wants { many, pick: made.on_pick.clone(), sort: made.on_sort.clone(), rename: made.on_rename.clone(), peek: made.on_peek.clone(), dragged: made.on_dragged.clone() };
             let cells = made.cells;
             let taken = claimed.get(&name).map(Vec::as_slice).unwrap_or_default();
             if self.kept.lists.get(&made.id).is_some_and(|kept| kept.cells.is_some() != cells.is_some() || falls(kept.cells) != falls(cells) || kept.clashes(made, taken)) {
@@ -445,27 +447,28 @@ impl Page {
                     Some(cells) => {
                         let entity = cx.new(|cx| Grid::new(grid_spec(given, cells, &made.ratios), cx));
                         let heard = hear(&entity, &name, window, cx);
-                        (Shown::Grid(entity), heard)
+                        (Shown::Grid(Target::new(entity)), heard)
                     }
                     None => {
                         let entity = cx.new(|cx| List::new(given, cx));
                         let heard = hear(&entity, &name, window, cx);
-                        (Shown::List(entity), heard)
+                        (Shown::List(Target::new(entity)), heard)
                     }
                 };
                 entity.set_ways(ways.clone(), cx);
                 entity.set_badges(badges, cx);
                 let kept = ListKept {
                     entity, cells, ratios: made.ratios.clone(), rows: BTreeMap::new(), positions: HashMap::new(), revision: 0, fresh: HashSet::new(), controls_changed: false,
-                    empty, spec, wants, ways, menus: ById::default(), menued: false, files: ById::default(), filed: false,
+                    empty, spec, wants, receiver: None, ways, menus: ById::default(), menued: false, files: ById::default(), filed: false,
                     keys_from: made.keys_from.clone(), _heard: heard,
                 };
                 self.kept.lists.insert(made.id.clone(), kept);
             }
-            if let Some(kept) = self.kept.lists.get_mut(&made.id)
-                && !made.rows.is_empty()
-            {
-                kept.put(&name, 0, made.rows.iter().cloned(), &top, cx);
+            if let Some(kept) = self.kept.lists.get_mut(&made.id) {
+                kept.receive(&name, &made.on_files, &self.shared);
+                if !made.rows.is_empty() {
+                    kept.put(&name, 0, made.rows.iter().cloned(), &top, cx);
+                }
             }
         }
         self.kept.lists.retain(|name, _| seen.contains(name));
@@ -528,14 +531,7 @@ impl Page {
                 };
                 at.tell(&kept.wants.sort, list, Some(id.to_string()), value);
             }
-            ListDone::Files(paths) | ListDone::FilesOn { paths, .. } if kept.ways.takes => {
-                let row = match event {
-                    ListDone::FilesOn { id, revision, .. } => kept.file_target(id, *revision),
-                    _ => None,
-                };
-                let paths = paths.iter().map(|path| Json::String(path.to_string_lossy().into_owned())).collect();
-                at.tell(&kept.wants.files, list, row, Some(Json::Array(paths)));
-            }
+            ListDone::FilesOn { id, revision, paths } => kept.dropped_on(id, *revision, paths),
             ListDone::Double(id) => {
                 let held = kept.fresh_place(id).and_then(|place| kept.rows.get(&place));
                 if let Some(held) = held {
