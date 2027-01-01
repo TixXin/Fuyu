@@ -12,7 +12,7 @@ use tempfile::{TempDir, tempdir};
 use tokio::time::timeout;
 
 use super::*;
-use crate::backup::files;
+use crate::{backup::files, node::NODE};
 
 fn executable() -> Vec<u8> {
     let mut bytes = vec![0; 128];
@@ -37,7 +37,7 @@ fn sample(version: &str) -> (Package, Vec<u8>) {
     program.extend_from_slice(version.as_bytes());
     let bytes = packed(&[(&format!("{name}/node.exe"), &program), (&format!("{name}/README"), b"ignored")]);
     let package = Package {
-        version: version.into(), protocol: 1, target: "win-x64", file: format!("{name}.zip"),
+        kind: &NODE, version: version.into(), protocol: 1, target: "win-x64", file: format!("{name}.zip"),
         size: bytes.len() as u64, sha256: files::sum_of(&bytes), program_sha256: files::sum_of(&program),
     };
     (package, bytes)
@@ -53,12 +53,12 @@ impl Setup {
         Self { data: tempdir().unwrap(), usage: Arc::default() }
     }
 
-    fn runtime(&self, pins: Vec<Package>, net: Net, sources: Vec<String>) -> NodeRuntime {
+    fn runtime(&self, pins: Vec<Package>, net: Net, sources: Vec<String>) -> Runtime {
         let usage = Arc::clone(&self.usage);
-        NodeRuntime::new(self.data.path(), net, move || usage.lock().unwrap().clone(), pins, sources).unwrap()
+        Runtime::new(self.data.path(), net, move || usage.lock().unwrap().clone(), pins, sources).unwrap()
     }
 
-    fn at(&self, package: &Package, server: &Server) -> NodeRuntime {
+    fn at(&self, package: &Package, server: &Server) -> Runtime {
         self.runtime(vec![package.clone()], net(None), vec![server.url()])
     }
 
@@ -79,7 +79,7 @@ impl Setup {
 
 #[test]
 fn all_four_names_come_from_exact_versions_and_the_host_platform() {
-    let mut table = serde_json::from_str::<serde_json::Value>(include_str!("pins.json")).unwrap();
+    let mut table = serde_json::from_str::<serde_json::Value>(include_str!("../node/pins.json")).unwrap();
     let version = table[0]["version"].as_str().unwrap().to_owned();
     let digest = files::sum_of(b"test");
     for pin in table.as_array_mut().unwrap() {
@@ -89,7 +89,7 @@ fn all_four_names_come_from_exact_versions_and_the_host_platform() {
             package["programSha256"] = digest.clone().into();
         }
     }
-    let find = |os, arch| pins::for_platform(&table.to_string(), os, arch);
+    let find = |os, arch| pins::for_platform(&NODE, &table.to_string(), os, arch);
     for (os, arch, suffix) in [
         ("windows", "x86_64", "win-x64.zip"),
         ("windows", "aarch64", "win-arm64.zip"),
@@ -102,14 +102,14 @@ fn all_four_names_come_from_exact_versions_and_the_host_platform() {
     }
     assert_eq!(find("linux", "x86_64"), Err(Failure::Unsupported));
     assert_eq!(find("windows", "x86"), Err(Failure::Unsupported));
-    let read = |table: &serde_json::Value| pins::for_platform(&table.to_string(), "windows", "x86_64");
+    let read = |table: &serde_json::Value| pins::for_platform(&NODE, &table.to_string(), "windows", "x86_64");
     let index = table[0]["packages"].as_array().unwrap().iter().position(|p| p["target"] == "win-x64").unwrap();
     for (key, value) in [("size", serde_json::json!(0)), ("sha256", "invalid".into()), ("programSha256", "".into())] {
         let mut broken = table.clone();
         broken[0]["packages"][index][key] = value;
         assert!(matches!(read(&broken), Err(Failure::Unpinned(_))));
     }
-    table[0]["packages"][index]["size"] = (pins::MOST + 1).into();
+    table[0]["packages"][index]["size"] = (NODE.most + 1).into();
     assert_eq!(read(&table), Err(Failure::InvalidTable));
     table[0]["packages"][index]["size"] = 17.into();
     for version in ["latest", "../1.0.0", "0.4", "0.5.1-rc.0", "0.4.0+other"] {
@@ -540,7 +540,7 @@ async fn a_failed_background_worker_leaves_no_waiters_or_permanent_lock() {
         assert!(!once.swap(false, Ordering::Relaxed), "the caller stopped");
         Usage::default()
     };
-    let runtime = NodeRuntime::new(setup.data.path(), net(None), usage, vec![pin], vec![server.url()]).unwrap();
+    let runtime = Runtime::new(setup.data.path(), net(None), usage, vec![pin], vec![server.url()]).unwrap();
     let (one, two) = tokio::join!(runtime.prepare(), runtime.prepare());
     assert!(matches!(one, Err(Failure::Worker(_))));
     assert_eq!(one, two);

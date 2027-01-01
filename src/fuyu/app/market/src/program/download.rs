@@ -11,11 +11,11 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use fuyu_system_net::net::{Chunk, Receive, Request};
 use tempfile::NamedTempFile;
 
-use super::{Failure, Package, Phase, Reporter, store::{inspect, staging}};
+use super::{Failure, Kind, Package, Phase, Reporter, store::{inspect, staging}};
 use crate::backup::files;
 
-fn copied(home: &Path, source: &Path, size: u64) -> Result<NamedTempFile, Failure> {
-    let mut temp = NamedTempFile::new_in(staging(home)?)?;
+fn copied(kind: &Kind, home: &Path, source: &Path, size: u64) -> Result<NamedTempFile, Failure> {
+    let mut temp = NamedTempFile::new_in(staging(kind, home)?)?;
     if size != 0 {
         let mut from = File::open(source)?.take(size);
         if io::copy(&mut from, temp.as_file_mut())? != size {
@@ -50,7 +50,7 @@ pub(super) fn import(
     if size != package.size {
         return Err(Failure::Size);
     }
-    let kept = copied(home, source, package.size)?;
+    let kept = copied(package.kind, home, source, package.size)?;
     verify(package, kept.path(), report)?;
     Ok(kept)
 }
@@ -111,14 +111,14 @@ impl Transfer {
                 Ok(())
             }
             Chunk::End { .. } if self.have == self.all => reach_disk(&self.file).map_err(Failure::from),
-            Chunk::End { .. } => Err(Failure::Network("the Node archive was cut off".into())),
+            Chunk::End { .. } => Err(Failure::Network("the archive was cut off".into())),
             Chunk::Unknown(_) => Ok(()),
             _ => Err(Failure::Archive),
         }
     }
 }
 
-fn request(net: &Net, url: String, transfer: Transfer) -> Result<(), Failure> {
+fn request(net: &Net, url: String, redirects: bool, transfer: Transfer) -> Result<(), Failure> {
     let mut headers = vec![("Accept-Encoding".to_owned(), "identity".to_owned())];
     if transfer.have > 0 {
         headers.push(("Range".into(), format!("bytes={}-", transfer.have)));
@@ -126,7 +126,7 @@ fn request(net: &Net, url: String, transfer: Transfer) -> Result<(), Failure> {
     let request = Request::new(url)
         .with_headers(headers)
         .with_receive(Receive::Base64)
-        .with_no_redirect(true)
+        .with_no_redirect(!redirects)
         .with_connect_timeout_ms(10_000)
         .with_idle_timeout_ms(20_000)
         .with_total_timeout_ms(1_200_000);
@@ -136,10 +136,10 @@ fn request(net: &Net, url: String, transfer: Transfer) -> Result<(), Failure> {
     let sink = Arc::clone(&slot);
     let send = move |chunk| {
         let mut guard = sink.lock().unwrap_or_else(PoisonError::into_inner);
-        let transfer = guard.as_mut().ok_or_else(|| Error::gone("Node download cancelled"))?;
+        let transfer = guard.as_mut().ok_or_else(|| Error::gone("the download was cancelled"))?;
         transfer.take(chunk).map_err(|why| {
             transfer.failed = Some(why);
-            Error::failed("could not receive Node archive")
+            Error::failed("the archive did not arrive")
         })
     };
     let result = tokio::runtime::Handle::current().block_on(async {
@@ -164,7 +164,7 @@ pub(super) fn fetch(
     let all = package.size;
     let mut failure = Failure::InvalidTable;
     for source in sources {
-        let url = format!("{source}/v{}/{}", package.version, package.file);
+        let url = format!("{source}/{}{}/{}", package.kind.tag, package.version, package.file);
         for _ in 0..2 {
             report.interested()?;
             let mut have = inspect(part, false)?.unwrap_or(0);
@@ -179,11 +179,11 @@ pub(super) fn fetch(
                 files::remove(part)?;
                 have = 0;
             }
-            let file = copied(home, part, have)?.persist(part).map_err(|error| error.error)?;
+            let file = copied(package.kind, home, part, have)?.persist(part).map_err(|error| error.error)?;
             let transfer = Transfer {
                 file, have, all, report: report.clone(), source: source.clone(), failed: None,
             };
-            match request(net, url.clone(), transfer).and_then(|()| verify(package, part, report)) {
+            match request(net, url.clone(), package.kind.redirects, transfer).and_then(|()| verify(package, part, report)) {
                 Ok(()) => return Ok(()),
                 Err(why @ (Failure::Range | Failure::ArchiveHash | Failure::Size)) => {
                     files::remove(part)?;

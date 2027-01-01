@@ -50,7 +50,7 @@ impl Market {
         net: Net,
         local: Option<(&str, &str)>,
     ) -> Result<NodeRuntime, Failure> {
-        NodeRuntime::configured(data, net, move || {
+        crate::node::configured(data, net, move || {
             market.upgrade().map_or_else(|| Usage { running: true, ..Usage::default() }, |market| market.node_usage())
         }, local)
     }

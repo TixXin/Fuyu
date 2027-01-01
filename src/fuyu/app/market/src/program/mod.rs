@@ -20,6 +20,7 @@ use app_system_net::Net;
 use tokio::sync::watch;
 
 pub use pins::Package;
+pub(crate) use pins::Kind;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
@@ -50,12 +51,12 @@ pub enum Failure {
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unpinned(name) => write!(f, "{name} 缺少大小或 SHA-256 / incomplete Node pins. Run scripts/next/node-runtime.mjs"),
+            Self::Unpinned(name) => write!(f, "{name} 缺少大小或 SHA-256 / has no size or SHA-256 in this build"),
             Self::DiskFull => f.write_str("磁盘空间不足 / Not enough disk space"),
             Self::Network(why) | Self::Disk(why) | Self::Worker(why) => f.write_str(why),
-            Self::Status(code) => write!(f, "the Node server returned HTTP {code}"),
-            Self::Revoked(version) => write!(f, "Node {version} has been withdrawn"),
-            other => write!(f, "Node runtime: {other:?}"),
+            Self::Status(code) => write!(f, "the server returned HTTP {code}"),
+            Self::Revoked(version) => write!(f, "version {version} has been withdrawn"),
+            other => write!(f, "the program cannot be used: {other:?}"),
         }
     }
 }
@@ -138,6 +139,7 @@ struct Job {
 }
 
 struct Inner {
+    kind: &'static Kind,
     home: PathBuf,
     net: Net,
     pins: Vec<Package>,
@@ -149,7 +151,7 @@ struct Inner {
 }
 
 #[derive(Clone)]
-pub struct NodeRuntime(Arc<Inner>);
+pub struct Runtime(Arc<Inner>);
 
 #[derive(Clone)]
 struct Reporter {
@@ -174,28 +176,16 @@ async fn blocking<T: Send + 'static>(
     tokio::task::spawn_blocking(work).await.map_err(|error| Failure::Worker(error.to_string()))?
 }
 
-impl NodeRuntime {
-    pub async fn open(
-        data: &Path,
-        net: Net,
-        usage: impl Fn() -> Usage + Send + Sync + 'static,
-    ) -> Result<Self, Failure> {
-        let runtime = Self::configured(data, net, usage, None)?;
-        runtime.refresh().await?;
-        Ok(runtime)
-    }
-
+impl Runtime {
     pub(crate) fn configured(
+        kind: &'static Kind,
         data: &Path,
         net: Net,
         usage: impl Fn() -> Usage + Send + Sync + 'static,
-        local: Option<(&str, &str)>,
+        table: &str,
+        sources: Vec<String>,
     ) -> Result<Self, Failure> {
-        let (table, sources) = match local {
-            Some((table, server)) => (table, vec![server.to_owned()]),
-            None => (include_str!("pins.json"), pins::SOURCES.map(String::from).into()),
-        };
-        let pins = pins::for_platform(table, std::env::consts::OS, std::env::consts::ARCH)?;
+        let pins = pins::for_platform(kind, table, std::env::consts::OS, std::env::consts::ARCH)?;
         Self::new(data, net, usage, pins, sources)
     }
 
@@ -203,7 +193,7 @@ impl NodeRuntime {
         let inner = Arc::clone(&self.0);
         blocking(move || {
             if let Err(why) = inner.retry_removal() {
-                log::warn!("could not finish removing Node: {why}");
+                log::warn!("could not finish removing {}: {why}", inner.kind.name);
             }
             inner.show(&inner.current());
             Ok(())
@@ -217,11 +207,9 @@ impl NodeRuntime {
         pins: Vec<Package>,
         sources: Vec<String>,
     ) -> Result<Self, Failure> {
-        if !data.is_absolute() || pins.is_empty() {
-            return Err(Failure::BadPath);
-        }
+        let Some(newest) = pins.first().filter(|_| data.is_absolute()) else { return Err(Failure::BadPath) };
         Ok(Self(Arc::new(Inner {
-            home: data.join("runtime"), net, pins, sources, usage: Box::new(usage),
+            kind: newest.kind, home: data.join("runtime"), net, pins, sources, usage: Box::new(usage),
             state: watch::channel(State::Missing).0,
             active: Mutex::new(None),
             job: Mutex::new(None),

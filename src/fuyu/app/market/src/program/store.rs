@@ -8,14 +8,34 @@ use std::{
 use app_system_base::replace::reach_disk;
 use serde::{Deserialize, Serialize};
 
-use super::{Action, Answer, Failure, Inner, Package, Phase, Program, Reporter, download, extract};
+use super::{Action, Answer, Failure, Inner, Kind, Package, Phase, Program, Reporter, download, extract, pins::executable};
 use crate::{backup::files, held};
 
-const ACTIVE: &str = ".fuyu-node-active.json";
-const LOCK: &str = ".fuyu-node.lock";
-const STAGE: &str = ".fuyu-node-stage";
-const MARK: &str = ".fuyu-node-v4";
-const REMOVE: &str = ".fuyu-node-remove.json";
+impl Kind {
+    fn active(&self) -> String {
+        format!("{}-active.json", self.hidden)
+    }
+
+    fn lock(&self) -> String {
+        format!("{}.lock", self.hidden)
+    }
+
+    fn stage(&self) -> String {
+        format!("{}-stage", self.hidden)
+    }
+
+    fn mark(&self) -> String {
+        format!("{}-v4", self.hidden)
+    }
+
+    fn removing(&self) -> String {
+        format!("{}-remove.json", self.hidden)
+    }
+
+    fn part(&self, sha256: &str) -> String {
+        format!("{}-{sha256}.part", self.hidden)
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 struct Selection {
@@ -27,7 +47,7 @@ struct Selection {
 struct Cache {
     bytes: u64,
     parts: Vec<PathBuf>,
-    programs: Vec<(PathBuf, &'static str)>,
+    programs: Vec<(PathBuf, String)>,
 }
 
 pub(super) fn inspect(path: &Path, directory: bool) -> Result<Option<u64>, Failure> {
@@ -49,8 +69,8 @@ fn directory(path: &Path) -> Result<bool, Failure> {
     Ok(inspect(path, true)?.is_some())
 }
 
-fn owned(folder: &Path) -> Result<(), Failure> {
-    let marker = folder.join(MARK);
+fn owned(kind: &Kind, folder: &Path) -> Result<(), Failure> {
+    let marker = folder.join(kind.mark());
     if !matches!(inspect(&marker, false)?, Some(1..=256))
         || folder.file_name() != Some(std::ffi::OsStr::new(&fs::read_to_string(marker)?))
     {
@@ -59,16 +79,16 @@ fn owned(folder: &Path) -> Result<(), Failure> {
     Ok(())
 }
 
-fn clear_stage(home: &Path) -> Result<(), Failure> {
-    let stage = home.join(STAGE);
+fn clear_stage(kind: &Kind, home: &Path) -> Result<(), Failure> {
+    let stage = home.join(kind.stage());
     if directory(&stage)? {
         files::remove_folder(&stage)?;
     }
     Ok(())
 }
 
-pub(super) fn staging(home: &Path) -> Result<PathBuf, Failure> {
-    let path = home.join(STAGE);
+pub(super) fn staging(kind: &Kind, home: &Path) -> Result<PathBuf, Failure> {
+    let path = home.join(kind.stage());
     if !directory(&path)? {
         files::folder(&path)?;
     }
@@ -80,7 +100,7 @@ fn installed(home: &Path, package: &Package) -> Result<PathBuf, Failure> {
     if !directory(&folder)? {
         return Err(Failure::Missing);
     }
-    owned(&folder)?;
+    owned(package.kind, &folder)?;
     if !package.windows() {
         directory(&folder.join("bin"))?;
     }
@@ -88,7 +108,7 @@ fn installed(home: &Path, package: &Package) -> Result<PathBuf, Failure> {
 }
 
 fn publish(home: &Path, package: &Package, archive: &Path, report: &Reporter) -> Result<(), Failure> {
-    let stage = staging(home)?.join("ready");
+    let stage = staging(package.kind, home)?.join("ready");
     let folder = home.join(package.folder());
     fs::create_dir(&stage)?;
     let target = stage.join(package.executable());
@@ -101,7 +121,7 @@ fn publish(home: &Path, package: &Package, archive: &Path, report: &Reporter) ->
     if !package.windows() {
         files::settle(&stage.join("bin"))?;
     }
-    let mut mark = File::create_new(stage.join(MARK))?;
+    let mut mark = File::create_new(stage.join(package.kind.mark()))?;
     mark.write_all(package.folder().as_bytes())?;
     reach_disk(&mark)?;
     drop(mark);
@@ -125,7 +145,7 @@ impl Inner {
         if !directory(&self.home)? {
             files::folder(&self.home)?;
         }
-        let path = self.home.join(LOCK);
+        let path = self.home.join(self.kind.lock());
         inspect(&path, false)?;
         let lock = File::options().read(true).write(true).create(true).truncate(false).open(path)?;
         loop {
@@ -142,7 +162,7 @@ impl Inner {
     }
 
     fn selection(&self) -> Result<Option<Selection>, Failure> {
-        let path = self.home.join(ACTIVE);
+        let path = self.home.join(self.kind.active());
         if !directory(&self.home)? {
             return Ok(None);
         }
@@ -181,7 +201,7 @@ impl Inner {
     fn choose(&self, program: &Program, previous: Option<String>) -> Result<(), Failure> {
         let active = program.version.clone();
         if previous.as_ref() != Some(&active) {
-            files::write(&self.home.join(ACTIVE), &Selection { active, previous })?;
+            files::write(&self.home.join(self.kind.active()), &Selection { active, previous })?;
         }
         Ok(())
     }
@@ -189,10 +209,10 @@ impl Inner {
     pub(super) fn install(&self, action: Action, report: &Reporter) -> Answer {
         report.tell(Phase::Waiting, 0);
         let _lock = self.exclusive(Some(report))?;
-        clear_stage(&self.home)?;
+        clear_stage(self.kind, &self.home)?;
         let result = self.prepare(&action, report);
-        if let Err(why) = clear_stage(&self.home) {
-            log::warn!("could not remove temporary Node files: {why}");
+        if let Err(why) = clear_stage(self.kind, &self.home) {
+            log::warn!("could not remove temporary files of {}: {why}", self.kind.name);
         }
         if action == Action::Prepare && result.is_ok() {
             self.show(&result);
@@ -218,14 +238,14 @@ impl Inner {
         if *action == Action::Update && (self.usage)().installed == 0 {
             return Err(Failure::NoPlugins);
         }
-        files::remove(&self.home.join(REMOVE))?;
+        files::remove(&self.home.join(self.kind.removing()))?;
         let package = match (action, &selection) {
             (Action::Prepare, Some(selected)) => self.pin(&selected.active)?,
             _ => &self.pins[0],
         };
         let report = &Reporter { all: package.size, ..report.clone() };
         self.allowed(package)?;
-        let part = self.home.join(format!(".fuyu-node-{}.part", package.sha256));
+        let part = self.home.join(self.kind.part(&package.sha256));
         let local = match action {
             Action::Import(path) => Some(path),
             _ => None,
@@ -306,31 +326,29 @@ impl Inner {
             let entry = entry?;
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
-            if let Some(hash) = name.strip_prefix(".fuyu-node-").and_then(|stem| stem.strip_suffix(".part"))
+            if let Some(hash) = name.strip_prefix(self.kind.hidden).and_then(|rest| rest.strip_prefix('-')?.strip_suffix(".part"))
                 && hash.len() == 64 && hash.bytes().all(|c| c.is_ascii_hexdigit())
             {
                 cache.bytes = cache.bytes.saturating_add(inspect(&entry.path(), false)?.unwrap_or(0));
                 cache.parts.push(entry.path());
                 continue;
             }
-            let Some(rest) = name.strip_prefix("node-v") else { continue };
+            let Some(rest) = name.strip_prefix(self.kind.stem).and_then(|rest| rest.strip_prefix("-v")) else { continue };
             let Some((version, target)) = rest.split_once('-') else { continue };
             if semver::Version::parse(version).is_err()
-                || !matches!(target, "win-x64" | "win-arm64" | "darwin-x64" | "darwin-arm64")
+                || !self.kind.targets.contains(&target)
             {
                 continue;
             }
             let folder = entry.path();
-            if !directory(&folder)? || owned(&folder).is_err() {
+            if !directory(&folder)? || owned(self.kind, &folder).is_err() {
                 continue;
             }
-            let program = if target.starts_with("win-") {
-                "node.exe"
-            } else {
+            if !target.starts_with("win-") {
                 directory(&folder.join("bin"))?;
-                "bin/node"
-            };
-            cache.bytes = cache.bytes.saturating_add(inspect(&folder.join(program), false)?.unwrap_or(0));
+            }
+            let program = executable(self.kind.stem, target);
+            cache.bytes = cache.bytes.saturating_add(inspect(&folder.join(&program), false)?.unwrap_or(0));
             cache.programs.push((folder, program));
         }
         Ok(cache)
@@ -341,11 +359,11 @@ impl Inner {
     }
 
     pub(super) fn retry_removal(&self) -> Result<(), Failure> {
-        if !directory(&self.home)? || inspect(&self.home.join(REMOVE), false)?.is_none() {
+        if !directory(&self.home)? || inspect(&self.home.join(self.kind.removing()), false)?.is_none() {
             return Ok(());
         }
         let _lock = self.exclusive(None)?;
-        let marker = self.home.join(REMOVE);
+        let marker = self.home.join(self.kind.removing());
         if matches!(inspect(&marker, false)?, Some(1..=16)) && files::read::<bool>(&marker)? == Some(true) {
             self.clear_cache()?;
         }
@@ -363,24 +381,24 @@ impl Inner {
         if usage.installed > 0 || usage.running || usage.installing || usage.rollback || self.job().is_some() {
             return Err(Failure::Busy);
         }
-        let marker = self.home.join(REMOVE);
+        let marker = self.home.join(self.kind.removing());
         files::write(&marker, &true)?;
-        clear_stage(&self.home)?;
+        clear_stage(self.kind, &self.home)?;
         for part in cache.parts {
             files::remove(&part)?;
         }
         for (folder, program) in cache.programs {
-            files::remove(&folder.join(program))?;
+            files::remove(&folder.join(&program))?;
             let bin = folder.join("bin");
-            if program == "bin/node" && directory(&bin)? && fs::read_dir(&bin)?.next().is_none() {
+            if program.starts_with("bin/") && directory(&bin)? && fs::read_dir(&bin)?.next().is_none() {
                 fs::remove_dir(bin)?;
             }
-            files::remove(&folder.join(MARK))?;
+            files::remove(&folder.join(self.kind.mark()))?;
             if fs::read_dir(&folder)?.next().is_none() {
                 fs::remove_dir(folder)?;
             }
         }
-        files::remove(&self.home.join(ACTIVE))?;
+        files::remove(&self.home.join(self.kind.active()))?;
         files::remove(&marker)?;
         self.show(&Err(Failure::Missing));
         Ok(())
