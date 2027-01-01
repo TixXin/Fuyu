@@ -520,6 +520,9 @@ mod continuity;
 #[path = "tests/body.rs"]
 mod body;
 
+#[path = "tests/waiting_rows.rs"]
+mod waiting_rows;
+
 #[gpui::test]
 fn a_stable_trail_returns_while_the_other_plugin_outpaces_every_decode(cx: &mut TestAppContext) {
     let rig = Rig::new(cx);

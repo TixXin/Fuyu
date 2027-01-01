@@ -55,6 +55,7 @@ impl Bridge {
             Msg::Ready(kernel) => {
                 if self.kernel().is_some_and(|old| !Arc::ptr_eq(&old, &kernel)) {
                     self.reset_tray(cx);
+                    self.forget_banner_rows();
                 }
                 *self.kernel.borrow_mut() = Some(kernel);
                 self.book(island, cx);
@@ -69,6 +70,7 @@ impl Bridge {
             Msg::PageAct(input) => self.receive_page(input, cx),
             Msg::Pressed { at, source, origin, event } => self.page_pressed(at, source, origin, event),
             Msg::BannerBody(input) => { self.receive_body(input, island, window, cx); }
+            Msg::BannerRows { at, list, through } => self.change_banner_rows(&at, &list, through, cx),
             Msg::Seen { key, seen } => {
                 if At::of(Point::IslandPage, &key).is_none_or(|at| self.wings.window_of(&at).is_none()) {
                     self.seen(&key, seen, cx);
@@ -152,13 +154,12 @@ impl Bridge {
             News::Changed { plugin, surface, list } => {
                 let at = At { plugin, surface };
                 if let Some(list) = list {
-                    if let Some((target, view, _)) = self.target(&at)
+                    if at.surface.point != Point::Banner
+                        && let Some((target, view, _)) = self.target(&at)
                         && self.active(&target)
                         && (view.read(cx).list(&list).is_some() || view.read(cx).grid(&list).is_some())
                     {
-                        self.refresh.borrow_mut().change(&target, Some(&list));
-                        self.pictures.invalidate(&target, cx);
-                        cx.update_entity(&view, |page, cx| page.rows_changed(&list, cx));
+                        self.invalidate_rows(&target, &view, &list, cx);
                     }
                 } else if at.surface.point == Point::Widget {
                     self.redraw_widgets(&at, cx);
@@ -181,7 +182,10 @@ impl Bridge {
             News::WidgetUpdate { plugin, instance, expected_revision, patch } => self.receive_widget_update(&plugin, &instance, expected_revision, patch, cx),
             News::Hold { plugin, page, held } => self.hold(At::new(&plugin, Point::IslandPage, &page), held, island, cx),
             News::Stay { plugin, on } => island.set_busy(&plugin, on, window, cx),
-            News::Plugins => self.book(island, cx),
+            News::Plugins => {
+                self.prune_banner_rows();
+                self.book(island, cx);
+            }
             News::Status { plugin, status } => {
                 if matches!(status, Status::Starting | Status::Idle) {
                     self.reset_sources(&plugin, cx);
@@ -230,6 +234,12 @@ impl Bridge {
             News::Log { plugin, line } => log::debug!("plugins: {plugin}: {line}"),
             News::Trouble { .. } => {}
         }
+    }
+
+    pub(super) fn invalidate_rows(&self, at: &At, view: &gpui::Entity<app_render::Page>, list: &str, cx: &mut App) {
+        self.refresh.borrow_mut().change(at, Some(list));
+        self.pictures.invalidate(at, cx);
+        cx.update_entity(view, |page, cx| page.rows_changed(list, cx));
     }
 
     pub(super) fn heard(&self, at: At, source: EntityId, version: u64, event: Event, cx: &mut App) {

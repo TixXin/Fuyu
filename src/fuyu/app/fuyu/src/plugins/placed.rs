@@ -309,6 +309,7 @@ impl Bridge {
                                     bridge.refresh.borrow_mut().installed_banner_rows(&kernel, &at, source, revision);
                                 }
                             });
+                            bridge.track_banner_rows(&kernel, &at, revision, cx);
                         } else {
                             bridge.bodies.borrow_mut().remove(&at);
                         }
@@ -356,6 +357,9 @@ impl Bridge {
         let is_new_page = at.surface.point == Point::IslandPage && (self.element(at).is_none() || self.first_install(at).is_some());
         if at.surface.point == Point::Banner {
             self.bodies.borrow_mut().remove(at);
+            if let Some(card) = self.drawn.borrow_mut().get_mut(at) {
+                card.rows = None;
+            }
         } else {
             self.pictures.renew(at, None, cx);
         }
