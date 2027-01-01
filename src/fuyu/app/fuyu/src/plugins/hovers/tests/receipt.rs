@@ -302,7 +302,7 @@ fn a_lost_window_keeps_the_result_but_withdrawal_and_stop_release_waiters(cx: &m
         finished(&rig, &card, 1);
         let retry = rig.current();
         assert!(retry.buttons[1].name.contains("没排上"));
-        assert_eq!(rig.draw(cx), [retry.clone()]);
+        assert_eq!(rig.draw(cx).as_slice(), std::slice::from_ref(&retry));
         let held = pending(&rig, &retry, 1);
         cx.run_until_parked();
         rig.change(Value::Bool(false));
