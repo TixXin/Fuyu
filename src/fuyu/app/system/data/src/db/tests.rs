@@ -697,3 +697,46 @@ fn reading_a_wal_database_leaves_no_file_beside_it() {
     assert_eq!(count(), [[Value::Integer(2)]]);
     assert_eq!(files(), 1);
 }
+
+#[test]
+fn read_only_missing_db_is_not_found_and_plugins_do_not_share_connections() {
+    let outside = TestDir::new("db-isolated");
+    let missing = outside.path().join("missing.db");
+    let rig = rig("db-isolated-data");
+    let open_missing = Open::new(to_slash(&missing)).with_read_only(true);
+    assert_eq!(
+        rig.db.open("a", &open_missing).unwrap_err().code,
+        Code::NotFound
+    );
+
+    let shared = outside.path().join("shared.db");
+    rusqlite::Connection::open(&shared)
+        .unwrap()
+        .execute_batch("CREATE TABLE seen(x)")
+        .unwrap();
+    let open_shared = Open::new(to_slash(&shared));
+    let db_a = rig.db.open("a", &open_shared).unwrap().db;
+    let db_b = rig.db.open("b", &open_shared).unwrap().db;
+    wait(rig.db.execute("a", db_a, statement("CREATE TEMP TABLE mine(x)", vec![]))).unwrap();
+    wait(rig.db.execute("a", db_a, statement("PRAGMA foreign_keys = OFF", vec![]))).unwrap();
+    assert_eq!(
+        wait(rig.db.execute("b", db_b, statement("SELECT * FROM mine", vec![])))
+            .unwrap_err()
+            .code,
+        Code::Invalid
+    );
+    let fk = Arc::new(Mutex::new(Vec::new()));
+    let keep = Arc::clone(&fk);
+    wait(rig.db.query(
+        "b",
+        db_b,
+        statement("PRAGMA foreign_keys", vec![]),
+        10,
+        move |page| {
+            keep.lock().unwrap().extend(page.rows);
+            Ok(())
+        },
+    ))
+    .unwrap();
+    assert_eq!(*fk.lock().unwrap(), vec![vec![Value::Integer(1)]]);
+}
