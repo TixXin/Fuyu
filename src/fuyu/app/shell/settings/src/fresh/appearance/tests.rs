@@ -341,3 +341,110 @@ fn reloading_in_side_view_or_from_reload_button_keeps_keyboard_focus_off_the_flo
             && window.focused(cx).is_some_and(|focused| focused.is_rendered(window))
     }));
 }
+
+#[gpui::test]
+fn in_flight_side_save_keeps_slider_and_preview_aligned_and_blocks_cross_side_edits(cx: &mut TestAppContext) {
+    use futures::{FutureExt, channel::oneshot};
+    use crate::tests::screen::wait;
+
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    kept.set("island", &json!({"trigger": "preview"})).unwrap();
+    kept.set("look", &json!({"material": "frosted", "when_closed": {"opacity": 0.63}})).unwrap();
+    let source = Arc::new(Desk::new(kept.clone()));
+    let opened = OpenFresh { source, kept: kept.clone(), island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec { lang: Lang::En, ..Spec::default() }), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::make(opened, true, window, cx));
+    wait(cx);
+
+    view.update_in(cx, |view, window, cx| {
+        view.stage.side = Side::Closed;
+        view.go(pages::MATERIAL.into(), window, cx);
+    });
+    wait(cx);
+
+    let (release, held) = oneshot::channel();
+    view.update_in(cx, |view, window, cx| {
+        view.writing = cx.spawn(async move |_, _| held.await.unwrap()).shared();
+        let row = view.rows.iter().find(|r| side::field_key(r) == "look/opacity").unwrap().clone();
+        view.body_event(&FormEvent::Change { key: row, value: Value::Number(90.0) }, window, cx);
+        assert_eq!(view.picture_look().on(Side::Closed).opacity, 0.9);
+        let row = view.rows.iter().find(|r| side::field_key(r) == "look/opacity").unwrap().clone();
+        assert_eq!(view.form.read(cx).value(&row), Some(Value::Number(90.0)));
+        let sections = view.body_spec(&Theme::of(cx)).unwrap().sections;
+        let mut copy = sections;
+        view.show_worn_colors(&mut copy, cx);
+        let op = copy.iter().flat_map(|s| &s.fields).find(|f| side::field_key(&f.key) == "look/opacity").unwrap();
+        assert!(!op.blocked.is_empty());
+        assert_eq!(op.control.value(), Some(Value::Number(90.0)));
+
+        view.appearance.sides.visit += 1;
+        view.change_side(Side::Peek, window, cx);
+        view.appearance.sides.visit += 1;
+        view.change_side(Side::Closed, window, cx);
+        assert_eq!(view.picture_look().on(Side::Closed).opacity, 0.9);
+    });
+    release.send(()).unwrap();
+    wait(cx);
+    assert_eq!(kept.get::<serde_json::Value>("look").unwrap().unwrap()["when_closed"]["opacity"], json!(0.9));
+}
+
+#[gpui::test]
+fn releasing_side_slider_while_other_side_reply_triggers_reload_does_not_drop_drag(cx: &mut TestAppContext) {
+    use app_kit::{form::FormSlide, slider::{SlideEvent, SlideId, SlidePhase}};
+    use futures::{FutureExt, channel::oneshot};
+    use crate::tests::screen::wait;
+
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    kept.set("island", &json!({"trigger": "preview"})).unwrap();
+    kept.set("look", &json!({"material": "frosted", "when_closed": {"opacity": 0.63}})).unwrap();
+    let source = Arc::new(Desk::new(kept.clone()));
+    let opened = OpenFresh { source, kept: kept.clone(), island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec { lang: Lang::En, ..Spec::default() }), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::make(opened, true, window, cx));
+    wait(cx);
+
+    view.update_in(cx, |view, window, cx| {
+        view.stage.side = Side::Peek;
+        view.go(pages::MATERIAL.into(), window, cx);
+    });
+    wait(cx);
+
+    let (release_peek, held_peek) = oneshot::channel();
+    view.update_in(cx, |view, window, cx| {
+        view.writing = cx.spawn(async move |_, _| held_peek.await.unwrap()).shared();
+        let row = view.rows.iter().find(|r| side::field_key(r) == "look/opacity").unwrap().clone();
+        view.body_event(&FormEvent::Change { key: row, value: Value::Number(75.0) }, window, cx);
+        view.appearance.sides.visit += 1;
+        view.change_side(Side::Closed, window, cx);
+    });
+    cx.run_until_parked();
+
+    let (row, form_id) = view.read_with(cx, |view, _| {
+        (view.rows.iter().find(|r| side::field_key(r) == "look/opacity").unwrap().clone(), view.form.clone())
+    });
+    let slide_id = SlideId { control: form_id.entity_id(), sequence: 1 };
+    view.update_in(cx, |view, _, cx| {
+        view.look_slide(form_id.clone(), &FormSlide {
+            key: row.clone(),
+            event: SlideEvent { id: slide_id, phase: SlidePhase::Start, origin: Some(63.0), start: 63.0, value: 63.0 },
+        }, cx);
+    });
+
+    release_peek.send(()).unwrap();
+    view.update_in(cx, |view, window, cx| {
+        view.appearance.begin_read();
+        view.worn.begin_read();
+        view.fill(window, cx);
+        view.look_slide(form_id.clone(), &FormSlide {
+            key: row.clone(),
+            event: SlideEvent { id: slide_id, phase: SlidePhase::Commit, origin: Some(63.0), start: 63.0, value: 80.0 },
+        }, cx);
+        view.body_event(&FormEvent::Change { key: row.clone(), value: Value::Number(80.0) }, window, cx);
+    });
+    wait(cx);
+    let stored = kept.get::<serde_json::Value>("look").unwrap().unwrap();
+    assert_eq!(stored["when_peek"]["opacity"], json!(0.75));
+    assert_eq!(stored["when_closed"]["opacity"], json!(0.8));
+}

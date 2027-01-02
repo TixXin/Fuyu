@@ -76,6 +76,10 @@ impl History {
     pub(in crate::fresh) fn busy(&self) -> bool {
         self.reading.get() || self.refreshing.get() || self.pending.is_some()
     }
+
+    pub(in crate::fresh) fn is_saving(&self) -> bool {
+        self.refreshing.get() || self.pending.is_some()
+    }
 }
 
 enum Action {

@@ -97,9 +97,23 @@ impl Target {
 struct Pending {
     serial: u64,
     stack: u64,
-    visit: u64,
     target: Target,
     basis: Basis,
+}
+
+fn apply_preview(control: &mut Control, value: &Value) {
+    match (control, value) {
+        (Control::Toggle(now), Value::Flag(next)) => *now = *next,
+        (Control::Slider { value: now, .. }, Value::Number(next)) => *now = *next,
+        (
+            Control::Choice { value: now, .. }
+            | Control::Select { value: now, .. }
+            | Control::Color { value: now }
+            | Control::AutoColor { value: now },
+            Value::Text(next),
+        ) => *now = next.clone(),
+        _ => {}
+    }
 }
 
 enum Basis {
@@ -177,12 +191,39 @@ impl FreshSettings {
 
     pub(super) fn preview_side(&self, look: &mut LookSettings) {
         let state = &self.appearance.sides;
-        if let Some(item) = state.pending.iter().find(|item| {
-            item.stack == state.stack && item.visit == state.visit && item.target.side == self.side_shown()
-                && !item.undo()
+        let side = self.side_shown();
+        if let Some(target) = state.messages.iter().rev()
+            .find(|m| m.side == side && m.stamp == self.known.stamp)
+            .and_then(|m| m.target.as_ref())
+        {
+            target.preview(look);
+        }
+        if let Some(item) = state.pending.iter().rfind(|item| {
+            item.stack == state.stack && item.target.side == side && !item.undo()
         }) {
             item.target.preview(look);
         }
+    }
+
+    fn pending_side_look(&self, side: Side, original: &LookSettings) -> Option<LookSettings> {
+        let state = &self.appearance.sides;
+        let saved = state.messages.iter().rev()
+            .find(|m| m.side == side && m.stamp == self.known.stamp)
+            .and_then(|m| m.target.as_ref());
+        let pending = state.pending.iter().rfind(|item| {
+            item.stack == state.stack && item.target.side == side && !item.undo()
+        });
+        if saved.is_none() && pending.is_none() {
+            return None;
+        }
+        let mut preview = original.clone();
+        if let Some(target) = saved {
+            target.preview(&mut preview);
+        }
+        if let Some(item) = pending {
+            item.target.preview(&mut preview);
+        }
+        Some(preview)
     }
 
     pub(in crate::fresh) fn accepts_side(&self, side: Side) -> bool {
@@ -195,6 +236,16 @@ impl FreshSettings {
             && (!self.worn.busy() || behind && self.theme_pending().is_none())
     }
 
+    pub(in crate::fresh) fn accepts_side_while_reading(&self, side: Side) -> bool {
+        let sides = &self.appearance.sides;
+        let behind = sides.pending.iter().any(|item| item.stack == sides.stack && item.target.side != side);
+        self.loaded && self.flushing.is_none() && side != Side::Open && self.side_shown() == side
+            && self.stage.pending_edits == sides.pending.len()
+            && !(behind && sides.messages.iter().any(|m| m.side == side && m.stamp == self.known.stamp))
+            && self.appearance.side_ready(side, true)
+            && !self.worn.is_saving()
+    }
+
     pub(super) fn bind_side_fields(&self, sections: &mut [Section], cx: &App) {
         let side = self.side_shown();
         if side == Side::Open || !pages::is_look(&self.at) {
@@ -205,14 +256,30 @@ impl FreshSettings {
         let prefix = if side == Side::Peek { "peek" } else { "closed" };
         let sides = &self.appearance.sides;
         let ready = self.accepts_side(side);
+        let reading_slide = !ready && self.accepts_side_while_reading(side);
+        let preview = (!ready).then(|| self.pending_side_look(side, original.settings())).flatten();
+        let preview_values = preview.as_ref().map(|look| {
+            crate::look::sections(&look.on(side), &[], lang).into_iter()
+                .flat_map(|section| section.fields)
+                .filter_map(|field| Some((field.key, field.control.value()?)))
+                .collect::<std::collections::HashMap<_, _>>()
+        });
         let default_hint = say(("已指定此值。还原后跟随默认设置。", "Value set manually. Reset to follow the default."), lang);
         for field in sections.iter_mut().flat_map(|section| &mut section.fields).filter(|field| apart(&field.key)) {
             let key = field.key.clone();
+            let row_key: SharedString = format!("{prefix}-{}/{key}", sides.visit).into();
+            let active_slide = reading_slide && self.appearance.has_active_side_slide(&row_key, self.form.entity_id(), side);
             let reading = field.blocked == Word::ReadingSetting.text(lang);
-            if ready && reading {
+            if (ready || active_slide) && reading {
                 field.blocked = SharedString::default();
-            } else if sides.waits(side) && (reading || field.blocked.is_empty() && matches!(field.control, Control::Slider { .. })) {
-                field.blocked = Word::SavingSetting.shared(lang);
+            } else if !ready && !active_slide && (reading || field.blocked.is_empty()) {
+                let saving = sides.waits(side) || sides.busy() || self.stage.pending_edits > 0 || self.worn.busy();
+                field.blocked = if saving { Word::SavingSetting.shared(lang) } else { Word::ReadingSetting.shared(lang) };
+            }
+            if !ready && !active_slide
+                && let Some(value) = preview_values.as_ref().and_then(|values| values.get(&key))
+            {
+                apply_preview(&mut field.control, value);
             }
             if let Ok(value) = original.value(&key) {
                 field.default = Some(value);
@@ -230,7 +297,7 @@ impl FreshSettings {
                 let hint = say(("已单独指定。还原后跟随展开。", "Set separately. Reset to follow Open."), lang);
                 field.help = if field.help.is_empty() { hint } else { format!("{}\n{hint}", field.help).into() };
             }
-            field.key = format!("{prefix}-{}/{key}", sides.visit).into();
+            field.key = row_key;
         }
     }
 
@@ -268,7 +335,7 @@ impl FreshSettings {
         let serial = self.changes;
         let sides = &mut self.appearance.sides;
         sides.messages.retain(|item| item.side != target.side);
-        sides.pending.push(Pending { serial, stack: sides.stack, visit: sides.visit, target, basis });
+        sides.pending.push(Pending { serial, stack: sides.stack, target, basis });
         self.stage.pending_edits += 1;
         self.show_tried(None, cx);
         self.save(move |source| work.run(source), move |this, (receipt, retained), _, cx| {

@@ -325,6 +325,10 @@ impl Page {
             && (!self.reading.get() || reading_for_other)
     }
 
+    pub(super) fn has_active_side_slide(&self, key: &str, form: gpui::EntityId, side: Side) -> bool {
+        self.moving.get(key).is_some_and(|item| item.is_active(form, side))
+    }
+
     pub(super) fn side_opacity(&self) -> Option<(&'static str, f64)> {
         let (key, amount) = self.side_slide.as_ref()?;
         self.moving.contains_key(key).then_some(("look/opacity", *amount))

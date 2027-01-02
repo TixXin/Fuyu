@@ -20,11 +20,13 @@ pub(super) struct Message {
     serial: u64,
     undo: bool,
     outcome: Outcome,
+    pub(super) target: Option<Target>,
 }
 
 impl Message {
     pub(super) fn new(item: &Pending, stamp: u64, outcome: Outcome) -> Self {
-        Self { side: item.target.side, stamp, serial: item.serial, undo: item.undo(), outcome }
+        let target = (matches!(outcome, Outcome::Saved) && !item.undo()).then(|| item.target.clone());
+        Self { side: item.target.side, stamp, serial: item.serial, undo: item.undo(), outcome, target }
     }
 }
 
