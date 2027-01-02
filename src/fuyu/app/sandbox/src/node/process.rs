@@ -1,6 +1,6 @@
 use std::{
     fs::{self, OpenOptions},
-    io::{self, BufReader, Error, Write},
+    io::{self, BufRead, BufReader, Error, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::mpsc,
@@ -13,7 +13,7 @@ use super::mac as os;
 #[cfg(windows)]
 use super::win as os;
 use super::Event;
-use crate::frame::{BYE, Frame};
+use crate::{frame::{BYE, Frame}, lane::Note};
 
 const SCRIPT: &str = include_str!("host.mjs");
 const QUIT: Duration = Duration::from_secs(2);
@@ -85,6 +85,7 @@ impl Process {
         program: &Path,
         root: &Path,
         events: mpsc::Sender<Event>,
+        note: Note,
     ) -> io::Result<Self> {
         let script = Script::write(root)?;
         let mut command = Command::new(program);
@@ -111,7 +112,7 @@ impl Process {
         };
         process.tree = Some(os::Tree::adopt(&process.child)?);
         let child = &mut process.child;
-        let (Some(mut input), Some(output), Some(mut errors)) =
+        let (Some(mut input), Some(output), Some(errors)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
             return Err(Error::other("missing Node pipes"));
@@ -138,7 +139,11 @@ impl Process {
             drop(events.send(Event::Lost));
         })?;
         thread::Builder::new().name("node-errors".into()).spawn(move || {
-            drop(io::copy(&mut errors, &mut io::sink()));
+            for line in BufReader::new(errors).lines().map_while(Result::ok) {
+                let mut line = app_kernel::redacted(&line, None);
+                line.truncate(line.floor_char_boundary(2048));
+                note(line);
+            }
         })?;
         Ok(process)
     }

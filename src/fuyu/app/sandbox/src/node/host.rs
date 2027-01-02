@@ -171,10 +171,11 @@ pub(super) fn run(
         warned: false,
     };
     let verify = lock(&session.manager.provider).1.clone();
+    let note = Arc::clone(&session.manager.note);
     let process = verify.map(|verify| verify(&program)).transpose().map_err(std::io::Error::other)
         .and_then(|expected| {
             session.expected = expected;
-            Process::open(&program, &root, session.host.events.clone())
+            Process::open(&program, &root, session.host.events.clone(), note)
         });
     let detail = match process {
         Ok(mut process) => {
@@ -370,7 +371,8 @@ impl Session {
                 let gone = serde_json::from_slice::<Gone>(&frame.bytes).unwrap_or_else(|_| {
                     Gone::new(crate::serve::Why::Code, "bad Node failure")
                 });
-                seat.fault = Some(Ending::Fault { fault: fault(gone.why), detail: gone.detail });
+                let detail = app_kernel::redacted(&gone.detail, None);
+                seat.fault = Some(Ending::Fault { fault: fault(gone.why), detail });
             }
             seat.stopping.get_or_insert(Duration::ZERO);
             return None;

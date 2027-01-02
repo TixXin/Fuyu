@@ -37,6 +37,24 @@ function encode(value) {
   })
 }
 
+function describe(error) {
+  if (!error) return undefined
+  const text = typeof error === "string" ? error : (error.stack || error.message || String(error))
+  return text ? text.slice(0, 2048) : undefined
+}
+
+function trimUtf8(bytes, limit) {
+  if (bytes.length <= limit) return bytes
+  let end = limit
+  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end--
+  if (end > 0) {
+    const lead = bytes[end - 1]
+    const need = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1
+    if (end - 1 + need > limit) end--
+  }
+  return bytes.subarray(0, end)
+}
+
 function compact(batch) {
   const changed = new Set()
   return batch.filter(message => {
@@ -126,7 +144,7 @@ async function plugin() {
   Object.assign(push, { push, dataDir: data })
   function rejected(error) {
     if (error?.code === "too-large") return fail("Oversize")
-    fail("Code", error?.code === "busy" ? "Node queue full (busy)" : undefined)
+    fail("Code", error?.code === "busy" ? "Node queue full (busy)" : describe(error))
   }
   function dispatch(raw) {
     try {
@@ -198,8 +216,8 @@ async function plugin() {
       turn = typeof entry === "function" ? entry : entry.turn.bind(entry)
     }
     port.postMessage({ op: READY })
-  } catch {
-    return fail("Load")
+  } catch (error) {
+    return fail("Load", describe(error))
   }
   if (pending) dispatch(pending)
   pending = undefined
@@ -261,14 +279,14 @@ function host() {
     slots.set(copy, slot)
     const log = bytes => {
       if (!slot.stopping && ++slot.logs <= 10 && process.stdout.writableLength < 65536) {
-        write(LOG, copy, bytes.subarray(0, 2048))
+        write(LOG, copy, trimUtf8(bytes, 2048))
       }
     }
     worker.stdout.on("data", log)
     worker.stderr.on("data", log)
     worker.on("error", error => {
       const why = error?.code === "ERR_WORKER_OUT_OF_MEMORY" ? "Memory" : slot.loaded ? "Code" : "Load"
-      terminate(slot, why)
+      terminate(slot, why, describe(error))
     })
     worker.once("exit", () => {
       port.close()

@@ -423,6 +423,48 @@ export default () => [1, 2, 3, 4].map(id => ({done:{id, body:"x".repeat(3500000)
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn node_errors_preserve_message_and_multibyte_logs_avoid_replacement_char() {
+    let Some(bench) = bench() else { return };
+    let mut bad_load = bench
+        .node("@t/err-load", "throw new Error('boom-load-detail')", 64)
+        .await;
+    let Heard::Ended(Ending::Fault { fault, detail }) = bad_load.ask(ASK).await else {
+        panic!("expected load fault");
+    };
+    assert_eq!(fault, Fault::Load);
+    assert!(detail.contains("boom-load-detail"), "{detail}");
+
+    let mut bad_turn = bench
+        .node(
+            "@t/err-turn",
+            "export default () => { throw new Error('boom-turn-detail') }",
+            64,
+        )
+        .await;
+    let Heard::Ended(Ending::Fault { fault, detail }) = bad_turn.ask(ASK).await else {
+        panic!("expected turn fault");
+    };
+    assert_eq!(fault, Fault::Code);
+    assert!(detail.contains("boom-turn-detail"), "{detail}");
+
+    let mut loud = bench
+        .node(
+            "@t/utf8-log",
+            "export default () => { console.log('中'.repeat(1000)); return [] }",
+            64,
+        )
+        .await;
+    assert_eq!(loud.ask(ASK).await, answer("[]"));
+    let line = tokio::time::timeout(Duration::from_secs(5), loud.lines.recv())
+        .await
+        .expect("timed out waiting for log")
+        .expect("missing log line");
+    assert!(!line.contains('\u{FFFD}'), "{line}");
+    assert!(line.contains('中'), "{line}");
+    stop(&bench, "@t/utf8-log", &loud).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "1000 Worker restarts with a shared host"]
 async fn repeated_stops_release_workers_and_the_last_process() {
     let Some(bench) = bench() else { return };
