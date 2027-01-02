@@ -134,6 +134,7 @@ fn publish(home: &Path, package: &Package, archive: &Path, report: &Reporter) ->
         inspect(&program, false)?;
         if !package.windows() {
             files::folder(&folder.join("bin"))?;
+            files::settle(&folder)?;
         }
         files::rename(&target, &program)?;
     } else {
@@ -340,10 +341,46 @@ impl Inner {
         for (folder, program) in cache.programs.into_iter().filter(|(folder, _)| !kept.contains(folder)) {
             self.clear(&folder, &program)?;
         }
+        clear_stage(self.kind, &self.home)?;
         Ok(())
     }
 
+    fn only_managed(&self, folder: &Path, program: &str) -> Result<bool, Failure> {
+        let mark = self.kind.mark();
+        let nested = program.strip_prefix("bin/");
+        for entry in fs::read_dir(folder)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { return Ok(false) };
+            if name == mark || (nested.is_none() && name == program) {
+                continue;
+            }
+            if let Some(binary) = nested && name == "bin" {
+                let bin = entry.path();
+                if !directory(&bin)? {
+                    return Ok(false);
+                }
+                for child in fs::read_dir(&bin)? {
+                    let child = child?;
+                    if child.file_name().to_str() != Some(binary) {
+                        return Ok(false);
+                    }
+                }
+                continue;
+            }
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
     fn clear(&self, folder: &Path, program: &str) -> Result<(), Failure> {
+        if self.only_managed(folder, program)? {
+            let trash = staging(self.kind, &self.home)?.join("removing");
+            files::remove_folder(&trash)?;
+            files::rename(folder, &trash)?;
+            files::remove_folder(&trash)?;
+            return Ok(());
+        }
         files::remove(&folder.join(program))?;
         let bin = folder.join("bin");
         if program.starts_with("bin/") && directory(&bin)? && fs::read_dir(&bin)?.next().is_none() {
@@ -420,16 +457,28 @@ impl Inner {
         if usage.installed > 0 || usage.running || usage.installing || usage.rollback || self.job().is_some() {
             return Err(Failure::Busy);
         }
+        let active = self.selection().ok().flatten()
+            .and_then(|selected| self.pin(&selected.active).ok())
+            .map(|package| self.home.join(package.folder()));
         let marker = self.home.join(self.kind.removing());
         files::write(&marker, &true)?;
         clear_stage(self.kind, &self.home)?;
         for part in cache.parts {
             files::remove(&part)?;
         }
+        let mut current = None;
         for (folder, program) in cache.programs {
-            self.clear(&folder, &program)?;
+            if active.as_ref() == Some(&folder) {
+                current = Some((folder, program));
+            } else {
+                self.clear(&folder, &program)?;
+            }
         }
         files::remove(&self.home.join(self.kind.active()))?;
+        if let Some((folder, program)) = current {
+            self.clear(&folder, &program)?;
+        }
+        clear_stage(self.kind, &self.home)?;
         files::remove(&marker)?;
         self.show(&Err(Failure::Missing));
         Ok(())
