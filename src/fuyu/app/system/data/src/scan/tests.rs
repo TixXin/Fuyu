@@ -364,10 +364,10 @@ fn lines_stops_on_send_failure_or_timeout_instead_of_marking_files_unread() {
             OWNER,
             &single,
             &AtomicBool::new(false),
-            Duration::from_millis(200),
+            Duration::from_millis(1_500),
             |page| {
                 delivered.push(page);
-                std::thread::sleep(Duration::from_millis(250));
+                std::thread::sleep(Duration::from_millis(1_600));
                 Ok(())
             },
         )

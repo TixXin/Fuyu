@@ -341,7 +341,9 @@ mod tests {
         let item = unsafe {
             SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(file.as_os_str()), &bind)
         };
+        let built = item.as_ref().map(|_| ()).map_err(Clone::clone);
+        drop((item, bind));
         unsafe { CoUninitialize() };
-        assert!(item.is_ok(), "{item:?}");
+        assert!(built.is_ok(), "{built:?}");
     }
 }

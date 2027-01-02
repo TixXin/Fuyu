@@ -851,17 +851,36 @@ fn macos_fragmented_writer_flushes_real_h264_and_aac_segments_across_pause_resum
     let base = 10 * NANOS_PER_SECOND;
     let frame_step = NANOS_PER_SECOND / 30;
 
-    for i in 0..45 {
-        let stamp = base + i * frame_step;
+    let push_frame = |writer: &mut FragmentedWriter, timeline: &mut Timeline, stamp: i64| {
         if let Some(offset) = timeline.video(stamp) {
-            let v = make_video_frame(128, 72, stamp);
-            assert_ne!(writer.append_video(v.0, offset), Appended::Failed);
+            let deadline = Instant::now() + Duration::from_millis(250);
+            loop {
+                let v = make_video_frame(128, 72, stamp);
+                let status = writer.append_video(v.0, offset);
+                assert_ne!(status, Appended::Failed);
+                if status == Appended::Written || Instant::now() >= deadline {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
         }
         if let Some(offset) = timeline.audio(stamp) {
-            let a = make_pcm_packet(1600, stamp);
-            assert_ne!(writer.append_audio(a.0, offset, stamp), Appended::Failed);
+            let deadline = Instant::now() + Duration::from_millis(250);
+            loop {
+                let a = make_pcm_packet(1600, stamp);
+                let status = writer.append_audio(a.0, offset, stamp);
+                assert_ne!(status, Appended::Failed);
+                if status == Appended::Written || Instant::now() >= deadline {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
         }
         std::thread::sleep(Duration::from_millis(2));
+    };
+
+    for i in 0..45 {
+        push_frame(&mut writer, &mut timeline, base + i * frame_step);
     }
 
     let pause_at = base + 44 * frame_step + 5_000_000;
@@ -870,16 +889,7 @@ fn macos_fragmented_writer_flushes_real_h264_and_aac_segments_across_pause_resum
     timeline.resume(resume_at);
 
     for i in 0..35 {
-        let stamp = resume_at + i * frame_step;
-        if let Some(offset) = timeline.video(stamp) {
-            let v = make_video_frame(128, 72, stamp);
-            assert_ne!(writer.append_video(v.0, offset), Appended::Failed);
-        }
-        if let Some(offset) = timeline.audio(stamp) {
-            let a = make_pcm_packet(1600, stamp);
-            assert_ne!(writer.append_audio(a.0, offset, stamp), Appended::Failed);
-        }
-        std::thread::sleep(Duration::from_millis(2));
+        push_frame(&mut writer, &mut timeline, resume_at + i * frame_step);
     }
 
     let live_until = Instant::now() + Duration::from_secs(3);
