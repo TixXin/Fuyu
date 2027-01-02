@@ -224,3 +224,19 @@ fn settings_from_anywhere_can_be_read() {
     assert_eq!(read(r#"{"picked":""}"#), TaskbarSettings::default());
     assert_eq!(read(r#"{"picked":"a/b"}"#).picked.as_deref(), Some("a/b"));
 }
+
+#[test]
+fn non_finite_width_or_broken_scale_is_never_reported_as_shown() {
+    for bad_width in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let result = seat(&[left_aligned()], want(bad_width));
+        assert_eq!((result.state, result.at, result.logical), (State::NoRoom, None, None));
+    }
+    for bad_scale in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let bar = Bar {
+            scale: bad_scale,
+            ..left_aligned()
+        };
+        let result = seat(&[bar], want(200.0));
+        assert_eq!((result.state, result.at, result.logical), (State::NoRoom, None, None));
+    }
+}

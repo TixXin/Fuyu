@@ -75,12 +75,16 @@ pub fn seat(bars: &[Bar], want: Want) -> Seat {
     let Some(bar) = bar_for(bars, want.screen) else {
         return Seat::default();
     };
-    let width = want
-        .width
-        .clamp(*SLOT_WIDTH_RANGE.start(), *SLOT_WIDTH_RANGE.end());
-    let size = (width * bar.scale).round() as i32;
+    let size = (want.width.is_finite() && bar.scale.is_finite() && bar.scale > 0.0).then(|| {
+        let width = want
+            .width
+            .clamp(*SLOT_WIDTH_RANGE.start(), *SLOT_WIDTH_RANGE.end());
+        (width * bar.scale).round() as i32
+    });
     let gap = gap(bar);
-    let span = arrange(&free(bar, gap), tray_start(bar), &[size], gap)[0];
+    let span = size
+        .filter(|size| *size > 0)
+        .and_then(|size| arrange(&free(bar, gap), tray_start(bar), &[size], gap)[0]);
     let state = if bar.is_hidden() {
         State::BarHidden
     } else if bar.covered {
