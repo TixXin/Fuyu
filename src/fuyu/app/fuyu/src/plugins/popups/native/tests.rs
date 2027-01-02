@@ -8,9 +8,14 @@ use gpui::TestAppContext;
 use tokio::runtime::{Builder, Runtime};
 
 use super::*;
-use crate::{offer::fake::{World, plain}, page_program::PageProgram, plugins::bridge::At};
+use crate::{
+    offer::fake::{World, plain},
+    page_program::{Controlled, PageProgram},
+    plugins::bridge::At,
+};
 
 const ID: &str = "@a/board";
+const OTHER: &str = "@b/notes";
 const POINTS: &str = r#"points = [{ kind = "plugin-window/v1", id = "board", title = { zh = "板", en = "Board" }, native_page = "assets/board/main.js", nsh = "NSH" }]"#;
 
 fn setup(cx: &mut TestAppContext) -> (Runtime, World, Rc<Bridge>) {
@@ -44,6 +49,13 @@ fn ensure_page_folder(world: &World, id: &str) {
     let folder = plugin.folder.join("assets").join("board");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("main.js"), "").unwrap();
+}
+
+fn drive(runtime: &Runtime, cx: &mut TestAppContext) {
+    for _ in 0..4 {
+        runtime.block_on(async { tokio::task::yield_now().await });
+        cx.run_until_parked();
+    }
 }
 
 #[gpui::test]
@@ -151,5 +163,73 @@ fn closing_the_opening_cover_stops_the_page_instead_of_popping_it_back_up(cx: &m
     }
     assert!(saw_quit && !opening.was_killed());
     opening.exit();
+    close(&runtime, &world.kernel);
+}
+
+#[gpui::test]
+fn cancelling_one_waiting_window_keeps_the_other_downloading_until_the_last_closes(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    runtime.block_on(async {
+        world.install(OTHER, "views", &POINTS.replace("NSH", PAGE_NSH)).await;
+        world.up(OTHER).await;
+    });
+    ensure_page_folder(&world, ID);
+    ensure_page_folder(&world, OTHER);
+
+    let temp = tempfile::tempdir().unwrap();
+    let fake = process::fake::FakeProgram::new(temp.path().join("fuyu-page"));
+    let (program, download) = Controlled::new(fake.path(), runtime.handle());
+    bridge.runs_native_pages_with(Arc::new(program.into()));
+
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let first = cx.update(|cx| bridge.show_window(ID, request.clone(), true, cx)).unwrap();
+    drive(&runtime, cx);
+    download.progress(4 << 20, 10 << 20);
+    drive(&runtime, cx);
+    let second = cx.update(|cx| bridge.show_window(OTHER, request.clone(), true, cx)).unwrap();
+    drive(&runtime, cx);
+    assert_eq!(download.watchers(), 2);
+    assert!(matches!(&*second.getting.borrow(), Some(Getting::Now { at: Some((have, _)), .. }) if *have == 4 << 20));
+
+    cx.update(|cx| bridge.stops_getting(&first, cx));
+    drive(&runtime, cx);
+    assert_eq!(download.watchers(), 1);
+    assert!(!download.is_cancelled());
+    assert!(matches!(&*first.getting.borrow(), Some(Getting::Stopped)));
+
+    download.finish(Ok(()));
+    drive(&runtime, cx);
+    assert!(!bridge.runs_page(&At::new(ID, Point::Window, "board")));
+    assert!(bridge.runs_page(&At::new(OTHER, Point::Window, "board")));
+    let second_page = fake.next();
+    assert_eq!(second_page.plugin, OTHER);
+    second_page.say(&json!({ "ready": null }));
+    drive(&runtime, cx);
+    assert!(second.info.borrow().visible && matches!(&*first.getting.borrow(), Some(Getting::Stopped)));
+    second_page.exit();
+    cx.update(|cx| {
+        bridge.close_popup(ID, "board", cx);
+        bridge.close_popup(OTHER, "board", cx);
+    });
+    drive(&runtime, cx);
+
+    download.reset();
+    let _w1 = cx.update(|cx| bridge.show_window(ID, request.clone(), true, cx)).unwrap();
+    let _w2 = cx.update(|cx| bridge.show_window(OTHER, request, true, cx)).unwrap();
+    drive(&runtime, cx);
+    assert_eq!(download.watchers(), 2);
+
+    let popup1 = bridge.popup(&At::new(ID, Point::Window, "board")).unwrap();
+    cx.update(|cx| popup1.update(cx, Popup::close));
+    drive(&runtime, cx);
+    assert_eq!(download.watchers(), 1);
+    assert!(!download.is_cancelled());
+
+    let popup2 = bridge.popup(&At::new(OTHER, Point::Window, "board")).unwrap();
+    cx.update(|cx| popup2.update(cx, Popup::close));
+    drive(&runtime, cx);
+    assert_eq!(download.watchers(), 0);
+    assert!(download.is_cancelled());
     close(&runtime, &world.kernel);
 }

@@ -56,13 +56,18 @@ impl Bridge {
         self.draws_itself(host, Some(trouble), cx);
         let program = self.places.page_program.borrow().get().cloned();
         if let Some(program) = program.filter(|_| !greeted) {
-            let (me, host) = (self.me.clone(), Rc::downgrade(host));
+            let host = host.me.clone();
             cx.spawn(async move |cx| {
                 let went_back = program.goes_back().await.is_ok();
-                let (Some(bridge), Some(host)) = (me.upgrade(), host.upgrade()) else { return };
-                if went_back && host.trouble.get() == Some(trouble) {
-                    cx.update(|cx| bridge.tries_page(&host, cx));
-                }
+                let Some(host) = host.upgrade() else { return };
+                cx.update(|cx| {
+                    if went_back
+                        && host.trouble.get() == Some(trouble)
+                        && let Some(bridge) = host.callback(cx)
+                    {
+                        bridge.tries_page(&host, cx);
+                    }
+                });
             }).detach();
         }
     }
@@ -99,6 +104,7 @@ impl Bridge {
         host.page.replace(Some(page));
         if !waited {
             host.trouble.take();
+            Self::drop_getting(host, cx);
         }
         if let Some(Native::Popup(popup)) = self.put_native(host, Native::Page(Rc::clone(&native))) {
             if waited {
@@ -116,6 +122,9 @@ impl Bridge {
     }
 
     pub(super) fn draws_itself(&self, host: &Rc<Inside>, trouble: Option<Trouble>, cx: &mut App) {
+        if trouble != Some(Trouble::NoProgram) {
+            Self::drop_getting(host, cx);
+        }
         if !self.runs_page(&host.at) {
             host.page.take();
             host.trouble.set(trouble);
@@ -167,13 +176,14 @@ impl Inside {
         };
         let mut empty = Empty::new("page", EmptyKind::Failed, title).hint(hint);
         if can_retry {
-            let (bridge, at) = (self.bridge.clone(), self.at.clone());
+            let me = self.me.clone();
             empty = empty.action(Button::new("again", say("重新打开", "Open again")).style(ButtonStyle::Primary).on_press(move |_, cx| {
-                let (bridge, at) = (bridge.clone(), at.clone());
+                let me = me.clone();
                 cx.defer(move |cx| {
-                    let Some(bridge) = bridge.upgrade() else { return };
-                    let host = bridge.popups.borrow().get(&at).map(|held| Rc::clone(&held.host));
-                    if let Some(host) = host.filter(|host| host.trouble.get() == Some(trouble)) {
+                    let Some(host) = me.upgrade() else { return };
+                    if host.trouble.get() == Some(trouble)
+                        && let Some(bridge) = host.callback(cx)
+                    {
                         bridge.tries_page(&host, cx);
                     }
                 });

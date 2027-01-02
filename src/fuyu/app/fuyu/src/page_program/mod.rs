@@ -41,6 +41,69 @@ pub enum Fetched {
 enum Origin {
     Given(PathBuf),
     Kept { runtime: Runtime, on: Handle },
+    #[cfg(test)]
+    Controlled(Controlled),
+}
+
+#[cfg(test)]
+type ControlledDone = tokio::sync::watch::Sender<Option<Result<(), NodeFailure>>>;
+
+#[cfg(test)]
+#[derive(Clone)]
+pub(crate) struct Controlled {
+    program: PathBuf,
+    ready: Arc<std::sync::Mutex<Option<PathBuf>>>,
+    state: tokio::sync::watch::Sender<Option<(u64, u64)>>,
+    done: Arc<std::sync::Mutex<ControlledDone>>,
+    on: Handle,
+}
+
+#[cfg(test)]
+impl Controlled {
+    pub(crate) fn new(program: PathBuf, on: &Handle) -> (PageProgram, Self) {
+        let ctrl = Self {
+            program,
+            ready: Arc::default(),
+            state: tokio::sync::watch::channel(None).0,
+            done: Arc::new(std::sync::Mutex::new(tokio::sync::watch::channel(None).0)),
+            on: on.clone(),
+        };
+        let page_program = PageProgram { from: Origin::Controlled(ctrl.clone()), in_use: Arc::default() };
+        (page_program, ctrl)
+    }
+
+    pub(crate) fn watchers(&self) -> usize {
+        self.done.lock().unwrap().receiver_count()
+    }
+
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.done.lock().unwrap().is_closed()
+    }
+
+    pub(crate) fn progress(&self, have: u64, all: u64) {
+        self.state.send_replace(Some((have, all)));
+    }
+
+    pub(crate) fn finish(&self, result: Result<(), NodeFailure>) {
+        if result.is_ok() {
+            *self.ready.lock().unwrap() = Some(self.program.clone());
+        }
+        self.done.lock().unwrap().send_replace(Some(result));
+    }
+
+    pub(crate) fn reset(&self) {
+        *self.ready.lock().unwrap() = None;
+        self.state.send_replace(None);
+        *self.done.lock().unwrap() = tokio::sync::watch::channel(None).0;
+    }
+
+    fn subscribe(&self) -> tokio::sync::watch::Receiver<Option<Result<(), NodeFailure>>> {
+        let mut slot = self.done.lock().unwrap();
+        if slot.is_closed() {
+            *slot = tokio::sync::watch::channel(None).0;
+        }
+        slot.subscribe()
+    }
 }
 
 #[derive(Clone)]
@@ -122,6 +185,10 @@ impl PageProgram {
     }
 
     pub fn lets(&self, plugin: &Plugin) -> bool {
+        #[cfg(test)]
+        if matches!(self.from, Origin::Controlled(_)) {
+            return true;
+        }
         matches!(self.from, Origin::Given(_)) || is_trusted(plugin)
     }
 
@@ -129,6 +196,8 @@ impl PageProgram {
         match &self.from {
             Origin::Given(program) => Some(program.clone()),
             Origin::Kept { runtime, .. } => runtime.active().map(|program| program.path),
+            #[cfg(test)]
+            Origin::Controlled(ctrl) => ctrl.ready.lock().unwrap().clone(),
         }
     }
 
@@ -136,6 +205,8 @@ impl PageProgram {
         match &self.from {
             Origin::Given(_) => 0,
             Origin::Kept { runtime, .. } => runtime.package().size,
+            #[cfg(test)]
+            Origin::Controlled(_) => 10 << 20,
         }
     }
 
@@ -152,12 +223,46 @@ impl PageProgram {
         let (tell, told) = mpsc::channel(STEPS_WAITING);
         match &self.from {
             Origin::Given(_) => drop(tell.try_send(Fetched::Done(Ok(())))),
+            #[cfg(test)]
+            Origin::Controlled(ctrl) => {
+                let ctrl = ctrl.clone();
+                let mut done = ctrl.subscribe();
+                let mut state = ctrl.state.subscribe();
+                ctrl.on.spawn(async move {
+                    if let Some((have, all)) = *state.borrow_and_update() {
+                        _ = tell.try_send(Fetched::At { have, all });
+                    }
+                    loop {
+                        let result = *done.borrow_and_update();
+                        if let Some(result) = result {
+                            _ = tell.send(Fetched::Done(result)).await;
+                            return;
+                        }
+                        tokio::select! {
+                            biased;
+                            _ = tell.closed() => return,
+                            changed = done.changed() => if changed.is_err() { return; },
+                            Ok(()) = state.changed() => {
+                                if let Some((have, all)) = *state.borrow_and_update() {
+                                    _ = tell.try_send(Fetched::At { have, all });
+                                }
+                            }
+                        }
+                    }
+                });
+            }
             Origin::Kept { runtime, on } => {
                 let runtime = runtime.clone();
                 on.spawn(async move {
                     let mut state = runtime.subscribe();
                     let mut work = std::pin::pin!(runtime.prepare());
                     let mut last = None;
+                    if let State::Downloading(at) = state.borrow_and_update().clone()
+                        && matches!(at.phase, Phase::Download(_))
+                    {
+                        last = Some(at.have * 100 / at.all.max(1));
+                        _ = tell.try_send(Fetched::At { have: at.have, all: at.all });
+                    }
                     let result = loop {
                         tokio::select! {
                             biased;

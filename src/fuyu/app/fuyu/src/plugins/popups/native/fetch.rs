@@ -26,62 +26,67 @@ pub(in super::super) enum Getting {
 
 impl Bridge {
     pub(super) fn waits_for_program(&self, host: &Rc<Inside>, cx: &mut App) {
-        self.gets_program(cx);
+        self.gets_program(host, cx);
         self.draws_itself(host, Some(Trouble::NoProgram), cx);
     }
 
-    fn gets_program(&self, cx: &mut App) {
-        if matches!(&*self.places.getting.borrow(), Some(Getting::Now { .. })) {
+    fn gets_program(&self, host: &Rc<Inside>, cx: &mut App) {
+        if matches!(&*host.getting.borrow(), Some(Getting::Now { .. })) {
             return;
         }
         let Some(program) = self.places.page_program.borrow().get().cloned() else { return };
-        let (mut told, me) = (program.fetch(), self.me.clone());
+        let (mut told, me, weak) = (program.fetch(), self.me.clone(), host.me.clone());
         let work = cx.spawn(async move |cx| {
             while let Some(news) = told.recv().await {
-                let Some(bridge) = me.upgrade() else { return };
-                cx.update(|cx| bridge.hears_of_program(news, cx));
+                let (Some(bridge), Some(host)) = (me.upgrade(), weak.upgrade()) else { return };
+                cx.update(|cx| bridge.hears_of_program(&host, news, cx));
             }
         });
-        self.places.getting.replace(Some(Getting::Now { at: None, _work: work }));
-        self.tells_waiting(cx);
+        let was = host.getting.replace(Some(Getting::Now { at: None, _work: work }));
+        cx.defer(move |_| drop(was));
+        Self::refresh_waiting(host, cx);
     }
 
-    fn hears_of_program(&self, news: Fetched, cx: &mut App) {
+    fn hears_of_program(&self, host: &Rc<Inside>, news: Fetched, cx: &mut App) {
+        if host.callback(cx).is_none() || host.trouble.get() != Some(Trouble::NoProgram) {
+            return;
+        }
         match news {
             Fetched::At { have, all } => {
-                if let Some(Getting::Now { at, .. }) = &mut *self.places.getting.borrow_mut() {
+                if let Some(Getting::Now { at, .. }) = &mut *host.getting.borrow_mut() {
                     *at = Some((have, all));
                 }
-                self.tells_waiting(cx);
+                Self::refresh_waiting(host, cx);
             }
             Fetched::Done(result) => {
-                let waiting = self.waiting();
-                let was = self.places.getting.replace(Some(result.err().map_or(Getting::Opening, Getting::Failed)));
+                let was = host.getting.replace(Some(result.err().map_or(Getting::Opening, Getting::Failed)));
                 cx.defer(move |_| drop(was));
                 if result.is_err() {
-                    return self.tells_waiting(cx);
+                    return Self::refresh_waiting(host, cx);
                 }
-                for host in waiting {
-                    self.tries_page(&host, cx);
-                }
+                self.tries_page(host, cx);
             }
         }
     }
 
-    fn waiting(&self) -> Vec<Rc<Inside>> {
-        let held = self.popups.borrow();
-        held.values().filter(|held| held.host.trouble.get() == Some(Trouble::NoProgram)).map(|held| Rc::clone(&held.host)).collect()
-    }
-
-    fn tells_waiting(&self, cx: &mut App) {
-        for window in self.waiting().iter().filter_map(|host| host.window.get()) {
+    fn refresh_waiting(host: &Inside, cx: &mut App) {
+        if let Some(window) = host.window.get() {
             cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.refresh())));
         }
     }
 
-    fn stops_getting(&self, cx: &mut App) {
-        self.places.getting.replace(Some(Getting::Stopped));
-        self.tells_waiting(cx);
+    pub(in super::super) fn drop_getting(host: &Inside, cx: &mut App) {
+        let was = host.getting.take();
+        if was.is_some() {
+            cx.defer(move |_| drop(was));
+        }
+    }
+
+    pub(in super::super) fn stops_getting(&self, host: &Rc<Inside>, cx: &mut App) {
+        let _ = self;
+        let was = host.getting.replace(Some(Getting::Stopped));
+        cx.defer(move |_| drop(was));
+        Self::refresh_waiting(host, cx);
     }
 }
 
@@ -98,13 +103,20 @@ fn why_not(why: NodeFailure, lang: Lang) -> &'static str {
 }
 
 impl Inside {
-    fn program_button(&self, id: &'static str, word: &'static str, style: ButtonStyle, press: fn(&Bridge, &mut App)) -> Button {
-        let bridge = self.bridge.clone();
+    fn program_button(
+        &self,
+        id: &'static str,
+        word: &'static str,
+        style: ButtonStyle,
+        press: fn(&Bridge, &Rc<Self>, &mut App),
+    ) -> Button {
+        let me = self.me.clone();
         Button::new(id, word).style(style).on_press(move |_, cx| {
-            let bridge = bridge.clone();
+            let me = me.clone();
             cx.defer(move |cx| {
-                if let Some(bridge) = bridge.upgrade() {
-                    press(&bridge, cx);
+                let Some(host) = me.upgrade() else { return };
+                if let Some(bridge) = host.callback(cx) {
+                    press(&bridge, &host, cx);
                 }
             });
         })
@@ -119,7 +131,7 @@ impl Inside {
             Lang::Zh => format!("插件的页面要用一个 {size:.0} MB 的小程序，只下载这一次"),
             _ => format!("The plugin's page needs a small program of {size:.0} MB. It is downloaded only once"),
         };
-        let inside = match &*bridge.places.getting.borrow() {
+        let inside = match &*self.getting.borrow() {
             Some(Getting::Now { at, .. }) => {
                 let title = say("正在准备页面", "Getting the page ready");
                 let done = at.map(|(have, all)| (have as f64 / all.max(1) as f64, format!("{:.1} / {:.1} MB", have as f64 / MEGABYTE, all as f64 / MEGABYTE)));
@@ -131,7 +143,7 @@ impl Inside {
                 Stack::new("getting").gap(Size::M).align(Align::Center)
                     .child(Empty::new("page", EmptyKind::Nothing, title).icon("download").hint(once))
                     .children(bar)
-                    .child(self.program_button("stop", say("取消", "Cancel"), ButtonStyle::Plain, |bridge, cx| bridge.stops_getting(cx)))
+                    .child(self.program_button("stop", say("取消", "Cancel"), ButtonStyle::Plain, Bridge::stops_getting))
                     .into_any_element()
             }
             Some(Getting::Opening) => Empty::new("page", EmptyKind::Loading, say("正在打开页面", "Opening the page"))
@@ -139,12 +151,12 @@ impl Inside {
                 .into_any_element(),
             Some(Getting::Failed(why)) => Empty::new("page", EmptyKind::Failed, say("没下载成", "The download did not finish"))
                 .hint(why_not(*why, theme.lang))
-                .action(self.program_button("again", say("再试一次", "Try again"), ButtonStyle::Primary, |bridge, cx| bridge.gets_program(cx)))
+                .action(self.program_button("again", say("再试一次", "Try again"), ButtonStyle::Primary, Bridge::gets_program))
                 .into_any_element(),
             Some(Getting::Stopped) | None => Empty::new("page", EmptyKind::Nothing, say("还差一个小程序", "One small program is missing"))
                 .icon("download")
                 .hint(once)
-                .action(self.program_button("get", say("下载", "Download"), ButtonStyle::Primary, |bridge, cx| bridge.gets_program(cx)))
+                .action(self.program_button("get", say("下载", "Download"), ButtonStyle::Primary, Bridge::gets_program))
                 .into_any_element(),
         };
         div().size_full().flex().items_center().justify_center().bg(theme.colors.base).child(inside).into_any_element()

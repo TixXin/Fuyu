@@ -35,6 +35,7 @@ impl Held {
 }
 
 pub(super) struct Inside {
+    pub(super) me: Weak<Self>,
     pub(super) bridge: Weak<Bridge>,
     pub(super) at: At,
     pub(super) edge: Option<edge::Dock>,
@@ -48,6 +49,7 @@ pub(super) struct Inside {
     pub(super) opening: RefCell<Option<OpenTarget>>,
     pub(super) pending: RefCell<Vec<Answer<()>>>,
     pub(super) page: RefCell<Option<web::PageFile>>,
+    pub(super) getting: RefCell<Option<super::native::Getting>>,
     pub(super) pane: RefCell<Option<Entity<web::WebPane>>>,
     pub(super) readers: RefCell<Option<web::Readers>>,
     pub(super) trouble: Cell<Option<Trouble>>,

@@ -207,6 +207,7 @@ impl Bridge {
         let Some(held) = self.popups.borrow_mut().remove(at) else { return };
         self.close_previews(at, cx);
         let host = held.host;
+        Self::drop_getting(&host, cx);
         let opening = host.opening.borrow().is_some();
         if let Native::Page(page) = &held.native {
             let info = host.info.borrow();

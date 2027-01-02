@@ -59,7 +59,6 @@ pub(super) struct Places {
     pub(super) connected: Cell<bool>,
     gate: RefCell<Option<quiet::Gate>>,
     page_program: RefCell<crate::page_program::Slot>,
-    getting: RefCell<Option<native::Getting>>,
     page_falls: RefCell<BTreeMap<String, VecDeque<Instant>>>,
     opened_quietly: RefCell<BTreeMap<String, VecDeque<Instant>>>,
 }
@@ -395,8 +394,9 @@ impl Bridge {
         };
         let page = self.page_file(at, point)?;
         let is_native = page.as_ref().is_some_and(|page| page.is_native);
-        let host = Rc::new(Inside {
-            page: RefCell::new(page), pane: RefCell::default(), readers: RefCell::default(), trouble: Cell::default(),
+        let host = Rc::new_cyclic(|me| Inside {
+            me: me.clone(), page: RefCell::new(page), getting: RefCell::default(),
+            pane: RefCell::default(), readers: RefCell::default(), trouble: Cell::default(),
             bridge: self.me.clone(), at: at.clone(), edge: edge.map(edge::Dock::new), window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
             hidden: Cell::default(), quiet: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),
