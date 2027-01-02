@@ -431,3 +431,42 @@ async fn discovered_finds_updates_and_says_goodbye_and_cleans_up_socket() {
         tokio::time::sleep(Duration::from_millis(15)).await;
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn announcer_sends_one_complete_initial_announcement_without_racing() {
+    let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let recv_port = receiver.local_addr().unwrap().port();
+    let addr = Ipv4Addr::new(192, 168, 1, 5);
+    let announcer = Announcer {
+        socket: open(Reach::ThisComputer).unwrap(),
+        reach: Reach::ThisComputer,
+        service: Service {
+            kind: "_fuyu-remote._tcp".into(),
+            instance: "desk".into(),
+            host: "desk.local".into(),
+            port: 9000,
+            txt: vec!["v=1".into()],
+        },
+        addresses: Arc::new(move || vec![addr]),
+        local_listeners: Arc::new(move || vec![recv_port]),
+        changed: Arc::new(Notify::new()),
+    };
+    let (stop, stopped) = watch::channel(());
+    let task = tokio::spawn(announcer.run(stopped));
+    let mut packets = Vec::new();
+    let mut buf = [0u8; 2048];
+    let deadline = Instant::now() + Duration::from_millis(400);
+    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        match timeout(left, receiver.recv(&mut buf)).await {
+            Ok(Ok(len)) => packets.push(buf[..len].to_vec()),
+            _ => break,
+        }
+    }
+    drop(stop);
+    let _ = task.await;
+    assert_eq!(packets.len(), 1, "expected exactly one initial announcement");
+    let records = read_response(&packets[0]).expect("valid mdns announcement");
+    assert!(records.iter().any(|r| {
+        matches!(r.data, IncomingData::Addr(std::net::IpAddr::V4(ip)) if ip == addr)
+    }));
+}

@@ -68,10 +68,15 @@ impl Announcer {
     pub async fn run(self, mut stopped: watch::Receiver<()>) {
         let mut joined: Vec<Ipv4Addr> = Vec::new();
         let mut room = (REPLIES, Instant::now());
+        let initial = tokio::select! {
+            _ = stopped.changed() => return,
+            now = self.now() => now,
+        };
+        self.join(&mut joined, initial);
         let mut left = FIRST_TOLD.len();
         let began = Instant::now();
         let mut packet = vec![0; LARGEST];
-        let mut look = began;
+        let mut look = began + AGAIN;
         loop {
             let told = FIRST_TOLD.get(FIRST_TOLD.len() - left);
             let tell_at = told.map_or(began + AGAIN, |after| began + *after);
