@@ -112,6 +112,14 @@ fn a_piece_without_its_last_part_fails() {
 }
 
 #[test]
+fn an_empty_first_fragment_without_a_last_part_fails() {
+    let (first, _) = two();
+    let empty_head = record(2, b"");
+    assert!(log::records(&[empty_head.clone(), first].concat()).is_err());
+    assert!(log::records(&[empty_head, record(2, b"next")].concat()).is_err());
+}
+
+#[test]
 fn empty_or_damaged_manifest_fails() {
     assert!(manifest::read(&[]).is_err());
     let mut bad = edit();
