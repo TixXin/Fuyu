@@ -348,17 +348,21 @@ impl Board {
         }
     }
 
-    fn pill(&self, id: &str, theme: &Theme, cx: &Context<Self>) -> Div {
+    fn pill_box(theme: &Theme) -> Div {
         div()
             .flex()
             .items_center()
             .min_w_0()
-            .block_mouse_except_scroll()
-            .on_mouse_down(MouseButton::Right, self.asks(id, cx))
             .rounded(theme.radius(Radius::Medium))
             .bg(theme.colors.popup)
             .border_1()
             .border_color(theme.colors.line)
+    }
+
+    fn pill(&self, id: &str, theme: &Theme, cx: &Context<Self>) -> Div {
+        Self::pill_box(theme)
+            .block_mouse_except_scroll()
+            .on_mouse_down(MouseButton::Right, self.asks(id, cx))
     }
 
     fn top_strip(
@@ -372,7 +376,7 @@ impl Board {
         let remove = Button::icon_only("remove", "x", about(Word::Remove, name, theme.lang))
             .size(Size::Xs)
             .on_press(Self::act(buttons, Board::remove));
-        let words = self.pill(id, theme, cx)
+        let words = Self::pill_box(theme)
             .flex_1()
             .h(theme.control_height(Size::Xs))
             .px(theme.space(Size::S))

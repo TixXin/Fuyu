@@ -458,3 +458,27 @@ fn cross_page_drop_lands_on_turned_page_outside_grid_and_after_scrolling(
     bench.up(edge);
     assert_eq!(bench.order(), "abdedce");
 }
+
+#[gpui::test]
+fn pressing_or_dragging_the_top_title_pill_resizes_and_moves_the_widget(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    let margin = bench.ask(|board, _| board.margin() as f32);
+    let title = point(px(margin + 24.0), px(14.0));
+    bench.down(title);
+    bench.up(title);
+    assert_eq!(bench.sizes(), "mss");
+    let to = cell(&mut bench, 3.0, 0.0);
+    bench.down(title);
+    bench.drag_to(to);
+    bench.up(to);
+    assert_eq!(bench.order(), "bca");
+    bench
+        .cx
+        .simulate_mouse_down(title, MouseButton::Right, Modifiers::default());
+    bench
+        .cx
+        .simulate_mouse_up(title, MouseButton::Right, Modifiers::default());
+    bench.redraw();
+    assert!(bench.shows("Remove"));
+}
