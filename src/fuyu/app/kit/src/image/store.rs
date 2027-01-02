@@ -76,9 +76,11 @@ pub(crate) enum Got {
 struct Kept {
     got: Got,
     bytes: usize,
+    needed: usize,
     turn: u64,
     held: Vec<Weak<()>>,
     readers: Vec<EntityId>,
+    waiting: Vec<EntityId>,
     _work: Option<Task<()>>,
 }
 
@@ -132,7 +134,21 @@ pub(super) fn fetch(wanted: &Wanted, load: Option<LoadPicture>, token: &Rc<()>, 
     }
     let pictures = cx.global_mut::<Pictures>();
     pictures.turn += 1;
-    if pictures.kept.get(&name).is_some_and(|kept| matches!(kept.got, Got::Failed(_)) && !kept.is_held()) {
+    let custom_live = if load.is_some() {
+        pictures.kept.iter().filter(|((custom, _), kept)| *custom && (kept.is_held() || matches!(kept.got, Got::Coming))).count()
+    } else {
+        0
+    };
+    let held: usize = pictures.kept.values().filter(|entry| entry.is_held()).map(|entry| entry.bytes).sum();
+    let retry = pictures.kept.get(&name).is_some_and(|kept| match kept.got {
+        Got::Failed(Trouble::NoRoom) => {
+            !kept.is_held()
+                || ((load.is_none() || custom_live < 64) && kept.needed > 0 && kept.needed <= pictures.most.saturating_sub(held))
+        }
+        Got::Failed(_) => !kept.is_held(),
+        _ => false,
+    });
+    if retry {
         pictures.kept.remove(&name);
     }
     if let Some(kept) = pictures.kept.get_mut(&name) {
@@ -140,10 +156,12 @@ pub(super) fn fetch(wanted: &Wanted, load: Option<LoadPicture>, token: &Rc<()>, 
         kept.hold(token);
         if matches!(kept.got, Got::Coming) && !kept.readers.contains(&reader) {
             kept.readers.push(reader);
+        } else if matches!(kept.got, Got::Failed(Trouble::NoRoom)) && kept.needed > 0 && !kept.waiting.contains(&reader) {
+            kept.waiting.push(reader);
         }
         return kept.got.clone();
     }
-    if load.is_some() && pictures.kept.iter().filter(|((custom, _), kept)| *custom && (kept.is_held() || matches!(kept.got, Got::Coming))).count() >= 64 {
+    if load.is_some() && custom_live >= 64 {
         return Got::Failed(Trouble::NoRoom);
     }
     let turn = pictures.turn;
@@ -159,9 +177,11 @@ pub(super) fn fetch(wanted: &Wanted, load: Option<LoadPicture>, token: &Rc<()>, 
                 return;
             }
             let held: usize = pictures.kept.values().filter(|entry| entry.is_held()).map(|entry| entry.bytes).sum();
+            let mut needed = 0;
             let admitted = decoded.and_then(|decoded| {
                 let bytes: usize = decoded.frames.iter().map(|frame| frame.bgra.len()).sum();
                 if bytes > pictures.most.saturating_sub(held) {
+                    needed = bytes;
                     return Err(Trouble::NoRoom);
                 }
                 drawn(decoded)
@@ -173,7 +193,12 @@ pub(super) fn fetch(wanted: &Wanted, load: Option<LoadPicture>, token: &Rc<()>, 
             let readers = cx.global_mut::<Pictures>().kept.get_mut(&name).map(|kept| {
                 kept.got = got;
                 kept.bytes = bytes;
-                std::mem::take(&mut kept.readers)
+                kept.needed = needed;
+                let readers = std::mem::take(&mut kept.readers);
+                if needed > 0 {
+                    kept.waiting = readers.clone();
+                }
+                readers
             });
             for reader in readers.into_iter().flatten() {
                 cx.notify(reader);
@@ -181,8 +206,21 @@ pub(super) fn fetch(wanted: &Wanted, load: Option<LoadPicture>, token: &Rc<()>, 
             sweep(false, cx);
         });
     });
-    cx.global_mut::<Pictures>().kept.insert(entry, Kept { got: Got::Coming, bytes: 0, turn, held: vec![Rc::downgrade(token)], readers: vec![reader], _work: Some(work) });
+    cx.global_mut::<Pictures>().kept.insert(entry, Kept { got: Got::Coming, bytes: 0, needed: 0, turn, held: vec![Rc::downgrade(token)], readers: vec![reader], waiting: Vec::new(), _work: Some(work) });
     Got::Coming
+}
+
+fn wake_no_room(cx: &mut App) {
+    let pictures = cx.global_mut::<Pictures>();
+    let held: usize = pictures.kept.values().filter(|entry| entry.is_held()).map(|entry| entry.bytes).sum();
+    let room = pictures.most.saturating_sub(held);
+    let wake: Vec<EntityId> = pictures.kept.values_mut()
+        .filter(|kept| matches!(kept.got, Got::Failed(Trouble::NoRoom)) && kept.needed > 0 && kept.needed <= room)
+        .flat_map(|kept| std::mem::take(&mut kept.waiting))
+        .collect();
+    for reader in wake {
+        cx.notify(reader);
+    }
 }
 
 pub fn forget_pictures(keys: &HashSet<SharedString>, cx: &mut App) {
@@ -199,8 +237,12 @@ pub fn forget_pictures(keys: &HashSet<SharedString>, cx: &mut App) {
         }
         false
     });
+    let freed = !gone.is_empty();
     for image in gone {
         cx.drop_image(image, None);
+    }
+    if freed {
+        wake_no_room(cx);
     }
 }
 
@@ -240,8 +282,12 @@ fn sweep(all: bool, cx: &mut App) {
             }
         }
     }
+    let freed = !gone.is_empty();
     for image in gone {
         cx.drop_image(image, None);
+    }
+    if freed {
+        wake_no_room(cx);
     }
 }
 

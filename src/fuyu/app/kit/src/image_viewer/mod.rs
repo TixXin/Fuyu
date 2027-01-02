@@ -250,28 +250,46 @@ impl ImageViewer {
         if self.area.is_empty() {
             return Ok(None);
         }
-        let token = Rc::clone(&self.seen.read(cx).token);
         let (reader, scale) = (cx.entity_id(), window.scale_factor());
         let longest = f32::from(self.area.size.width.max(self.area.size.height)) * scale;
         let too_wide = |shown: &Shown| shown.width.max(shown.height) > WIDEST;
-        let small = match picture(&Wanted::within(key.clone(), longest), &token, reader, cx) {
-            Got::Here(shown) if too_wide(&shown) && drawn_side(&shown) > WIDEST => match picture(&Wanted { key: key.clone(), longest: Some(WIDEST) }, &token, reader, cx) {
-                Got::Here(shown) => shown,
-                Got::Failed(trouble) => return Err(trouble),
-                Got::Coming => return Ok(any_size(&key, &token, cx).filter(|shown| drawn_side(shown) <= WIDEST)),
-            },
+        let mut base = Wanted::within(key.clone(), longest);
+        let token = Rc::clone(&self.seen.read(cx).token);
+        let small = match picture(&base, &token, reader, cx) {
+            Got::Here(shown) if too_wide(&shown) && drawn_side(&shown) > WIDEST => {
+                base = Wanted { key: key.clone(), longest: Some(WIDEST) };
+                let token = Seen::holding(&self.seen, std::slice::from_ref(&base), cx);
+                match picture(&base, &token, reader, cx) {
+                    Got::Here(shown) => shown,
+                    Got::Failed(trouble) => return Err(trouble),
+                    Got::Coming => return Ok(any_size(&key, &token, cx).filter(|shown| drawn_side(shown) <= WIDEST)),
+                }
+            }
             Got::Here(shown) => shown,
             Got::Failed(trouble) => return Err(trouble),
-            Got::Coming => return Ok(any_size(&key, &token, cx)),
+            Got::Coming => {
+                let token = Seen::holding(&self.seen, std::slice::from_ref(&base), cx);
+                let _ = picture(&base, &token, reader, cx);
+                return Ok(any_size(&key, &token, cx));
+            }
         };
         let natural = (small.width as f32, small.height as f32);
         let room = Room { area: self.area, scale, picture: turned_size(natural, self.quarter) };
         let has = small.image.size(0).width.0 as f32;
-        if has + 1.0 < natural.0 && self.look.zoom(&room) * natural.0 > has * 1.05
-            && let Got::Here(whole) = picture(&Wanted { key, longest: too_wide(&small).then_some(WIDEST) }, &token, reader, cx)
-        {
-            return Ok(Some(whole));
+        if has + 1.0 < natural.0 && self.look.zoom(&room) * natural.0 > has * 1.05 {
+            let full = Wanted { key, longest: too_wide(&small).then_some(WIDEST) };
+            let both = [base.clone(), full.clone()];
+            let token = Seen::holding(&self.seen, &both, cx);
+            let _ = picture(&base, &token, reader, cx);
+            if let Got::Here(whole) = picture(&full, &token, reader, cx) {
+                let token = Seen::holding(&self.seen, std::slice::from_ref(&full), cx);
+                let _ = picture(&full, &token, reader, cx);
+                return Ok(Some(whole));
+            }
+            return Ok(Some(small));
         }
+        let token = Seen::holding(&self.seen, std::slice::from_ref(&base), cx);
+        let _ = picture(&base, &token, reader, cx);
         Ok(Some(small))
     }
 

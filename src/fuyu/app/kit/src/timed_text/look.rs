@@ -1,9 +1,9 @@
 use std::rc::Rc;
 
-use gpui::{App, EntityId, Hsla, SharedString};
+use gpui::{App, Context, EntityId, Hsla, SharedString};
 
 use crate::{
-    image::{Got, Wanted, picture},
+    image::{Got, Wanted, left, picture},
     theme::{Paint, Theme, hex, legible},
 };
 
@@ -26,11 +26,27 @@ pub struct SungLook {
 #[derive(Default)]
 pub(super) struct Cover {
     token: Rc<()>,
+    asked: SharedString,
     key: SharedString,
     color: Option<u32>,
 }
 
 impl Cover {
+    pub(super) fn new(cx: &mut Context<Self>) -> Self {
+        cx.on_release(|_, cx| left(cx)).detach();
+        Self::default()
+    }
+
+    fn sync(&mut self, next: &SharedString, cx: &mut App) {
+        if self.asked != *next {
+            if !self.asked.is_empty() {
+                self.token = Rc::default();
+                left(cx);
+            }
+            self.asked = next.clone();
+        }
+    }
+
     fn forget(&mut self) {
         self.key = SharedString::default();
         self.color = None;
@@ -86,8 +102,10 @@ pub(super) fn readable(color: u32, theme: &Theme) -> Hsla {
 impl SungLook {
     pub(super) fn bright(&self, paint: Paint, theme: &Theme, cover: &mut Cover, reader: EntityId, cx: &mut App) -> Hsla {
         if let Some(color) = self.color {
+            cover.sync(&SharedString::default(), cx);
             return readable(color, theme);
         }
+        cover.sync(&self.cover, cx);
         if !self.cover.is_empty() {
             match picture(&Wanted::within(self.cover.clone(), COVER_SIDE), &cover.token, reader, cx) {
                 Got::Here(shown) => {
