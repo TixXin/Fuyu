@@ -249,10 +249,21 @@ impl Residents {
         lock(&self.all).keys().filter(|(owner, _)| owner == plugin).count()
     }
 
-    fn next_run(&self) -> u64 {
-        let next = now_ms().max(self.last_run.load(Ordering::SeqCst) + 1);
-        self.last_run.store(next, Ordering::SeqCst);
-        next
+    pub(super) fn next_run(&self) -> u64 {
+        let now = now_ms();
+        let mut last = self.last_run.load(Ordering::SeqCst);
+        loop {
+            let next = now.max(last + 1);
+            match self.last_run.compare_exchange_weak(
+                last,
+                next,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => return next,
+                Err(seen) => last = seen,
+            }
+        }
     }
 }
 
@@ -500,6 +511,11 @@ impl Lines {
             Some(true) => self.take_wide(bytes, &mut told),
             Some(false) => self.take_narrow(bytes, &mut told),
             None => {
+                if self.pending.is_empty() && bytes.first().is_some_and(|&byte| byte != 0xFF) {
+                    self.wide = Some(false);
+                    self.take_narrow(bytes, &mut told);
+                    return;
+                }
                 let need = 2usize.saturating_sub(self.pending.len()).min(bytes.len());
                 self.pending.extend_from_slice(&bytes[..need]);
                 if self.pending.len() < 2 {

@@ -141,6 +141,20 @@ fn the_state_of_the_screens_can_be_heard() {
 
 #[test]
 fn display_setting_reads_unaligned_dword_and_rejects_short_data() {
+    let mut header_only = vec![0u8; offset_of!(POWERBROADCAST_SETTING, Data) + 1];
+    let short_raw = unsafe { header_only.as_mut_ptr().add(1) };
+    unsafe {
+        short_raw
+            .add(offset_of!(POWERBROADCAST_SETTING, PowerSetting))
+            .cast::<windows::core::GUID>()
+            .write_unaligned(GUID_SESSION_DISPLAY_STATUS);
+        short_raw
+            .add(offset_of!(POWERBROADCAST_SETTING, DataLength))
+            .cast::<u32>()
+            .write_unaligned(0);
+    }
+    assert_eq!(unsafe { display_status(short_raw) }, None);
+
     let mut bytes = vec![0u8; offset_of!(POWERBROADCAST_SETTING, Data) + 5];
     let raw = unsafe { bytes.as_mut_ptr().add(1) };
     let header = POWERBROADCAST_SETTING {

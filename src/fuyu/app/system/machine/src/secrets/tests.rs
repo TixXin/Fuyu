@@ -407,6 +407,10 @@ fn a_damaged_list_of_names_does_not_hide_secrets_the_store_can_list() {
     assert_eq!(secrets.list(MAIL, None).unwrap(), ["key"]);
     secrets.purge(MAIL).unwrap();
     assert!(bench.vault.accounts_held().is_empty());
+    secrets.set(MAIL, "key", "v2").unwrap();
+    assert_eq!(secrets.get(MAIL, None, "key").unwrap(), "v2");
+    secrets.remove(MAIL, "key").unwrap();
+    assert!(bench.vault.accounts_held().is_empty());
 }
 
 #[test]

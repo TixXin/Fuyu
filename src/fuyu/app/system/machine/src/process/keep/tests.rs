@@ -247,6 +247,11 @@ fn utf16le_output_splits_lines_without_leading_nul_bytes() {
     }
     lines.finish(|line| told.push(line));
     assert_eq!(told, ["first", "second 浮屿", "third"]);
+
+    let mut immediate = Vec::new();
+    let mut single = Lines::default();
+    single.take(b"\n", |line| immediate.push(line));
+    assert_eq!(immediate, [""]);
 }
 
 fn with(input: &str, keep: Keep) -> Keep {
@@ -347,6 +352,26 @@ fn one_plugin_waiting_in_keep_does_not_block_another_plugin() {
     let _ = slow.join().unwrap();
     processes.release("a");
     processes.release("b");
+
+    let gate = Arc::new(std::sync::Barrier::new(8));
+    let runs: Vec<_> = (0..8)
+        .map(|_| {
+            let residents = Arc::clone(&residents);
+            let gate = Arc::clone(&gate);
+            thread::spawn(move || {
+                gate.wait();
+                (0..64).map(|_| residents.next_run()).collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    let mut all: Vec<u64> = runs
+        .into_iter()
+        .flat_map(|handle| handle.join().unwrap())
+        .collect();
+    all.sort_unstable();
+    let total = all.len();
+    all.dedup();
+    assert_eq!(all.len(), total);
 }
 
 #[test]

@@ -132,7 +132,13 @@ impl Secrets {
         }
         let turn = self.inner.turns.of(plugin);
         let _turn = turn.take();
-        let names = self.names(plugin, &service)?;
+        let held = self.accounts(&service)?;
+        let listed = held.is_some();
+        let mut names = match held {
+            Some(held) => held.into_iter().collect(),
+            None => self.inner.index.names(plugin)?,
+        };
+        names.retain(|name| name_fits(name));
         let known = names.contains(name);
         if !known {
             if names.iter().any(|held| held.eq_ignore_ascii_case(name)) {
@@ -147,7 +153,11 @@ impl Secrets {
             }
         }
         let old = self.pieces(&service, name)?;
-        let added = self.inner.index.add(plugin, name)?;
+        let added = match self.inner.index.add(plugin, name) {
+            Ok(added) => added,
+            Err(error) if listed && error.code == Code::Damaged => false,
+            Err(error) => return Err(error),
+        };
         let written = self.write(&service, name, value, old);
         if written.is_err() && added && !known {
             let _ = self.inner.index.drop_name(plugin, name);
@@ -164,15 +174,19 @@ impl Secrets {
         if let Some(pieces) = self.pieces(&service, name)? {
             accounts.extend(pieces.accounts(name));
         }
-        if let Some(held) = self.accounts(&service)? {
+        let held = self.accounts(&service)?;
+        let listed = held.is_some();
+        if let Some(held) = held {
             let start = format!("{name}:");
             accounts.extend(held.into_iter().filter(|held| held.starts_with(&start)));
         }
         for account in accounts.iter().map(String::as_str).chain([name]) {
             self.delete(&service, account)?;
         }
-        self.inner.index.drop_name(plugin, name)?;
-        Ok(())
+        match self.inner.index.drop_name(plugin, name) {
+            Err(error) if listed && error.code == Code::Damaged => Ok(()),
+            other => other.map(drop),
+        }
     }
 
     pub fn was_carried(&self, plugin: &str, place: &str, name: &str) -> Result<bool> {

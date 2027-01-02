@@ -93,6 +93,21 @@ fn split_tokens(arg: &str, waiting: &mut Option<String>) -> String {
 }
 
 fn looks_like_option(word: &str) -> bool {
+    if !word.starts_with('-') {
+        return false;
+    }
+    if word.contains('=') {
+        return true;
+    }
+    let bare = word.trim_start_matches('-');
+    let flag_name = bare.split(':').next().unwrap_or("");
+    let plain_flag = flag_name.starts_with(|letter: char| letter.is_ascii_alphabetic())
+        && flag_name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || matches!(byte, b'-' | b'_'));
+    if plain_flag && secret(flag_name) {
+        return true;
+    }
     if let Some(rest) = word.strip_prefix("--") {
         let name = rest.split(['=', ':']).next().unwrap_or("");
         let mut chars = name.chars();
@@ -105,11 +120,11 @@ fn looks_like_option(word: &str) -> bool {
         let valid = name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
+        let has_digit = name.bytes().any(|byte| byte.is_ascii_digit());
+        let has_underscore = name.contains('_');
         let has_upper = name.bytes().any(|byte| byte.is_ascii_uppercase());
-        let has_mixed = has_upper
-            && name
-                .bytes()
-                .any(|byte| byte.is_ascii_digit() || byte == b'_');
+        let has_mixed =
+            (has_upper && (has_digit || has_underscore)) || (has_underscore && has_digit);
         return valid && !has_mixed;
     }
     if let Some(rest) = word.strip_prefix('-') {
@@ -120,15 +135,25 @@ fn looks_like_option(word: &str) -> bool {
     false
 }
 
+fn unquote(word: &str) -> (&str, &str, &str) {
+    let after_open = word.trim_start_matches(['"', '\'']);
+    let open = &word[..word.len() - after_open.len()];
+    let inner = after_open.trim_end_matches(['"', '\'']);
+    let close = &after_open[inner.len()..];
+    (open, inner, close)
+}
+
 fn one(word: &str, waiting: &mut Option<String>) -> String {
     if word.is_empty() {
         return String::new();
     }
+    let (open, inner, close) = unquote(word);
     if let Some(name) = waiting.take()
-        && !looks_like_option(word)
-        && hides(&name, word)
+        && !inner.is_empty()
+        && !looks_like_option(inner)
+        && hides(&name, inner)
     {
-        return HIDDEN.to_owned();
+        return format!("{open}{HIDDEN}{close}");
     }
     if let Some(cleared) = without_login(word) {
         return cleared;
@@ -174,11 +199,13 @@ fn pair(part: &str, waiting: &mut Option<String>) -> String {
         None => (part, ""),
     };
     match body.split_once('=') {
-        Some((name, value)) if !value.is_empty() && hides(name, value) => {
-            format!("{name}={HIDDEN}{end}")
-        }
         Some((name, value)) if !value.is_empty() => {
-            format!("{name}={}{end}", nested(value, waiting))
+            let (open, inner, close) = unquote(value);
+            if !inner.is_empty() && hides(name, inner) {
+                format!("{name}={open}{HIDDEN}{close}{end}")
+            } else {
+                format!("{name}={}{end}", nested(value, waiting))
+            }
         }
         _ => part.to_owned(),
     }
@@ -328,16 +355,16 @@ mod tests {
 
     #[test]
     fn dash_tokens_whitespace_and_nested_pairs_are_redacted() {
-        assert_eq!(hidden(&["--token", "-9fK2_abc", "--secret", "-abc_123"]), ["--token", "***", "--secret", "***"]);
+        assert_eq!(hidden(&["--token", "-9fK2_abc", "--secret", "-abc_123", "--key", "--sk_live_123"]), ["--token", "***", "--secret", "***", "--key", "***"]);
         assert_eq!(
             hidden(&["sh", "-c", "tool\n--token\nsk-123\t--password\tpw"]),
             ["sh", "-c", "tool\n--token\n***\t--password\t***"]
         );
         assert_eq!(
             hidden(&["--header=\"x-api-key:sk-123\"", "--header=\"x-api-key: sk-456\"", "--env=API_KEY=sk-789", "--url=https://me:pw@host/a"]),
-            ["--header=\"x-api-key:***\"", "--header=\"x-api-key: ***", "--env=API_KEY=***", "--url=https://***@host/a"]
+            ["--header=\"x-api-key:***\"", "--header=\"x-api-key: ***\"", "--env=API_KEY=***", "--url=https://***@host/a"]
         );
-        assert_eq!(hidden(&["--token", "-v"]), ["--token", "-v"]);
+        assert_eq!(hidden(&["--token", "-v", "-use-key", "-api-key", "sk-123"]), ["--token", "-v", "-use-key", "-api-key", "***"]);
     }
 
     #[test]

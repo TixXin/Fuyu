@@ -27,7 +27,7 @@ use windows::{
     core::{HSTRING, Owned, PCWSTR},
 };
 
-use super::{FIXED, LONGEST, Quiet, REMOVABLE, is_external_fixed};
+use super::{ExternalKind, FIXED, LONGEST, Quiet, REMOVABLE, external_kind};
 
 const NOTHING_THERE: u32 = 1;
 const TRIES: u32 = 3;
@@ -49,15 +49,19 @@ pub(super) fn eject(root: &str) -> Result<()> {
     if kind != REMOVABLE && kind != FIXED {
         return Err(outside());
     }
-    let external = is_external_fixed(letter);
-    if kind == FIXED && !external {
+    let bus_kind = external_kind(letter);
+    if kind == FIXED && bus_kind.is_none() {
         return Err(outside());
     }
     let disk = disk_number(&volume(letter))?;
     if disk_number(&volume(system))? == disk {
         return Err(Error::protected("the disk Windows runs on is not taken out"));
     }
-    if external { remove_device(disk) } else { eject_media(letter) }
+    if bus_kind == Some(ExternalKind::WholeDevice) {
+        remove_device(disk)
+    } else {
+        eject_media(letter)
+    }
 }
 
 fn letter(root: &str) -> Option<char> {

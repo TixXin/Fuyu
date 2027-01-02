@@ -78,7 +78,11 @@ impl Index {
         match store::load(&self.0) {
             Loaded::Missing if has_damaged_copy(&self.0) => Err(self.damaged()),
             Loaded::Missing => Ok(All::new()),
-            Loaded::Ready(all) | Loaded::Restored(all) => Ok(all),
+            Loaded::Ready(all) => Ok(all),
+            Loaded::Restored(all) => {
+                let _ = store::save(&self.0, &all);
+                Ok(all)
+            }
             Loaded::Damaged => Err(self.damaged()),
             Loaded::Unreadable(error) => Err(Error::new(Code::Failed, error.message)),
         }

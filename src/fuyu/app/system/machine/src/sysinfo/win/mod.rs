@@ -233,10 +233,17 @@ impl Meter for System {
 }
 
 pub(super) unsafe fn display_status(raw: *const u8) -> Option<bool> {
-    let setting = unsafe { raw.cast::<POWERBROADCAST_SETTING>().read_unaligned() };
-    if setting.PowerSetting != GUID_SESSION_DISPLAY_STATUS
-        || (setting.DataLength as usize) < size_of::<u32>()
-    {
+    let setting = unsafe {
+        raw.wrapping_add(offset_of!(POWERBROADCAST_SETTING, PowerSetting))
+            .cast::<windows::core::GUID>()
+            .read_unaligned()
+    };
+    let length = unsafe {
+        raw.wrapping_add(offset_of!(POWERBROADCAST_SETTING, DataLength))
+            .cast::<u32>()
+            .read_unaligned()
+    };
+    if setting != GUID_SESSION_DISPLAY_STATUS || (length as usize) < size_of::<u32>() {
         return None;
     }
     let data = raw.wrapping_add(offset_of!(POWERBROADCAST_SETTING, Data));
