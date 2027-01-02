@@ -841,3 +841,38 @@ async fn sync_secrets_move_only_to_the_sync_plugin() {
     assert_eq!(noted.len(), 2);
     assert!(noted.iter().all(|trace| !trace.what.contains("FAKE")));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn community_copy_cache_is_readable_for_about_but_excluded_from_backup_snapshots() {
+    let computer = Computer::new();
+    let payload = r#"{"groups":[{"name":"Fuyu"}]}"#;
+    computer.web(&[("fuyu-community-copy", payload), ("fuyu-locale", "zh-CN")]);
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), None).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+
+    let got = legacy.settings(caller("@fuyu/about"), wanted(&["fuyu-community-copy"])).await.unwrap();
+    assert!(got.complete);
+    assert_eq!(got.values.get("fuyu-community-copy").map(String::as_str), Some(payload));
+
+    let local_storage = BTreeMap::from([
+        ("fuyu-community-copy".to_owned(), payload.to_owned()),
+        ("fuyu-locale".to_owned(), "zh-CN".to_owned()),
+    ]);
+    let id = crate::backup::create(
+        &computer.at("me/.fuyu"),
+        &crate::backup::Request {
+            from_version: "0.4.2",
+            to_version: "0.5.0",
+            now_ms: 1000,
+            local_storage: &local_storage,
+            replaced: &[],
+            limits: crate::backup::Limits::default(),
+        },
+    ).unwrap();
+    let saved: BTreeMap<String, String> = serde_json::from_slice(
+        &fs::read(computer.at(&format!("me/.fuyu/backups/{id}/local-storage.json"))).unwrap(),
+    ).unwrap();
+    assert!(!saved.contains_key("fuyu-community-copy"));
+    assert_eq!(saved.get("fuyu-locale").map(String::as_str), Some("zh-CN"));
+}

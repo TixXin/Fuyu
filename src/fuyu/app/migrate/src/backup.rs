@@ -196,8 +196,11 @@ pub fn taken_for(home: &Path, to_version: &str) -> io::Result<Option<(u64, BTree
 }
 
 fn fill(home: &Path, folder: &Path, request: &Request, only_replaced: bool) -> io::Result<()> {
-    let keys: BTreeMap<&String, &String> =
-        request.local_storage.iter().filter(|(key, _)| kept_in_backup(key)).collect();
+    let keys: BTreeMap<&String, &String> = request
+        .local_storage
+        .iter()
+        .filter(|(key, _)| kept_in_backup(key) && key.as_str() != "fuyu-community-copy")
+        .collect();
     let snapshot = serde_json::to_vec_pretty(&keys)?;
     if snapshot.len() > request.limits.snapshot {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "the settings snapshot is too big"));
