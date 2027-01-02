@@ -281,6 +281,7 @@ impl FreshSettings {
         if self.at != page || !self.rows.contains(&key) {
             return self.say_note(Word::NotShown.shared(lang), Word::NotShownHint, cx);
         }
+        self.expect_locate_focus(window, cx);
         self.wanted = Some(key);
         self.point_wanted(window, cx);
         cx.notify();

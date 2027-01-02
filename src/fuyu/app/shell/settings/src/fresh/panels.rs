@@ -274,6 +274,10 @@ impl Panels {
         }
     }
 
+    pub(super) fn search_focused(&self, window: &Window, cx: &App) -> bool {
+        self.search.read(cx).is_focused(window, cx)
+    }
+
     pub(super) fn is_in_list(&self, window: &Window, cx: &App) -> bool {
         match self.panel {
             Panel::Menu => self.menu.read(cx).is_focused(window),

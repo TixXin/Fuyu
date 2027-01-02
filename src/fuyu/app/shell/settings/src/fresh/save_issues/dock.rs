@@ -218,6 +218,7 @@ impl FreshSettings {
                 this.close_review(cx);
                 this.go(WINGS.into(), window, cx);
                 if this.rows.contains(&key) {
+                    this.expect_locate_focus(window, cx);
                     this.wanted = Some(key);
                     this.point_wanted(window, cx);
                 }

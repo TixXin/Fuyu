@@ -9,8 +9,10 @@ use crate::{
     search::redirect,
 };
 
+mod focus;
 mod visit;
 
+pub(super) use focus::{FocusIntent, ignore_held_activation};
 pub(super) use visit::Later;
 
 struct Stop {
@@ -75,6 +77,7 @@ impl FreshSettings {
     pub fn visit(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         self.later = None;
         self.wanted = None;
+        self.cancel_locate_focus();
         self.land(window, cx);
         let is_missing = needs_plugin(&target).is_some_and(|plugin| !self.loaded || !self.known.facts.has_plugin(plugin));
         if is_missing {
@@ -203,10 +206,14 @@ impl FreshSettings {
             let (what, why) = if row.is_some() { (Word::TurnOnFirst, Word::TurnOnFirstHint) } else { (Word::NotShown, Word::NotShownHint) };
             self.say_note(what.shared(lang), why, cx);
         }
-        let Some(row) = row else { return };
+        let Some(row) = row else {
+            self.cancel_locate_focus();
+            return;
+        };
         if pages::is_shortcut_area(&self.at) {
             self.point_shortcut(row.clone(), window, cx);
         }
+        self.arm_locate_focus(row.clone());
         let scroll = self.scroll.clone();
         self.form.update(cx, |form, cx| form.point(row, Some(scroll), cx));
     }

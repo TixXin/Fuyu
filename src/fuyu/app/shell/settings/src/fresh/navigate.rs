@@ -37,6 +37,7 @@ impl FreshSettings {
             self.stage.drop_pull(cx);
             self.pending_scroll = None;
             self.wanted = None;
+            self.cancel_locate_focus();
             self.pointed_card = None;
             self.origin = parent.filter(|&page| self.at == page);
             self.turned(&to, cx);

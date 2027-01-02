@@ -468,7 +468,10 @@ impl FreshSettings {
             .children(self.topic_links(theme, cx))
             .children((!self.bare).then(|| div().w_full()
                 .when_some(self.appearance.form_focus.as_ref().filter(|_| pages::is_look(&self.at)), |made, focus| made.track_focus(focus))
-                .child(self.form.clone())))
+                .child(div().w_full()
+                    .track_focus(&self.form_focus)
+                    .capture_key_down(super::route::ignore_held_activation)
+                    .child(app_kit::form::Form::in_scroll(&self.form, &self.scroll)))))
             .children(motion.as_deref().and_then(|fields| self.switching(fields, theme, cx)))
             .children(pages::is_size(&self.at).then(|| self.exact_toggle(theme, cx))).into_any_element()
     }

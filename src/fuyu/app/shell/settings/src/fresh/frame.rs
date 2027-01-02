@@ -87,7 +87,8 @@ impl FreshSettings {
         }
         let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(content);
         let review = self.review_entry(theme, cx);
-        div().size_full().flex().flex_col().children(review).children(problem).children(theme_feedback).child(page).child(self.quit_dialog(theme.lang, cx))
+        let locate = self.locate_focus_watch(cx);
+        div().size_full().flex().flex_col().children(review).children(problem).children(theme_feedback).child(page).child(self.quit_dialog(theme.lang, cx)).children(locate)
     }
 }
 
