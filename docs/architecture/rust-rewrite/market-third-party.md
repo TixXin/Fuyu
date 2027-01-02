@@ -95,8 +95,8 @@ last_reviewed: 2027-01-02
 | 在哪 | 现在 | 改成 |
 |---|---|---|
 | `docs/plugins/next/publish.md` 开头的引用 | 市场还没开放投稿…… | 市场已开放投稿。Fuyu（正式版）的投稿流程不适用于这里。 |
-| `docs/plugins/next/README.md`「现在能做到哪一步」 | 市场还没开放投稿，签名的命令已经能用，见打包和发布。 | 市场已开放投稿，步骤见[打包和发布](publish.md)。 |
-| `docs/plugins/next/README.en.md` 最后一句 | The market does not take submissions yet. | The market takes submissions: see [packaging and publishing](publish.md). |
+| `docs/plugins/next/README.md`「现在能做到哪一步」 | 市场还没开放投稿，签名的命令已经能用，见打包和发布。 | `市场已开放投稿，步骤见[打包和发布](publish.md)。` |
+| `docs/plugins/next/README.en.md` 最后一句 | The market does not take submissions yet. | `The market takes submissions: see [packaging and publishing](publish.md).` |
 | 官网 `fuyu-desktop` 的 `classic/src/i18n-pages.ts`，Fuyu Next 的「上架」 | 投稿还没开放，先从文件安装 | 官方市场已开放投稿 |
 | 同一个文件，英文的 Publishing | Submissions are not open yet; install from a file | The official market takes submissions |
 | `fuyu-plugins` 的 `plugins/v4/README.md` 第一段 | 投稿还没开放。…… | 删掉中英文「还没开放」那两句 |
