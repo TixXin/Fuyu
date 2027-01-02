@@ -39,7 +39,7 @@ pub struct Popover {
 struct Shown {
     open: bool,
     takes: bool,
-    middle: bool,
+    leaves_with_window: bool,
     picking: Option<Rc<Picking>>,
     target: Bounds<Pixels>,
     inside: FocusHandle,
@@ -128,14 +128,14 @@ impl Shown {
             }
         });
         let activation = cx.observe_window_activation(window, |this, window, cx| {
-            if !this.middle && !window.is_window_active() {
+            if this.leaves_with_window && !window.is_window_active() {
                 this.set(false, window, cx);
             }
         });
         Self {
             open: false,
             takes: false,
-            middle: false,
+            leaves_with_window: false,
             picking: None,
             target: Bounds::default(),
             inside,
@@ -233,7 +233,7 @@ impl RenderOnce for Popover {
                 state.tell = self.on_open;
                 state.held = self.open;
                 state.takes = takes;
-                state.middle = self.middle;
+                state.leaves_with_window = self.own_shortcuts && !self.middle;
                 if let Some(open) = self.open.filter(|open| *open != state.open) {
                     state.turn(open, window, cx);
                     if open && takes && live {
