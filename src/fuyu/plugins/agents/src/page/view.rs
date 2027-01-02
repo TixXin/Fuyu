@@ -357,7 +357,7 @@ fn draw_row(
         about.push(badge(env.t("row.remote")).tone(Tone::Info).into());
     }
     let folder_cap = if width < NARROW_FRAME { FOLDER_SHORT } else { FOLDER_WIDE };
-    if names_folder && !entry.folder.is_empty() && entry.folder != title {
+    if names_folder && !entry.names_folder && !entry.folder.is_empty() && entry.folder != title {
         about.push(text(short(&entry.folder, folder_cap)).dim().size(Size::S).into());
     }
     let model = entry.session.facts.first().filter(|_| is_big && width >= NARROW_FRAME);

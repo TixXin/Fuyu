@@ -390,3 +390,15 @@ fn one_project_needs_no_view_by_project_and_the_compact_view_has_no_cards() {
     world.put(CLAUDE, vec![made("a", "E:/work/app"), made("b", "E:/work/other")]);
     assert!(world.page().contains("按项目"));
 }
+
+#[test]
+fn conversations_called_the_same_are_told_apart_by_their_folder() {
+    let mut world = World::new();
+    let made = |id: &str, folder: &str, title: &str| session("claudeCode", id, Status::Working, NOW).with_folder(folder.into()).with_title(title.into());
+    world.put(CLAUDE, vec![made("a", "E:/work/one", "修登录"), made("b", "E:/work/two", "修登录"), made("c", "E:/work/two", "改图标")]);
+    world.show(true);
+    let page = world.page();
+    assert!(page.contains("one · 修登录") && page.contains("two · 修登录") && !page.contains("two · 改图标"), "{page}");
+    world.put(CLAUDE, vec![made("a", "E:/work/one", "修登录"), made("b", "E:/work/one", "修登录")]);
+    assert!(!world.page().contains("one · 修登录"));
+}

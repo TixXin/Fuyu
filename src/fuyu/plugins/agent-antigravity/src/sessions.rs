@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::list::Table;
 use fuyu_contracts_agents::{Session, Status, jump};
+use fuyu_libs_agents::text::headline;
 use fuyu_system_relay::Ancestor;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -421,7 +422,7 @@ pub fn apply_hook(
         if !p_short.is_empty() {
             session.last_prompt = p_short;
             if extra.annotation_title.is_none() && extra.head_title.is_none() && session.title.is_empty() {
-                session.title = first_line(prompt, TITLE_LIMIT);
+                session.title = headline(prompt, TITLE_LIMIT);
             }
         }
     }

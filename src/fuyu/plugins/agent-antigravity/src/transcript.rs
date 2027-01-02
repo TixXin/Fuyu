@@ -1,3 +1,4 @@
+use fuyu_libs_agents::text::headline;
 use fuyu_plugin::api::Caller;
 use fuyu_system_base::Content;
 use fuyu_system_data::fs::{Kind, Read, Stat, State};
@@ -302,7 +303,7 @@ pub fn parse_transcript_head(text: &str) -> Option<HeadKind> {
             let prompt = record["content"]
                 .as_str()
                 .map(strip_injected)
-                .map(|s| first_line(&s, 60))
+                .map(|s| headline(&s, 60))
                 .filter(|s| !s.is_empty());
             return Some(HeadKind::Prompt(prompt));
         }
