@@ -470,10 +470,8 @@ fn watch_loop<B: WatchBackend>(
     let default_guard = backend.watch_default(sender.clone());
     let watching_default = default_guard.is_some();
     let (mut followed, initial) = follow_device(&backend, &sender);
-    let mut unavailable_reported = initial.is_none();
-    if unavailable_reported {
-        report(Volume::UNAVAILABLE);
-    }
+    let mut unavailable_reported = false;
+    report_reading(initial, &mut unavailable_reported, &mut report);
     let _ = started.send(());
     loop {
         let message = match next_wait(watching_default, followed.as_ref(), pace) {
