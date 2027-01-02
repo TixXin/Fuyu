@@ -72,7 +72,7 @@ impl Bridge {
                     host.answered(Err(Failure::new(Failure::NOT_READY, format!("the page program download failed: {why:?}"))));
                     return Self::refresh_waiting(host, cx);
                 }
-                self.tries_page(host, cx);
+                let _ = self.tries_page(host, cx);
             }
         }
     }

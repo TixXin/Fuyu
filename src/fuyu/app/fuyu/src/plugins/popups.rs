@@ -389,7 +389,7 @@ impl Bridge {
                             self.gets_program(&host, cx);
                         }
                         Some(native::Trouble::Fell { can_retry: true, .. }) => {
-                            self.tries_page(&host, cx);
+                            self.tries_page(&host, cx)?;
                         }
                         _ => {}
                     }

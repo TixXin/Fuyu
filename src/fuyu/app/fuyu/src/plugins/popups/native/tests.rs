@@ -566,6 +566,20 @@ fn open_window_and_send_to_page_distinguish_download_cancel_failure_and_ready(cx
     assert!(second.try_recv().unwrap().unwrap().unwrap_err().is(Failure::NOT_READY));
 
     download.reset();
+    let (send, mut crash_first) = oneshot::channel();
+    cx.update(|cx| {
+        let host = bridge.show_window(ID, request.clone(), true, cx).unwrap();
+        host.answer_when_shown(send);
+    });
+    drive(&runtime, cx);
+    assert!(crash_first.try_recv().unwrap().is_none());
+    download.finish(Ok(()));
+    drive(&runtime, cx);
+    let crashed = fake.next();
+    crashed.exit();
+    wait_until(cx, || matches!(host.trouble.get(), Some(Trouble::Fell { can_retry: true, .. })));
+    assert!(crash_first.try_recv().unwrap().unwrap().unwrap_err().is("failed"));
+
     let (send, mut third) = oneshot::channel();
     cx.update(|cx| {
         let host = bridge.show_window(ID, request, true, cx).unwrap();
@@ -573,8 +587,6 @@ fn open_window_and_send_to_page_distinguish_download_cancel_failure_and_ready(cx
     });
     drive(&runtime, cx);
     assert!(third.try_recv().unwrap().is_none());
-    download.finish(Ok(()));
-    drive(&runtime, cx);
     let spawned = fake.next();
     spawned.say(&json!({ "ready": null }));
     wait_until(cx, || host.info.borrow().visible && host.trouble.get().is_none());
@@ -657,6 +669,13 @@ fn dual_view_native_page_can_fall_back_to_regular_view_when_download_fails(cx: &
     let only_at = At::new(OTHER, Point::Window, "board");
     assert!(bridge.has_regular_view(&dual_at));
     assert!(!bridge.has_regular_view(&only_at));
+    for forbidden in [
+        UpdateWindow { id: "board".into(), click_through: Some(true), ..Default::default() },
+        UpdateWindow { id: "board".into(), hide_from_capture: Some(true), ..Default::default() },
+        UpdateWindow { id: "board".into(), topmost: Some(true), ..Default::default() },
+    ] {
+        assert!(cx.update(|cx| bridge.change_window(ID, forbidden, true, cx)).err().unwrap().is(Failure::UNSUPPORTED));
+    }
 
     cx.update(|cx| {
         bridge.use_regular_view(&dual, cx);
@@ -668,6 +687,22 @@ fn dual_view_native_page_can_fall_back_to_regular_view_when_download_fails(cx: &
     assert!(bridge.popup(&dual_at).is_some());
     let msg = PageMessage::new("board".into(), json!({ "a": 1 }));
     assert!(cx.update(|cx| bridge.tell_page(ID, &msg, cx)).unwrap_err().is(Failure::UNSUPPORTED));
+
+    cx.update(|cx| bridge.set_paged(BTreeSet::from([ID.to_owned(), "@c/unrelated".to_owned()]), cx));
+    drive(&runtime, cx);
+    assert!(dual.trouble.get().is_none() && dual.page.borrow().is_none());
+
+    let pin_top = UpdateWindow { id: "board".into(), topmost: Some(true), ..Default::default() };
+    cx.update(|cx| bridge.change_window(ID, pin_top, true, cx)).unwrap();
+    dual.info.borrow_mut().click_through = true;
+    dual.info.borrow_mut().hide_from_capture = true;
+    assert!(dual.info.borrow().topmost);
+
+    cx.update(|cx| bridge.set_paged(BTreeSet::new(), cx));
+    cx.update(|cx| bridge.set_paged(BTreeSet::from([ID.to_owned()]), cx));
+    drive(&runtime, cx);
+    assert_eq!(dual.trouble.get(), Some(Trouble::NoProgram));
+    assert!(!dual.info.borrow().topmost && !dual.info.borrow().click_through && !dual.info.borrow().hide_from_capture);
 
     assert_eq!(native_only.trouble.get(), Some(Trouble::NoProgram));
     assert!(cx.update(|cx| bridge.tell_page(OTHER, &msg, cx)).unwrap_err().is(Failure::NOT_READY));

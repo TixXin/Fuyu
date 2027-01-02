@@ -422,8 +422,14 @@ impl Bridge {
         if *self.paged.borrow() == paged {
             return;
         }
-        self.paged.replace(paged);
-        let hosts: Vec<_> = self.popups.borrow().values().map(|held| Rc::clone(&held.host)).collect();
+        let previous = self.paged.replace(paged);
+        let hosts: Vec<_> = self.popups.borrow().values()
+            .filter(|held| {
+                let id = held.host.at.plugin.as_ref();
+                previous.contains(id) != self.paged.borrow().contains(id)
+            })
+            .map(|held| Rc::clone(&held.host))
+            .collect();
         for host in hosts {
             self.turn_page(&host, cx);
         }

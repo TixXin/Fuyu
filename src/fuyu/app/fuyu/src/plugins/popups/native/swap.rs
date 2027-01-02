@@ -65,7 +65,7 @@ impl Bridge {
                         return;
                     }
                     if went_back && let Some(bridge) = host.page_callback(cx) {
-                        bridge.tries_page(&host, cx);
+                        let _ = bridge.tries_page(&host, cx);
                     } else {
                         host.answered(Err(Failure::new("failed", "the page did not open")));
                     }
@@ -80,16 +80,23 @@ impl Bridge {
         if !self.paged.borrow().contains(host.at.plugin.as_ref()) {
             return self.draws_itself(host, None, cx);
         }
-        self.tries_page(host, cx);
+        let _ = self.tries_page(host, cx);
     }
 
-    pub(in super::super) fn tries_page(&self, host: &Rc<Inside>, cx: &mut App) {
+    pub(in super::super) fn tries_page(&self, host: &Rc<Inside>, cx: &mut App) -> Result<(), Failure> {
         match self.declared_point(&host.at).and_then(|point| self.page_file(&host.at, &point)) {
             Ok(Some(page)) => self.turns_to_page(host, page, cx),
-            Ok(None) => self.draws_itself(host, None, cx),
+            Ok(None) => {
+                self.draws_itself(host, None, cx);
+                if host.info.borrow().visible {
+                    host.answered(Ok(()));
+                }
+                Ok(())
+            }
             Err(why) => {
                 log::info!("plugins: the window of {} stays as it was drawn: {why}", host.at.plugin);
-                host.answered(Err(why));
+                host.answered(Err(why.clone()));
+                Err(why)
             }
         }
     }
@@ -117,10 +124,22 @@ impl Bridge {
         self.popups.borrow_mut().get_mut(&host.at).map(|held| std::mem::replace(&mut held.native, native))
     }
 
-    fn turns_to_page(&self, host: &Rc<Inside>, page: PageFile, cx: &mut App) {
+    fn turns_to_page(&self, host: &Rc<Inside>, page: PageFile, cx: &mut App) -> Result<(), Failure> {
         let native = Rc::<NativePage>::default();
         let waited = host.trouble.get() == Some(Trouble::NoProgram) && !host.hidden.get();
+        let was_visible = host.info.borrow().visible;
+        let reset = {
+            let mut info = host.info.borrow_mut();
+            let changed = info.topmost || info.click_through || info.hide_from_capture;
+            info.topmost = false;
+            info.click_through = false;
+            info.hide_from_capture = false;
+            changed
+        };
         host.shown(self, false, cx);
+        if reset && !was_visible {
+            host.publish(self);
+        }
         let window = host.window.take();
         if let Some(owner) = &page.owner {
             host.page_owner.replace(Some(owner.clone()));
@@ -132,6 +151,13 @@ impl Bridge {
         }
         if let Some(Native::Popup(popup)) = self.put_native(host, Native::Page(Rc::clone(&native))) {
             if waited && popup.read(cx).is_open() {
+                if reset {
+                    popup.update(cx, |popup, cx| {
+                        popup.topmost(false);
+                        popup.click_through(false, cx);
+                        popup.hide_from_capture(false);
+                    });
+                }
                 native.cover.replace(Some(popup));
                 if let Some(window) = window {
                     cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.refresh())));
@@ -143,8 +169,10 @@ impl Bridge {
             }
         }
         if !host.hidden.get() && let Err(error) = native.open(host, true, cx) {
-            host.reject(self, error, cx);
+            host.reject(self, error.clone(), cx);
+            return Err(error);
         }
+        Ok(())
     }
 
     pub(super) fn draws_itself(&self, host: &Rc<Inside>, trouble: Option<Trouble>, cx: &mut App) {
@@ -213,7 +241,7 @@ impl Inside {
                     if host.trouble.get() == Some(trouble)
                         && let Some(bridge) = host.page_callback(cx)
                     {
-                        bridge.tries_page(&host, cx);
+                        let _ = bridge.tries_page(&host, cx);
                     }
                 });
             }));

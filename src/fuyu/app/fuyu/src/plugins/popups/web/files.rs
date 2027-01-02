@@ -20,7 +20,10 @@ pub fn host(plugin: &str) -> String {
 }
 
 pub fn kind(path: &str) -> &'static str {
-    match path.rsplit_once('.').map(|(_, ending)| ending.to_ascii_lowercase()).as_deref() {
+    let last = path.rsplit('/').next().unwrap_or(path);
+    let decoded = decode_segment(last);
+    let name = decoded.as_deref().unwrap_or(last);
+    match name.rsplit_once('.').map(|(_, ending)| ending.to_ascii_lowercase()).as_deref() {
         Some("html") => "text/html; charset=utf-8",
         Some("js" | "mjs") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
@@ -140,6 +143,8 @@ mod tests {
         std::fs::write(page.join("图/标.svg"), "<svg/>").unwrap();
         assert_eq!(read(&page, "/%E9%A1%B5.html").as_deref(), Some(b"hi".as_slice()));
         assert_eq!(read(&page, "/%E5%9B%BE/%E6%A0%87.svg").as_deref(), Some(b"<svg/>".as_slice()));
+        assert_eq!(kind("/%E9%A1%B5%2Ehtml"), "text/html; charset=utf-8");
+        assert_eq!(kind("/dir.v1/plain"), "application/octet-stream");
     }
 
     #[cfg(unix)]

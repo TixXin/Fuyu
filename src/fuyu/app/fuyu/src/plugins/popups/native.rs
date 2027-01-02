@@ -115,6 +115,7 @@ impl NativePage {
         let misfit = host.page.borrow().as_ref().and_then(|page| page.misfit);
         if let Some(why) = misfit {
             bridge.draws_itself(host, Some(Trouble::Misfit(why)), cx);
+            host.answered(Err(unsupported()));
             return Ok(());
         }
         let program = bridge.places.page_program.borrow().get().cloned().ok_or_else(unsupported)?;

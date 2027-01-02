@@ -68,7 +68,11 @@ impl Inside {
         if request.bounds.is_some() && self.edge.is_some() {
             return Err(fixed());
         }
-        if self.page.borrow().is_some() && (request.click_through.is_some() || request.hide_from_capture.is_some()) {
+        let is_native_page = self.page.borrow().as_ref().is_some_and(|page| page.is_native) || self.trouble.get().is_some();
+        let has_page = is_native_page || self.page.borrow().is_some();
+        if (has_page && (request.click_through.is_some() || request.hide_from_capture.is_some()))
+            || (is_native_page && request.topmost.is_some())
+        {
             return Err(unsupported());
         }
         let next = self.info.borrow().updated(request, by_user)?;
