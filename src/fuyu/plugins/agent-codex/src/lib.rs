@@ -1,10 +1,12 @@
 mod config;
 mod files;
+mod known;
 
-use std::future::Future;
+use std::{future::Future, sync::Arc};
 
-use fuyu_libs_agents::{Desk, Found, Harness, config_file};
+use fuyu_libs_agents::{Desk, Found, Harness, Known, config_file};
 use fuyu_plugin::{Movable, Texts};
+use fuyu_system_data::fs::Fs;
 
 pub use crate::config::HOOKS;
 
@@ -21,6 +23,7 @@ impl Harness for CodexCli {
     const LATE_RESULTS: bool = true;
     const SHOWS_REASON: bool = true;
     const REWRITES_CONFIG: bool = true;
+    const KNOWS: bool = true;
 
     fn name(_agent: &str) -> &'static str {
         "Codex"
@@ -28,6 +31,10 @@ impl Harness for CodexCli {
 
     fn path(configured: &str, from_env: &str, home: &str) -> String {
         config_file(configured, from_env, home, ".codex", "config.toml")
+    }
+
+    fn known(fs: Arc<dyn Fs>, record: String) -> impl Future<Output = Known> + Movable + 'static {
+        known::read(fs, record)
     }
 
     fn check(context: fuyu_libs_agents::HookContext) -> impl Future<Output = Found> + Movable + 'static {

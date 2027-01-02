@@ -661,7 +661,10 @@ impl<H: Harness> Desk<H> {
             session.title = first_line(&known.title, sessions::TITLE);
         }
         if !known.model.is_empty() {
-            session.facts = vec![known.model.clone()];
+            let bare = session.facts.first().and_then(|fact| fact.split_once(" · ")).map(|(model, _)| model);
+            if bare != Some(known.model.as_str()) {
+                session.facts = vec![known.model.clone()];
+            }
             session.context_used = known.context_used;
             session.context_window = known.context_window;
             if known.speed > 0 {
@@ -706,6 +709,8 @@ impl<H: Harness> Desk<H> {
         }
         if matches!(body.hook_event_name.as_str(), "SessionStart" | "UserPromptSubmit" | "Stop") {
             self.find_link(&body.session_id, cx);
+            self.learn(&body.session_id, cx);
+        } else if body.hook_event_name == "PostToolUse" && self.sessions.iter().any(|one| one.id == body.session_id && one.facts.is_empty()) {
             self.learn(&body.session_id, cx);
         }
         if told.arrived_ms != 0 {
