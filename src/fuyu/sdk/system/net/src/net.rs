@@ -1,6 +1,8 @@
 //! `net/v1`: HTTP requests that follow the user's proxy and the system's certificates.
 
 mod download;
+#[cfg(test)]
+mod tests;
 
 pub use download::{Download, MAX_MIRRORS, Progress};
 
@@ -55,6 +57,13 @@ pub struct Request {
     /// Hand a redirect back as it is, its status and `Location` in [`Chunk::Head`], instead of
     /// following it.
     pub no_redirect: bool,
+    /// Only allow requests to public internet addresses. Loopback, private, link-local and other
+    /// non-public addresses are refused with `protected` on the initial URL and every redirect
+    /// hop; every resolved IP is checked and the connection uses only checked addresses. When set,
+    /// user and system proxies are bypassed so local resolution and pinning hold, and a named
+    /// [`ProxyChoice::Url`] is rejected with `bad-params`. Defaults to `false`. Older hosts ignore
+    /// this field, so plugins that rely on it should set `min_fuyu`.
+    pub public_only: bool,
 }
 
 impl Request {
@@ -75,6 +84,7 @@ fuyu_api::setters!(Request {
     with_secret_headers => secret_headers: Vec<SecretHeader>,
     with_proxy => proxy: ProxyChoice,
     with_no_redirect => no_redirect: bool,
+    with_public_only => public_only: bool,
 });
 
 /// Which proxy a request goes through, on every redirect it follows. This machine
