@@ -207,3 +207,69 @@ async fn cancelling_an_open_frees_its_slot() {
     let id = opened.unwrap().id;
     ipc.close(caller("a"), Close::new(id)).await.unwrap();
 }
+
+#[cfg(windows)]
+#[tokio::test]
+async fn same_user_rejects_system_service_pipes_unless_opted_out() {
+    let ipc = service(silent(), None);
+    let system_pipe = [r"\\.\pipe\wkssvc", r"\\.\pipe\ntsvcs", r"\\.\pipe\lsarpc"]
+        .into_iter()
+        .find(|path| tokio::net::windows::named_pipe::ClientOptions::new().open(path).is_ok())
+        .expect("expected at least one standard Windows service pipe");
+    assert!(ipc.open(caller("a"), Open::new(system_pipe, 2_000)).await.unwrap_err().is("protected"));
+    let opened = ipc
+        .open(caller("a"), Open::new(system_pipe, 2_000).with_same_user(false))
+        .await
+        .unwrap();
+    ipc.close(caller("a"), Close::new(opened.id)).await.unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn same_user_rejects_foreign_uid_and_non_socket_files() {
+    struct TempFile(String);
+    impl Drop for TempFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    let ipc = service(silent(), None);
+    let server = LocalServer::start();
+    let other_uid = unsafe { libc::geteuid() }.wrapping_add(1);
+    let err = super::mac::connect_for_uid(&Address::UnixSocket(server.address.clone()), Some(other_uid))
+        .await
+        .unwrap_err();
+    assert!(err.is("protected"));
+
+    let link_seq = NEXT_PIPE.fetch_add(1, Ordering::Relaxed);
+    let link = TempFile(format!("/tmp/fuyu-ipc-link-{}-{link_seq}.sock", std::process::id()));
+    std::os::unix::fs::symlink(&server.address, &link.0).unwrap();
+    let (via_link, _peer) = tokio::join!(ipc.open(caller("a"), Open::new(&link.0, 2_000)), server.accept());
+    ipc.close(caller("a"), Close::new(via_link.unwrap().id)).await.unwrap();
+
+    let seq = NEXT_PIPE.fetch_add(1, Ordering::Relaxed);
+    let plain = TempFile(format!("/tmp/fuyu-ipc-plain-{}-{seq}", std::process::id()));
+    std::fs::write(&plain.0, b"not a socket").unwrap();
+    assert!(ipc.open(caller("a"), Open::new(&plain.0, 1_000)).await.unwrap_err().is(Failure::BAD_PARAMS));
+    assert!(
+        ipc.open(caller("a"), Open::new(&plain.0, 1_000).with_same_user(false))
+            .await
+            .unwrap_err()
+            .is(Failure::BAD_PARAMS)
+    );
+
+    if unsafe { libc::geteuid() } != 0 && std::path::Path::new("/var/run/mDNSResponder").exists() {
+        assert!(
+            ipc.open(caller("a"), Open::new("/var/run/mDNSResponder", 2_000))
+                .await
+                .unwrap_err()
+                .is("protected")
+        );
+        let opened = ipc
+            .open(caller("a"), Open::new("/var/run/mDNSResponder", 2_000).with_same_user(false))
+            .await
+            .unwrap();
+        ipc.close(caller("a"), Close::new(opened.id)).await.unwrap();
+    }
+}

@@ -124,7 +124,15 @@ fn fake_ipc_covers_same_user_blobs_unsupported_and_release() {
     assert_eq!(now(ipc.open(me(), Open::new("/tmp/no.sock", 100))).unwrap_err(), "unsupported");
     assert_eq!(now(ipc.open(me(), Open::new("/tmp/other.sock", 100))).unwrap_err(), "protected");
     let other_id = now(ipc.open(me(), Open::new("/tmp/other.sock", 100).with_same_user(false))).unwrap().id;
-    let kept = now(ipc.read_blob(me(), ReadBlob::new(other_id, 64, 100))).unwrap();
+    let exact = now(ipc.read_blob(me(), ReadBlob::new(other_id, 2, 100))).unwrap();
+    assert!(!exact.end && exact.size == 2);
+    assert_eq!(now(blobs.read(me(), BlobRead::new(exact.blob))).unwrap().0, b"hi");
+    let eof_blob = now(ipc.read_blob(me(), ReadBlob::new(other_id, 64, 100))).unwrap();
+    assert!(eof_blob.end && eof_blob.size == 0);
+    assert_eq!(now(ipc.read(me(), Read::new(other_id, 4, 100))).unwrap_err(), "gone");
+
+    let other_id2 = now(ipc.open(me(), Open::new("/tmp/other.sock", 100).with_same_user(false))).unwrap().id;
+    let kept = now(ipc.read_blob(me(), ReadBlob::new(other_id2, 64, 100))).unwrap();
     assert!(kept.end && kept.size == 2);
     assert_eq!(now(blobs.read(me(), BlobRead::new(kept.blob))).unwrap().0, b"hi");
 

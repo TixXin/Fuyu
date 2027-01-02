@@ -195,6 +195,7 @@ impl Ipc for FakeIpc {
             if !(1..=MAX_BLOB).contains(&total) {
                 return Err(Error::invalid("IPC blob write length is out of range").into());
             }
+            self.lock().owned(&caller, request.id)?;
             let mut collected = Vec::with_capacity(total as usize);
             let mut pos = request.offset;
             let mut left = total;
@@ -249,7 +250,7 @@ impl Ipc for FakeIpc {
                 }
                 let take = line.incoming.len().min(wanted);
                 let data: Vec<u8> = line.incoming.drain(..take).collect();
-                let end = line.end && line.incoming.is_empty();
+                let end = take < wanted && line.end;
                 if end {
                     state.connections.remove(&request.id);
                 }
