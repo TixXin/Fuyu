@@ -172,7 +172,7 @@ impl Blobs {
     fn build(folder: PathBuf, places: Places, limits: Limits) -> Self {
         clear_leftovers(&folder);
         let inner = Inner {
-            calls: Calls::new(8),
+            calls: Calls::new(8).with_per_owner(4),
             folder,
             places,
             limits,
@@ -221,15 +221,23 @@ impl Blobs {
 
     pub fn read(&self, owner: &str, id: u64, offset: u64, length: Option<u64>) -> Result<Vec<u8>> {
         let data = self.visible(owner, id)?;
-        let offset = offset.min(data.size());
-        let rest = data.size() - offset;
-        let length = length.map_or(rest, |wanted| wanted.min(rest));
-        if length > MAX_READ {
-            return Err(Error::invalid(format!(
-                "one read gives at most {MAX_READ} bytes"
-            )));
-        }
+        let (offset, length) = slice_range(data.size(), offset, length)?;
         data.range(offset, length)
+    }
+
+    pub(crate) fn read_memory(
+        &self,
+        owner: &str,
+        id: u64,
+        offset: u64,
+        length: Option<u64>,
+    ) -> Result<Option<Vec<u8>>> {
+        let data = self.visible(owner, id)?;
+        let (offset, length) = slice_range(data.size(), offset, length)?;
+        match data {
+            Data::Memory(_) => data.range(offset, length).map(Some),
+            Data::Spilled(_) => Ok(None),
+        }
     }
 
     pub fn bytes(&self, owner: &str, id: u64) -> Result<Arc<Vec<u8>>> {
@@ -345,6 +353,18 @@ impl Blobs {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn slice_range(size: u64, offset: u64, length: Option<u64>) -> Result<(u64, u64)> {
+    let offset = offset.min(size);
+    let rest = size - offset;
+    let length = length.map_or(rest, |wanted| wanted.min(rest));
+    if length > MAX_READ {
+        return Err(Error::invalid(format!(
+            "one read gives at most {MAX_READ} bytes"
+        )));
+    }
+    Ok((offset, length))
 }
 
 fn missing(id: u64) -> Error {

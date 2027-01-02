@@ -16,12 +16,22 @@ type Answer<'a, T> = BoxFuture<'a, Result<T, Failure>>;
 
 impl Contract for BlobService {
     fn read(&self, caller: Caller, request: Read) -> Answer<'_, Bytes> {
-        let (blobs, who) = (self.0.clone(), owner(&caller).to_owned());
-        self.0.inner.calls.run(owner(&caller), BUDGET, move |_| {
-            blobs
-                .read(&who, request.id, request.offset, request.length)
-                .map(Bytes)
-        })
+        let who = owner(&caller);
+        match self
+            .0
+            .read_memory(who, request.id, request.offset, request.length)
+        {
+            Ok(Some(bytes)) => reply(Ok(Bytes(bytes))),
+            Err(error) => reply(Err(error)),
+            Ok(None) => {
+                let (blobs, who) = (self.0.clone(), who.to_owned());
+                self.0.inner.calls.run(owner(&caller), BUDGET, move |_| {
+                    blobs
+                        .read(&who, request.id, request.offset, request.length)
+                        .map(Bytes)
+                })
+            }
+        }
     }
 
     fn size(&self, caller: Caller, request: Id) -> Answer<'_, u64> {

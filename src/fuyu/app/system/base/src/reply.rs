@@ -97,6 +97,7 @@ impl Call {
 
 pub struct Calls {
     limit: usize,
+    per_owner: usize,
     active: Mutex<Vec<(String, Weak<AtomicBool>)>>,
 }
 
@@ -104,8 +105,14 @@ impl Calls {
     pub fn new(limit: usize) -> Self {
         Self {
             limit,
+            per_owner: limit,
             active: Mutex::default(),
         }
+    }
+
+    pub fn with_per_owner(mut self, per_owner: usize) -> Self {
+        self.per_owner = per_owner.clamp(1, self.limit.max(1));
+        self
     }
 
     pub fn release(&self, owner: &str) {
@@ -131,7 +138,9 @@ impl Calls {
         {
             let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
             active.retain(|(_, call)| call.strong_count() != 0);
-            if active.len() >= self.limit {
+            if active.len() >= self.limit
+                || active.iter().filter(|(who, _)| who == owner).count() >= self.per_owner
+            {
                 return reply(Err(Error::busy("too many calls are still running")));
             }
             active.push((owner.to_owned(), weak.clone()));
@@ -259,5 +268,36 @@ mod tests {
             crashed.err().map(|failure| failure.code),
             Some("failed".into())
         );
+    }
+
+    #[test]
+    fn one_plugin_cannot_take_every_slot_when_per_owner_is_bounded() {
+        let calls = Calls::new(4).with_per_owner(2);
+        let budget = Duration::from_secs(10);
+        let (started_tx, started_rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let release_rx = Arc::new(Mutex::new(release_rx));
+        let mut held = Vec::new();
+        for _ in 0..2 {
+            let started = started_tx.clone();
+            let release = Arc::clone(&release_rx);
+            held.push(calls.run("a", budget, move |_| {
+                started.send(()).unwrap();
+                let _ = release.lock().unwrap().recv();
+                Ok(())
+            }));
+        }
+        for _ in 0..2 {
+            started_rx.recv_timeout(budget).unwrap();
+        }
+        let own_full = oneshot::wait(calls.run("a", budget, |_| Ok(()))).unwrap_err();
+        assert_eq!(own_full.code, "busy");
+        assert_eq!(oneshot::wait(calls.run("b", budget, |_| Ok(9))).ok(), Some(9));
+        for _ in 0..2 {
+            let _ = release_tx.send(());
+        }
+        for job in held {
+            oneshot::wait(job).unwrap();
+        }
     }
 }
