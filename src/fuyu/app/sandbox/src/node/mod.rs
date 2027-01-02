@@ -271,6 +271,32 @@ impl Manager {
         Ok(instance)
     }
 
+    fn select_group(registry: &mut Registry, plugin: &Arc<str>) -> Result<Group, Refusal> {
+        registry.isolated.retain(|_, at| at.elapsed() < PROBATION);
+        registry.losses.retain(|_, times| {
+            times.retain(|at| at.elapsed() < PROBATION);
+            !times.is_empty()
+        });
+        let shared_unstable = registry
+            .losses
+            .get(&None)
+            .is_some_and(|times| times.len() >= RESTART_LIMIT);
+        let group = (shared_unstable || registry.isolated.contains_key(plugin))
+            .then(|| Arc::clone(plugin));
+        if group.is_some()
+            && registry
+                .losses
+                .get(&group)
+                .is_some_and(|times| times.len() >= RESTART_LIMIT)
+        {
+            return Err(Refusal::Suspended(
+                "Node 多次退出，已暂停。请稍后重新启用 / Node stopped repeatedly. Enable again later."
+                    .into(),
+            ));
+        }
+        Ok(group)
+    }
+
     fn reserve<'a>(
         self: &Arc<Self>,
         registry: &'a mut Registry,
@@ -281,17 +307,7 @@ impl Manager {
         if registry.closed {
             return Err(Refusal::Failed("Fuyu is closing".into()));
         }
-        registry.isolated.retain(|_, at| at.elapsed() < PROBATION);
-        let group = registry.isolated.contains_key(plugin).then(|| Arc::clone(plugin));
-        registry.losses.retain(|_, times| {
-            times.retain(|at| at.elapsed() < PROBATION);
-            !times.is_empty()
-        });
-        if registry.losses.get(&group).is_some_and(|times| times.len() >= RESTART_LIMIT) {
-            return Err(Refusal::Suspended(
-                "Node 多次退出，已暂停。请稍后重新启用 / Node stopped repeatedly. Enable again later.".into(),
-            ));
-        }
+        let group = Self::select_group(registry, plugin)?;
         let entry = registry.hosts.entry(group.clone());
         match entry {
             std::collections::hash_map::Entry::Occupied(slot) => {
@@ -349,4 +365,33 @@ impl Manager {
 
 fn failed(error: impl std::fmt::Display) -> Refusal {
     Refusal::Failed(format!("Node 启动失败 / Node startup failed: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_host_losses_isolate_fresh_plugins_instead_of_suspending_them() {
+        let manager = Manager::new(Arc::new(|_| {}));
+        let fresh: Arc<str> = "@t/fresh".into();
+        let bad: Arc<str> = "@t/bad".into();
+        for _ in 0..RESTART_LIMIT {
+            manager.lost(&None, Vec::new(), std::iter::empty());
+        }
+        {
+            let mut registry = lock(&manager.registry);
+            let group = Manager::select_group(&mut registry, &fresh);
+            assert!(matches!(group, Ok(Some(id)) if id == fresh));
+        }
+        let isolated = Some(Arc::clone(&bad));
+        for _ in 0..RESTART_LIMIT {
+            manager.lost(&isolated, Vec::new(), std::iter::empty());
+        }
+        let mut registry = lock(&manager.registry);
+        assert!(matches!(
+            Manager::select_group(&mut registry, &bad),
+            Err(Refusal::Suspended(_))
+        ));
+    }
 }

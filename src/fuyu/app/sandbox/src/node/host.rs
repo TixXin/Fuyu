@@ -351,7 +351,7 @@ impl Session {
             let Ok(memory) = serde_json::from_slice::<Memory>(&frame.bytes) else {
                 return Some(Exit::Lost("bad Node heartbeat"));
             };
-            return self.memory(memory);
+            return self.memory(process, memory);
         }
         if frame.op == ENDED {
             return self.ended(copy);
@@ -399,7 +399,12 @@ impl Session {
         None
     }
 
-    fn memory(&mut self, memory: Memory) -> Option<Exit> {
+    fn memory(&mut self, process: &Process, memory: Memory) -> Option<Exit> {
+        let heaviest = heaviest_worker(&memory.heaps, |id| {
+            self.seats
+                .get(&id)
+                .is_some_and(|seat| seat.stopping.is_none() && !seat.stopped.load(Ordering::Acquire))
+        });
         if let Some(usage) = lock(&self.host.usage).as_mut() {
             usage.rss_bytes = memory.rss;
             usage.heaps = memory.heaps.into_iter().filter_map(|(id, bytes)| {
@@ -421,8 +426,26 @@ impl Session {
             self.high = Duration::ZERO;
         }
         self.silent = Duration::ZERO;
-        (self.high >= Duration::from_secs(5)).then_some(Exit::Lost("Node RSS limit exceeded"))
+        if self.high >= Duration::from_secs(5) {
+            if let Some(copy) = heaviest
+                && let Some(seat) = self.seats.get_mut(&copy)
+            {
+                seat.fail(copy, process, Fault::Memory, "Node RSS limit exceeded");
+                self.high = Duration::ZERO;
+                return None;
+            }
+            return Some(Exit::Lost("Node RSS limit exceeded"));
+        }
+        None
     }
+}
+
+fn heaviest_worker(heaps: &HashMap<u32, u64>, active: impl Fn(u32) -> bool) -> Option<u32> {
+    heaps
+        .iter()
+        .filter(|(id, bytes)| **bytes > 0 && active(**id))
+        .max_by_key(|(_, bytes)| *bytes)
+        .map(|(id, _)| *id)
 }
 
 #[cfg(test)]
@@ -433,5 +456,14 @@ mod tests {
     fn a_late_supervisor_does_not_charge_sleep_to_the_host_or_worker() {
         assert_eq!(progress(CHECK), CHECK);
         assert_eq!(progress(Duration::from_secs(60)), Duration::ZERO);
+    }
+
+    #[test]
+    fn rss_limit_picks_the_heaviest_active_worker_before_killing_the_host() {
+        let heaps = HashMap::from([(1, 10 << 20), (2, 400 << 20), (3, 50 << 20)]);
+        assert_eq!(heaviest_worker(&heaps, |_| true), Some(2));
+        assert_eq!(heaviest_worker(&heaps, |id| id != 2), Some(3));
+        assert_eq!(heaviest_worker(&heaps, |_| false), None);
+        assert_eq!(heaviest_worker(&HashMap::from([(1, 0)]), |_| true), None);
     }
 }

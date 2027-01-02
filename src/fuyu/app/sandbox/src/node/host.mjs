@@ -156,7 +156,8 @@ async function plugin() {
   }
   port.on("message", message => {
     if (message === PING) {
-      port.postMessage({ op: PONG, heap: process.memoryUsage().heapUsed })
+      const used = process.memoryUsage()
+      port.postMessage({ op: PONG, heap: used.heapUsed + (used.external || 0) })
     } else if (message.credit) {
       credit += message.credit
       drain()
