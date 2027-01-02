@@ -23,11 +23,12 @@ pub fn desktop_with(kernel: &Kernel, covering: Option<Covering>) -> Result<(), S
 }
 
 pub fn go_to_window(id: u64) {
-    drop(windows::Desk::focus(&windows::System, id));
+    let desk = Arc::<windows::System>::default();
+    drop(windows::Desk::focus(&*desk, id));
 }
 
 fn other_windows(kernel: &Kernel, covering: Option<Covering>) -> Result<(), String> {
-    let desk = Arc::new(windows::System);
+    let desk = Arc::<windows::System>::default();
     let windows = Arc::new(Windows::new(desk, covering, Poller::default()));
     kernel.system(
         "windows",
