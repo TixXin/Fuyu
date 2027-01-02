@@ -31,16 +31,11 @@ impl Monitors for System {
     }
 
     fn open_reader(&self) -> Reader {
-        let panel = Panel::open();
-        let mut settable = None;
+        let mut panel = Panel::open();
         Box::new(move || {
-            let reading = match settable {
-                Some(settable) => panel.percent().map(|percent| (percent, settable)),
-                None => panel.read(),
-            };
-            let (percent, can_set) = reading
+            let (percent, can_set) = panel
+                .read()
                 .ok_or_else(|| Error::unsupported("no display offers its brightness to be read"))?;
-            settable = Some(can_set);
             Ok(Brightness::new(percent as f32 / 100.0, can_set))
         })
     }

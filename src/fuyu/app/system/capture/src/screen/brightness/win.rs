@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use windows::{
     Win32::{
         Devices::Display::{
@@ -29,6 +31,7 @@ use super::{
 const AUTHN_WINNT: u32 = 10;
 const AUTHZ_NONE: u32 = 0;
 const READ_TIMEOUT_MS: i32 = 1000;
+const EXTERNAL_POLL: Duration = Duration::from_secs(5);
 
 struct Apartment(bool);
 
@@ -188,35 +191,92 @@ fn range(monitor: HANDLE) -> Option<(u32, u32, u32)> {
     (ok && high > low).then_some((low, current, high))
 }
 
+fn set_first_external<H: Copy>(
+    handles: impl IntoIterator<Item = H>,
+    mut read_range: impl FnMut(H) -> Option<(u32, u32, u32)>,
+    mut apply: impl FnMut(H, u32) -> bool,
+    percent: u32,
+) -> bool {
+    for monitor in handles {
+        if let Some((low, _, high)) = read_range(monitor) {
+            let value = value_in_range(low, percent, high);
+            return apply(monitor, value);
+        }
+    }
+    false
+}
+
+struct ExternalCache {
+    reading: Option<(Instant, u32)>,
+    interval: Duration,
+}
+
+impl ExternalCache {
+    fn new(interval: Duration) -> Self {
+        Self {
+            reading: None,
+            interval,
+        }
+    }
+
+    fn clear(&mut self) {
+        self.reading = None;
+    }
+
+    fn read(&mut self, now: Instant, fetch: impl FnOnce() -> Option<u32>) -> Option<u32> {
+        if let Some((at, percent)) = self.reading
+            && now.saturating_duration_since(at) < self.interval
+        {
+            return Some(percent);
+        }
+        let percent = fetch();
+        self.reading = percent.map(|value| (now, value));
+        percent
+    }
+}
+
 pub struct Panel {
     internal: Option<Internal>,
+    external: Option<External>,
+    cached_external: ExternalCache,
+}
+
+fn read_external_now(slot: &mut Option<External>) -> Option<u32> {
+    let external = slot.get_or_insert_with(External::open);
+    if let Some((low, current, high)) = external.handles().find_map(range) {
+        return Some(percent_of_range(low, current, high));
+    }
+    *slot = None;
+    let fresh = External::open();
+    let found = fresh.handles().find_map(range);
+    if found.is_some() {
+        *slot = Some(fresh);
+    }
+    found.map(|(low, current, high)| percent_of_range(low, current, high))
 }
 
 impl Panel {
     pub fn open() -> Self {
         Self {
             internal: Internal::open().ok(),
+            external: None,
+            cached_external: ExternalCache::new(EXTERNAL_POLL),
         }
     }
 
-    pub fn read(&self) -> Option<(u32, bool)> {
+    pub fn read(&mut self) -> Option<(u32, bool)> {
         if let Some(internal) = &self.internal
             && let Some(percent) = internal.percent()
         {
+            self.external = None;
+            self.cached_external.clear();
             return Some((percent, internal.methods_path().is_some()));
         }
-        let external = External::open();
-        let found = external.handles().find_map(range);
-        found.map(|(low, current, high)| (percent_of_range(low, current, high), true))
-    }
-
-    pub fn percent(&self) -> Option<u32> {
-        if let Some(percent) = self.internal.as_ref().and_then(Internal::percent) {
-            return Some(percent);
-        }
-        let external = External::open();
-        let found = external.handles().find_map(range);
-        found.map(|(low, current, high)| percent_of_range(low, current, high))
+        let external = &mut self.external;
+        let percent = self
+            .cached_external
+            .read(Instant::now(), || read_external_now(external));
+        percent.map(|value| (value, true))
     }
 
     pub fn set_percent(&self, percent: u32) -> std::result::Result<(), String> {
@@ -228,15 +288,61 @@ impl Panel {
                 .map_err(|error| error.to_string());
         }
         let external = External::open();
-        let mut changed = false;
-        for monitor in external.handles() {
-            if let Some((low, _, high)) = range(monitor) {
-                let value = value_in_range(low, percent, high);
-                changed |= unsafe { SetMonitorBrightness(monitor, value) } != 0;
-            }
-        }
+        let changed = set_first_external(
+            external.handles(),
+            range,
+            |monitor, value| unsafe { SetMonitorBrightness(monitor, value) } != 0,
+            percent,
+        );
         changed
             .then_some(())
             .ok_or_else(|| "No display accepts a brightness change.".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn set_first_external_changes_only_the_first_adjustable_monitor() {
+        let mut applied = Vec::new();
+        let ok = set_first_external(
+            [10u32, 20, 30],
+            |id| (id != 10).then_some((0, 50, 100)),
+            |id, value| {
+                applied.push((id, value));
+                true
+            },
+            75,
+        );
+        assert!(ok);
+        assert_eq!(applied, [(20, 75)]);
+    }
+
+    #[test]
+    fn external_cache_reuses_reading_until_interval_elapses() {
+        let mut cache = ExternalCache::new(Duration::from_secs(5));
+        let start = Instant::now();
+        let mut calls = 0;
+        let first = cache.read(start, || {
+            calls += 1;
+            Some(40)
+        });
+        let cached = cache.read(start + Duration::from_secs(4), || {
+            calls += 1;
+            Some(80)
+        });
+        let refreshed = cache.read(start + Duration::from_secs(5), || {
+            calls += 1;
+            Some(80)
+        });
+        assert_eq!((first, cached, refreshed, calls), (Some(40), Some(40), Some(80), 2));
+        cache.clear();
+        let after_clear = cache.read(start + Duration::from_secs(6), || {
+            calls += 1;
+            Some(90)
+        });
+        assert_eq!((after_clear, calls), (Some(90), 3));
     }
 }
