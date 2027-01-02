@@ -105,3 +105,16 @@ fn the_overflow_menu_stays_inside_a_short_panel() {
     assert_eq!(menu_max_height(80.0, 40.0), 44.0);
     assert_eq!(menu_max_height(0.0, 40.0), 240.0);
 }
+
+#[test]
+fn shorter_icon_widths_never_panic_when_tabs_overflow() {
+    let uneven = HeaderTabs {
+        with_text: &[52.0, 52.0, 52.0, 52.0],
+        icons: &[34.0, 34.0],
+        row_min: 0.0,
+        beside_title: 0,
+        ..tabs(80.0)
+    };
+    let fitted = uneven.fit();
+    assert!(fitted.icons_only && fitted.visible <= 2);
+}
