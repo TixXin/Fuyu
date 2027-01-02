@@ -10,11 +10,15 @@ use std::{
 
 use wasmi::{Caller, Error, Linker, errors::LinkerError};
 
+#[cfg(windows)]
+use super::places::resolve;
+#[cfg(not(windows))]
+use super::places::resolve_own;
 use super::{
     fence::{Fence, Wish},
     machine::State,
     os,
-    places::{ACCES, below, resolve},
+    places::{ACCES, below},
     wasi::{BADF, Handle, INVAL, Keep, MODULE, OK, View, Wasi, during, with},
 };
 
@@ -65,7 +69,16 @@ pub fn at_offset<T>(
 
 fn place(wasi: &mut Wasi, dir: u32, path: &str, wish: Wish) -> Result<PathBuf, u32> {
     let place = match wasi.handles.get(&dir) {
-        Some(Handle::Root) => resolve(wasi.fence.data(), path)?,
+        Some(Handle::Root) => {
+            #[cfg(windows)]
+            {
+                resolve(wasi.fence.data(), path)?
+            }
+            #[cfg(not(windows))]
+            {
+                resolve_own(wasi.fence.data(), wasi.fence.given(), path)?
+            }
+        }
         Some(Handle::Dir(folder)) => {
             below(&folder.path, path, wasi.fence.is_own(&folder.path))?
         },

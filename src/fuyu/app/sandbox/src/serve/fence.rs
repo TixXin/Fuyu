@@ -56,6 +56,11 @@ impl Fence {
         &self.data
     }
 
+    #[cfg(not(windows))]
+    pub fn given(&self) -> &Path {
+        &self.given
+    }
+
     pub fn is_own(&self, real: &Path) -> bool {
         real.starts_with(&self.data)
     }
