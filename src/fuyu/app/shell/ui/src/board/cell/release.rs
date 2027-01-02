@@ -35,7 +35,7 @@ impl Press {
     fn current(&self, board: &Board, cx: &App) -> bool {
         matches!(&board.mode, Mode::Island { bound, menu, .. }
             if *bound == self.window && menu.entity_id() == self.menu && !menu.read(cx).is_open())
-            && board.room == self.room
+            && board.board_room() == self.room
             && board.down == self.down
             && board.spots.get(self.target.id()) == Some(&self.spot)
             && self.target.current(board)
@@ -81,7 +81,7 @@ impl Buttons {
                 target: target.clone(),
                 window: window.window_handle(),
                 menu: view.menu()?.entity_id(),
-                room: view.room,
+                room: view.board_room(),
                 down: view.down,
                 spot: *view.spots.get(target.id())?,
                 _watch: [

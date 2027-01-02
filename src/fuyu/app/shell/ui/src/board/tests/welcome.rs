@@ -71,3 +71,50 @@ fn offline_progress_stays_visible_after_the_first_widget_arrives(cx: &mut TestAp
     assert!(!bench.shows("Retry"));
     assert_eq!(bench.order(), "a");
 }
+
+#[gpui::test]
+fn above_board_card_fits_multi_page_dots_and_keeps_long_press_aligned(cx: &mut TestAppContext) {
+    let items = &[("a", "l"), ("b", "l"), ("c", "l"), ("d", "l")];
+    let mut bench = bench(cx, items);
+    bench.ask(|board, cx| {
+        board.set_room(gpui::size(760.0, 280.0), cx);
+        board.on_welcome(|_| {});
+        board.inventory(Inventory::Active, false, cx);
+        board.welcome(Welcome::Changes(vec!["Faster board".to_owned()]), cx);
+    });
+    assert!(bench.shows("What’s new"));
+    let scale = bench.cx.update(|window, _| f64::from(window.scale_factor()));
+    let dots_bottom = bench
+        .nodes()
+        .into_iter()
+        .find(|node| node.label() == Some("Page 2 of 2"))
+        .and_then(|node| node.bounds())
+        .map(|bounds| bounds.y1 / scale)
+        .unwrap();
+    assert!(dots_bottom <= 280.5, "dots clipped below room: {dots_bottom}");
+    assert!(bench.ask(|board, _| board.above > 0.0 && board.deepest() > 0.0));
+    let before_origin = bench.ask(|board, _| f64::from(f32::from(board.origin.y)));
+    let wheel_on_board = |bench: &mut super::Bench, down: f32| {
+        bench.cx.simulate_event(gpui::ScrollEvent {
+            position: gpui::point(gpui::px(300.0), gpui::px((before_origin + 40.0) as f32)),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.0), gpui::px(-down))),
+            ..gpui::ScrollEvent::default()
+        });
+        bench.wait(1000);
+    };
+    wheel_on_board(&mut bench, 60.0);
+    assert!(bench.ask(|board, _| board.down > 0.0 && board.page() == 0));
+    wheel_on_board(&mut bench, 400.0);
+    wheel_on_board(&mut bench, 120.0);
+    assert_eq!(bench.page(), 1);
+    bench.ask(|board, cx| board.turn_to(0, cx));
+    let press_at = gpui::point(gpui::px(120.0), gpui::px((before_origin + 40.0) as f32));
+    bench.down(press_at);
+    bench.wait(510);
+    let (after_origin, float_top) = bench.ask(|board, _| {
+        let float = board.float().unwrap();
+        (f64::from(f32::from(board.origin.y)), float.top)
+    });
+    assert!(after_origin < before_origin - 40.0);
+    assert!((after_origin + float_top - before_origin).abs() < 2.0);
+}

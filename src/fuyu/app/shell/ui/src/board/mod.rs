@@ -83,6 +83,7 @@ pub struct Board {
     menu_sources: menu_source::Sources,
     is_ready: bool,
     room: Room,
+    above: f64,
     is_shown: bool,
     is_editing: bool,
     is_glance: bool,
@@ -146,6 +147,7 @@ impl Board {
             menu_sources: menu_source::Sources::default(),
             is_ready: false,
             room: Room::default(),
+            above: 0.0,
             is_shown: matches!(mode, Mode::Island { .. }),
             is_editing: false,
             is_glance: false,
@@ -472,8 +474,29 @@ impl Board {
         if self.is_glance { Word::Glance } else { Word::Board }
     }
 
+    pub(super) fn board_room(&self) -> Room {
+        if self.above > 0.0 {
+            self.room.less(self.above)
+        } else {
+            self.room
+        }
+    }
+
+    pub(super) fn set_origin(&mut self, origin: Point<Pixels>) {
+        if self.origin == origin {
+            return;
+        }
+        let dx = f64::from(f32::from(origin.x - self.origin.x));
+        let dy = f64::from(f32::from(origin.y - self.origin.y));
+        self.origin = origin;
+        if let Some(carry) = &mut self.hand.carry {
+            carry.shift(-dx, -dy);
+        }
+    }
+
     fn whole_grid(&self) -> Grid {
-        let room = if self.is_glance && self.is_editing { self.room.less(TOOLS) } else { self.room };
+        let base = self.board_room();
+        let room = if self.is_glance && self.is_editing { base.less(TOOLS) } else { base };
         Grid::of(room, &self.layout)
     }
 
@@ -491,7 +514,7 @@ impl Board {
 
     fn grid(&self) -> Grid {
         let whole = self.whole_grid();
-        let squeezed = whole.within(self.room.less(self.below()));
+        let squeezed = whole.within(self.board_room().less(self.below()));
         if squeezed.scale < SMALLEST {
             whole
         } else {
@@ -500,7 +523,7 @@ impl Board {
     }
 
     fn view_height(&self) -> f64 {
-        (self.room.height - self.below()).max(0.0)
+        (self.board_room().height - self.below()).max(0.0)
     }
 
     fn deepest(&self) -> f64 {

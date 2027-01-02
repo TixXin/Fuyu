@@ -167,7 +167,7 @@ impl Board {
             viewport: window.fully_visible_bounds(),
             scale: window.scale_factor(),
             font_scale: theme.font_scale,
-            room: self.room,
+            room: self.board_room(),
             page: self.page,
             turn: self.turned,
             down: self.down,
@@ -228,7 +228,7 @@ impl Board {
         if watch.viewport != window.fully_visible_bounds()
             || watch.scale != window.scale_factor()
             || watch.font_scale != Theme::of(cx).font_scale
-            || watch.room != self.room
+            || watch.room != self.board_room()
             || area.page.origin != self.origin
             || watch.page != self.page
             || watch.turn != self.turned

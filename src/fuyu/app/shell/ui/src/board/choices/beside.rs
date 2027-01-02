@@ -17,7 +17,7 @@ impl Board {
         window: &Window,
     ) -> Rect {
         let width = px(self.room.width as f32);
-        let room = Bounds::new(self.origin, size(width, px(self.room.height as f32)))
+        let room = Bounds::new(self.origin, size(width, px(self.board_room().height as f32)))
             .intersect(&window.fully_visible_bounds());
         let view = Bounds::new(self.origin, size(width, px(self.view_height() as f32)))
             .intersect(&room);

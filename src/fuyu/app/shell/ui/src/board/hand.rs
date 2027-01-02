@@ -37,6 +37,17 @@ pub(super) struct Carry {
     turning: Option<Task<()>>,
 }
 
+impl Carry {
+    pub(super) fn shift(&mut self, dx: f64, dy: f64) {
+        self.pointer.0 += dx;
+        self.pointer.1 += dy;
+        if let Some((_, at)) = &mut self.from {
+            at.0 += dx;
+            at.1 += dy;
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Hand {
     press: Option<Press>,

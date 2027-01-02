@@ -141,7 +141,7 @@ impl Board {
         let measured = board.clone();
         canvas(
             move |bounds: Bounds<gpui::Pixels>, _, cx| {
-                drop(measured.update(cx, |board, _| board.origin = bounds.origin));
+                drop(measured.update(cx, |board, _| board.set_origin(bounds.origin)));
             },
             move |_, (), window, _| {
                 let pressing = board.clone();
@@ -185,7 +185,8 @@ impl Board {
                 .icon("plus")
                 .on_press(move |window, cx| {
                     drop(board.update(cx, |board, cx| {
-                        let (wide, tall) = (board.room.width as f32, board.room.height as f32);
+                        let room = board.board_room();
+                        let (wide, tall) = (room.width as f32, room.height as f32);
                         let middle = board.origin + point(px(wide / 2.0), px(tall / 2.0));
                         let place = Bounds::new(middle, size(px(1.0), px(1.0)));
                         board.open_adding(place, window, cx);
@@ -229,6 +230,7 @@ impl Board {
         self.track_cards(window, cx);
         let theme = Theme::of(cx);
         let lang = theme.lang;
+        self.sync_above(&theme, window, cx);
         let scene = self.scene(cx);
         let moving = self.glides.settle(self.length(cx), now(cx));
         if moving {
@@ -322,7 +324,7 @@ impl Board {
             })
             .relative()
             .w(px(self.room.width as f32))
-            .h(px(self.room.height as f32))
+            .h(px(self.board_room().height as f32))
             .when(interactive, |made| {
                 if self.stands_still() {
                     return made.track_focus(&self.focus).child(self.eyes(cx));

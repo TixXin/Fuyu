@@ -238,7 +238,8 @@ impl Board {
             };
             card.place
         } else {
-            let middle = point(px(self.room.width as f32 / 2.0), px(self.room.height as f32 / 2.0));
+            let room = self.board_room();
+            let middle = point(px(room.width as f32 / 2.0), px(room.height as f32 / 2.0));
             Bounds::new(self.origin + middle, size(px(1.0), px(1.0)))
         };
         self.open_menu(target, place, window, cx);
