@@ -44,14 +44,47 @@ pub fn kind(path: &str) -> &'static str {
     }
 }
 
+pub fn encode_segment(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+fn decode_segment(part: &str) -> Option<String> {
+    let bytes = part.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            let hex = part.get(index + 1..index + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            index += 3;
+        } else {
+            out.push(bytes[index]);
+            index += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 fn inside(root: &Path, path: &str) -> Option<PathBuf> {
     let path = path.strip_prefix('/')?;
-    let plain = path.split('/').all(|part| !matches!(part, "" | "." | "..") && !part.contains(['\\', ':', '%', '\0']));
-    if !plain {
-        return None;
+    let mut relative = PathBuf::new();
+    for part in path.split('/') {
+        let decoded = decode_segment(part)?;
+        if matches!(decoded.as_str(), "" | "." | "..") || decoded.contains(['/', '\\', ':', '\0']) {
+            return None;
+        }
+        relative.push(decoded);
     }
     let root = root.canonicalize().ok()?;
-    let file = root.join(path).canonicalize().ok()?;
+    let file = root.join(relative).canonicalize().ok()?;
     (file.starts_with(&root) && file.is_file()).then_some(file)
 }
 
@@ -88,9 +121,25 @@ mod tests {
         std::fs::write(page.join("img/a.svg"), "yes").unwrap();
         assert_eq!(read(&page, "/index.html").as_deref(), Some(b"yes".as_slice()));
         assert!(read(&page, "/img/a.svg").is_some());
-        for bad in ["/../secret.txt", "/%2e%2e/secret.txt", "/img/../../secret.txt", "//index.html", "/img", "/", "index.html", "/C:/x", "/img\\a.svg", "/none.js"] {
+        for bad in [
+            "/../secret.txt", "/%2e%2e/secret.txt", "/img/../../secret.txt", "//index.html", "/img", "/", "index.html",
+            "/C:/x", "/img\\a.svg", "/none.js", "/%2findex.html", "/%5cindex.html", "/%00", "/%ZZ", "/%FF",
+        ] {
             assert!(read(&page, bad).is_none(), "{bad}");
         }
+    }
+
+    #[test]
+    fn non_ascii_web_page_and_asset_paths_are_encoded_and_decoded() {
+        assert_eq!(encode_segment("页.html"), "%E9%A1%B5.html");
+        assert_eq!(encode_segment("index.html"), "index.html");
+        let folder = tempfile::tempdir().unwrap();
+        let page = folder.path().join("page");
+        std::fs::create_dir_all(page.join("图")).unwrap();
+        std::fs::write(page.join("页.html"), "hi").unwrap();
+        std::fs::write(page.join("图/标.svg"), "<svg/>").unwrap();
+        assert_eq!(read(&page, "/%E9%A1%B5.html").as_deref(), Some(b"hi".as_slice()));
+        assert_eq!(read(&page, "/%E5%9B%BE/%E6%A0%87.svg").as_deref(), Some(b"<svg/>".as_slice()));
     }
 
     #[cfg(unix)]

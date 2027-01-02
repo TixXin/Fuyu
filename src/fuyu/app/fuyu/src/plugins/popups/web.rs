@@ -206,7 +206,7 @@ fn build(plan: Plan, parent: &system::Parent) -> wry::Result<WebView> {
         use wry::WebViewBuilderExtWindows;
         builder.with_https_scheme(true).with_browser_accelerator_keys(false)
     };
-    builder.with_url(format!("{own}{}", page.name)).build_as_child(parent)
+    builder.with_url(format!("{own}{}", files::encode_segment(&page.name))).build_as_child(parent)
 }
 
 impl WebPane {
