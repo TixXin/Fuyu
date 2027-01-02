@@ -2165,6 +2165,7 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 |---|---|---|---|
 | 定时（第 8 节） | `base`（模块 `timer`） | `TimerV1` | `FakeTimer`：`set_ids()`、`set_now(Now)` |
 | 联网、下载和网络状态（第 10 节） | `net`（`net`） | `NetV1` | `FakeNet` 的 `answer`、`asked()`、`answer_download`、`downloads()` |
+| 本机管道和域套接字（第 10 节） | `net`（`ipc`） | `IpcV1` | `FakeIpc` 的 `keeping`、`serve`、`serve_other_user`、`refuse`、`send`、`cut`、`release`、`take_writes()` |
 | 摘要、签消息、随机字节 | `machine`（`crypto`） | `CryptoV1` | `FakeCrypto` 的 `all()` |
 | 系统通知 | `integration`（`notify`） | `NotifyV1` | `FakeNotify` 的 `set_quiet`、`posted()` |
 | 系统外观 | `integration`（`appearance`） | `AppearanceV1` | `FakeAppearance` 的 `set` |
@@ -3508,6 +3509,31 @@ async fn local_ports(sockets: &dyn Sockets, pid: u32) -> Result<Vec<u16>, Failur
 ```
 
 测试用 `FakeSockets::set_of(pid, …)` 排 `listening_of` 的回答，用 `set(port, …)` 排 `listeners` 的。
+
+### 连本机命名管道和域套接字 `IpcV1`
+
+清单 `uses` 加 `"ipc/v1"`，接口在 `fuyu_system_net::ipc`（客户端，不做监听）。Windows 连 `\\.\pipe\<名称>`（也认 `//./pipe/<名称>`），macOS 连绝对路径的 Unix 域套接字（如 `/tmp/app.sock`）；传了当前系统不支持的地址类型报 `unsupported`。`Open::new` 默认打开 `same_user = true`（只连当前登录用户启动的服务，不属于同一用户报 `protected`），需要连系统服务时用 `.with_same_user(false)`。
+
+```rust
+use fuyu_plugin::api::{Caller, Failure};
+use fuyu_system_base::Bytes;
+use fuyu_system_net::ipc::{Close, Ipc, Open, Read, Write};
+
+async fn ping(ipc: &dyn Ipc, address: &str) -> Result<Bytes, Failure> {
+    let id = ipc.open(Caller::default(), Open::new(address, 5_000)).await?.id;
+    let reply = async {
+        ipc.write(Caller::default(), Write::new(id, Bytes(b"ping\n".to_vec()))).await?;
+        Ok(ipc.read(Caller::default(), Read::new(id, 4096, 5_000)).await?.data)
+    }
+    .await;
+    let _ = ipc.close(Caller::default(), Close::new(id)).await;
+    reply
+}
+```
+
+- 每个插件最多同时开 16 条（`MAX_OPEN`），连接归本次运行所有，插件停用、重载或崩溃时主程序自动收回并唤醒等待者报 `gone`。
+- 内联单次最多写 1 MiB（`MAX_WRITE`）、读 256 KiB（`MAX_READ`）。大块数据不进插件内存，改用 `write_blob` / `read_blob`（单次上限 64 MiB，`MAX_BLOB`）配合 `blob/v1` 分段流式读写。
+- 测试用 `FakeIpc::keeping(blobs)`，配合 `serve`、`serve_other_user`、`refuse`、`send`、`cut`、`release` 模拟成功、跨用户拒绝、`unsupported` 和中途停用。
 
 ### WebSocket 长连接和局域网设备发现
 

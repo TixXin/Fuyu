@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { NetV1, TextV1, definePlugin, view } from '@fuyu-app/plugin'
+import { IpcV1, NetV1, TextV1, definePlugin, view } from '@fuyu-app/plugin'
 import { Fake } from '@fuyu-app/plugin/fake'
 
 function plugin(extra) {
@@ -86,6 +86,52 @@ test('net/v1 request carries publicOnly, surfaces protected/unsupported and canc
         { url: 'https://example.com/', publicOnly: true },
         { signal: cx.signal, onPart() {} }
       )
+    }
+  })).start()
+  stopped.stop()
+  await assert.rejects(pending, { code: 'cancelled' })
+})
+
+test('ipc/v1 opens with default sameUser, round-trips bytes, propagates unsupported and aborts on stop', async () => {
+  const seen = []
+  const host = new Fake(plugin({
+    start(_, cx) {
+      const ipc = cx.service(IpcV1)
+      cx.run((async () => {
+        const { id } = await ipc.open({ address: '/tmp/demo.sock', timeoutMs: 5_000 })
+        await ipc.write({ id, data: new Uint8Array([1, 2]) })
+        const got = await ipc.read({ id, most: 16, timeoutMs: 5_000 })
+        await ipc.close({ id })
+        return Array.from(got.data).join(',')
+      })(), value => value, e => e.code)
+    }
+  })).serve(IpcV1, {
+    open(req) {
+      seen.push(req)
+      return { id: 7n }
+    },
+    write() { return null },
+    read() { return { data: new Uint8Array([9, 8]), end: false } },
+    close() { return null }
+  }).start()
+  await host.settle()
+  assert.equal(host.saved().last, '9,8')
+  assert.equal(seen[0].address, '/tmp/demo.sock')
+  assert.equal(seen[0].sameUser, undefined)
+
+  const unsupported = new Fake(plugin({
+    start(_, cx) {
+      cx.run(cx.service(IpcV1).open({ address: '\\\\.\\pipe\\demo', timeoutMs: 1_000 }), () => 'ok', e => e.code)
+    }
+  })).start()
+  unsupported.fail(1n, 'unsupported', 'unsupported')
+  await unsupported.settle()
+  assert.equal(unsupported.saved().last, 'unsupported')
+
+  let pending
+  const stopped = new Fake(plugin({
+    start(_, cx) {
+      pending = cx.service(IpcV1).open({ address: '/tmp/demo.sock', timeoutMs: 5_000 }, { signal: cx.signal })
     }
   })).start()
   stopped.stop()

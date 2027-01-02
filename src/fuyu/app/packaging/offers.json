@@ -21,6 +21,7 @@
     "http-server/v1",
     "image/v1",
     "intents/v1",
+    "ipc/v1",
     "island.banner/v2",
     "island.center/v2",
     "island.collapsed/v2",

@@ -4,10 +4,13 @@ use app_kernel::Kernel;
 use app_system_base::blob::Blobs;
 use app_system_data::db::DataDir;
 use app_system_machine::secrets::Secrets;
-use app_system_net::TcpService;
-use app_system_net::{CharsetService, DataFolder, Kept, Net, NetService, SecretSource, SocketsService, Tls, TlsService};
-use fuyu_system_net::tcp::TcpV1;
-use fuyu_system_net::{charset::CharsetV1, net::NetV1, sockets::SocketsV1, tls::TlsV1};
+use app_system_net::{
+    CharsetService, DataFolder, IpcService, Kept, Net, NetService, SecretSource, SocketsService,
+    TcpService, Tls, TlsService,
+};
+use fuyu_system_net::{
+    charset::CharsetV1, ipc::IpcV1, net::NetV1, sockets::SocketsV1, tcp::TcpV1, tls::TlsV1,
+};
 
 use crate::trace::tracer;
 
@@ -31,6 +34,8 @@ pub fn net(
     let released = net.clone();
     let tcp = Arc::new(TcpService::new(net.clone()));
     let tcp_release = Arc::clone(&tcp);
+    let ipc = Arc::new(IpcService::new(net.clone(), blobs.clone()));
+    let ipc_release = Arc::clone(&ipc);
     let tls = Tls::new(net.clone(), blobs);
     let tls_ended = tls.clone();
     let lines = Arc::new(TlsService(tls.clone()));
@@ -39,6 +44,7 @@ pub fn net(
         move |plugin| {
             released.release(plugin);
             tcp_release.release(plugin);
+            ipc_release.release(plugin);
             tls.release(plugin);
         },
         move |ctx| {
@@ -46,8 +52,10 @@ pub fn net(
                 .state(NetV1::status(), |_, (), out| app_system_net::watch_status(out));
             ctx.provide::<TlsV1>(lines);
             ctx.provide::<TcpV1>(tcp.clone());
+            ctx.provide::<IpcV1>(ipc.clone());
             ctx.run_ended(move |plugin| {
                 tcp.release(plugin);
+                ipc.release(plugin);
                 tls_ended.release(plugin);
             });
             ctx.provide::<CharsetV1>(Arc::new(CharsetService));
@@ -81,6 +89,25 @@ mod tests {
         assert!(runtime.block_on(call).unwrap_err().is(Failure::BAD_PARAMS));
         let tcp = kernel.service::<TcpV1>();
         let read = tcp.read(Caller::of(&Arc::from("a")), Read::new(1, 1, 1000));
+        assert!(runtime.block_on(read).unwrap_err().is("gone"));
+    }
+
+    #[test]
+    fn the_kernel_routes_ipc_calls_and_reports_unsupported_paths() {
+        use fuyu_system_net::ipc::Read as IpcRead;
+
+        let dir = TestDir::new("system-all-ipc");
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let kernel = crate::base_tests::kernel(&dir, &runtime);
+        let folder = dir.path().to_owned();
+        let data: DataDir = Arc::new(move |owner| folder.join(owner));
+        net(&kernel, "test", data, None, None).unwrap();
+        let wrong = if cfg!(windows) { "/tmp/no.sock" } else { r"\\.\pipe\no" };
+        let body = serde_json::to_vec(&serde_json::json!({"address": wrong, "timeoutMs": 1000})).unwrap();
+        let call = kernel.call("ipc/v1", "open", body, Duration::from_secs(5));
+        assert!(runtime.block_on(call).unwrap_err().is("unsupported"));
+        let ipc = kernel.service::<IpcV1>();
+        let read = ipc.read(Caller::of(&Arc::from("a")), IpcRead::new(1, 1, 1000));
         assert!(runtime.block_on(read).unwrap_err().is("gone"));
     }
 

@@ -1154,6 +1154,29 @@ await cx.service(NetV1).methods.request(
 )
 ```
 
+### 连本机命名管道和域套接字
+
+从 `@fuyu-app/plugin` 导入 `IpcV1`，在 `fuyu.uses` 写入 `ipc/v1`（只做客户端，不做监听）。Windows 传 `\\.\pipe\<名称>`（也可写 `//./pipe/<名称>`），macOS 传绝对路径的 Unix 域套接字（如 `/tmp/app.sock`），传当前系统不支持的地址类型报 `unsupported`。`sameUser` 默认 `true`（只连当前用户启动的服务，不属于同一用户报 `protected`），需要时显式传 `sameUser: false`。
+
+```ts
+import { IpcV1, type Context } from '@fuyu-app/plugin'
+
+async function ping<A>(cx: Context<A>, address: string): Promise<Uint8Array> {
+  const ipc = cx.service(IpcV1)
+  const { id } = await ipc.open({ address, timeoutMs: 5_000 }, { signal: cx.signal })
+  try {
+    await ipc.write({ id, data: new TextEncoder().encode('ping\n') }, { signal: cx.signal })
+    return (await ipc.read({ id, most: 4096, timeoutMs: 5_000 }, { signal: cx.signal })).data
+  } finally {
+    await ipc.close({ id })
+  }
+}
+```
+
+- 每个插件最多开 16 条，连接只在本次运行有效，插件停用、重载或崩溃时主程序自动关闭，挂起的读写报 `gone`。
+- 单次内联写最多 1 MiB、读最多 256 KiB；大块数据用 `write_blob` / `read_blob`（单次最多 64 MiB）直接和 `blob/v1` 流式交换，不进插件内存。
+- 测试用 `host.serve(IpcV1, { open, write, read, close })`；插件 `stop()` 时带 `signal: cx.signal` 的挂起调用会以 `cancelled` 中断。
+
 ### 别的程序的窗口、带文件打开和唤起
 
 从 `@fuyu-app/plugin` 导入 `WindowsV1`、`AppsV1`，在 `fuyu.uses` 写入 `windows/v1`、`apps/v1`。下面三样只能在用户点按钮或执行命令后的 10 秒内调，要直接在 `act` 里发起；定时器和订阅回调里调回 `unsupported`。
