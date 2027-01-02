@@ -100,11 +100,24 @@ fn a_phased_trackpad_swipe_turns_only_once_across_lift_and_momentum() {
 #[test]
 fn a_zero_horizontal_frame_does_not_rearm_an_unphased_swipe() {
     let mut swipe = Swipe::default();
-    let frames = [20.0, 30.0, 40.0, 20.0, 0.0, 8.0, 16.0, 24.0, 30.0, 30.0, 30.0];
+    let frames = [
+        (20.0, 0.0),
+        (30.0, 0.0),
+        (40.0, 0.0),
+        (20.0, 0.0),
+        (0.0, 0.0),
+        (0.0, 2.0),
+        (12.0, 0.0),
+        (16.0, 0.0),
+        (24.0, 0.0),
+        (30.0, 0.0),
+        (30.0, 0.0),
+        (30.0, 0.0),
+    ];
     let turns: Vec<_> = frames
         .into_iter()
         .enumerate()
-        .filter_map(|(index, dx)| swipe.feed(dx, 0.0, f64::from(index as u32) * 16.0))
+        .filter_map(|(index, (dx, dy))| swipe.feed(dx, dy, f64::from(index as u32) * 16.0))
         .collect();
     assert_eq!(turns, [Forward]);
 }
