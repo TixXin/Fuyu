@@ -623,3 +623,29 @@ fn an_offline_batch_keeps_the_same_type_and_holds_a_change_through_a_failed_seco
     assert!(finished.record.review.is_empty() && finished.record.runtimes.is_empty());
     assert_eq!(finished.record.done, BTreeSet::from([a, b]));
 }
+
+#[test]
+fn local_api_switch_restores_with_localized_label_and_is_not_enabled_by_default() {
+    let home = tempfile::tempdir().unwrap();
+    let (kept, mut guide) = open(home.path(), true);
+    let stock = shelf(&guide, &[("local-api", PluginRuntime::Rust), ("timer", PluginRuntime::Rust)]);
+
+    kept.set(old::SWITCHES, &json!({"timer": true})).unwrap();
+    let State::Ready(without_api) = preview(&guide, &kept, &stock) else { panic!() };
+    assert_eq!(without_api.manual, 0);
+    assert_eq!(without_api.items.len(), 1);
+    assert_eq!(without_api.items[0].id, guide.list.id("timer"));
+
+    kept.set(old::SWITCHES, &json!({"local-api": true})).unwrap();
+    let State::Ready(zh_plan) = preview(&guide, &kept, &stock) else { panic!() };
+    assert_eq!(zh_plan.manual, 0);
+    assert_eq!(zh_plan.items.len(), 1);
+    assert_eq!(zh_plan.items[0].id, guide.list.id("local-api"));
+    assert_eq!(zh_plan.items[0].label, "本机接口");
+
+    guide.lang = Lang::En;
+    let State::Ready(en_plan) = preview(&guide, &kept, &stock) else { panic!() };
+    assert_eq!(en_plan.manual, 0);
+    assert_eq!(en_plan.items.len(), 1);
+    assert_eq!(en_plan.items[0].label, "Local API");
+}

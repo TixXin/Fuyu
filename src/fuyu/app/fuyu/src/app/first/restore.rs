@@ -18,8 +18,8 @@ use crate::{engine::Engine, old, places::BESIDE_THE_INSTALLED};
 #[cfg(test)]
 mod tests;
 
-const OTHER_SWITCHES: [&str; 8] = [
-    "ask", "caps-lock", "center-pattern", "claude-usage", "ssh-tunnel", "text-actions", "app-notices", "@breaks",
+const OTHER_SWITCHES: [&str; 9] = [
+    "ask", "caps-lock", "center-pattern", "claude-usage", "local-api", "ssh-tunnel", "text-actions", "app-notices", "@breaks",
 ];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
