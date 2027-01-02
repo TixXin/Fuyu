@@ -75,6 +75,7 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let demotions_changed = self.reminders.saved != saved;
         for plugin in self.reminders.saved.keys() {
             if !saved.contains_key(plugin) {
                 self.desk.restore(plugin);
@@ -100,6 +101,9 @@ impl Island {
         self.prune_pointed(cx);
         let told = self.desk.enforce_wishes(now(cx));
         self.hear(told, cx);
+        if demotions_changed {
+            self.sync_hover_entries(cx);
+        }
         self.changed(window, cx);
     }
 
@@ -114,6 +118,7 @@ impl Island {
             self.prune_pointed(cx);
             let told = self.desk.enforce_wishes(now(cx));
             self.hear(told, cx);
+            self.sync_hover_entries(cx);
         }
     }
 

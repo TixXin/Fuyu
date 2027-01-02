@@ -23,11 +23,28 @@ use crate::{
     host::HoverEntry,
 };
 
+#[derive(Clone, Debug, PartialEq)]
+struct UrgentWindow {
+    started: f64,
+    until: f64,
+    title: SharedString,
+    body: SharedString,
+    badge: SharedString,
+}
+
+impl UrgentWindow {
+    fn matches(&self, entry: &HoverEntry) -> bool {
+        self.title.trim() == entry.title.trim()
+            && self.body.trim() == entry.body.trim()
+            && self.badge.trim() == entry.badge.trim()
+    }
+}
+
 pub(super) struct PeekState {
     entries: Vec<HoverEntry>,
     plugin_entries: Vec<HoverEntry>,
     host_entries: Vec<HoverEntry>,
-    since: HashMap<SharedString, (bool, f64)>,
+    since: HashMap<SharedString, UrgentWindow>,
     pub(super) seen: Vec<SharedString>,
     targets: targets::Targets,
     pub(super) item_spots: ItemSpots,
@@ -44,6 +61,7 @@ pub(super) struct PeekState {
     expand_delay_ms: f64,
     rotate_from: f64,
     paused_elapsed: Option<f64>,
+    holding_urgent: bool,
     manual_turn: Option<usize>,
     pages: peek::Pages,
     own_seen: Option<usize>,
@@ -74,6 +92,7 @@ impl Default for PeekState {
             expand_delay_ms: 0.0,
             rotate_from: 0.0,
             paused_elapsed: None,
+            holding_urgent: false,
             manual_turn: None,
             pages: peek::Pages::default(),
             own_seen: None,
@@ -104,12 +123,26 @@ impl Island {
         let before = self.peek_due_at(at);
         let mut next_since = HashMap::with_capacity(hovers.len());
         for entry in &hovers {
-            let asks_urgent = self.desk.lane(&entry.plugin, entry.lane) == Lane::NeedsYou;
-            let started = match self.peek.since.get(&entry.key) {
-                Some(&(true, before)) if asks_urgent => before,
-                _ => at,
+            if self.desk.lane(&entry.plugin, entry.lane) != Lane::NeedsYou {
+                continue;
+            }
+            let lasts = Part::UrgentCard
+                .lasts_ms(Lane::NeedsYou, entry.urgent_ms)
+                .unwrap_or(0.0);
+            let window = match self.peek.since.get(&entry.key) {
+                Some(old) if old.matches(entry) => UrgentWindow {
+                    until: old.until.min(old.started + lasts),
+                    ..old.clone()
+                },
+                _ => UrgentWindow {
+                    started: at,
+                    until: at + lasts,
+                    title: entry.title.clone(),
+                    body: entry.body.clone(),
+                    badge: entry.badge.clone(),
+                },
             };
-            next_since.insert(entry.key.clone(), (asks_urgent, started));
+            next_since.insert(entry.key.clone(), window);
         }
         self.peek.since = next_since;
         self.peek.entries = hovers;
@@ -183,40 +216,58 @@ impl Island {
             || self.settings.peek.empty != WhenEmpty::Hide
     }
 
-    fn is_entry_urgent(&self, entry: &HoverEntry, at: f64) -> (bool, Option<f64>) {
+    pub(super) fn is_entry_urgent(&self, entry: &HoverEntry, at: f64) -> (bool, Option<f64>) {
         if self.desk.lane(&entry.plugin, entry.lane) != Lane::NeedsYou {
             return (false, None);
         }
-        let Some(&(true, started)) = self.peek.since.get(&entry.key) else {
+        let Some(window) = self.peek.since.get(&entry.key) else {
             return (false, None);
         };
-        let lasts = Part::UrgentCard
-            .lasts_ms(Lane::NeedsYou, entry.urgent_ms)
-            .unwrap_or(0.0);
-        let until = started + lasts;
-        if at < until {
-            (true, Some(until))
+        if at < window.until {
+            (true, Some(window.until))
         } else {
             (false, None)
         }
     }
 
-    fn sorted_hover_entries(&self) -> Vec<&HoverEntry> {
+    fn sorted_hover_entries(&self, at: f64) -> Vec<&HoverEntry> {
         let order = self.desk.order();
         let mut entries: Vec<&HoverEntry> = self.peek.entries.iter().collect();
-        entries.sort_by_key(|entry| {
-            let lane = self.desk.lane(&entry.plugin, entry.lane);
-            let place = order
-                .iter()
-                .position(|plugin| plugin == entry.plugin.as_ref())
-                .unwrap_or(order.len());
-            (std::cmp::Reverse(lane), place)
+        entries.sort_by(|a, b| {
+            let rank = |entry: &HoverEntry| {
+                let raw = self.desk.lane(&entry.plugin, entry.lane);
+                let urgent = self.is_entry_urgent(entry, at).0;
+                let lane = if urgent {
+                    Lane::NeedsYou
+                } else if raw == Lane::NeedsYou {
+                    Lane::Ongoing
+                } else {
+                    raw
+                };
+                let place = order
+                    .iter()
+                    .position(|plugin| plugin == entry.plugin.as_ref())
+                    .unwrap_or(order.len());
+                let started = urgent
+                    .then(|| self.peek.since.get(&entry.key).map(|win| win.started))
+                    .flatten();
+                (std::cmp::Reverse(lane), place, started)
+            };
+            let (lane_a, place_a, started_a) = rank(a);
+            let (lane_b, place_b, started_b) = rank(b);
+            lane_a
+                .cmp(&lane_b)
+                .then_with(|| place_a.cmp(&place_b))
+                .then_with(|| match (started_a, started_b) {
+                    (Some(a), Some(b)) => b.total_cmp(&a),
+                    _ => std::cmp::Ordering::Equal,
+                })
         });
         entries
     }
 
     fn peek_candidates(&self, at: f64) -> Vec<Peek> {
-        self.sorted_hover_entries()
+        self.sorted_hover_entries(at)
             .into_iter()
             .map(|entry| {
                 let items = self
@@ -275,13 +326,21 @@ impl Island {
         (width.min(max_width), height.min(max_height))
     }
 
+    fn has_active_urgent(&self, at: f64) -> bool {
+        self.peek.entries.iter().any(|entry| {
+            !self.settings.peek.hidden.iter().any(|id| id == entry.plugin.as_ref())
+                && self.is_entry_urgent(entry, at).0
+        })
+    }
+
     fn open_peek_now(&mut self, at: f64) {
         self.peek.opening = None;
         self.peek.close_at = None;
-        self.open_glance_page();
+        self.open_glance_page(at);
         self.peek.open = true;
         self.peek.rotate_from = at;
         self.peek.paused_elapsed = None;
+        self.peek.holding_urgent = self.has_active_urgent(at);
         self.peek.manual_turn = None;
         self.peek.expand_at = None;
         self.peek.expand_delay_ms = 0.0;
@@ -299,6 +358,7 @@ impl Island {
         self.peek.expand_delay_ms = 0.0;
         self.peek.card_hovered = false;
         self.peek.paused_elapsed = None;
+        self.peek.holding_urgent = false;
         self.peek.manual_turn = None;
         self.peek.hovered_item = None;
         if disarm && self.session.is_hovering() {
@@ -348,6 +408,16 @@ impl Island {
                 self.peek.armed = false;
             }
             return;
+        }
+        if self.peek.open {
+            let urgent = self.has_active_urgent(at);
+            if urgent || std::mem::replace(&mut self.peek.holding_urgent, false) {
+                self.peek.holding_urgent = urgent;
+                self.peek.rotate_from = at;
+                if self.peek.card_hovered {
+                    self.peek.paused_elapsed = Some(0.0);
+                }
+            }
         }
         if !self.peek.open
             && self.peek.opening.is_none()
@@ -523,6 +593,7 @@ impl Island {
             .peek
             .entries
             .iter()
+            .filter(|entry| !self.settings.peek.hidden.iter().any(|id| id == entry.plugin.as_ref()))
             .filter_map(|entry| self.is_entry_urgent(entry, at).1)
             .min_by(f64::total_cmp);
         let rotate_due = self.shows_peek().then(|| {

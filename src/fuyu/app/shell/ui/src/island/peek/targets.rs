@@ -164,7 +164,7 @@ impl Island {
                 .map(|card| Some(card.source.page.as_ref()))
                 .collect();
         }
-        if !self.peek.since.values().any(|(urgent, _)| *urgent) {
+        if self.peek.since.is_empty() {
             return self.peek_live_pages();
         }
         let candidates = self.peek_candidates(at);

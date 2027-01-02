@@ -21,6 +21,7 @@ mod notices;
 mod open;
 mod pages;
 mod peek;
+mod peek_urgent;
 mod popup;
 mod said;
 mod size_menu;

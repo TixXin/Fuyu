@@ -49,12 +49,16 @@ impl Island {
         self.peek.pages.at().checked_sub(1)
     }
 
-    pub(super) fn open_glance_page(&mut self) {
+    pub(super) fn open_glance_page(&mut self, at: f64) {
         if self.peek.open {
             return;
         }
         let waits = self.has_missed()
-            || self.peek.entries.iter().any(|entry| self.desk.lane(&entry.plugin, entry.lane) == Lane::NeedsYou);
+            || self.peek.entries.iter().any(|entry| {
+                (super::super::tags::is_tag(&entry.key) && entry.lane == Lane::NeedsYou)
+                    || (!self.settings.peek.hidden.iter().any(|id| id == entry.plugin.as_ref())
+                        && self.is_entry_urgent(entry, at).0)
+            });
         self.peek.pages.open(waits);
         self.peek.wheel = Wheel::default();
     }
