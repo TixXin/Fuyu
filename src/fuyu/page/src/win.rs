@@ -92,7 +92,7 @@ pub fn fence(_: &Path) -> io::Result<()> {
 fn obey(order: Order, own: HWND) {
     unsafe {
         match order {
-            Order::Show if IsWindowVisible(own).as_bool() => {}
+            Order::Show if crate::failed() || IsWindowVisible(own).as_bool() => {}
             Order::Show => {
                 _ = ShowWindow(own, SW_SHOW);
                 _ = SetForegroundWindow(own);
