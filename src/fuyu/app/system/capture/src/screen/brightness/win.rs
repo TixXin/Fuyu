@@ -365,18 +365,18 @@ mod tests {
             Some(65)
         });
         assert_eq!((after_write, calls), (Some(65), 3));
-        let during_write = cache.read(start + Duration::from_secs(7), || {
+        let during_write = cache.read(start + Duration::from_secs(11), || {
             calls += 1;
             writes.store(4, Ordering::Release);
             Some(55)
         });
-        let after_race = cache.read(start + Duration::from_secs(7), || {
+        let after_race = cache.read(start + Duration::from_secs(11), || {
             calls += 1;
             Some(90)
         });
         assert_eq!((during_write, after_race, calls), (Some(55), Some(90), 5));
         cache.clear();
-        let after_clear = cache.read(start + Duration::from_secs(8), || {
+        let after_clear = cache.read(start + Duration::from_secs(12), || {
             calls += 1;
             Some(95)
         });

@@ -1,11 +1,14 @@
 use std::{
     ffi::{CStr, CString, c_char, c_void},
     mem::MaybeUninit,
+    panic::AssertUnwindSafe,
     path::Path,
     sync::{Arc, Mutex, OnceLock, PoisonError, mpsc},
 };
 
+use app_system_base::{Error, Result};
 use block2::RcBlock;
+use objc2::exception::catch;
 
 pub(crate) type Id = *mut c_void;
 pub(crate) type Ref = *const c_void;
@@ -372,7 +375,7 @@ pub(super) fn responds(target: Id, selector: &CStr) -> bool {
     if target.is_null() {
         return false;
     }
-    let call: unsafe extern "C" fn(Id, Id, Id) -> ObjcBool = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id, Id) -> ObjcBool = unsafe { msg_send_fn() };
     truthy(unsafe { call(target, sel(c"respondsToSelector:"), sel(selector)) })
 }
 
@@ -380,48 +383,48 @@ pub(super) fn instances_respond(cls: Id, selector: &CStr) -> bool {
     if cls.is_null() {
         return false;
     }
-    let call: unsafe extern "C" fn(Id, Id, Id) -> ObjcBool = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id, Id) -> ObjcBool = unsafe { msg_send_fn() };
     truthy(unsafe { call(cls, sel(c"instancesRespondToSelector:"), sel(selector)) })
 }
 
 pub(super) fn send_id(target: Id, name: &CStr) -> Id {
-    let call: unsafe extern "C" fn(Id, Id) -> Id = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id) -> Id = unsafe { msg_send_fn() };
     unsafe { call(target, sel(name)) }
 }
 
 pub(super) fn send_bool(target: Id, name: &CStr) -> bool {
-    let call: unsafe extern "C" fn(Id, Id) -> ObjcBool = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id) -> ObjcBool = unsafe { msg_send_fn() };
     truthy(unsafe { call(target, sel(name)) })
 }
 
 pub(super) fn send_usize(target: Id, name: &CStr) -> usize {
-    let call: unsafe extern "C" fn(Id, Id) -> usize = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id) -> usize = unsafe { msg_send_fn() };
     unsafe { call(target, sel(name)) }
 }
 
 pub(super) fn send_isize(target: Id, name: &CStr) -> isize {
-    let call: unsafe extern "C" fn(Id, Id) -> isize = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id) -> isize = unsafe { msg_send_fn() };
     unsafe { call(target, sel(name)) }
 }
 
 pub(super) fn send_u32(target: Id, name: &CStr) -> u32 {
-    let call: unsafe extern "C" fn(Id, Id) -> u32 = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id) -> u32 = unsafe { msg_send_fn() };
     unsafe { call(target, sel(name)) }
 }
 
 pub(super) fn send_f32(target: Id, name: &CStr) -> f32 {
-    let call: unsafe extern "C" fn(Id, Id) -> f32 = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id) -> f32 = unsafe { msg_send_fn() };
     unsafe { call(target, sel(name)) }
 }
 
 pub(super) fn send_at(target: Id, name: &CStr, index: usize) -> Id {
-    let call: unsafe extern "C" fn(Id, Id, usize) -> Id = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id, usize) -> Id = unsafe { msg_send_fn() };
     unsafe { call(target, sel(name), index) }
 }
 
 #[cfg(target_arch = "aarch64")]
 pub(super) fn send_rect(target: Id, name: &CStr) -> CGRect {
-    let call: unsafe extern "C" fn(Id, Id) -> CGRect = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id) -> CGRect = unsafe { msg_send_fn() };
     unsafe { call(target, sel(name)) }
 }
 
@@ -436,26 +439,26 @@ pub(super) fn send_rect(target: Id, name: &CStr) -> CGRect {
 pub(super) fn nsstring(text: &str) -> Option<Obj> {
     let cls = class(c"NSString")?;
     let cstr = CString::new(text).ok()?;
-    let call: unsafe extern "C" fn(Id, Id, *const c_char) -> Id = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id, *const c_char) -> Id = unsafe { msg_send_fn() };
     Obj::retain(unsafe { call(cls, sel(c"stringWithUTF8String:"), cstr.as_ptr()) })
 }
 
 pub(super) fn nsnumber_i64(value: i64) -> Option<Obj> {
     let cls = class(c"NSNumber")?;
-    let call: unsafe extern "C" fn(Id, Id, i64) -> Id = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id, i64) -> Id = unsafe { msg_send_fn() };
     Obj::retain(unsafe { call(cls, sel(c"numberWithLongLong:"), value) })
 }
 
 pub(super) fn nsnumber_f64(value: f64) -> Option<Obj> {
     let cls = class(c"NSNumber")?;
-    let call: unsafe extern "C" fn(Id, Id, f64) -> Id = unsafe { msg_send_fn() };
+    let call: unsafe extern "C-unwind" fn(Id, Id, f64) -> Id = unsafe { msg_send_fn() };
     Obj::retain(unsafe { call(cls, sel(c"numberWithDouble:"), value) })
 }
 
 pub(super) fn nsdictionary(pairs: &[(&str, &Obj)]) -> Option<Obj> {
     let cls = class(c"NSMutableDictionary")?;
     let dict = Obj::owned(send_id(cls, c"new"))?;
-    let put: unsafe extern "C" fn(Id, Id, Id, Id) = unsafe { msg_send_fn() };
+    let put: unsafe extern "C-unwind" fn(Id, Id, Id, Id) = unsafe { msg_send_fn() };
     for (k, v) in pairs {
         let key = nsstring(k)?;
         unsafe { put(dict.0, sel(c"setObject:forKey:"), v.0, key.0) };
@@ -471,13 +474,23 @@ pub(super) fn error_text(err: Id) -> String {
     if desc.is_null() {
         return "unknown macOS error".to_owned();
     }
-    let utf8: unsafe extern "C" fn(Id, Id) -> *const c_char = unsafe { msg_send_fn() };
+    let utf8: unsafe extern "C-unwind" fn(Id, Id) -> *const c_char = unsafe { msg_send_fn() };
     let ptr = unsafe { utf8(desc, sel(c"UTF8String")) };
     if ptr.is_null() {
         "unknown macOS error".to_owned()
     } else {
         unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
     }
+}
+
+pub(super) fn guarded<T>(doing: &str, work: impl FnOnce() -> Result<T>) -> Result<T> {
+    catch(AssertUnwindSafe(work)).unwrap_or_else(|exception| {
+        let why = exception.map_or_else(
+            || "unknown macOS exception".to_owned(),
+            |exception| exception.to_string(),
+        );
+        Err(Error::failed(format!("{doing}: {why}")))
+    })
 }
 
 pub(super) fn host_now_nanos() -> i64 {
@@ -496,7 +509,7 @@ pub(super) fn free_disk_bytes(path: &Path) -> Option<u64> {
         return None;
     }
     let stat = unsafe { stat.assume_init() };
-    Some((stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
+    Some(u64::from(stat.f_bavail).saturating_mul(stat.f_frsize))
 }
 
 const SCK_PATH: &CStr =

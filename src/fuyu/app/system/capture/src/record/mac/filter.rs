@@ -35,7 +35,7 @@ pub(super) fn fetch_shareable_content(wait: Duration) -> Result<Obj> {
             Err(error_text(error))
         }
     });
-    let call: unsafe extern "C" fn(Id, Id, ObjcBool, ObjcBool, *const c_void) =
+    let call: unsafe extern "C-unwind" fn(Id, Id, ObjcBool, ObjcBool, *const c_void) =
         unsafe { msg_send_fn() };
     unsafe {
         call(
@@ -210,7 +210,7 @@ pub(super) fn plan_region_filter(content: &Obj, area: Rect) -> Result<FilterPlan
         } else {
             send_usize(windows, c"count")
         };
-        let add_fn: unsafe extern "C" fn(Id, Id, Id) = unsafe { msg_send_fn() };
+        let add_fn: unsafe extern "C-unwind" fn(Id, Id, Id) = unsafe { msg_send_fn() };
         for idx in 0..win_count {
             let w = send_at(windows, c"objectAtIndex:", idx);
             if !w.is_null() && private_ids.contains(&send_u32(w, c"windowID")) {
@@ -224,7 +224,7 @@ pub(super) fn plan_region_filter(content: &Obj, area: Rect) -> Result<FilterPlan
     let filter = if send_usize(excluded.0, c"count") > 0
         && instances_respond(filter_cls, c"initWithDisplay:excludingWindows:")
     {
-        let init_fn: unsafe extern "C" fn(Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
+        let init_fn: unsafe extern "C-unwind" fn(Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
         Obj::owned(unsafe {
             init_fn(
                 allocated,
@@ -234,7 +234,7 @@ pub(super) fn plan_region_filter(content: &Obj, area: Rect) -> Result<FilterPlan
             )
         })
     } else {
-        let init_fn: unsafe extern "C" fn(Id, Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
+        let init_fn: unsafe extern "C-unwind" fn(Id, Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
         Obj::owned(unsafe {
             init_fn(
                 allocated,
@@ -283,7 +283,7 @@ pub(super) fn plan_window_filter(content: &Obj, window_str: &str) -> Result<Filt
     }
 
     let filter_cls = class(c"SCContentFilter").unwrap();
-    let init_fn: unsafe extern "C" fn(Id, Id, Id) -> Id = unsafe { msg_send_fn() };
+    let init_fn: unsafe extern "C-unwind" fn(Id, Id, Id) -> Id = unsafe { msg_send_fn() };
     let filter = Obj::owned(unsafe {
         init_fn(
             send_id(filter_cls, c"alloc"),

@@ -52,6 +52,8 @@ windows = { workspace = true, features = ["Win32_System_StationsAndDesktops"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true
 libc.workspace = true
+log.workspace = true
+objc2 = { workspace = true, features = ["exception"] }
 
 [dev-dependencies]
 serde.workspace = true

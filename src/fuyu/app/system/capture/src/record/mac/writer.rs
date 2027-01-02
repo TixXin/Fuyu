@@ -21,7 +21,7 @@ use super::objc::{
     CMBlockBufferReplaceDataBytes, CMSampleBufferCreateCopyWithNewTiming,
     CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer, CMSampleBufferGetFormatDescription,
     CMSampleBufferGetSampleTimingInfoArray, Id, Obj, Pool, Ref, class, class_addMethod,
-    class_addProtocol, error_text, flag, instances_respond, msg_send_fn, nsdictionary,
+    class_addProtocol, error_text, flag, guarded, instances_respond, msg_send_fn, nsdictionary,
     nsnumber_f64, nsnumber_i64, nsstring, objc_allocateClassPair, objc_getProtocol,
     objc_registerClassPair, once_zero, responds, sel, send_bool, send_id, send_isize, send_usize,
     super_dealloc, truthy,
@@ -69,7 +69,7 @@ unsafe extern "C" fn on_segment_data(
     if len == 0 {
         return;
     }
-    let bytes_fn: unsafe extern "C" fn(Id, Id) -> *const u8 = unsafe { msg_send_fn() };
+    let bytes_fn: unsafe extern "C-unwind" fn(Id, Id) -> *const u8 = unsafe { msg_send_fn() };
     let ptr = unsafe { bytes_fn(segment_data, sel(c"bytes")) };
     if ptr.is_null() {
         return;
@@ -191,7 +191,7 @@ unsafe impl Send for FragmentedWriter {}
 
 impl Drop for FragmentedWriter {
     fn drop(&mut self) {
-        let set_del: unsafe extern "C" fn(Id, Id, Id) = unsafe { msg_send_fn() };
+        let set_del: unsafe extern "C-unwind" fn(Id, Id, Id) = unsafe { msg_send_fn() };
         unsafe { set_del(self.writer.0, sel(c"setDelegate:"), null_mut()) };
         self.sink_slot.clear();
     }
@@ -236,7 +236,7 @@ fn make_input(media_type: &str, settings: &Obj) -> Option<Obj> {
     let cls = class(c"AVAssetWriterInput")?;
     let media = nsstring(media_type)?;
     let allocated = send_id(cls, c"alloc");
-    let init: unsafe extern "C" fn(Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
+    let init: unsafe extern "C-unwind" fn(Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
     let input = Obj::owned(unsafe {
         init(
             allocated,
@@ -245,7 +245,7 @@ fn make_input(media_type: &str, settings: &Obj) -> Option<Obj> {
             settings.0,
         )
     })?;
-    let set_rt: unsafe extern "C" fn(Id, Id, super::objc::ObjcBool) = unsafe { msg_send_fn() };
+    let set_rt: unsafe extern "C-unwind" fn(Id, Id, super::objc::ObjcBool) = unsafe { msg_send_fn() };
     unsafe { set_rt(input.0, sel(c"setExpectsMediaDataInRealTime:"), flag(true)) };
     Some(input)
 }
@@ -292,6 +292,12 @@ fn retime_sample(sbuf: Ref, offset_nanos: i64) -> Option<(CfOwned, i64)> {
 
 impl FragmentedWriter {
     pub fn create(path: &Path, spec: &VideoSpec, with_audio: bool) -> Result<Self> {
+        guarded("cannot set up the MP4 writer", || {
+            Self::create_unguarded(path, spec, with_audio)
+        })
+    }
+
+    fn create_unguarded(path: &Path, spec: &VideoSpec, with_audio: bool) -> Result<Self> {
         let _pool = Pool::enter();
         check_writer_support()?;
         let file = File::create(path)
@@ -307,14 +313,14 @@ impl FragmentedWriter {
         let uttype_cls = class(c"UTType").unwrap();
         let mpeg4_str = nsstring("public.mpeg-4")
             .ok_or_else(|| Error::failed("cannot allocate UTType identifier"))?;
-        let type_fn: unsafe extern "C" fn(Id, Id, Id) -> Id = unsafe { msg_send_fn() };
+        let type_fn: unsafe extern "C-unwind" fn(Id, Id, Id) -> Id = unsafe { msg_send_fn() };
         let content_type = Obj::retain(unsafe {
             type_fn(uttype_cls, sel(c"typeWithIdentifier:"), mpeg4_str.0)
         })
         .ok_or_else(|| Error::unsupported("public.mpeg-4 UTType is unavailable"))?;
 
         let writer_cls = class(c"AVAssetWriter").unwrap();
-        let init_ct: unsafe extern "C" fn(Id, Id, Id) -> Id = unsafe { msg_send_fn() };
+        let init_ct: unsafe extern "C-unwind" fn(Id, Id, Id) -> Id = unsafe { msg_send_fn() };
         let writer = Obj::owned(unsafe {
             init_ct(
                 send_id(writer_cls, c"alloc"),
@@ -326,8 +332,8 @@ impl FragmentedWriter {
 
         let profile = nsstring("MPEG4AppleHLS")
             .ok_or_else(|| Error::failed("cannot allocate profile string"))?;
-        let set_obj: unsafe extern "C" fn(Id, Id, Id) = unsafe { msg_send_fn() };
-        let set_time: unsafe extern "C" fn(Id, Id, CMTime) = unsafe { msg_send_fn() };
+        let set_obj: unsafe extern "C-unwind" fn(Id, Id, Id) = unsafe { msg_send_fn() };
+        let set_time: unsafe extern "C-unwind" fn(Id, Id, CMTime) = unsafe { msg_send_fn() };
         unsafe {
             set_obj(writer.0, sel(c"setOutputFileTypeProfile:"), profile.0);
             set_time(
@@ -346,9 +352,9 @@ impl FragmentedWriter {
             .ok_or_else(|| Error::failed("cannot build H.264 settings"))?;
         let video_input = make_input("vide", &v_settings)
             .ok_or_else(|| Error::failed("cannot create H.264 video input"))?;
-        let can_add: unsafe extern "C" fn(Id, Id, Id) -> super::objc::ObjcBool =
+        let can_add: unsafe extern "C-unwind" fn(Id, Id, Id) -> super::objc::ObjcBool =
             unsafe { msg_send_fn() };
-        let add_in: unsafe extern "C" fn(Id, Id, Id) = unsafe { msg_send_fn() };
+        let add_in: unsafe extern "C-unwind" fn(Id, Id, Id) = unsafe { msg_send_fn() };
         if !truthy(unsafe { can_add(writer.0, sel(c"canAddInput:"), video_input.0) }) {
             return Err(Error::failed("H.264 encoder rejected video dimensions"));
         }
@@ -482,8 +488,13 @@ impl FragmentedWriter {
 
     pub fn cancel(&mut self) {
         let _pool = Pool::enter();
-        let cancel_fn: unsafe extern "C" fn(Id, Id) = unsafe { msg_send_fn() };
-        unsafe { cancel_fn(self.writer.0, sel(c"cancelWriting")) };
+        let cancel_fn: unsafe extern "C-unwind" fn(Id, Id) = unsafe { msg_send_fn() };
+        if let Err(error) = guarded("cannot cancel the MP4 writer", || {
+            unsafe { cancel_fn(self.writer.0, sel(c"cancelWriting")) };
+            Ok(())
+        }) {
+            log::warn!("{error}");
+        }
     }
 
     pub fn finish(mut self, duration_nanos: i64) -> Result<()> {
@@ -496,11 +507,14 @@ impl FragmentedWriter {
             .audio_next_frame
             .map_or(0, |f| (i128::from(f) * 1_000_000_000 / 48_000) as i64);
         let end_nanos = duration_nanos.max(last_v + 1_000_000).max(audio_end_ns);
-        let end_fn: unsafe extern "C" fn(Id, Id, CMTime) = unsafe { msg_send_fn() };
-        let mark_fn: unsafe extern "C" fn(Id, Id) = unsafe { msg_send_fn() };
-        let finish_fn: unsafe extern "C" fn(Id, Id, *const c_void) = unsafe { msg_send_fn() };
+        let end_fn: unsafe extern "C-unwind" fn(Id, Id, CMTime) = unsafe { msg_send_fn() };
+        let mark_fn: unsafe extern "C-unwind" fn(Id, Id) = unsafe { msg_send_fn() };
+        let finish_fn: unsafe extern "C-unwind" fn(Id, Id, *const c_void) = unsafe { msg_send_fn() };
         let (block, rx) = once_zero();
-        unsafe {
+        if send_isize(self.writer.0, c"status") != WRITING_STATUS {
+            return Err(self.why_it_stopped());
+        }
+        guarded("cannot finish the MP4 file", || unsafe {
             end_fn(
                 self.writer.0,
                 sel(c"endSessionAtSourceTime:"),
@@ -515,7 +529,8 @@ impl FragmentedWriter {
                 sel(c"finishWritingWithCompletionHandler:"),
                 block2::RcBlock::as_ptr(&block).cast(),
             );
-        }
+            Ok(())
+        })?;
         rx.recv_timeout(FINISH_TIMEOUT)
             .map_err(|_| Error::timeout("finalizing MP4 file timed out"))?;
         if self.has_failed() {
@@ -524,12 +539,13 @@ impl FragmentedWriter {
         if send_isize(self.writer.0, c"status") == COMPLETED_STATUS {
             Ok(())
         } else {
-            let err = send_id(self.writer.0, c"error");
-            Err(Error::failed(format!(
-                "MP4 writer did not complete: {}",
-                error_text(err)
-            )))
+            Err(self.why_it_stopped())
         }
+    }
+
+    fn why_it_stopped(&self) -> Error {
+        let why = send_id(self.writer.0, c"error");
+        Error::failed(format!("MP4 writer did not complete: {}", error_text(why)))
     }
 }
 
@@ -540,12 +556,17 @@ fn append_sample(writer: Id, input: Id, sbuf: Ref) -> Appended {
     if !send_bool(input, c"isReadyForMoreMediaData") {
         return Appended::Busy;
     }
-    let append_fn: unsafe extern "C" fn(Id, Id, Ref) -> super::objc::ObjcBool =
+    let append_fn: unsafe extern "C-unwind" fn(Id, Id, Ref) -> super::objc::ObjcBool =
         unsafe { msg_send_fn() };
-    if truthy(unsafe { append_fn(input, sel(c"appendSampleBuffer:"), sbuf) }) {
-        Appended::Written
-    } else {
-        Appended::Failed
+    match guarded("cannot append to the MP4 file", || {
+        Ok(truthy(unsafe { append_fn(input, sel(c"appendSampleBuffer:"), sbuf) }))
+    }) {
+        Ok(true) => Appended::Written,
+        Ok(false) => Appended::Failed,
+        Err(error) => {
+            log::warn!("{error}");
+            Appended::Failed
+        }
     }
 }
 

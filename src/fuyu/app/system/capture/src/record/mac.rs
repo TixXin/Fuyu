@@ -28,7 +28,7 @@ use objc::{
     CGPreflightScreenCaptureAccess, CGRect, CMSampleBufferGetImageBuffer,
     CMSampleBufferGetPresentationTimeStamp, CMSampleBufferGetSampleAttachmentsArray, CMTime,
     GcdQueue, Id, Obj, ObjcBool, Pool, Ref, class, class_addMethod, class_addProtocol, error_text,
-    flag, free_disk_bytes, host_now_nanos, instances_respond, load_sck, msg_send_fn,
+    flag, free_disk_bytes, guarded, host_now_nanos, instances_respond, load_sck, msg_send_fn,
     objc_allocateClassPair, objc_getProtocol, objc_registerClassPair, once_one, responds, sel,
     send_id, super_dealloc, truthy,
 };
@@ -327,8 +327,17 @@ unsafe impl Send for RunningStream {}
 impl RunningStream {
     fn stop_capture(&mut self) {
         self.slot.clear();
+        if let Err(error) = guarded("cannot stop screen recording", || {
+            self.stop_unguarded();
+            Ok(())
+        }) {
+            log::warn!("{error}");
+        }
+    }
+
+    fn stop_unguarded(&self) {
         if responds(self.stream.0, c"removeStreamOutput:type:error:") {
-            let rem_out: unsafe extern "C" fn(Id, Id, Id, isize, *mut Id) -> ObjcBool =
+            let rem_out: unsafe extern "C-unwind" fn(Id, Id, Id, isize, *mut Id) -> ObjcBool =
                 unsafe { msg_send_fn() };
             let mut kinds = vec![OUTPUT_SCREEN];
             if self.with_audio {
@@ -348,7 +357,7 @@ impl RunningStream {
             }
         }
         let (block, rx) = once_one(|_: Id| ());
-        let stop_fn: unsafe extern "C" fn(Id, Id, *const c_void) = unsafe { msg_send_fn() };
+        let stop_fn: unsafe extern "C-unwind" fn(Id, Id, *const c_void) = unsafe { msg_send_fn() };
         unsafe {
             stop_fn(
                 self.stream.0,
@@ -468,6 +477,12 @@ impl Drop for MacControl {
 
 impl Backend for System {
     fn open(&self, spec: SessionSpec, sink: EventSink) -> Result<OpenedSession> {
+        guarded("cannot start screen recording", || Self::open_unguarded(&spec, sink))
+    }
+}
+
+impl System {
+    fn open_unguarded(spec: &SessionSpec, sink: EventSink) -> Result<OpenedSession> {
         let _pool = Pool::enter();
         if !unsafe { CGPreflightScreenCaptureAccess() } {
             return Err(Error::os_permission(
@@ -500,12 +515,12 @@ impl Backend for System {
         let config_cls = class(c"SCStreamConfiguration").unwrap();
         let config = Obj::owned(send_id(config_cls, c"new"))
             .ok_or_else(|| Error::failed("cannot allocate SCStreamConfiguration"))?;
-        let set_usize: unsafe extern "C" fn(Id, Id, usize) = unsafe { msg_send_fn() };
-        let set_isize: unsafe extern "C" fn(Id, Id, isize) = unsafe { msg_send_fn() };
-        let set_u32: unsafe extern "C" fn(Id, Id, u32) = unsafe { msg_send_fn() };
-        let set_bool: unsafe extern "C" fn(Id, Id, ObjcBool) = unsafe { msg_send_fn() };
-        let set_time: unsafe extern "C" fn(Id, Id, CMTime) = unsafe { msg_send_fn() };
-        let set_rect: unsafe extern "C" fn(Id, Id, CGRect) = unsafe { msg_send_fn() };
+        let set_usize: unsafe extern "C-unwind" fn(Id, Id, usize) = unsafe { msg_send_fn() };
+        let set_isize: unsafe extern "C-unwind" fn(Id, Id, isize) = unsafe { msg_send_fn() };
+        let set_u32: unsafe extern "C-unwind" fn(Id, Id, u32) = unsafe { msg_send_fn() };
+        let set_bool: unsafe extern "C-unwind" fn(Id, Id, ObjcBool) = unsafe { msg_send_fn() };
+        let set_time: unsafe extern "C-unwind" fn(Id, Id, CMTime) = unsafe { msg_send_fn() };
+        let set_rect: unsafe extern "C-unwind" fn(Id, Id, CGRect) = unsafe { msg_send_fn() };
         unsafe {
             if let Some(src_rect) = plan.source_rect {
                 set_rect(config.0, sel(c"setSourceRect:"), src_rect);
@@ -561,7 +576,7 @@ impl Backend for System {
         );
 
         let stream_cls = class(c"SCStream").unwrap();
-        let init_stream: unsafe extern "C" fn(Id, Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
+        let init_stream: unsafe extern "C-unwind" fn(Id, Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
         let stream = Obj::owned(unsafe {
             init_stream(
                 send_id(stream_cls, c"alloc"),
@@ -595,7 +610,7 @@ impl Backend for System {
             with_audio: spec.system_audio,
         };
 
-        let add_out: unsafe extern "C" fn(Id, Id, Id, isize, *mut c_void, *mut Id) -> ObjcBool =
+        let add_out: unsafe extern "C-unwind" fn(Id, Id, Id, isize, *mut c_void, *mut Id) -> ObjcBool =
             unsafe { msg_send_fn() };
         let mut kinds = vec![OUTPUT_SCREEN];
         if spec.system_audio {
@@ -640,7 +655,7 @@ impl Backend for System {
                 Err(error_text(err))
             }
         });
-        let start_fn: unsafe extern "C" fn(Id, Id, *const c_void) = unsafe { msg_send_fn() };
+        let start_fn: unsafe extern "C-unwind" fn(Id, Id, *const c_void) = unsafe { msg_send_fn() };
         unsafe {
             start_fn(
                 running.stream.0,

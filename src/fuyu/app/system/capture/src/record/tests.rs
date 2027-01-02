@@ -15,6 +15,7 @@ use app_system_base::{
     Code, Error, Result,
     blob::Blobs,
     contract::{Out, Parts},
+    flow::begin,
     place::Places,
     subscription::Subscription,
     test_dir::TestDir,
@@ -235,7 +236,8 @@ fn collect_out<T: serde::Serialize + serde::de::DeserializeOwned + Send + 'stati
 fn start_pause_resume_and_stop_deliver_playable_fmp4_blob_and_duration() {
     let (_dir, blobs, backend, recorder) = setup("screen-record-lifecycle");
     let (progress_out, progress_rx) = collect_out::<Option<Progress>>();
-    let _flow = recorder.watch_progress("@a/rec", progress_out);
+    let mut flow = recorder.watch_progress("@a/rec", progress_out);
+    assert!(begin(&mut flow).is_pending());
     assert_eq!(progress_rx.recv_timeout(Duration::from_secs(1)).unwrap(), None);
 
     let req = Start::new(Target::Region(Rect::new(0, 0, 1921, 1081)))
@@ -412,7 +414,8 @@ fn sleep_and_auto_end_finalize_recording_and_preserve_delivered_blobs() {
     }));
 
     let (ended_out, ended_rx) = collect_out::<Ended>();
-    let _flow = recorder.watch_ended("@a/rec", ended_out);
+    let mut flow = recorder.watch_ended("@a/rec", ended_out);
+    assert!(begin(&mut flow).is_pending());
 
     let s1 = recorder
         .start("@a/rec", Start::new(Target::Window("1".into())))
