@@ -156,6 +156,10 @@ impl Catch {
         self.ignoring = None;
     }
 
+    pub(crate) fn reset(&mut self) {
+        *self = Self::default();
+    }
+
     pub(crate) fn hear(&mut self, button: LeftButton, ours: bool) {
         self.pressed_here = match button {
             LeftButton::Pressed => ours,

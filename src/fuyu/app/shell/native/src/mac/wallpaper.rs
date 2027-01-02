@@ -64,18 +64,17 @@ impl Drop for Held {
     }
 }
 
-fn is_wallpaper_image(path: &Path) -> bool {
-    path.is_file()
-        && !path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with('.'))
+fn has_wallpaper_extension(path: &Path) -> bool {
+    !path.file_name().and_then(std::ffi::OsStr::to_str).is_some_and(|name| name.starts_with('.'))
         && path
             .extension()
-            .and_then(|ext| ext.to_str())
+            .and_then(std::ffi::OsStr::to_str)
             .is_some_and(|ext| IMAGE_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known)))
 }
 
-fn resolve_wallpaper_path(path: PathBuf) -> Option<PathBuf> {
+fn resolve_wallpaper_path(path: &Path) -> Option<PathBuf> {
     if path.is_file() {
-        return Some(path);
+        return Some(path.to_path_buf());
     }
     if !path.is_dir() {
         return None;
@@ -83,20 +82,21 @@ fn resolve_wallpaper_path(path: PathBuf) -> Option<PathBuf> {
     let mut images: Vec<PathBuf> = std::fs::read_dir(path)
         .ok()?
         .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|entry| is_wallpaper_image(entry))
+        .filter(|entry| has_wallpaper_extension(entry))
         .collect();
     images.sort();
-    images.into_iter().next()
+    images.into_iter().find(|entry| entry.is_file())
 }
 
 pub fn wallpaper_file() -> Option<PathBuf> {
     let screen = NSScreen::screens(MainThreadMarker::new()?).firstObject()?;
     let url = NSWorkspace::sharedWorkspace().desktopImageURLForScreen(&screen)?;
-    resolve_wallpaper_path(PathBuf::from(url.path()?.to_string()))
+    Some(PathBuf::from(url.path()?.to_string()))
 }
 
 fn opened(file: &Path) -> Option<Held> {
-    let path = file.as_os_str().as_bytes();
+    let resolved = resolve_wallpaper_path(file)?;
+    let path = resolved.as_os_str().as_bytes();
     let length = isize::try_from(path.len()).ok()?;
     let no = NSNumber::new_bool(false);
     let values: [&AnyObject; 1] = [&no];
@@ -232,15 +232,17 @@ mod tests {
         drop(std::fs::remove_dir_all(&dir));
         std::fs::create_dir_all(&dir).unwrap();
         let hidden = dir.join(".a.png");
+        let subfolder = dir.join("00-folder.png");
         let text = dir.join("00-readme.txt");
         let second = dir.join("b.JPG");
         let first = dir.join("a.heic");
+        std::fs::create_dir_all(&subfolder).unwrap();
         for file in [&hidden, &text, &second, &first] {
             std::fs::write(file, b"x").unwrap();
         }
-        assert_eq!(resolve_wallpaper_path(dir.clone()), Some(first.clone()));
-        assert_eq!(resolve_wallpaper_path(first.clone()), Some(first));
-        assert_eq!(resolve_wallpaper_path(dir.join("missing.png")), None);
+        assert_eq!(resolve_wallpaper_path(&dir), Some(first.clone()));
+        assert_eq!(resolve_wallpaper_path(&first), Some(first));
+        assert_eq!(resolve_wallpaper_path(&dir.join("missing.png")), None);
         drop(std::fs::remove_dir_all(&dir));
     }
 }

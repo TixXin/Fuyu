@@ -181,6 +181,10 @@ fn can_take_front(window: HWND, excluded_process: u32) -> bool {
     if !valid || is_cloaked(window) || owner_process(window) == excluded_process {
         return false;
     }
+    let plain = WINDOW_STYLE(unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32);
+    if plain.contains(WS_DISABLED) {
+        return false;
+    }
     let extra = style(window);
     if (extra & (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT)).0 != 0 {
         return false;
@@ -188,11 +192,16 @@ fn can_take_front(window: HWND, excluded_process: u32) -> bool {
     !SHELL_CLASSES.contains(&class(window).as_str()) && frame(window).is_some_and(|area| !area.is_empty())
 }
 
-pub(super) fn next_front_candidate(window: HWND, excluded_process: u32) -> Option<HWND> {
+fn front_candidates(window: HWND, excluded_process: u32) -> impl Iterator<Item = HWND> {
     std::iter::successors(Some(window), |at| unsafe { GetWindow(*at, GW_HWNDNEXT) }.ok().filter(|found| !found.is_invalid()))
         .skip(1)
         .take(1024)
-        .find(|candidate| can_take_front(*candidate, excluded_process))
+        .filter(move |candidate| can_take_front(*candidate, excluded_process))
+}
+
+#[cfg(test)]
+pub(super) fn next_front_candidate(window: HWND, excluded_process: u32) -> Option<HWND> {
+    front_candidates(window, excluded_process).next()
 }
 
 pub(super) fn yield_front(window: HWND) {
@@ -200,14 +209,15 @@ pub(super) fn yield_front(window: HWND) {
         return;
     }
     let own = unsafe { GetCurrentProcessId() };
-    if let Some(other) = next_front_candidate(window, own) {
+    for other in front_candidates(window, own).take(8) {
         give_front_to(other);
-    }
-    if is_front(window) {
-        let shell = unsafe { GetShellWindow() };
-        if !shell.is_invalid() && shell != window {
-            _ = unsafe { SetForegroundWindow(shell) };
+        if !is_front(window) {
+            return;
         }
+    }
+    let shell = unsafe { GetShellWindow() };
+    if !shell.is_invalid() && shell != window {
+        _ = unsafe { SetForegroundWindow(shell) };
     }
     if is_front(window) {
         drop(unsafe { SetFocus(None) });

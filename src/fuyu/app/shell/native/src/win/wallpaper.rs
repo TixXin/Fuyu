@@ -19,6 +19,7 @@ use super::taskbar::Apartment;
 use crate::wallpaper::{Fit, Picture};
 
 const LONGEST_PATH: usize = 32_768;
+const SHORT_PATH_LIMIT: usize = 259;
 
 pub fn wallpaper_frame(_: &Path) -> usize {
     0
@@ -60,21 +61,30 @@ fn desktop_wallpaper_file() -> Option<PathBuf> {
     fallback
 }
 
-fn wide_path(units: &[u16]) -> Option<PathBuf> {
+fn wide_path(units: &[u16]) -> Option<(PathBuf, usize)> {
     let length = units.iter().position(|unit| *unit == 0).unwrap_or(units.len());
-    (length > 0).then(|| PathBuf::from(OsString::from_wide(&units[..length])))
+    (length > 0).then(|| (PathBuf::from(OsString::from_wide(&units[..length])), length))
 }
 
-pub fn wallpaper_file() -> Option<PathBuf> {
-    if let Some(file) = desktop_wallpaper_file() {
-        return Some(file);
-    }
+fn needs_desktop_wallpaper(spi_units: Option<usize>) -> bool {
+    spi_units.is_none_or(|length| length >= SHORT_PATH_LIMIT)
+}
+
+fn spi_wallpaper_file() -> Option<(PathBuf, usize)> {
     let mut path = vec![0_u16; LONGEST_PATH];
     let asked = unsafe {
         SystemParametersInfoW(SPI_GETDESKWALLPAPER, path.len() as u32, Some(path.as_mut_ptr().cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))
     };
     asked.ok()?;
     wide_path(&path)
+}
+
+pub fn wallpaper_file() -> Option<PathBuf> {
+    let spi = spi_wallpaper_file();
+    if !needs_desktop_wallpaper(spi.as_ref().map(|(_, length)| *length)) {
+        return spi.map(|(file, _)| file);
+    }
+    desktop_wallpaper_file().or_else(|| spi.map(|(file, _)| file))
 }
 
 fn smaller((width, height): (u32, u32), longest: u32) -> (u32, u32) {
@@ -125,11 +135,17 @@ mod tests {
     #[test]
     fn wide_path_keeps_paths_longer_than_260_characters() {
         let long = format!(r"C:\{}\wallpaper.png", "a".repeat(300));
+        let expected_len = long.encode_utf16().count();
         let mut units: Vec<u16> = long.encode_utf16().collect();
         units.push(0);
         units.extend([b'x' as u16; 8]);
-        assert_eq!(wide_path(&units), Some(PathBuf::from(long)));
+        assert_eq!(wide_path(&units), Some((PathBuf::from(long), expected_len)));
         assert_eq!(wide_path(&[0, b'a' as u16]), None);
         assert_eq!(wide_path(&[]), None);
+        assert!(needs_desktop_wallpaper(None));
+        assert!(!needs_desktop_wallpaper(Some(75)));
+        assert!(!needs_desktop_wallpaper(Some(SHORT_PATH_LIMIT - 1)));
+        assert!(needs_desktop_wallpaper(Some(SHORT_PATH_LIMIT)));
+        assert!(needs_desktop_wallpaper(Some(expected_len)));
     }
 }

@@ -79,6 +79,7 @@ fn yielding_front_picks_the_next_visible_ordinary_window_and_skips_hidden_or_too
         unsafe { CreateWindowExW(ex, w!("STATIC"), w!("fuyu-yield-test"), style, -32000, -32000, 120, 80, None, None, None, None) }.unwrap()
     };
     let ordinary = make(WS_POPUP | WS_VISIBLE, WINDOW_EX_STYLE(0));
+    let disabled = make(WS_POPUP | WS_VISIBLE | WS_DISABLED, WINDOW_EX_STYLE(0));
     let tool = make(WS_POPUP | WS_VISIBLE, WS_EX_TOOLWINDOW);
     let hidden = make(WS_POPUP, WINDOW_EX_STYLE(0));
     let start = make(WS_POPUP | WS_VISIBLE, WS_EX_TOOLWINDOW);
@@ -87,15 +88,17 @@ fn yielding_front_picks_the_next_visible_ordinary_window_and_skips_hidden_or_too
     };
     put_after(hidden, start);
     put_after(tool, hidden);
-    put_after(ordinary, tool);
+    put_after(disabled, tool);
+    put_after(ordinary, disabled);
     if unsafe { IsWindowVisible(ordinary) }.as_bool() && !is_cloaked(ordinary) {
         assert!(!can_take_front(hidden, 0));
         assert!(!can_take_front(tool, 0));
+        assert!(!can_take_front(disabled, 0));
         assert!(can_take_front(ordinary, 0));
         assert_eq!(next_front_candidate(start, 0), Some(ordinary));
         assert_ne!(next_front_candidate(start, unsafe { GetCurrentProcessId() }), Some(ordinary));
     }
-    for window in [start, hidden, tool, ordinary] {
+    for window in [start, hidden, tool, disabled, ordinary] {
         drop(unsafe { DestroyWindow(window) });
     }
 }

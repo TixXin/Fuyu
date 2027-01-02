@@ -123,6 +123,7 @@ impl Inner {
 
     fn follow_pointer_with(&self, left_down: bool) {
         if !self.alive.get() || !self.window.isVisible() {
+            self.reset_catch();
             self.on_brink.set(false);
             return;
         }
@@ -175,6 +176,12 @@ impl Inner {
     fn catch_afresh(&self) {
         let mut catch = self.catch.get();
         catch.forget();
+        self.catch.set(catch);
+    }
+
+    fn reset_catch(&self) {
+        let mut catch = self.catch.get();
+        catch.reset();
         self.catch.set(catch);
     }
 
@@ -333,7 +340,7 @@ impl Panel {
             self.0.inner.ears.replace(None);
             self.0.inner.on_brink.set(false);
             self.0.inner.keyboard.passing_it_on(|| self.0.inner.window.orderOut(None));
-            self.0.inner.catch_afresh();
+            self.0.inner.reset_catch();
             self.give_back_canvases();
         }
     }

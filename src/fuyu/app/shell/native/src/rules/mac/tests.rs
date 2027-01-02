@@ -180,6 +180,25 @@ fn coming_and_leaving_are_told_once_and_not_while_a_button_is_down_or_clicks_pas
 }
 
 #[test]
+fn resetting_catch_on_hide_clears_stale_press_and_hover_state() {
+    let panel = Outline { left: 300.0, top: 0.0, width: 600.0, height: 460.0, ..Outline::default() };
+    let (on_it, beside_it) = ((700, 200), (1100, 200));
+    let mut catch = Catch::default();
+    assert_eq!(catch.look(under_a_panel(&panel, on_it, false)), Caught { ignore: Some(false), turned: true });
+    catch.hear(LeftButton::Pressed, true);
+    assert_eq!(catch.look(under_a_panel(&panel, beside_it, true)).ignore, None);
+
+    catch.reset();
+    assert_eq!(catch.look(under_a_panel(&panel, on_it, true)), Caught { ignore: Some(false), turned: false });
+    assert_eq!(catch.look(under_a_panel(&panel, beside_it, true)).ignore, Some(true));
+
+    catch.reset();
+    assert_eq!(catch.look(under_a_panel(&panel, on_it, false)), Caught { ignore: Some(false), turned: true });
+    catch.reset();
+    assert_eq!(catch.look(under_a_panel(&panel, beside_it, false)), Caught { ignore: Some(true), turned: false });
+}
+
+#[test]
 fn raising_topmost_restores_the_saved_frame_without_revealing_a_hidden_island() {
     let saved = Some(Pixels::new(156, 0, 1200, 760));
     assert_eq!(
