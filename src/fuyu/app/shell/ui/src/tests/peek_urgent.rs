@@ -144,6 +144,24 @@ fn new_urgent_content_on_the_same_card_starts_its_own_window(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn a_running_count_in_an_urgent_card_does_not_keep_it_in_front(cx: &mut TestAppContext) {
+    let mut bench = bench_with(cx, preview_settings());
+    let calm = card("a", "Calm", "steady");
+    let bodies = ["还有 9 秒", "还有 8 秒", "还有 7 秒", "还有 6 秒", "还有 5 秒", "还有 4 秒"];
+    bench.ask(|island, _, cx| {
+        island.set_hovers(vec![calm.clone(), urgent_card("b", "会议", "还有 10 秒", 5_000.0)], cx);
+    });
+    open_peek(&mut bench);
+    assert!(bench.shows("b：会议"));
+    for body in bodies {
+        bench.wait(900);
+        bench.ask(|island, _, cx| island.set_hovers(vec![calm.clone(), urgent_card("b", "会议", body, 5_000.0)], cx));
+    }
+    bench.wait(200);
+    assert!(bench.shows("a：Calm"));
+}
+
+#[gpui::test]
 fn newer_urgent_card_leads_and_expired_or_hidden_cards_follow_normal_order(
     cx: &mut TestAppContext,
 ) {

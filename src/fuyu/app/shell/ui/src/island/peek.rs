@@ -29,15 +29,17 @@ struct UrgentWindow {
     until: f64,
     title: SharedString,
     body: SharedString,
-    badge: SharedString,
 }
 
 impl UrgentWindow {
     fn matches(&self, entry: &HoverEntry) -> bool {
-        self.title.trim() == entry.title.trim()
-            && self.body.trim() == entry.body.trim()
-            && self.badge.trim() == entry.badge.trim()
+        says_the_same(&self.title, &entry.title) && says_the_same(&self.body, &entry.body)
     }
+}
+
+fn says_the_same(one: &str, other: &str) -> bool {
+    let words = |text: &str| text.trim().chars().filter(|letter| !letter.is_numeric()).collect::<String>();
+    words(one) == words(other)
 }
 
 pub(super) struct PeekState {
@@ -141,7 +143,6 @@ impl Island {
                     until: at + lasts,
                     title: entry.title.clone(),
                     body: entry.body.clone(),
-                    badge: entry.badge.clone(),
                 },
             };
             next_since.insert(entry.key.clone(), window);
