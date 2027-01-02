@@ -206,3 +206,14 @@ fn turning_back_half_way_starts_from_the_colours_on_screen(cx: &mut TestAppConte
     let [rested, _] = cx.update(|cx| shift.worn(&theme, style, shift.along.seen(cx)));
     assert_eq!(rested.colors, theme.on(Ground::SoftDark).colors);
 }
+
+#[test]
+fn shell_style_clamps_and_sanitizes_font_scale() {
+    let base = Theme::new(&crate::theme::Spec::default());
+    let scaled = |font_scale| ShellStyle { font_scale: Some(font_scale), ..ShellStyle::default() }.apply(base.clone(), false).font_scale;
+    assert_eq!(scaled(0.0), 0.85);
+    assert_eq!(scaled(5.0), 1.25);
+    assert_eq!(scaled(f32::NAN), 1.0);
+    assert_eq!(scaled(f32::INFINITY), 1.0);
+    assert_eq!(scaled(1.1), 1.1);
+}
