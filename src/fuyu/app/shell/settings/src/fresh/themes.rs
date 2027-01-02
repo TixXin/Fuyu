@@ -282,6 +282,7 @@ impl FreshSettings {
                 let _ = this.update(cx, |this, cx| {
                     this.send_look_typed(window, cx);
                     this.appearance.mark_reload_focus(true);
+                    this.worn.clear_notice();
                     this.show_tried(None, cx);
                     this.reload(cx);
                     cx.notify();

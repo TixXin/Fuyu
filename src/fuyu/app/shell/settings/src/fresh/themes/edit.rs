@@ -68,7 +68,8 @@ impl Desk {
             Ok(fields) => fields,
             Err(error) => return ThemeReceipt { result: Err(error), latest: self.read_theme() },
         };
-        let written = write(&self.kept, dress, &before, &after, &[]);
+        let expect_font = matches!(dress, Dress::Colors(_)).then(|| original.has_font());
+        let written = write(&self.kept, dress, &before, &after, &[], expect_font);
         let latest = self.read_theme();
         let result = written.and_then(|created| {
             if before == after {
@@ -94,7 +95,7 @@ impl ThemeUndo {
     }
 
     pub fn undo(self) -> ThemeReceipt {
-        let written = write(&self.kept, self.dress, &self.after, &self.before, &self.created);
+        let written = write(&self.kept, self.dress, &self.after, &self.before, &self.created, None);
         let latest = read(&self.kept);
         let result = written.and_then(|_| {
             if latest.as_ref().is_ok_and(|now| now.matches(self.dress, &self.before)) {
@@ -113,13 +114,14 @@ fn write(
     before: &Fields,
     after: &Fields,
     remove_empty: &[&'static str],
+    expect_font: Option<bool>,
 ) -> Result<Vec<&'static str>, ThemeError> {
     kept.edit(|parts| {
         let current = match ThemeSnapshot::read(parts) {
             Ok(current) => current,
             Err(error) => return Ok(Err(error)),
         };
-        if !current.matches(dress, before) {
+        if !current.matches(dress, before) || expect_font.is_some_and(|had| current.has_font() != had) {
             return Ok(Err(Conflict));
         }
         let missing = [LOOK, ISLAND].map(|part| !parts.contains_key(part));
@@ -204,5 +206,68 @@ mod tests {
 
         assert!(matches!(undo.undo().result, Ok(ThemeSave::Undone)));
         assert_eq!(desk.read_look().unwrap().settings().face, Face::Serif);
+    }
+
+    #[test]
+    fn reset_all_clears_theme_face_and_corner_radius_while_keeping_custom_font() {
+        use crate::desk::reset_all::{Original, Outcome};
+
+        let (_home, kept, desk) = setup(json!({"font": "Alimama FangYuanTi VF"}));
+        let initial = desk.read_theme().unwrap();
+        let Ok(ThemeSave::Saved(_)) = desk.edit_theme(initial.request(preset("paper"))).result else { panic!("save paper") };
+        let original = Original::pending(&desk.read_look().unwrap(), &desk.read_theme().unwrap()).unwrap().unwrap();
+        let Outcome::Saved(restore) = original.run(&desk, None) else { panic!("reset all") };
+        let after = desk.read_theme().unwrap();
+        assert!(after.wears(preset("obsidian")));
+        assert_eq!(desk.read_look().unwrap().settings().font.as_deref(), Some("Alimama FangYuanTi VF"));
+        assert!(kept.get::<Value>(ISLAND).unwrap().and_then(|v| v.get("corner_radius").cloned()).is_none());
+        assert!(matches!(restore.undo(&desk), Outcome::Undone));
+        assert!(desk.read_theme().unwrap().wears(preset("paper")));
+
+        let (_home2, kept2, desk2) = setup(json!({}));
+        let initial2 = desk2.read_theme().unwrap();
+        let Ok(ThemeSave::Saved(_)) = desk2.edit_theme(initial2.request(preset("paper"))).result else { panic!("save paper") };
+        let original2 = Original::pending(&desk2.read_look().unwrap(), &desk2.read_theme().unwrap()).unwrap().unwrap();
+        let Outcome::Saved(restore2) = original2.run(&desk2, None) else { panic!("reset all") };
+        assert!(desk2.read_theme().unwrap().wears(preset("obsidian")));
+        assert_eq!(desk2.read_look().unwrap().settings().face, Face::Usual);
+        assert!(kept2.get::<Value>(ISLAND).unwrap().and_then(|v| v.get("corner_radius").cloned()).is_none());
+        assert!(matches!(restore2.undo(&desk2), Outcome::Undone));
+        assert!(desk2.read_theme().unwrap().wears(preset("paper")));
+        assert_eq!(desk2.read_look().unwrap().settings().face, Face::Serif);
+    }
+
+    #[test]
+    fn resetting_custom_font_on_a_styled_theme_restores_the_theme_face() {
+        let (_home, _kept, desk) = setup(json!({"font": "Alimama FangYuanTi VF"}));
+        let initial = desk.read_theme().unwrap();
+        let Ok(ThemeSave::Saved(_)) = desk.edit_theme(initial.request(preset("paper"))).result else { panic!("save paper") };
+        let look = desk.read_look().unwrap();
+        let reset = desk.reset_look(&look, "look/font");
+        assert!(matches!(reset.result, Ok(crate::LookSave::Saved(_))));
+        assert_eq!(desk.read_look().unwrap().settings().font, None);
+        assert_eq!(desk.read_look().unwrap().settings().face, Face::Serif);
+        assert!(desk.read_theme().unwrap().wears(preset("paper")));
+
+        let look_after = desk.read_look().unwrap();
+        let reset_again = desk.reset_look(&look_after, "look/font");
+        assert!(matches!(reset_again.result, Ok(crate::LookSave::Saved(_))));
+        assert_eq!(desk.read_look().unwrap().settings().face, Face::Usual);
+    }
+
+    #[test]
+    fn another_window_changing_custom_font_does_not_conflict_with_theme_switch() {
+        let (_home, kept, desk) = setup(json!({"font": "Inter"}));
+        let initial = desk.read_theme().unwrap();
+        kept.set(LOOK, &json!({"font": "JetBrains Mono"})).unwrap();
+        let paper = desk.edit_theme(initial.request(preset("paper")));
+        assert!(matches!(paper.result, Ok(ThemeSave::Saved(_))));
+        assert_eq!(desk.read_look().unwrap().settings().font.as_deref(), Some("JetBrains Mono"));
+        assert!(desk.read_theme().unwrap().wears(preset("paper")));
+
+        let before = desk.read_theme().unwrap();
+        kept.set(LOOK, &json!({})).unwrap();
+        let conflict = desk.edit_theme(before.request(preset("obsidian")));
+        assert_eq!(conflict.result.err(), Some(ThemeError::Conflict));
     }
 }

@@ -1,18 +1,20 @@
-use app_shell_core::settings::{APART, LookSettings};
-use serde_json::Value;
+use app_shell_core::settings::{APART, LookSettings, MAX_CORNER_RADIUS};
+use serde_json::{Value, json};
 
 use super::{Fields, LOOK, LookError, LookSnapshot, row};
-use crate::Source;
+use crate::{Source, desk::{ISLAND, theme_edit::ThemeSnapshot}};
 
-const EXTRA: [&str; 5] = ["island_opacity", "idle_dim", "idle_dim_seconds", "idle_dim_opacity", "fade_bar"];
+const EXTRA: [&str; 6] = ["face", "island_opacity", "idle_dim", "idle_dim_seconds", "idle_dim_opacity", "fade_bar"];
 const CLOSED: &str = "when_closed";
 const PEEK: &str = "when_peek";
+const RADIUS: &str = "corner_radius";
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct Original {
     open: Fields,
     closed: Option<Fields>,
     peek: Option<Fields>,
+    radius: Option<Value>,
 }
 
 #[derive(Clone)]
@@ -49,21 +51,43 @@ fn table(raw: &Fields, name: &str) -> Result<Option<Fields>, LookError> {
     }).transpose()
 }
 
+fn radius_of(value: Option<&Value>) -> Result<Option<Value>, LookError> {
+    let Some(value) = value else { return Ok(None) };
+    value.as_f64().filter(|r| (0.0..=MAX_CORNER_RADIUS).contains(r)).ok_or(LookError::InvalidData)?;
+    Ok(Some(value.clone()))
+}
+
 fn names() -> impl Iterator<Item = &'static str> {
     APART.into_iter().chain(EXTRA)
 }
 
 impl Original {
-    pub(crate) fn of(snapshot: &LookSnapshot) -> Result<Self, LookError> {
-        Self::capture(snapshot.original()?)
+    pub(crate) fn of(snapshot: &LookSnapshot, theme: &ThemeSnapshot) -> Result<Self, LookError> {
+        Self::capture(snapshot.original()?, theme.corner_raw())
     }
 
-    fn capture(raw: &Fields) -> Result<Self, LookError> {
+    fn capture(raw: &Fields, corner: Option<&Value>) -> Result<Self, LookError> {
         Ok(Self {
             open: select(raw, names())?,
             closed: table(raw, CLOSED)?,
             peek: table(raw, PEEK)?,
+            radius: radius_of(corner)?,
         })
+    }
+
+    fn capture_parts(parts: &Fields) -> Result<Self, LookError> {
+        let empty = Fields::new();
+        let look = match parts.get(LOOK) {
+            None => &empty,
+            Some(Value::Object(raw)) => raw,
+            Some(_) => return Err(LookError::InvalidData),
+        };
+        let corner = match parts.get(ISLAND) {
+            None => None,
+            Some(Value::Object(island)) => island.get(RADIUS),
+            Some(_) => return Err(LookError::InvalidData),
+        };
+        Self::capture(look, corner)
     }
 
     fn defaults(raw: &Fields) -> Self {
@@ -73,16 +97,17 @@ impl Original {
             open: Fields::new(),
             closed: others(CLOSED).then(|| LookSettings::default().when_closed),
             peek: others(PEEK).then(Fields::new),
+            radius: None,
         }
     }
 
-    pub(crate) fn pending(snapshot: &LookSnapshot) -> Result<Option<Self>, LookError> {
+    pub(crate) fn pending(snapshot: &LookSnapshot, theme: &ThemeSnapshot) -> Result<Option<Self>, LookError> {
         let raw = snapshot.original()?;
-        let original = Self::capture(raw)?;
+        let original = Self::capture(raw, theme.corner_raw())?;
         Ok((original != Self::defaults(raw)).then_some(original))
     }
 
-    fn put(&self, raw: &mut Fields) {
+    fn put_look(&self, raw: &mut Fields) {
         for name in names() {
             raw.remove(name);
         }
@@ -106,17 +131,44 @@ impl Original {
         }
     }
 
+    fn put(&self, parts: &mut Fields) -> Result<(), LookError> {
+        let has_look = !self.open.is_empty() || self.closed.is_some() || self.peek.is_some();
+        if has_look || parts.contains_key(LOOK) {
+            let raw = parts.entry(LOOK).or_insert_with(|| json!({}))
+                .as_object_mut().ok_or(LookError::InvalidData)?;
+            self.put_look(raw);
+        }
+        match &self.radius {
+            Some(radius) => {
+                let island = parts.entry(ISLAND).or_insert_with(|| json!({}))
+                    .as_object_mut().ok_or(LookError::InvalidData)?;
+                island.insert(RADIUS.into(), radius.clone());
+            }
+            None => {
+                if let Some(value) = parts.get_mut(ISLAND) {
+                    let island = value.as_object_mut().ok_or(LookError::InvalidData)?;
+                    island.remove(RADIUS);
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn apply(&self, parts: &mut Fields, restore: Option<&Self>) -> Result<Option<Self>, LookError> {
-        let Some(value) = parts.get_mut(LOOK) else { return Err(LookError::Conflict) };
-        let raw = value.as_object_mut().ok_or(LookError::InvalidData)?;
-        if Self::capture(raw)? != *self {
+        if Self::capture_parts(parts)? != *self {
             return Err(LookError::Conflict);
         }
+        let empty = Fields::new();
+        let raw = match parts.get(LOOK) {
+            None => &empty,
+            Some(Value::Object(raw)) => raw,
+            Some(_) => return Err(LookError::InvalidData),
+        };
         let target = restore.cloned().unwrap_or_else(|| Self::defaults(raw));
         if target == *self {
             return Ok(None);
         }
-        target.put(raw);
+        target.put(parts)?;
         Ok(Some(target))
     }
 
@@ -130,9 +182,7 @@ impl Original {
             Ok(Ok(Some(after))) => after,
         };
         let latest = desk.kept.edit(|parts| {
-            let Some(value) = parts.get(LOOK) else { return Ok(None) };
-            let raw = value.as_object().ok_or("invalid look")?;
-            Self::capture(raw).map(Some).map_err(|_| "invalid appearance".into())
+            Self::capture_parts(parts).map(Some).map_err(|_| "invalid appearance".into())
         });
         match latest {
             Err(_) => Outcome::Unverified,
@@ -144,8 +194,8 @@ impl Original {
 }
 
 impl Restore {
-    pub(crate) fn current(&self, snapshot: &LookSnapshot) -> bool {
-        Original::of(snapshot).is_ok_and(|now| now == self.after)
+    pub(crate) fn current(&self, snapshot: &LookSnapshot, theme: &ThemeSnapshot) -> bool {
+        Original::of(snapshot, theme).is_ok_and(|now| now == self.after)
     }
 
     pub(crate) fn undo(self, source: &dyn Source) -> Outcome {

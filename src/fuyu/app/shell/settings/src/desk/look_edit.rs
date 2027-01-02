@@ -153,14 +153,25 @@ impl Request<'_> {
         Ok(row::selected(raw, name))
     }
 
-    fn target(&self, name: &str, before: &Fields) -> Result<Option<Fields>, LookError> {
+    fn target(&self, parts: &Fields, name: &str, before: &Fields) -> Result<Option<Fields>, LookError> {
         match self {
             Self::Undo(undo) if *before == undo.before => Ok(None),
             Self::Undo(undo) if *before == undo.after => Ok(Some(undo.before.clone())),
             Self::Undo(_) => Err(Conflict),
             Self::Save(original, proposed) => {
+                let stored = if matches!(proposed, row::Proposal::Reset) && name == "font"
+                    && before.get("font").is_some_and(Value::is_string)
+                    && let Some(face) = super::theme_edit::ThemeSnapshot::active_preset_face(parts)
+                    && face != app_shell_core::settings::Face::Usual
+                {
+                    let mut values = Fields::new();
+                    values.insert("face".into(), json!(face));
+                    values
+                } else {
+                    proposed.stored(name)
+                };
                 if !original.matches_raw(name, before) {
-                    if original.valid(name) && *before == proposed.stored(name) {
+                    if original.valid(name) && *before == stored {
                         return Ok(None);
                     }
                     return Err(Conflict);
@@ -171,7 +182,7 @@ impl Request<'_> {
                 {
                     return Ok(None);
                 }
-                Ok(Some(proposed.stored(name)))
+                Ok(Some(stored))
             }
         }
     }
@@ -186,7 +197,7 @@ impl Request<'_> {
         };
         let apply = |parts: &mut Fields| {
             let before = self.current(parts, name, condition)?;
-            let Some(after) = self.target(name, &before)?.filter(|after| *after != before) else {
+            let Some(after) = self.target(parts, name, &before)?.filter(|after| *after != before) else {
                 return Ok((before, None));
             };
             let created = !parts.contains_key(LOOK);
@@ -249,6 +260,14 @@ impl LookSnapshot {
 impl LookUndo {
     pub(crate) fn restored_row(&self) -> Option<LookSnapshot> {
         LookSnapshot::new(self.before.clone()).ok()
+    }
+
+    pub(crate) fn written_row(&self) -> Option<LookSnapshot> {
+        LookSnapshot::new(self.after.clone()).ok()
+    }
+
+    pub(crate) fn restores_face(&self) -> bool {
+        self.key == "look/font" && !self.before.get("font").is_some_and(Value::is_string)
     }
 
     pub fn key(&self) -> &str {

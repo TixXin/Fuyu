@@ -448,3 +448,78 @@ fn releasing_side_slider_while_other_side_reply_triggers_reload_does_not_drop_dr
     assert_eq!(stored["when_peek"]["opacity"], json!(0.75));
     assert_eq!(stored["when_closed"]["opacity"], json!(0.8));
 }
+
+#[gpui::test]
+fn theme_conflict_reloads_look_and_theme_switch_expires_stale_face_undo(cx: &mut TestAppContext) {
+    use app_shell_core::settings::{Face, PRESETS};
+    use crate::{desk::theme_edit::Dress, tests::screen::wait};
+
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    let paper = PRESETS.iter().find(|p| p.id == "paper").unwrap();
+    let obsidian = PRESETS.iter().find(|p| p.id == "obsidian").unwrap();
+    let desk = Desk::new(kept.clone());
+    let initial = desk.read_theme().unwrap();
+    assert!(desk.edit_theme(initial.request(Dress::Colors(paper))).result.is_ok());
+
+    let source = Arc::new(desk);
+    let opened = OpenFresh { source: source.clone(), kept: kept.clone(), island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec { lang: Lang::En, ..Spec::default() }), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::make(opened, true, window, cx));
+    wait(cx);
+
+    view.update_in(cx, |view, window, cx| {
+        view.appearance.fonts = Some(vec!["Inter".to_owned()]);
+        view.go(pages::TEXT.into(), window, cx);
+    });
+    wait(cx);
+    view.update_in(cx, |view, window, cx| {
+        view.body_event(&FormEvent::Change { key: FONT.into(), value: Value::Text("Inter".into()) }, window, cx);
+    });
+    wait(cx);
+    assert_eq!(source.read_look().unwrap().settings().font.as_deref(), Some("Inter"));
+
+    view.update_in(cx, |view, window, cx| {
+        view.go(pages::COLORS.into(), window, cx);
+    });
+    wait(cx);
+    view.update_in(cx, |view, window, cx| {
+        view.put_on(Dress::Colors(obsidian), window, cx);
+    });
+    wait(cx);
+    assert!(source.read_theme().unwrap().wears(Dress::Colors(obsidian)));
+
+    view.update_in(cx, |view, window, cx| {
+        view.go(pages::MATERIAL.into(), window, cx);
+    });
+    wait(cx);
+    view.update_in(cx, |view, window, cx| {
+        view.body_event(&FormEvent::Change { key: "look/opacity".into(), value: Value::Number(75.0) }, window, cx);
+    });
+    wait(cx);
+    view.update_in(cx, |view, window, cx| {
+        view.undo_tab(window, cx);
+    });
+    wait(cx);
+    view.update_in(cx, |view, window, cx| {
+        view.undo_tab(window, cx);
+    });
+    wait(cx);
+    assert_eq!(source.read_look().unwrap().settings().font.as_deref(), Some("Inter"));
+    assert_eq!(source.read_look().unwrap().settings().face, Face::Usual);
+    assert!(source.read_theme().unwrap().wears(Dress::Colors(obsidian)));
+
+    view.update_in(cx, |view, window, cx| {
+        view.go(pages::COLORS.into(), window, cx);
+    });
+    wait(cx);
+    kept.set("look", &json!({})).unwrap();
+    view.update_in(cx, |view, window, cx| {
+        view.put_on(Dress::Colors(paper), window, cx);
+    });
+    wait(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.known.look.shown.font, None);
+        assert!(view.theme_notice().is_some());
+    });
+}

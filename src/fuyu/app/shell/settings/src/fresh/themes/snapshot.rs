@@ -1,5 +1,5 @@
 use app_shell_core::settings::{
-    Face, FadePreset, IslandSettings, LookSettings, MAX_CORNER_RADIUS, Material, Preset,
+    Face, FadePreset, IslandSettings, LookSettings, MAX_CORNER_RADIUS, Material, PRESETS, Preset,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -8,7 +8,8 @@ use super::{Fields, ISLAND, LOOK, ThemeError, ThemeRequest};
 use ThemeError::{InvalidData, InvalidPreset};
 
 const RADIUS: &str = "corner_radius";
-const COLORS: &[&str] = &["shade", "accent_from_system", "accent", "base", "ink", "face", "font", RADIUS];
+const FONT: &str = "font";
+const COLORS: &[&str] = &["shade", "accent_from_system", "accent", "base", "ink", "face", RADIUS];
 const MATERIAL: &[&str] = &["material", "opacity"];
 const FADE: &[&str] = &["fade", "fade_start", "fade_end", "fade_floor", "fade_curve"];
 
@@ -79,7 +80,7 @@ impl ThemeSnapshot {
             None => IslandSettings::default().corner_radius,
         };
         let mut raw = Fields::new();
-        for &key in COLORS.iter().chain(MATERIAL).chain(FADE) {
+        for &key in COLORS.iter().chain(MATERIAL).chain(FADE).chain(std::iter::once(&FONT)) {
             if key != RADIUS && let Some(value) = look.and_then(|fields| fields.get(key)) {
                 raw.insert(key.to_owned(), value.clone());
             }
@@ -115,6 +116,20 @@ impl ThemeSnapshot {
         look.fade_floor = saved.fade_floor;
         look.fade_curve = saved.fade_curve;
         island.corner_radius = self.radius;
+    }
+
+    pub(crate) fn corner_raw(&self) -> Option<&Value> {
+        self.raw.get(RADIUS)
+    }
+
+    pub(super) fn has_font(&self) -> bool {
+        self.look.font.is_some()
+    }
+
+    pub(crate) fn active_preset_face(parts: &Fields) -> Option<Face> {
+        let snapshot = Self::read(parts).ok()?;
+        let preset = PRESETS.iter().find(|preset| snapshot.wears(Dress::Colors(preset)))?;
+        Dress::Colors(preset).style().map(|(face, _)| face)
     }
 
     pub(crate) fn wears(&self, dress: Dress) -> bool {

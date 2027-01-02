@@ -277,6 +277,12 @@ impl Page {
         self.set_aside(|_| true);
     }
 
+    pub(super) fn expire_font_face_undo(&mut self) {
+        let stale = |notice: &Notice| matches!(&notice.outcome, Outcome::Saved(undo) if undo.restores_face());
+        self.older.retain(|notice| !stale(notice));
+        self.notices.retain(|notice| !stale(notice));
+    }
+
     fn set_aside(&mut self, which: impl Fn(&Notice) -> bool) {
         let saved = self.notices.extract_if(.., |prior| prior.is_saved() && which(prior));
         self.older.extend(saved);
@@ -381,6 +387,12 @@ impl Page {
         if let Some(edit) = &edit {
             notice.intent = Intent::edit(edit);
             notice.target_row = edit.target_row().map(Box::new);
+            if let Ok(LookSave::Saved(undo)) = &receipt.result
+                && let Some(written) = undo.written_row()
+            {
+                notice.intent.target = values::Reading::read(&written, &notice.key);
+                notice.target_row = Some(Box::new(written));
+            }
             if matches!(receipt.result, Err(LookError::Conflict)) && let Ok(snapshot) = &look.raw {
                 notice.raw_difference = notice.intent.before == values::Reading::read(snapshot, &edit.key)
                     && snapshot.same_raw(&edit.key, &edit.original) == Ok(false);
@@ -417,7 +429,7 @@ impl Page {
 
 impl FreshSettings {
     pub(super) fn prepare_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !is_look(&self.at) || !self.loaded || self.known.look.raw.is_err() {
+        if !is_tab(&self.at) || !self.loaded || self.known.look.raw.is_err() {
             return;
         }
         if self.appearance.hidden {
@@ -442,8 +454,10 @@ impl FreshSettings {
                     this.appearance.fonts = Some(fonts);
                 }
                 this.appearance.listing = false;
-                if changed && is_look(&this.at) {
-                    this.fill(window, cx);
+                if changed && is_tab(&this.at) {
+                    if is_look(&this.at) {
+                        this.fill(window, cx);
+                    }
                     cx.notify();
                 }
             });
