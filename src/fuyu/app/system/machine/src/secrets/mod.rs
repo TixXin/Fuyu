@@ -132,11 +132,12 @@ impl Secrets {
         }
         let turn = self.inner.turns.of(plugin);
         let _turn = turn.take();
-        let held = self.accounts(&service)?;
-        let listed = held.is_some();
-        let mut names = match held {
+        let mut names = match self.accounts(&service)? {
             Some(held) => held.into_iter().collect(),
-            None => self.inner.index.names(plugin)?,
+            None => match self.inner.index.names(plugin) {
+                Err(error) if error.code == Code::Damaged => BTreeSet::new(),
+                names => names?,
+            },
         };
         names.retain(|name| name_fits(name));
         let known = names.contains(name);
@@ -153,11 +154,7 @@ impl Secrets {
             }
         }
         let old = self.pieces(&service, name)?;
-        let added = match self.inner.index.add(plugin, name) {
-            Ok(added) => added,
-            Err(error) if listed && error.code == Code::Damaged => false,
-            Err(error) => return Err(error),
-        };
+        let added = self.inner.index.add_or_start_over(plugin, name)?;
         let written = self.write(&service, name, value, old);
         if written.is_err() && added && !known {
             let _ = self.inner.index.drop_name(plugin, name);

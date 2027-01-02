@@ -41,6 +41,17 @@ impl Index {
         })
     }
 
+    pub fn add_or_start_over(&self, plugin: &str, name: &str) -> Result<bool> {
+        let _turn = self.turn();
+        let all = match self.all() {
+            Err(error) if error.code == Code::Damaged => All::new(),
+            all => all?,
+        };
+        self.changed(all, plugin, |names| {
+            names.insert(name.to_owned());
+        })
+    }
+
     pub fn drop_name(&self, plugin: &str, name: &str) -> Result<bool> {
         self.change(plugin, |names| {
             names.remove(name);
@@ -53,7 +64,15 @@ impl Index {
 
     fn change(&self, plugin: &str, edit: impl FnOnce(&mut BTreeSet<String>)) -> Result<bool> {
         let _turn = self.turn();
-        let mut all = self.all()?;
+        self.changed(self.all()?, plugin, edit)
+    }
+
+    fn changed(
+        &self,
+        mut all: All,
+        plugin: &str,
+        edit: impl FnOnce(&mut BTreeSet<String>),
+    ) -> Result<bool> {
         let before = listed(&all, plugin);
         let mut names = before.clone();
         edit(&mut names);
