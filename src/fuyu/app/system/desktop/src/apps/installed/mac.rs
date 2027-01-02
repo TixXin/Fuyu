@@ -97,7 +97,7 @@ impl Shelf for System {
     }
 
     fn raise(&self, window: u64) -> Result<()> {
-        Screen.focus(window)
+        Screen::default().focus(window)
     }
 
     fn watch(&self, ring: Ring) -> Box<dyn Any> {

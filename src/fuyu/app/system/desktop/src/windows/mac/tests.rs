@@ -5,7 +5,7 @@ use fuyu_system_desktop::windows::{Bounds, Window};
 use objc2_core_foundation::{CFRetained, CFString, CFType};
 
 use super::{
-    Desk, Element, System, application, bundle_to_reopen,
+    Desk, Element, PlainBook, System, application, bundle_to_reopen,
     forward::{Reach, WindowStep, activate_window, bring_forward, lift_window, may_reopen},
     has_a_dock_icon, on_screen,
     sight::{Found, Known, in_order, in_sight, out_of_sight},
@@ -223,7 +223,7 @@ fn accessibility_is_never_asked_about_this_program() {
 
 #[test]
 fn flashing_watch_is_unsupported_on_macos() {
-    let error = System
+    let error = System::default()
         .watch_flashes(Box::new(|_| {}))
         .err()
         .expect("unsupported on macOS");
@@ -232,7 +232,7 @@ fn flashing_watch_is_unsupported_on_macos() {
 
 #[test]
 fn focusing_window_zero_is_gone() {
-    let error = System.focus(0).unwrap_err();
+    let error = System::default().focus(0).unwrap_err();
     assert_eq!(error.code, Code::Gone);
 }
 
@@ -296,17 +296,46 @@ fn the_chosen_window_is_raised_again_after_its_program_comes_forward() {
 #[ignore = "reads live macOS window list"]
 fn windows_on_screen_can_be_listed() {
     assert!(on_screen().iter().all(|w| !w.minimized && !w.maximized));
-    let windows = System.list().unwrap();
+    let system = System::default();
+    let windows = system.list().unwrap();
     assert!(windows.iter().all(|w| !w.maximized));
-    assert!(System.front().is_none_or(|w| !w.minimized));
+    assert!(system.front().is_none_or(|w| !w.minimized));
 }
 
 #[test]
 fn nothing_is_moved_when_there_is_no_such_window() {
     let bounds = Bounds::new(0, 0, 400, 300);
+    let system = System::default();
     for id in [0, u64::MAX] {
-        assert_eq!(System.place(id, bounds).unwrap_err().code, Code::Gone);
+        assert_eq!(system.place(id, bounds).unwrap_err().code, Code::Gone);
     }
+}
+
+#[test]
+fn concurrent_places_for_one_pid_restore_screen_reader_flag_only_after_the_last() {
+    let book = PlainBook::default();
+    let enhanced = RefCell::new(true);
+    let toggle = || {
+        let was = *enhanced.borrow();
+        if was {
+            *enhanced.borrow_mut() = false;
+        }
+        was
+    };
+    book.acquire(42, toggle);
+    assert!(!*enhanced.borrow());
+    book.acquire(42, || panic!("second concurrent place should share the active guard"));
+    book.release(42, || *enhanced.borrow_mut() = true);
+    assert!(!*enhanced.borrow());
+    book.release(42, || *enhanced.borrow_mut() = true);
+    assert!(*enhanced.borrow());
+
+    let untouched = RefCell::new(false);
+    book.acquire(99, || false);
+    book.acquire(99, || panic!("already tracked"));
+    book.release(99, || *untouched.borrow_mut() = true);
+    book.release(99, || *untouched.borrow_mut() = true);
+    assert!(!*untouched.borrow());
 }
 
 #[test]
