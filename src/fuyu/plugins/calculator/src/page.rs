@@ -28,20 +28,15 @@ pub fn digits_of(env: &Env) -> usize {
 }
 
 pub fn nav_sidebar(tabs: &[Tab], active: Tab, env: &Env) -> Node {
-    let mut rows = Vec::new();
-    for pair in tabs.chunks(2) {
-        let mut line = Vec::new();
-        for &tab in pair {
-            let label = env.t(&tab.nav_key()).to_owned();
-            let full = env.t(&tab.text_key()).to_owned();
-            let mut item = button(label).on(Act::PickTab(tab));
-            item.name = full;
-            item = if tab == active { item.primary() } else { item.ghost() };
-            line.push(Node::from(item));
-        }
-        rows.push(Node::from(row(line).gap(Size::Xs)));
-    }
-    column(rows).gap(Size::Xs).into()
+    let side = |start: usize| {
+        let items = tabs.iter().skip(start).step_by(2).map(|&tab| {
+            let mut item = button(env.t(&tab.nav_key())).on(Act::PickTab(tab));
+            item.name = env.t(&tab.text_key()).to_owned();
+            Node::from(if tab == active { item.primary() } else { item.ghost() })
+        });
+        Node::from(column(items).gap(Size::Xs))
+    };
+    row([side(0), side(1)]).gap(Size::Xs).align(Align::Start).into()
 }
 
 pub fn nav_compact(tabs: &[Tab], active: Tab, env: &Env) -> Node {
