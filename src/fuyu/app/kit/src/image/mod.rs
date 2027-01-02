@@ -72,6 +72,10 @@ impl Seen {
         seen.read(cx).token.clone()
     }
 
+    pub(crate) fn holds(&self, keys: &[Wanted]) -> bool {
+        self.keys == keys
+    }
+
     pub(crate) fn reset(&mut self, cx: &mut App) {
         self.token = Rc::default();
         self.keys.clear();

@@ -127,6 +127,14 @@ pub(crate) fn picture(wanted: &Wanted, token: &Rc<()>, reader: EntityId, cx: &mu
     fetch(wanted, None, token, reader, cx)
 }
 
+fn custom_live_count(pictures: &Pictures) -> usize {
+    pictures
+        .kept
+        .iter()
+        .filter(|((custom, _), kept)| *custom && (matches!(kept.got, Got::Coming) || (kept.is_held() && !matches!(kept.got, Got::Failed(_)))))
+        .count()
+}
+
 pub(super) fn fetch(wanted: &Wanted, load: Option<LoadPicture>, token: &Rc<()>, reader: EntityId, cx: &mut App) -> Got {
     let name = (load.is_some(), wanted.clone());
     if !cx.has_global::<Pictures>() {
@@ -134,11 +142,7 @@ pub(super) fn fetch(wanted: &Wanted, load: Option<LoadPicture>, token: &Rc<()>, 
     }
     let pictures = cx.global_mut::<Pictures>();
     pictures.turn += 1;
-    let custom_live = if load.is_some() {
-        pictures.kept.iter().filter(|((custom, _), kept)| *custom && (kept.is_held() || matches!(kept.got, Got::Coming))).count()
-    } else {
-        0
-    };
+    let custom_live = if load.is_some() { custom_live_count(pictures) } else { 0 };
     let held: usize = pictures.kept.values().filter(|entry| entry.is_held()).map(|entry| entry.bytes).sum();
     let retry = pictures.kept.get(&name).is_some_and(|kept| match kept.got {
         Got::Failed(Trouble::NoRoom) => {
@@ -212,11 +216,19 @@ pub(super) fn fetch(wanted: &Wanted, load: Option<LoadPicture>, token: &Rc<()>, 
 
 fn wake_no_room(cx: &mut App) {
     let pictures = cx.global_mut::<Pictures>();
+    if !pictures.kept.values().any(|kept| !kept.waiting.is_empty()) {
+        return;
+    }
+    let custom_live = custom_live_count(pictures);
     let held: usize = pictures.kept.values().filter(|entry| entry.is_held()).map(|entry| entry.bytes).sum();
     let room = pictures.most.saturating_sub(held);
-    let wake: Vec<EntityId> = pictures.kept.values_mut()
-        .filter(|kept| matches!(kept.got, Got::Failed(Trouble::NoRoom)) && kept.needed > 0 && kept.needed <= room)
-        .flat_map(|kept| std::mem::take(&mut kept.waiting))
+    let wake: Vec<EntityId> = pictures
+        .kept
+        .iter_mut()
+        .filter(|((custom, _), kept)| {
+            (!*custom || custom_live < 64) && matches!(kept.got, Got::Failed(Trouble::NoRoom)) && kept.needed > 0 && kept.needed <= room
+        })
+        .flat_map(|(_, kept)| std::mem::take(&mut kept.waiting))
         .collect();
     for reader in wake {
         cx.notify(reader);
@@ -282,13 +294,10 @@ fn sweep(all: bool, cx: &mut App) {
             }
         }
     }
-    let freed = !gone.is_empty();
     for image in gone {
         cx.drop_image(image, None);
     }
-    if freed {
-        wake_no_room(cx);
-    }
+    wake_no_room(cx);
 }
 
 #[cfg(test)]

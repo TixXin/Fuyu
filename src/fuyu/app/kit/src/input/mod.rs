@@ -71,6 +71,7 @@ pub struct Input {
     shown: bool,
     applied: (bool, bool),
     edited: Rc<Cell<bool>>,
+    focused_dirty: bool,
     setting: bool,
     most: Rc<Cell<usize>>,
     _heard: Vec<Subscription>,
@@ -137,7 +138,7 @@ impl Input {
             }),
         ];
         let (sent, applied) = (spec.value.clone(), (false, spec.kind == InputKind::Password));
-        Self { spec, autofocus: None, state, past: Past::default(), sent, offered: None, waiting: None, problem: None, shown: false, applied, edited: Rc::new(Cell::new(false)), setting: false, most, _heard: heard }
+        Self { spec, autofocus: None, state, past: Past::default(), sent, offered: None, waiting: None, problem: None, shown: false, applied, edited: Rc::new(Cell::new(false)), focused_dirty: false, setting: false, most, _heard: heard }
     }
 
     pub fn text(&self, cx: &gpui::App) -> SharedString {
@@ -173,9 +174,11 @@ impl Input {
         self.offered = None;
         self.setting = true;
         self.edited.set(false);
+        self.focused_dirty = false;
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
         self.setting = false;
         self.edited.set(false);
+        self.focused_dirty = false;
         cx.emit(Told::Reset);
         cx.notify();
     }
@@ -236,7 +239,7 @@ impl Input {
     pub(crate) fn offer(&mut self, text: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.text(cx);
         if now == self.sent && now != text {
-            if !self.state.read(cx).is_composing() && self.problem.is_none() {
+            if !self.focused_dirty && !self.state.read(cx).is_composing() && self.problem.is_none() {
                 self.set_text(text, window, cx);
             } else {
                 self.offered = Some(text);
@@ -266,6 +269,7 @@ impl Input {
             InputEvent::Change => {
                 if !self.setting {
                     self.edited.set(true);
+                    self.focused_dirty = true;
                 }
                 if let Some(request) = &self.autofocus && self.state.focus_handle(cx).is_focused(window) {
                     request.cancel(window);
@@ -276,13 +280,17 @@ impl Input {
             InputEvent::PressEnter { .. } => self.enter(window, cx),
             InputEvent::Blur if self.spec.disabled || self.state.read(cx).is_composing() => {}
             InputEvent::Blur => {
+                self.focused_dirty = false;
                 if self.spec.send != SendWhen::Enter {
                     self.hand_over(cx);
                 }
                 self.tidy(window, cx);
                 self.accept(window, cx);
             }
-            InputEvent::Focus => cx.notify(),
+            InputEvent::Focus => {
+                self.focused_dirty = false;
+                cx.notify();
+            }
         }
     }
 

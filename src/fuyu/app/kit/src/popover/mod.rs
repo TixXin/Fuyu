@@ -1,6 +1,6 @@
 use std::{rc::Rc, time::Duration};
 
-use gpui::{AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, anchored, div, prelude::FluentBuilder};
+use gpui::{AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, anchored, canvas, div, prelude::FluentBuilder};
 use gpui_base::input::Escape;
 
 use crate::{reach::Reached, button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{give_back, notify_later, popup, raise, sheet, watch_bounds}, shortcut::{EditorFocus, editor_focus, has_active_confirmation, is_measuring, on_floor, picking::{Picking, interactive}, try_cancel_confirmation}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
@@ -38,6 +38,7 @@ pub struct Popover {
 
 struct Shown {
     open: bool,
+    check_focus: bool,
     takes: bool,
     leaves_with_window: bool,
     picking: Option<Rc<Picking>>,
@@ -124,17 +125,8 @@ impl Shown {
                 return;
             };
             if !focused.is_rendered(window) {
-                let entity = cx.weak_entity();
-                window.on_next_frame(move |window, cx| {
-                    let _ = entity.update(cx, |this, cx| {
-                        if !this.trapping && this.shows() && !this.inside.contains_focused(window, cx) && window.focused(cx).is_some() {
-                            if !on_floor(window, cx) {
-                                this.before = None;
-                            }
-                            this.set(false, window, cx);
-                        }
-                    });
-                });
+                this.check_focus = true;
+                cx.notify();
                 return;
             }
             if !on_floor(window, cx) {
@@ -149,6 +141,7 @@ impl Shown {
         });
         Self {
             open: false,
+            check_focus: false,
             takes: false,
             leaves_with_window: false,
             picking: None,
@@ -197,6 +190,7 @@ impl Shown {
 
     fn turn(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.open = open;
+        self.check_focus = false;
         self.sync_picking(window, cx);
         if !open {
             let inner = self.inside.contains_focused(window, cx) || on_floor(window, cx);
@@ -259,9 +253,9 @@ impl RenderOnce for Popover {
                 }
             });
         }
-        let (open, target, inside, end, outside) = {
+        let (open, check_focus, target, inside, end, outside) = {
             let state = state.read(cx);
-            (state.open, state.target, state.inside.clone(), state.end.clone(), state.outside.clone())
+            (state.open, state.check_focus, state.target, state.inside.clone(), state.end.clone(), state.outside.clone())
         };
         let waits = (theme.motion.rest, theme.motion.rest);
         let how = self.how;
@@ -306,6 +300,33 @@ impl RenderOnce for Popover {
                 .overflow_y_scroll()
                 .when(!self.bare, |made| made.p(theme.space(Size::L)))
                 .child(content)
+                .when(check_focus, |made| {
+                    let verify = state.downgrade();
+                    made.child(
+                        canvas(
+                            |_, _, _| {},
+                            move |_, (), window, cx| {
+                                let verify = verify.clone();
+                                window.defer(cx, move |window, cx| {
+                                    let _ = verify.update(cx, |this, cx| {
+                                        if !this.check_focus {
+                                            return;
+                                        }
+                                        this.check_focus = false;
+                                        if !this.trapping && this.shows() && !this.inside.contains_focused(window, cx) && window.focused(cx).is_some() {
+                                            if !on_floor(window, cx) {
+                                                this.before = None;
+                                            }
+                                            this.set(false, window, cx);
+                                        }
+                                    });
+                                });
+                            },
+                        )
+                        .absolute()
+                        .size_0(),
+                    )
+                })
                 .when(is_middle_trap, |made| made.child(div().size_0().track_focus(&end)))
                 .when(is_middle_trap, |made| {
                     made.on_action(move |_: &NextField, window, cx| {

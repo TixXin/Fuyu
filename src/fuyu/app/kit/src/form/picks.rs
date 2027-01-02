@@ -48,6 +48,7 @@ fn day_words(day: Day, lang: Lang) -> SharedString {
 #[derive(Clone, Debug)]
 struct ColorDraft {
     synced: SharedString,
+    committed: Hsla,
     hsl: Hsla,
     dragging: bool,
 }
@@ -71,7 +72,7 @@ impl Form {
             })
     }
 
-    pub(super) fn color(field: &Field, value: &SharedString, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn color(&self, field: &Field, value: &SharedString, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let off = !field.blocked.is_empty();
         let tell = Self::hand(field, cx);
         let now = parse(value);
@@ -79,14 +80,17 @@ impl Form {
         let seen = now.or(field.inherited);
         let external = seen.unwrap_or(theme.colors.accent);
         let external_hex = write(external);
-        let draft = window.use_keyed_state(SharedString::from(format!("color-hsl-{}", field.key)), cx, |_, _| ColorDraft {
+        let draft_key = SharedString::from(format!("color-hsl:{:?}:{}:{}", cx.entity_id(), self.spec.name, field.key));
+        let draft = window.use_keyed_state(draft_key, cx, |_, _| ColorDraft {
             synced: external_hex.clone(),
+            committed: external,
             hsl: external,
             dragging: false,
         });
         draft.update(cx, |draft, _| {
             if !draft.dragging && draft.synced != external_hex {
                 draft.synced = external_hex.clone();
+                draft.committed = external;
                 draft.hsl = external;
             }
         });
@@ -127,6 +131,7 @@ impl Form {
                     .on_activate(move |_, _, cx| {
                         let written = write(made);
                         draft.update(cx, |draft, cx| {
+                            draft.committed = made;
                             draft.hsl = made;
                             draft.synced = written.clone();
                             draft.dragging = false;
@@ -153,15 +158,13 @@ impl Form {
                     .on_slide(move |event, _, cx| {
                         if matches!(event.phase, SlidePhase::Cancel | SlidePhase::Unchanged) {
                             let reset = slide_draft.update(cx, |draft, cx| {
-                                let was = draft.dragging;
+                                let changed = draft.dragging || draft.hsl != draft.committed;
                                 draft.dragging = false;
-                                if let Some(back) = parse(&draft.synced) && write(draft.hsl) != draft.synced {
-                                    draft.hsl = back;
-                                }
-                                if was {
+                                draft.hsl = draft.committed;
+                                if changed {
                                     cx.notify();
                                 }
-                                was
+                                changed
                             });
                             if reset {
                                 let _ = slide_form.update(cx, |_, cx| cx.notify());
@@ -171,6 +174,7 @@ impl Form {
                     .on_change(move |value, _, cx| {
                         let written = change_draft.update(cx, |draft, cx| {
                             let next = set(draft.hsl, value as f32 / share);
+                            draft.committed = next;
                             draft.hsl = next;
                             draft.synced = write(next);
                             draft.dragging = false;

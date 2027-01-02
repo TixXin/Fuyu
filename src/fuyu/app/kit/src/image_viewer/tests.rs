@@ -187,7 +187,7 @@ fn changing_type_and_theme_remeasures_the_same_overlay(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn zooming_out_releases_the_full_size_picture_from_cache(cx: &mut TestAppContext) {
-    let (viewer, _, cx) = viewer(cx);
+    let (viewer, log, cx) = viewer(cx);
     let small_bytes = cx.update(|_, cx| crate::image::held_bytes(cx));
     assert!(small_bytes > 0);
     cx.update(|window, cx| viewer.update(cx, |viewer, cx| viewer.zoom(Some(2.0), window, cx)));
@@ -195,7 +195,12 @@ fn zooming_out_releases_the_full_size_picture_from_cache(cx: &mut TestAppContext
     cx.redraw();
     let full_bytes = cx.update(|_, cx| crate::image::held_bytes(cx));
     assert!(full_bytes > small_bytes);
+    cx.wait(21_000);
+    log.take();
+    cx.redraw();
+    assert!(log.take().is_empty());
     cx.update(|window, cx| viewer.update(cx, |viewer, cx| viewer.zoom(None, window, cx)));
+    cx.redraw();
     cx.redraw();
     cx.wait(21_000);
     assert_eq!(cx.update(|_, cx| crate::image::held_bytes(cx)), small_bytes);

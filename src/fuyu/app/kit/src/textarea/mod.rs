@@ -84,6 +84,8 @@ pub struct Textarea {
     applied: (bool, bool, usize, usize),
     good: (SharedString, usize),
     offered: Option<SharedString>,
+    focused_dirty: bool,
+    setting: bool,
     tail: String,
     _heard: Vec<Subscription>,
 }
@@ -126,7 +128,7 @@ impl Textarea {
         ];
         let sent = spec.value.clone();
         let good = (spec.value.clone(), spec.value.len());
-        Self { spec, autofocus: None, state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, offered: None, tail: String::new(), _heard: heard }
+        Self { spec, autofocus: None, state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, offered: None, focused_dirty: false, setting: false, tail: String::new(), _heard: heard }
     }
 
     pub fn text(&self, cx: &App) -> SharedString {
@@ -159,7 +161,11 @@ impl Textarea {
         self.good = (text.clone(), text.len());
         self.offered = None;
         self.tail.clear();
+        self.setting = true;
+        self.focused_dirty = false;
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
+        self.setting = false;
+        self.focused_dirty = false;
         cx.notify();
     }
 
@@ -246,7 +252,7 @@ impl Textarea {
     pub(crate) fn offer(&mut self, text: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.text(cx);
         if now == self.sent && now != text {
-            if !self.state.read(cx).is_composing() {
+            if !self.focused_dirty && !self.state.read(cx).is_composing() {
                 self.set_text(text, window, cx);
             } else {
                 self.offered = Some(text);
@@ -270,6 +276,9 @@ impl Textarea {
     fn hear(&mut self, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             InputEvent::Change => {
+                if !self.setting {
+                    self.focused_dirty = true;
+                }
                 if let Some(request) = &self.autofocus && self.state.focus_handle(cx).is_focused(window) {
                     request.cancel(window);
                 }
@@ -284,12 +293,16 @@ impl Textarea {
             }
             InputEvent::Blur if self.spec.disabled || self.state.read(cx).is_composing() => {}
             InputEvent::Blur => {
+                self.focused_dirty = false;
                 if self.spec.send != SendWhen::Enter {
                     self.hand_over(cx);
                 }
                 self.accept(window, cx);
             }
-            InputEvent::Focus => cx.notify(),
+            InputEvent::Focus => {
+                self.focused_dirty = false;
+                cx.notify();
+            }
         }
     }
 

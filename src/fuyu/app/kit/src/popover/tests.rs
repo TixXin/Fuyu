@@ -318,8 +318,11 @@ fn opening_searchable_select_or_menu_inside_keeps_popover_open(cx: &mut TestAppC
     use crate::context_menu::{ContextMenu, MenuButton, MenuGroup, MenuItem, MenuSpec};
     let picked = Log::default();
     let seen = picked.clone();
+    let outside_focus: std::rc::Rc<std::cell::RefCell<Option<FocusHandle>>> = std::rc::Rc::default();
+    let extra = std::rc::Rc::clone(&outside_focus);
     let cx = show(cx, move |_, _| {
         let seen = seen.clone();
+        let outside = extra.borrow().clone();
         let inner = move |_: &mut Window, _: &mut App| {
             let (one, two) = (seen.clone(), seen.clone());
             div()
@@ -330,7 +333,9 @@ fn opening_searchable_select_or_menu_inside_keeps_popover_open(cx: &mut TestAppC
                 .child(ContextMenu::new("ctx", |_, _| MenuSpec::new("右键", vec![MenuGroup::new(vec![MenuItem::new("y", "右键项")])]), Text::plain("row", "右键区")).on_pick(move |id, _, _| two.add(id)))
                 .into_any_element()
         };
-        Popover::button("pop", Button::new("open", "打开"), inner).name("外层弹层")
+        div()
+            .child(Popover::button("pop", Button::new("open", "打开"), inner).name("外层弹层"))
+            .when_some(outside, |made, handle| made.child(div().size(px(8.0)).track_focus(&handle)))
     });
     cx.press(Role::Button, "打开");
     cx.need(Role::Dialog, "外层弹层");
@@ -355,4 +360,12 @@ fn opening_searchable_select_or_menu_inside_keeps_popover_open(cx: &mut TestAppC
     cx.press(Role::MenuItem, "右键项");
     cx.need(Role::Dialog, "外层弹层");
     assert_eq!(picked.take(), ["y"]);
+
+    cx.update(|window, cx| {
+        let handle = cx.focus_handle();
+        *outside_focus.borrow_mut() = Some(handle.clone());
+        window.focus(&handle, cx);
+    });
+    cx.redraw();
+    assert!(cx.node(Role::Dialog, "外层弹层").is_none());
 }

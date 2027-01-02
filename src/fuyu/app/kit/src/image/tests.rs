@@ -159,7 +159,6 @@ fn a_picture_that_failed_with_no_room_retries_once_space_frees_up(cx: &mut TestA
     assert_eq!(cx.need(Role::Image, "图二").description(), Some(Trouble::NoRoom.word().text(crate::Lang::Zh)));
     show_first.set(false);
     cx.redraw();
-    cx.wait(21_000);
     cx.redraw();
     assert_eq!(cx.need(Role::Image, "图二").description(), None);
 }

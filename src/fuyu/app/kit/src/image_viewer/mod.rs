@@ -77,12 +77,19 @@ struct Drawn {
     size: (f32, f32),
 }
 
+struct BaseTier {
+    wanted: Wanted,
+    natural: (u32, u32),
+    has: f32,
+}
+
 pub struct ImageViewer {
     spec: ViewerSpec,
     look: Look,
     quarter: u8,
     area: Bounds<Pixels>,
     seen: Entity<Seen>,
+    base_tier: Option<BaseTier>,
     drawn: Option<Drawn>,
     work: Option<(Arc<RenderImage>, u8, Task<()>)>,
     grip: Option<Point<Pixels>>,
@@ -127,7 +134,7 @@ fn drawn_side(shown: &Shown) -> u32 {
 impl ImageViewer {
     pub fn new(spec: ViewerSpec, cx: &mut Context<Self>) -> Self {
         cx.on_release(|this, cx| this.let_go(cx)).detach();
-        Self { spec, look: Look::default(), quarter: 0, area: Bounds::default(), seen: Self::watch(cx), drawn: None, work: None, grip: None, letters: None, handle: cx.focus_handle() }
+        Self { spec, look: Look::default(), quarter: 0, area: Bounds::default(), seen: Self::watch(cx), base_tier: None, drawn: None, work: None, grip: None, letters: None, handle: cx.focus_handle() }
     }
 
     fn watch(cx: &mut Context<Self>) -> Entity<Seen> {
@@ -140,6 +147,7 @@ impl ImageViewer {
         if !same(&spec.source, &self.spec.source) {
             self.let_go(cx);
             self.seen = Self::watch(cx);
+            self.base_tier = None;
             self.look = Look::default();
             self.quarter = 0;
             left(cx);
@@ -254,6 +262,37 @@ impl ImageViewer {
         let longest = f32::from(self.area.size.width.max(self.area.size.height)) * scale;
         let too_wide = |shown: &Shown| shown.width.max(shown.height) > WIDEST;
         let mut base = Wanted::within(key.clone(), longest);
+        if let Some(tier) = &self.base_tier {
+            let over_widest = tier.natural.0.max(tier.natural.1) > WIDEST;
+            if tier.wanted == base || (over_widest && tier.wanted == Wanted { key: key.clone(), longest: Some(WIDEST) }) {
+                let actual_base = tier.wanted.clone();
+                let natural = (tier.natural.0 as f32, tier.natural.1 as f32);
+                let room = Room { area: self.area, scale, picture: turned_size(natural, self.quarter) };
+                let full = Wanted { key: key.clone(), longest: over_widest.then_some(WIDEST) };
+                let wants_full = tier.has + 1.0 < natural.0 && self.look.zoom(&room) * natural.0 > tier.has * 1.05;
+                if self.seen.read(cx).holds(std::slice::from_ref(&full)) {
+                    if wants_full {
+                        let token = Rc::clone(&self.seen.read(cx).token);
+                        if let Got::Here(whole) = picture(&full, &token, reader, cx) {
+                            return Ok(Some(whole));
+                        }
+                    } else {
+                        let both = [actual_base.clone(), full];
+                        let token = Seen::holding(&self.seen, &both, cx);
+                        let _ = picture(&both[1], &token, reader, cx);
+                        match picture(&actual_base, &token, reader, cx) {
+                            Got::Here(small) => {
+                                let token = Seen::holding(&self.seen, std::slice::from_ref(&actual_base), cx);
+                                let _ = picture(&actual_base, &token, reader, cx);
+                                return Ok(Some(small));
+                            }
+                            Got::Failed(trouble) => return Err(trouble),
+                            Got::Coming => return Ok(any_size(&key, &token, cx)),
+                        }
+                    }
+                }
+            }
+        }
         let token = Rc::clone(&self.seen.read(cx).token);
         let small = match picture(&base, &token, reader, cx) {
             Got::Here(shown) if too_wide(&shown) && drawn_side(&shown) > WIDEST => {
@@ -276,6 +315,7 @@ impl ImageViewer {
         let natural = (small.width as f32, small.height as f32);
         let room = Room { area: self.area, scale, picture: turned_size(natural, self.quarter) };
         let has = small.image.size(0).width.0 as f32;
+        self.base_tier = Some(BaseTier { wanted: base.clone(), natural: (small.width, small.height), has });
         if has + 1.0 < natural.0 && self.look.zoom(&room) * natural.0 > has * 1.05 {
             let full = Wanted { key, longest: too_wide(&small).then_some(WIDEST) };
             let both = [base.clone(), full.clone()];
