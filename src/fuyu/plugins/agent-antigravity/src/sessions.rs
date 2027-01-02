@@ -658,9 +658,11 @@ pub fn apply_enrichment(
                     .or(extra.raw_model.as_deref())
                     .and_then(antigravity_window)
             });
-        extra.fills(tokens.unwrap_or_default(), window.unwrap_or_default());
-        if session.status != Status::Working {
-            extra.speed = tail.speed(session.updated_ms);
+        extra.fills(tokens.unwrap_or_default(), window.unwrap_or(extra.context_window));
+        let is_over = session.status != Status::Working;
+        let speed = tail.speed(is_over.then_some(session.updated_ms));
+        if speed > 0 {
+            extra.speed = speed;
         }
     } else if let Some(snap) = statuslines.get(&session.id) {
         extra.fills(snap.current_tokens.unwrap_or_default(), snap.window_size);

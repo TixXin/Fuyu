@@ -460,8 +460,8 @@ pub struct TranscriptTail {
 const PACED: usize = 5;
 
 impl TranscriptTail {
-    pub fn speed(&self, ended_ms: u64) -> u32 {
-        let timed = self.answers.iter().filter_map(|(from, until, tokens)| Some((until.unwrap_or(ended_ms).checked_sub(*from).filter(|ms| *ms > 0)?, *tokens)));
+    pub fn speed(&self, ended_ms: Option<u64>) -> u32 {
+        let timed = self.answers.iter().filter_map(|(from, until, tokens)| Some((until.or(ended_ms)?.checked_sub(*from).filter(|ms| *ms > 0)?, *tokens)));
         let (ms, tokens) = timed.take(PACED).fold((0, 0), |(ms, tokens), one| (ms + one.0, tokens + one.1));
         (tokens * 1_000 + ms / 2).checked_div(ms).and_then(|speed| u32::try_from(speed).ok()).unwrap_or(0)
     }
@@ -534,12 +534,16 @@ pub fn parse_transcript_tail(tail: &str, partial_first_line: bool) -> Transcript
 
     let mut answers = Vec::new();
     let mut later = None;
+    let mut is_latest = true;
     for rec in &records {
         let at = rec["created_at"].as_str().and_then(parse_rfc3339_ms);
-        if let (Some(at), Some(tokens)) = (at, rec["output_tokens"].as_u64().filter(|tokens| *tokens > 0)) {
+        if let (Some(at), Some(tokens)) = (at, rec["output_tokens"].as_u64().filter(|tokens| *tokens > 0))
+            && (is_latest || later.is_some())
+        {
             answers.push((at, later, tokens));
         }
-        later = at.or(later);
+        is_latest = false;
+        later = if rec["type"] == "USER_INPUT" { None } else { at.or(later) };
     }
 
     TranscriptTail {

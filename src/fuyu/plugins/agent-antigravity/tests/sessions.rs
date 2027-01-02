@@ -244,3 +244,25 @@ fn a_desktop_transcript_names_its_app_and_an_hour_old_wait_in_orca_is_stale() {
     );
     assert!(orca.sessions()[0].stale);
 }
+
+#[test]
+fn the_pace_is_told_while_it_works_and_leaves_out_the_users_pauses() {
+    let mut world = World::new();
+    let tp = format!("{GEMINI}/antigravity/brain/s-pace/.system_generated/logs/transcript.jsonl");
+    let lines = [
+        json!({ "type": "USER_INPUT", "content": "go", "created_at": "2027-01-15T07:00:00Z" }),
+        json!({ "type": "PLANNER_RESPONSE", "output_tokens": 900, "created_at": "2027-01-15T07:00:01Z" }),
+        json!({ "type": "USER_INPUT", "content": "more", "created_at": "2027-01-15T07:59:00Z" }),
+        json!({ "type": "PLANNER_RESPONSE", "output_tokens": 1_000, "created_at": "2027-01-15T07:59:10Z" }),
+        json!({ "type": "GENERIC", "created_at": "2027-01-15T07:59:20Z" }),
+        json!({ "type": "PLANNER_RESPONSE", "output_tokens": 50, "created_at": "2027-01-15T07:59:30Z" }),
+    ];
+    world.fs.put(&tp, lines.map(|line| line.to_string()).join("\n") + "\n");
+    world.told_status(
+        "running",
+        json!({ "conversationId": "s-pace", "hookEventName": "PreInvocation", "cwd": "C:/work/proj", "transcriptPath": tp }),
+    );
+    let session = world.session("s-pace");
+    assert_eq!(session.speed, 100, "{session:?}");
+    assert_eq!(session.status, Status::Working);
+}
