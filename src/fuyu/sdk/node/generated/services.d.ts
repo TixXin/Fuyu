@@ -355,3 +355,7 @@ export declare const MediaSessionV1: Service<"media-session/v1",
   { sessions: Method<null, import('./system.js').SoundMediaSessionSessions, false>; sounding: Method<null, Array<import('./system.js').SoundMediaSessionSounding>, false>; artwork: Method<import('./system.js').SoundMediaSessionTarget, import('./system.js').SoundMediaSessionArtwork | null, false>; play_pause: Method<import('./system.js').SoundMediaSessionTarget, null, false>; next: Method<import('./system.js').SoundMediaSessionTarget, null, false>; previous: Method<import('./system.js').SoundMediaSessionTarget, null, false>; seek: Method<import('./system.js').SoundMediaSessionSeek, null, false>; shuffle: Method<import('./system.js').SoundMediaSessionSetShuffle, null, false>; repeat: Method<import('./system.js').SoundMediaSessionSetRepeat, null, false>; press: Method<import('./system.js').SoundMediaSessionPress, null, false> },
   { sessions: Signal<null, import('./system.js').SoundMediaSessionSessions, "state"> },
   {  }>
+export declare const AudioRecordV1: Service<"audio-record/v1",
+  { start: Method<import('./system.js').SoundRecordStart, import('./system.js').SoundRecordStarted, false>; stop: Method<import('./system.js').SoundRecordStop, import('./system.js').SoundRecordRecorded, false>; cancel: Method<import('./system.js').SoundRecordCancel, boolean, false> },
+  { level: Signal<null, import('./system.js').SoundRecordLevel | null, "state"> },
+  { ended: Signal<null, import('./system.js').SoundRecordEnded, "event"> }>
