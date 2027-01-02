@@ -455,8 +455,13 @@ async fn announcer_sends_one_complete_initial_announcement_without_racing() {
     let task = tokio::spawn(announcer.run(stopped));
     let mut packets = Vec::new();
     let mut buf = [0u8; 2048];
-    let deadline = Instant::now() + Duration::from_millis(400);
-    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+    let first_len = timeout(LONG, receiver.recv(&mut buf))
+        .await
+        .expect("initial announcement arrived in time")
+        .expect("udp packet");
+    packets.push(buf[..first_len].to_vec());
+    let quiet_until = Instant::now() + Duration::from_millis(350);
+    while let Some(left) = quiet_until.checked_duration_since(Instant::now()) {
         match timeout(left, receiver.recv(&mut buf)).await {
             Ok(Ok(len)) => packets.push(buf[..len].to_vec()),
             _ => break,
@@ -559,4 +564,50 @@ fn windows_virtual_adapters_are_excluded_and_each_interface_announces_its_own_ad
         cards::told_on(&with_tailscale),
         vec![Ipv4Addr::new(192, 168, 1, 5)]
     );
+
+    let mut table = browse::Table::new(BrowseTarget::parse("_fuyu-remote._tcp").unwrap());
+    let heard = Heard::default();
+    let out = heard.out();
+    let t0 = Instant::now();
+    let per_card = announce::per_card_whole(&service, &told, None);
+    let pkt_wifi = read_response(&per_card[0].1.bytes(None)).unwrap();
+    let pkt_eth = read_response(&per_card[1].1.bytes(None)).unwrap();
+
+    table.ingest(&pkt_wifi, t0, &out).unwrap();
+    table
+        .ingest(&pkt_eth, t0 + Duration::from_millis(5), &out)
+        .unwrap();
+    let initial_events: Vec<Found> = heard
+        .take()
+        .into_iter()
+        .map(|raw| serde_json::from_value(raw).unwrap())
+        .collect();
+    assert_eq!(
+        initial_events.last().unwrap().addresses,
+        vec!["10.0.0.7", "192.168.1.5"]
+    );
+
+    let t30 = t0 + Duration::from_secs(30);
+    table.ingest(&pkt_wifi, t30, &out).unwrap();
+    table
+        .ingest(&pkt_eth, t30 + Duration::from_millis(5), &out)
+        .unwrap();
+    assert!(
+        heard.take().is_empty(),
+        "per-interface cache-flush re-announcement must not flip addresses"
+    );
+
+    let t60 = t0 + Duration::from_secs(60);
+    table.ingest(&pkt_wifi, t60, &out).unwrap();
+    assert!(heard.take().is_empty());
+    table
+        .reconcile(t60 + Duration::from_millis(1_100), &out)
+        .unwrap();
+    let expired: Vec<Found> = heard
+        .take()
+        .into_iter()
+        .map(|raw| serde_json::from_value(raw).unwrap())
+        .collect();
+    assert_eq!(expired.len(), 1);
+    assert_eq!(expired[0].addresses, vec!["192.168.1.5"]);
 }

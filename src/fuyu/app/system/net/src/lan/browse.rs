@@ -29,6 +29,7 @@ const FIRST_ASKED: [Duration; 3] = [
     Duration::from_secs(3),
 ];
 const FOLLOW_UP_COOLDOWN: Duration = Duration::from_secs(1);
+const CACHE_FLUSH_GRACE: Duration = Duration::from_secs(1);
 const LARGEST: usize = 9000;
 const MAX_INSTANCES: usize = 256;
 const MAX_HOSTS: usize = 512;
@@ -38,7 +39,7 @@ const QUESTIONS_AT_ONCE: usize = 16;
 
 type SrvRecord = (String, u16, Instant);
 type TxtRecord = (Vec<String>, Instant);
-type AddrRecord = (IpAddr, Instant);
+type AddrRecord = (IpAddr, Instant, Instant);
 type FollowUps = Vec<(Vec<String>, u16)>;
 
 #[derive(Default)]
@@ -56,14 +57,14 @@ struct HostEntry {
     asked_at: Option<Instant>,
 }
 
-struct Table {
+pub(super) struct Table {
     target: BrowseTarget,
     instances: BTreeMap<String, Entry>,
     hosts: HashMap<String, HostEntry>,
 }
 
 impl Table {
-    fn new(target: BrowseTarget) -> Self {
+    pub(super) fn new(target: BrowseTarget) -> Self {
         Self {
             target,
             instances: BTreeMap::new(),
@@ -71,7 +72,7 @@ impl Table {
         }
     }
 
-    fn ingest(
+    pub(super) fn ingest(
         &mut self,
         records: &[IncomingRecord],
         now: Instant,
@@ -118,7 +119,7 @@ impl Table {
         let key = record.name.join(".").to_ascii_lowercase();
         if record.ttl == 0 {
             if let Some(host) = self.hosts.get_mut(&key) {
-                host.addresses.retain(|(known, _)| *known != ip);
+                host.addresses.retain(|(known, _, _)| *known != ip);
             }
             return;
         }
@@ -127,24 +128,30 @@ impl Table {
         }
         let host = self.hosts.entry(key.clone()).or_default();
         if record.flush {
-            match ip {
-                IpAddr::V4(_) => {
-                    if flushed_v4.insert(key) {
-                        host.addresses.retain(|(known, _)| known.is_ipv6());
-                    }
-                }
-                IpAddr::V6(_) => {
-                    if flushed_v6.insert(key) {
-                        host.addresses.retain(|(known, _)| known.is_ipv4());
+            let grace_until = now + CACHE_FLUSH_GRACE;
+            let same_family = match ip {
+                IpAddr::V4(_) => flushed_v4.insert(key),
+                IpAddr::V6(_) => flushed_v6.insert(key),
+            };
+            if same_family {
+                for (known, seen, until) in &mut host.addresses {
+                    if known.is_ipv4() == ip.is_ipv4()
+                        && *known != ip
+                        && now.duration_since(*seen) >= CACHE_FLUSH_GRACE
+                    {
+                        *until = (*until).min(grace_until);
                     }
                 }
             }
         }
         let until = expiry(now, record.ttl);
-        if let Some((_, existing)) = host.addresses.iter_mut().find(|(known, _)| *known == ip) {
+        if let Some((_, seen, existing)) =
+            host.addresses.iter_mut().find(|(known, _, _)| *known == ip)
+        {
+            *seen = now;
             *existing = until;
         } else if host.addresses.len() < MAX_ADDRESSES {
-            host.addresses.push((ip, until));
+            host.addresses.push((ip, now, until));
         }
     }
 
@@ -209,9 +216,9 @@ impl Table {
         entry.txt = Some((texts.to_vec(), expiry(now, ttl)));
     }
 
-    fn reconcile(&mut self, now: Instant, out: &Out<Found>) -> Result<FollowUps, ()> {
+    pub(super) fn reconcile(&mut self, now: Instant, out: &Out<Found>) -> Result<FollowUps, ()> {
         for host in self.hosts.values_mut() {
-            host.addresses.retain(|(_, until)| *until > now);
+            host.addresses.retain(|(_, _, until)| *until > now);
         }
         self.hosts
             .retain(|_, host| !host.addresses.is_empty() || host.asked_at.is_some_and(|at| now.duration_since(at) < AGAIN));
@@ -290,7 +297,7 @@ impl Table {
         let addrs = self
             .hosts
             .values()
-            .flat_map(|host| host.addresses.iter().map(|(_, until)| *until));
+            .flat_map(|host| host.addresses.iter().map(|(_, _, until)| *until));
         inst.chain(addrs).min()
     }
 }
@@ -315,7 +322,7 @@ fn sorted_addresses(host: Option<&HostEntry>) -> Vec<String> {
     let Some(host) = host else {
         return Vec::new();
     };
-    let mut ips: Vec<IpAddr> = host.addresses.iter().map(|(ip, _)| *ip).collect();
+    let mut ips: Vec<IpAddr> = host.addresses.iter().map(|(ip, _, _)| *ip).collect();
     ips.sort_by_key(|ip| match ip {
         IpAddr::V4(v4) => (0u8, v4.octets().to_vec()),
         IpAddr::V6(v6) => (1u8, v6.octets().to_vec()),
