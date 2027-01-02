@@ -12,10 +12,10 @@ use std::{
 use app_kit::{Lang, form::Value, side_nav::NavSection};
 use gpui::{Context, SharedString, WeakFocusHandle, Window};
 
-use super::{Again, Before, FreshSettings, Known, Panel, Panels, Word, docks, gestures, pages};
+use super::{Before, FreshSettings, Known, Panel, Panels, Word, docks, gestures, pages};
 use crate::{
     PluginSnapshot,
-    fresh::{general::Change as GeneralChange, plugin_edit::{State, sidebar::{Row, Trouble}}, try_update::TryUpdate, undo::UndoOf},
+    fresh::{general::Change as GeneralChange, kept::Widgets, plugin_edit::{State, sidebar::{Row, Trouble}}, try_update::TryUpdate, undo::UndoOf},
 };
 
 type Latest = HashMap<String, PluginSnapshot>;
@@ -119,6 +119,7 @@ impl Report {
 #[derive(Default)]
 struct Queue {
     fields: VecDeque<Target>,
+    widgets: VecDeque<(SharedString, Box<Widgets>)>,
     lock: Option<desktop::Lock>,
     general: Vec<GeneralChange>,
     keys: Vec<keys::Request>,
@@ -126,7 +127,7 @@ struct Queue {
 
 impl Queue {
     fn len(&self) -> usize {
-        self.fields.len() + self.keys.len() + usize::from(self.lock.is_some()) + self.general.len()
+        self.fields.len() + self.widgets.len() + self.keys.len() + usize::from(self.lock.is_some()) + self.general.len()
     }
 
     fn is_empty(&self) -> bool {
@@ -325,10 +326,21 @@ impl FreshSettings {
             return;
         }
         let Past { host, plugins, keys, latest, lock } = std::mem::take(&mut self.panels.restore.past);
+        let mut back = Vec::new();
+        let mut widgets = VecDeque::new();
+        for (key, before) in host.into_iter().rev() {
+            if docks::handles(&key) { continue; }
+            match before {
+                Before::Widgets(saved) => widgets.push_back((key, saved)),
+                other => back.push((key, other)),
+            }
+        }
+        back.reverse();
         let mut batch = Batch {
-            read: self.panels.restore.read, back: host, saved: Past { latest, ..Past::default() },
+            read: self.panels.restore.read, back, saved: Past { latest, ..Past::default() },
             report: Report { undo: true, ..Report::default() }, ..Batch::default()
         };
+        batch.queue.widgets = widgets;
         for row in plugins.into_iter().rev() {
             self.collect_sidebar(&mut batch, row);
         }
@@ -338,18 +350,6 @@ impl FreshSettings {
             self.cannot_undo(UndoOf::Restore);
         }
         self.start_restore(batch, window, cx);
-    }
-
-    pub(in crate::fresh) fn miss_restore_undo(&mut self, key: SharedString, before: Before, cx: &mut Context<Self>) {
-        let done = &mut self.panels.restore.report.done;
-        *done = done.saturating_sub(1);
-        self.keep_restore_undo(key, before, cx);
-    }
-
-    pub(in crate::fresh) fn keep_restore_undo(&mut self, key: SharedString, before: Before, cx: &mut Context<Self>) {
-        self.panels.restore.past.host.push((key, before));
-        self.can_undo(UndoOf::Restore);
-        cx.notify();
     }
 
     fn start_restore(&mut self, batch: Batch, window: &mut Window, cx: &mut Context<Self>) {
@@ -420,6 +420,47 @@ impl FreshSettings {
                     return;
                 }
             }
+        }
+        while let Some((key, widgets)) = batch.queue.widgets.pop_front() {
+            let Some(write) = self.known.put_widgets(&key, &widgets) else {
+                batch.report.done += 1;
+                continue;
+            };
+            let operation = self.panels.restore.operation;
+            self.changes += 1;
+            self.problem = None;
+            self.save(
+                write,
+                move |this, result, window, cx| {
+                    let ok = match result {
+                        Ok(None) => true,
+                        Ok(Some(aside)) => {
+                            this.say_problem(Word::SetAside, &aside.display().to_string(), cx);
+                            true
+                        }
+                        Err(why) => {
+                            this.say_problem(Word::NotSaved, &why, cx);
+                            false
+                        }
+                    };
+                    this.reload(cx);
+                    if this.panels.restore.operation != operation { return; }
+                    let Some(mut batch) = this.panels.restore.run.take() else { return };
+                    batch.sending = false;
+                    if ok {
+                        batch.report.done += 1;
+                    } else {
+                        batch.saved.host.push((key, Before::Widgets(widgets)));
+                    }
+                    this.continue_restore(batch, window, cx);
+                },
+                window,
+                cx,
+            );
+            self.fill(window, cx);
+            batch.sending = true;
+            self.panels.restore.run = Some(batch);
+            return;
         }
         if let Some(lock) = batch.queue.lock.take() {
             if lock.ready(self, &batch, window) {
@@ -504,10 +545,7 @@ impl FreshSettings {
         }
         for (key, before) in batch.back.into_iter().rev() {
             if docks::handles(&key) { continue; }
-            let undone = match before {
-                Before::Widgets(widgets) => self.put_widgets_back(&key, widgets, Again::Restore, window, cx),
-                before => self.return_to(&key, before, window, cx),
-            };
+            let undone = self.return_to(&key, before, window, cx);
             if undone {
                 batch.report.done += 1;
             } else {
@@ -518,6 +556,7 @@ impl FreshSettings {
         if batch.report.undo {
             batch.saved.plugins.reverse();
             batch.saved.keys.reverse();
+            batch.saved.host.reverse();
         }
         if batch.saved.count() > 0 {
             self.panels.restore.past = batch.saved;

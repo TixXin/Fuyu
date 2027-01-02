@@ -8,12 +8,6 @@ use gpui::{Context, SharedString, Window};
 use super::{FreshSettings, kept::{Widgets, read}, pages, topics::Stage};
 use crate::{Proxy, Source, desktop, proxy, spec, tray, writes::Write};
 
-#[derive(Clone, Copy)]
-pub(super) enum Again {
-    Page,
-    Restore,
-}
-
 pub(super) enum Before {
     Field(Option<Arc<super::plugin_edit::FieldStep>>),
     Beside(std::rc::Rc<super::topics::order::BesideStep>),
@@ -60,7 +54,7 @@ impl FreshSettings {
     }
 
     pub(super) fn put_widgets_back(
-        &mut self, key: &str, widgets: Box<Widgets>, again: Again, window: &mut Window, cx: &mut Context<Self>,
+        &mut self, key: &str, widgets: Box<Widgets>, window: &mut Window, cx: &mut Context<Self>,
     ) -> bool {
         let Some(write) = self.known.put_widgets(key, &widgets) else { return true };
         let (sent, answer) = oneshot::channel();
@@ -75,15 +69,12 @@ impl FreshSettings {
             if answer.await != Ok(false) {
                 return;
             }
-            let _ = this.update(cx, |this, cx| match again {
-                Again::Page => {
-                    let lang = Theme::of(cx).lang;
-                    let title = this.known.facts.widgets.iter()
-                        .find(|offer| desktop::card_key(&offer.key) == key)
-                        .map_or_else(|| key.clone(), |offer| offer.name(lang));
-                    this.remember_as(key, title, Some(Before::Widgets(widgets)), Stage::Missed, cx);
-                }
-                Again::Restore => this.miss_restore_undo(key, Before::Widgets(widgets), cx),
+            let _ = this.update(cx, |this, cx| {
+                let lang = Theme::of(cx).lang;
+                let title = this.known.facts.widgets.iter()
+                    .find(|offer| desktop::card_key(&offer.key) == key)
+                    .map_or_else(|| key.clone(), |offer| offer.name(lang));
+                this.remember_as(key, title, Some(Before::Widgets(widgets)), Stage::Missed, cx);
             });
         }).detach();
         true
@@ -115,7 +106,7 @@ impl FreshSettings {
                 known.tray.cards.clone_from(&cards);
                 put_tray_back(cards)
             }
-            Before::Widgets(widgets) => return self.put_widgets_back(key, widgets, Again::Page, window, cx),
+            Before::Widgets(widgets) => return self.put_widgets_back(key, widgets, window, cx),
         };
         self.tell(write, window, cx);
         self.reload(cx);

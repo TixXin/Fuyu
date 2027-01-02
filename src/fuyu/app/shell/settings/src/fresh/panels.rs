@@ -7,7 +7,7 @@ mod changed {
     mod plugin_restore;
     mod restore_scope;
 
-    use super::{Again, Before, FreshSettings, Known, Panel, Word, docks, gestures, pages};
+    use super::{Before, FreshSettings, Known, Panel, Word, docks, gestures, pages};
     use general_restore::List as Panels;
 }
 use changed::{general_restore, look_restore};
@@ -37,7 +37,7 @@ use gpui::{
 
 pub(super) use self::looking::Found;
 use self::results::{Results, TO_CHANGED};
-use super::{FreshSettings, before::{Again, Before}, known::Known, marks, pages, topics::{docks, gestures}};
+use super::{FreshSettings, before::Before, known::Known, marks, pages, topics::{docks, gestures}};
 use crate::{Facts, Word, search::text::Spells};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

@@ -161,7 +161,7 @@ impl FreshSettings {
 struct Batch {
     number: u64,
     undo: bool,
-    pending: Vec<Change>,
+    pending: Vec<(Change, Option<SaveId>)>,
     done: usize,
     saved: Vec<(Change, Option<SaveId>)>,
     issues: Vec<(Setting, Word, Option<Setting>)>,
@@ -246,7 +246,7 @@ impl FreshSettings {
             *waiting = changes;
         } else {
             for change in changes {
-                self.queue_sidebar(change, window, cx);
+                self.queue_sidebar(change, None, window, cx);
             }
         }
         cx.notify();
@@ -262,17 +262,20 @@ impl FreshSettings {
             {
                 self.panels.list.general.miss(change.to, Word::GeneralListChanged, &self.known);
             } else {
-                self.queue_sidebar(change, window, cx);
+                self.queue_sidebar(change, None, window, cx);
             }
         }
     }
 
-    fn queue_sidebar(&mut self, change: Change, window: &mut Window, cx: &mut Context<Self>) {
+    fn queue_sidebar(&mut self, change: Change, id: Option<SaveId>, window: &mut Window, cx: &mut Context<Self>) {
         let number = self.panels.list.general.number;
         if self.queue_general(change, None, Some(number), window, cx) {
-            self.panels.list.general.pending.push(change);
+            self.panels.list.general.pending.push((change, id));
         } else {
             self.panels.list.general.miss(change.to, Word::GeneralSaveBusy, &self.known);
+            if self.panels.list.general.undo && change.from.current(&self.known) == Some(change.from) {
+                self.panels.list.general.saved.push((change, id));
+            }
         }
     }
 
@@ -284,7 +287,7 @@ impl FreshSettings {
         if number != batch.number || list.panel != Panel::Changed {
             return;
         }
-        let Some(at) = batch.pending.iter().position(|pending| *pending == change) else { return };
+        let Some(at) = batch.pending.iter().position(|(pending, _)| *pending == change) else { return };
         batch.pending.remove(at);
         let current = change.to.current(&self.known);
         let pending = matches!(current, Some(Setting::Login(AtLogin::Blocked)));
@@ -303,9 +306,15 @@ impl FreshSettings {
                 _ => Word::NotApplied,
             };
             batch.miss(change.to, reason, &self.known);
+            if batch.undo && result == SaveOutcome::NotWritten && current == Some(change.from) {
+                batch.saved.push((change, id));
+            }
         }
         list.restore.revision += 1;
         if batch.pending.is_empty() && !batch.saved.is_empty() {
+            if batch.undo {
+                batch.saved.reverse();
+            }
             self.can_undo(UndoOf::Restore);
         }
         cx.notify();
@@ -326,13 +335,17 @@ impl FreshSettings {
         }
         for (change, id) in saved.into_iter().rev() {
             if change.from.current(&self.known) != Some(change.from)
-                || id.is_some_and(|id| self.issues.as_ref().is_none_or(|review| !review.current(&id, change)))
+                || id.as_ref().is_some_and(|id| self.issues.as_ref().is_none_or(|review| !review.current(id, change)))
             {
                 self.panels.list.general.miss(change.from, Word::GeneralUndoExpired, &self.known);
                 self.reload(cx);
             } else {
-                self.queue_sidebar(change, window, cx);
+                self.queue_sidebar(change, id, window, cx);
             }
+        }
+        if self.panels.list.general.pending.is_empty() && !self.panels.list.general.saved.is_empty() {
+            self.panels.list.general.saved.reverse();
+            self.can_undo(UndoOf::Restore);
         }
         cx.notify();
     }

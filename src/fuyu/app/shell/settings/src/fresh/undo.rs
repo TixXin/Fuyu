@@ -125,6 +125,9 @@ impl FreshSettings {
         if self.theme_pending().is_some() || matches!(self.undos.entries.last(), Some((_, UndoOf::Theme | UndoOf::Dress))) && self.worn.busy() {
             return None;
         }
+        if show_restore && self.panels.panel == super::panels::Panel::Changed && self.panels.busy() {
+            return None;
+        }
         let last = self.undos.entries.iter().rev().copied()
             .find(|(_, one)| (*one != UndoOf::Restore || show_restore) && self.waits(*one));
         if let Some(plugin) = pages::plugin_of(&self.at) {
