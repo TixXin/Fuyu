@@ -40,7 +40,7 @@ function encode(value) {
 function describe(error) {
   if (!error) return undefined
   const text = typeof error === "string" ? error : (error.stack || error.message || String(error))
-  return text ? text.slice(0, 2048) : undefined
+  return text ? text.slice(0, 2048).toWellFormed() : undefined
 }
 
 function trimUtf8(bytes, limit) {

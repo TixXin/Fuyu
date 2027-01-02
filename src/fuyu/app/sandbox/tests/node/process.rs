@@ -462,6 +462,20 @@ async fn node_errors_preserve_message_and_multibyte_logs_avoid_replacement_char(
     assert!(!line.contains('\u{FFFD}'), "{line}");
     assert!(line.contains('中'), "{line}");
     stop(&bench, "@t/utf8-log", &loud).await;
+
+    let mut split_surrogate = bench
+        .node(
+            "@t/err-surrogate",
+            "export default () => { const e = new Error('x'); e.stack = 'a'.repeat(2047) + '😀'; throw e }",
+            64,
+        )
+        .await;
+    let Heard::Ended(Ending::Fault { fault, detail }) = split_surrogate.ask(ASK).await else {
+        panic!("expected code fault");
+    };
+    assert_eq!(fault, Fault::Code);
+    assert_ne!(detail, "bad Node failure");
+    assert!(detail.starts_with(&"a".repeat(64)), "{detail}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

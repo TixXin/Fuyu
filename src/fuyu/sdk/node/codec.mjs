@@ -17,7 +17,7 @@ export function failure(reason, fallback = 'bad-result') {
   return {
     ...(typeof reason?.permission === 'string' && { permission: reason.permission }),
     code: typeof reason?.code === 'string' ? reason.code : fallback,
-    message: String(reason?.message ?? reason).slice(0, 4096)
+    message: String(reason?.message ?? reason).slice(0, 4096).toWellFormed()
   }
 }
 

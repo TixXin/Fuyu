@@ -342,3 +342,21 @@ test('写盘失败或超 1 MiB 后在 stateSaved(false) 里瘦身的新状态立
   assert.deepEqual(host2.saved(), { text: 'slim' })
   assert.deepEqual(host2.memory, { kept: 2 })
 })
+
+test('超长报错在 4096 码元处截断代理对时不产出孤立代理转义', () => {
+  const app = definePlugin({
+    initial: () => ({}),
+    view() { throw Error('a'.repeat(4095) + '😀') },
+    act() {}
+  }).createRuntime()
+  try {
+    app.turn([start])
+    const wire = app.turnJson(stringifyWire([{
+      render: { id: 2n, surface: page(), frame: { width: 200, height: 100, dark: false } }
+    }]))
+    assert.ok(!/\\ud[89a-f][0-9a-f]{2}/i.test(wire))
+    const [reply] = JSON.parse(wire)
+    assert.equal(reply.failed.id, 2)
+    assert.ok(reply.failed.failure.message.isWellFormed())
+  } finally { app.dispose() }
+})
