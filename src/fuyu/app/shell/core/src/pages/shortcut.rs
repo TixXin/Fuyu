@@ -37,10 +37,17 @@ fn is_standalone(label: &str) -> bool {
     function || matches!(label, "PrintScreen" | "Pause")
 }
 
-fn key_label(key: &str) -> String {
-    let upper = key.trim().to_ascii_uppercase();
+fn key_label(key: &str) -> Option<String> {
+    if key == " " {
+        return Some("Space".to_owned());
+    }
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let upper = trimmed.to_ascii_uppercase();
     let named = match upper.as_str() {
-        "" | "SPACE" | "SPACEBAR" => "Space",
+        "SPACE" | "SPACEBAR" => "Space",
         "ESCAPE" | "ESC" => "Esc",
         "ARROWUP" | "UP" => "Up",
         "ARROWDOWN" | "DOWN" => "Down",
@@ -57,10 +64,10 @@ fn key_label(key: &str) -> String {
         "END" => "End",
         "PAGEUP" | "PAGE UP" => "PageUp",
         "PAGEDOWN" | "PAGE DOWN" => "PageDown",
-        _ if is_standalone(&upper) || upper.chars().count() == 1 => return upper,
-        _ => return key.trim().to_owned(),
+        _ if is_standalone(&upper) || upper.chars().count() == 1 => return Some(upper),
+        _ => return Some(trimmed.to_owned()),
     };
-    named.to_owned()
+    Some(named.to_owned())
 }
 
 pub fn digit_modifiers(value: &str) -> String {
@@ -82,17 +89,33 @@ pub fn digit_modifiers(value: &str) -> String {
 }
 
 pub fn normalize(value: &str) -> Option<String> {
-    let mut held = Held::default();
-    let mut key = None;
-    for part in value
-        .split('+')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let (head, mut key) = match trimmed
+        .strip_suffix('+')
+        .and_then(|rest| rest.trim_end().strip_suffix('+'))
     {
+        Some(prefix) => (prefix, Some("+".to_owned())),
+        None => (trimmed, None),
+    };
+    if head.trim().is_empty() {
+        return None;
+    }
+    let mut held = Held::default();
+    for raw in head.split('+') {
+        let part = raw.trim();
+        if part.is_empty() {
+            return None;
+        }
         match modifier(part) {
             Some(press) => press(&mut held),
             None => {
-                key.get_or_insert_with(|| key_label(part));
+                if key.is_some() {
+                    return None;
+                }
+                key = key_label(part);
             }
         }
     }
@@ -124,7 +147,8 @@ pub fn pressed_cycle(
     if repeat {
         return None;
     }
-    let pressed = joined(held, Some(&key_label(key)));
+    let label = key_label(key)?;
+    let pressed = joined(held, Some(&label));
     if pressed == in_effect(previous, PREVIOUS) {
         Some(Step::Back)
     } else if pressed == in_effect(next, NEXT) {

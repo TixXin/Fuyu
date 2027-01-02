@@ -106,3 +106,21 @@ fn cycling_uses_the_saved_shortcuts_and_the_defaults_for_bad_ones() {
     assert_eq!(saved("tab", CTRL), None);
     assert_eq!(saved("tab", back), Some(Step::Back));
 }
+
+#[test]
+fn empty_keys_never_match_space_and_plus_shortcuts_are_accepted_without_multiple_keys() {
+    assert_eq!(pressed_cycle("", CTRL, false, "Ctrl+Space", PREVIOUS), None);
+    assert_eq!(
+        pressed_cycle(" ", CTRL, false, "Ctrl+Space", PREVIOUS),
+        Some(Step::Forward)
+    );
+    assert_eq!(normalize("Ctrl++").as_deref(), Some("Ctrl++"));
+    assert_eq!(normalize("Ctrl+Shift++").as_deref(), Some("Ctrl+Shift++"));
+    assert_eq!(
+        pressed_cycle("+", CTRL, false, "Ctrl++", PREVIOUS),
+        Some(Step::Forward)
+    );
+    for bad in ["+", "++", "Ctrl+", "Ctrl+++", "Ctrl+A+B", "Ctrl+A++"] {
+        assert_eq!(normalize(bad), None, "{bad}");
+    }
+}
