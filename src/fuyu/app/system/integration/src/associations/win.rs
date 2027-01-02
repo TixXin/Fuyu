@@ -170,17 +170,45 @@ pub(super) fn register(owner: &str, types: &[String], remember: &Remember) -> Re
 
 fn add(owner: &str, ext: &str, command: &str, remember: &Remember) -> Result<bool> {
     let path = offer(ext);
-    if read(HKEY_CURRENT_USER, &path, CLASS)?.is_some() {
+    add_with(
+        owner,
+        ext,
+        command,
+        remember,
+        || Ok(read(HKEY_CURRENT_USER, &path, CLASS)?.is_some()),
+        || write(&path, CLASS, ""),
+    )
+}
+
+fn add_with(
+    owner: &str,
+    ext: &str,
+    command: &str,
+    remember: &Remember,
+    exists: impl FnOnce() -> Result<bool>,
+    create: impl FnOnce() -> Result<()>,
+) -> Result<bool> {
+    remember(owner, ext, command)?;
+    if exists()? {
         return Ok(false);
     }
-    remember(owner, ext, command)?;
-    write(&path, CLASS, "")?;
+    create()?;
     Ok(true)
+}
+
+fn owns_command(registered: Option<&str>, remembered: &str, current: Option<&str>) -> bool {
+    let Some(registered) = registered else {
+        return false;
+    };
+    registered.eq_ignore_ascii_case(remembered)
+        || current.is_some_and(|now| registered.eq_ignore_ascii_case(now))
 }
 
 pub(super) fn undo(ext: &str, command: &str) -> Result<()> {
     let path = offer(ext);
-    if read(HKEY_CURRENT_USER, COMMAND, "")?.as_deref() != Some(command)
+    let current = own_command().ok();
+    let registered = read(HKEY_CURRENT_USER, COMMAND, "")?;
+    if !owns_command(registered.as_deref(), command, current.as_deref())
         || read(HKEY_CURRENT_USER, &path, CLASS)?.as_deref() != Some("")
     {
         return Ok(());
@@ -208,4 +236,60 @@ pub(super) fn withdraw_unfit(ext: &str) -> Result<bool> {
     }
     undo(ext, &command)?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    use super::*;
+
+    #[test]
+    fn adding_an_existing_extension_still_records_the_second_plugin() {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&kept);
+        let remember: Remember = Arc::new(move |owner, ext, command| {
+            seen.lock()
+                .unwrap()
+                .push((owner.to_owned(), ext.to_owned(), command.to_owned()));
+            Ok(())
+        });
+        let wrote = AtomicBool::new(false);
+        let added = add_with(
+            "@b/two",
+            ".md",
+            r#""C:\Fuyu\fuyu.exe" "%1""#,
+            &remember,
+            || Ok(true),
+            || {
+                wrote.store(true, Ordering::SeqCst);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(!added);
+        assert!(!wrote.load(Ordering::SeqCst));
+        assert_eq!(
+            *kept.lock().unwrap(),
+            [(
+                "@b/two".to_owned(),
+                ".md".to_owned(),
+                r#""C:\Fuyu\fuyu.exe" "%1""#.to_owned()
+            )]
+        );
+    }
+
+    #[test]
+    fn undo_recognizes_a_relocated_portable_copy_without_touching_another_install() {
+        let old = r#""D:\Old\fuyu.exe" "%1""#;
+        let moved = r#""D:\New\fuyu.exe" "%1""#;
+        let third = r#""C:\Other\fuyu.exe" "%1""#;
+        assert!(owns_command(Some(old), old, Some(moved)));
+        assert!(owns_command(Some(moved), old, Some(moved)));
+        assert!(!owns_command(Some(third), old, Some(moved)));
+        assert!(!owns_command(None, old, Some(moved)));
+    }
 }
