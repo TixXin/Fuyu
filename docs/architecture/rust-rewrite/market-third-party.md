@@ -90,7 +90,7 @@ last_reviewed: 2027-01-02
 那一版公开后按顺序做：
 
 1. `fuyu-plugins` 的 `market/v4/tools.json` 换成新标签的提交，开 PR、合入。
-2. 从同一个标签打好 `@fuyu-app/plugin` 0.1.2 和 `fuyu-plugin` 等 28 个包的 0.1.1，用户登录后发，见[开发包从哪个提交发](#开发包从哪个提交发)。
+2. 从同一个标签打好 `@fuyu-app/plugin` 和 `fuyu-plugin` 等 28 个包的 0.2.0，用户登录后发，见[开发包从哪个提交发](#开发包从哪个提交发)。
 3. 改下表这几处，先给用户看，再一起上线。
 
 **开放那天改这几处，一起上**
@@ -136,7 +136,7 @@ caffeinate -i node scripts/next/crates.mjs --from ~/.fuyu-dispatch/clones/crates
 - 加 `--list` 只看哪些还没发，加 `--only 5` 只发前 5 个。
 - 它不再编一遍，所以发之前要在同一份检出里跑过 `cargo publish --dry-run`。0.1.5 那份 2027-01-02 跑过，28 个都通过。
 
-全部发完后，把 `fuyu plugin new` 默认写的引用从 Git 换成版本号（`src/fuyu/sdk/cli/src/plugin.rs` 的 `Sdk::Repository`）。以后每发一版，先把 `src/fuyu/Cargo.toml` 的版本号加一，再从新标签发；更新老包一次能发 30 个，不用等。版本号留在 0.1.x：跳到 0.2.0，市场就换不掉作者写的 `0.1`。
+全部发完后，把 `fuyu plugin new` 默认写的引用从 Git 换成版本号（`src/fuyu/sdk/cli/src/plugin.rs` 的 `Sdk::Repository`）。以后每发一版，先把 `src/fuyu/Cargo.toml` 的版本号加一，再从新标签发；更新老包一次能发 30 个，不用等。**0.1.5 的下一版跳到 0.2.0**：它有和 0.1.0 不兼容的改动（打开、更新窗口时窗口名必填），留在 0.1.x 会让写了 `0.1` 的作者自动升上去后编不过。开放以后只加不改，就一直留在 0.2.x：再跳大版本，市场就换不掉作者写的旧版本号。
 
 ## 开发包从哪个提交发
 

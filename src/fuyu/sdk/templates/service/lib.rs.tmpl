@@ -22,7 +22,7 @@ impl Plugin for Clock {
 
     fn start(&mut self, cx: &mut Cx<Act>) {
         let timer = cx.service::<TimerV1>();
-        cx.run(async move { timer.now(Caller::default()).await }, Act::Received);
+        cx.run(async move { timer.now(Caller::default(), ()).await }, Act::Received);
     }
 
     fn view(&self, _surface: &Surface, env: &Env) -> Node {

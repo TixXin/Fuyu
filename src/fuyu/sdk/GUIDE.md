@@ -50,8 +50,6 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 | `command` | 登记一条加一命令，执行时打开页面 |
 | `agent` | 把一家 AI 代理接进「AI 会话」，见[接一家 AI 代理](#接一家-ai-代理) |
 
-注意，`service` 模板里如果写着 `timer.now(Caller::default())`，要补成 `timer.now(Caller::default(), ())`。时间服务的请求是空元组。
-
 ### 先检查，再打包
 
 `FUYU plugin check <文件夹>` 直接读文件，不调用 Cargo；写了 `native_page` 时会用 NSH 真编一遍页面。它看清单、图标、两份文案、服务名和接入点。服务按清单的 `uses` 和 `provides` 查，不分析 Rust 代码（打包时补的 `uses` 见第 9 节）。诊断给出文件、从 1 开始的行号和改法。缺文件或二进制文件用第 1 行。缺译文时指向另一份文案里已有的键。
