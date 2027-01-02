@@ -9,7 +9,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU32, Ordering},
         mpsc,
     },
@@ -52,6 +52,32 @@ pub struct NodeUsage {
 pub(crate) struct Host {
     usage: Mutex<Option<NodeUsage>>,
     events: mpsc::Sender<Event>,
+    done: (Mutex<bool>, Condvar),
+}
+
+impl Host {
+    pub(super) fn mark_done(&self) {
+        *lock(&self.done.0) = true;
+        self.done.1.notify_all();
+    }
+
+    fn wait_done(&self, by: Instant) {
+        let mut done = lock(&self.done.0);
+        while !*done {
+            let Some(room) = by.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let (guard, timeout) = self
+                .done
+                .1
+                .wait_timeout(done, room)
+                .unwrap_or_else(PoisonError::into_inner);
+            done = guard;
+            if timeout.timed_out() {
+                break;
+            }
+        }
+    }
 }
 
 struct Slot {
@@ -172,11 +198,24 @@ impl Manager {
     }
 
     pub(crate) fn shutdown(&self, permanently: bool) {
-        let mut registry = lock(&self.registry);
-        registry.closed |= permanently;
-        for slot in registry.hosts.values() {
-            let event = if permanently { Event::Close } else { Event::Lost };
-            drop(slot.host.events.send(event));
+        let hosts: Vec<Arc<Host>> = {
+            let mut registry = lock(&self.registry);
+            registry.closed |= permanently;
+            registry
+                .hosts
+                .values()
+                .map(|slot| {
+                    let event = if permanently { Event::Close } else { Event::Lost };
+                    drop(slot.host.events.send(event));
+                    Arc::clone(&slot.host)
+                })
+                .collect()
+        };
+        if permanently {
+            let by = Instant::now() + Duration::from_secs(3);
+            for host in hosts {
+                host.wait_done(by);
+            }
         }
     }
 
@@ -257,7 +296,11 @@ impl Manager {
             }
             std::collections::hash_map::Entry::Vacant(slot) => {
                 let (events, queue) = mpsc::channel();
-                let host = Arc::new(Host { events, usage: Mutex::default() });
+                let host = Arc::new(Host {
+                    events,
+                    usage: Mutex::default(),
+                    done: (Mutex::new(false), Condvar::new()),
+                });
                 let manager = Arc::clone(self);
                 let own = Arc::clone(&host);
                 let path = program.clone();

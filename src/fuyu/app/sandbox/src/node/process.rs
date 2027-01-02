@@ -25,8 +25,32 @@ pub(super) fn executable(program: &Path) -> bool {
 struct Script(PathBuf);
 
 impl Script {
+    fn clean_stale(root: &Path) {
+        let Ok(entries) = fs::read_dir(root) else {
+            return;
+        };
+        let current = std::process::id();
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let Some(rest) = name
+                .strip_prefix("node-host-")
+                .and_then(|part| part.strip_suffix(".mjs"))
+            else {
+                continue;
+            };
+            let Some(pid) = rest.split('-').next().and_then(|part| part.parse::<u32>().ok()) else {
+                continue;
+            };
+            if pid != current && !os::pid_alive(pid) {
+                drop(fs::remove_file(entry.path()));
+            }
+        }
+    }
+
     fn write(root: &Path) -> io::Result<Self> {
         fs::create_dir_all(root)?;
+        Self::clean_stale(root);
         let pid = std::process::id();
         let start = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
         for index in 0..64 {

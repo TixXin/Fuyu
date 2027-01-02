@@ -9,6 +9,18 @@ pub(super) fn executable(path: &Path) -> bool {
     path.metadata().is_ok_and(|info| info.permissions().mode() & 0o111 != 0)
 }
 
+pub(super) fn pid_alive(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    if pid <= 0 {
+        return false;
+    }
+    unsafe {
+        libc::kill(pid, 0) == 0 || io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+}
+
 pub(super) fn prepare(command: &mut Command) {
     command.process_group(0);
 }

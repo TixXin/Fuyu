@@ -2,6 +2,7 @@ mod last_words;
 #[path = "node/process.rs"]
 mod node;
 mod plugins;
+mod shutdown;
 
 use std::{
     io::Write,

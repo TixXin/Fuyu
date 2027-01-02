@@ -336,6 +336,30 @@ async fn stopping_a_pending_push_does_not_touch_the_replacement() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn closing_sandbox_removes_node_host_scripts_and_cleans_stale_ones() {
+    let Some(bench) = bench() else { return };
+    let runtime = bench.folder.path().join("runtime");
+    fs::create_dir_all(&runtime).unwrap();
+    let stale = runtime.join("node-host-99999999-0-0.mjs");
+    fs::write(&stale, "// stale").unwrap();
+    let mut one = bench.node("@t/cleanup", ECHO, 64).await;
+    assert_eq!(one.ask(ASK).await, answer(REPLY));
+    assert!(!stale.exists());
+    bench.sandbox.close();
+    let scripts: Vec<_> = fs::read_dir(&runtime)
+        .unwrap()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with("node-host-") && name.ends_with(".mjs"))
+        })
+        .collect();
+    assert!(scripts.is_empty(), "leftover scripts: {scripts:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "1000 Worker restarts with a shared host"]
 async fn repeated_stops_release_workers_and_the_last_process() {
     let Some(bench) = bench() else { return };

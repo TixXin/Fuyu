@@ -270,18 +270,24 @@ impl Sandbox {
     pub fn stand_down(&self) {
         self.0.guarded.store(false, Ordering::SeqCst);
         self.0.leaving.store(true, Ordering::SeqCst);
-        for (key, lane) in lock(&self.0.lanes).iter() {
-            lane.greet(&self.0.hello(key));
+        let lanes: Vec<(Key, Arc<Lane>)> = lock(&self.0.lanes)
+            .iter()
+            .map(|(key, lane)| (key.clone(), Arc::clone(lane)))
+            .collect();
+        for (key, lane) in lanes {
+            lane.greet_sync(&self.0.hello(&key), Duration::from_millis(500));
         }
     }
 
     pub fn close(&self) {
-        self.0.nodes.shutdown(true);
         self.0.guarded.store(false, Ordering::SeqCst);
         self.0.leaving.store(true, Ordering::SeqCst);
-        for (_, lane) in lock(&self.0.lanes).drain() {
+        let lanes: Vec<Arc<Lane>> = lock(&self.0.lanes).drain().map(|(_, lane)| lane).collect();
+        for lane in lanes {
             lane.close();
         }
+        self.0.nodes.shutdown(true);
+        self.0.dying.wait_empty(Duration::from_secs(4));
     }
 
     pub fn kill_all(&self) {

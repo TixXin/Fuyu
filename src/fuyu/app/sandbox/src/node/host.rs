@@ -138,6 +138,14 @@ enum Exit {
     Close,
 }
 
+struct MarkDone(Arc<Host>);
+
+impl Drop for MarkDone {
+    fn drop(&mut self) {
+        self.0.mark_done();
+    }
+}
+
 pub(super) fn run(
     manager: Arc<Manager>,
     host: Arc<Host>,
@@ -146,6 +154,7 @@ pub(super) fn run(
     root: PathBuf,
     queue: mpsc::Receiver<Event>,
 ) {
+    let _done = MarkDone(Arc::clone(&host));
     let mut session = Session {
         manager, host, group,
         expected: None,

@@ -22,7 +22,8 @@ use windows_sys::Win32::{
             SetInformationJobObject,
         },
         Threading::{
-            CREATE_NO_WINDOW, CREATE_SUSPENDED, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME,
+            CREATE_NO_WINDOW, CREATE_SUSPENDED, GetExitCodeProcess, OpenProcess, OpenThread,
+            PROCESS_QUERY_LIMITED_INFORMATION, ResumeThread, THREAD_SUSPEND_RESUME,
         },
     },
 };
@@ -31,6 +32,14 @@ const POOL: &str = "UV_THREADPOOL_SIZE";
 
 pub(super) fn executable(path: &Path) -> bool {
     path.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+}
+
+pub(super) fn pid_alive(pid: u32) -> bool {
+    let Ok(handle) = own(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) }) else {
+        return false;
+    };
+    let mut code = 0u32;
+    unsafe { GetExitCodeProcess(handle.as_raw_handle(), &mut code) != 0 && code == 259 }
 }
 
 pub(super) fn prepare(command: &mut Command) {
