@@ -137,7 +137,7 @@ impl Engine for Waiting {
 }
 
 #[test]
-fn a_stuck_reader_refuses_more_work_immediately_and_frees_its_slot_on_exit() {
+fn concurrent_ocr_requests_queue_in_order_refuse_overflow_and_cancel_on_release() {
     let dir = TestDir::new("ocr-busy");
     let (enter, entered) = mpsc::channel();
     let (resume, wait) = mpsc::channel();
@@ -147,18 +147,42 @@ fn a_stuck_reader_refuses_more_work_immediately_and_frees_its_slot_on_exit() {
     let mut first = service.recognize(Caller::default(), look(NONE, None));
     assert!(first.as_mut().poll(&mut context).is_pending());
     entered.recv_timeout(Duration::from_secs(10)).unwrap();
-    let mut next = service.recognize(Caller::default(), look(NONE, None));
-    let answer = next.as_mut().poll(&mut context);
+
+    let queued = service.recognize(Caller::of(&Arc::from("@a/b")), look(NONE, None));
+    let mut extra: Vec<_> = (1..super::MAX_QUEUED)
+        .map(|_| service.recognize(Caller::of(&Arc::from("@c/d")), look(NONE, None)))
+        .collect();
+    let mut overflow = service.recognize(Caller::default(), look(NONE, None));
+    let answer = overflow.as_mut().poll(&mut context);
     assert!(matches!(answer, Poll::Ready(Err(failure)) if failure.code == "busy"));
-    service.0.release("another");
+
+    service.0.release("@c/d");
+    for dropped in extra.drain(..) {
+        assert_eq!(oneshot::wait(dropped).unwrap_err().code, "gone");
+    }
+
     resume.send(()).unwrap();
     assert!(oneshot::wait(first).is_ok());
+    entered.recv_timeout(Duration::from_secs(10)).unwrap();
+    resume.send(()).unwrap();
+    assert!(oneshot::wait(queued).is_ok());
+
     let mut again = service.recognize(Caller::default(), look(NONE, None));
     assert!(again.as_mut().poll(&mut context).is_pending());
     entered.recv_timeout(Duration::from_secs(10)).unwrap();
     service.0.release("");
     resume.send(()).unwrap();
     assert_eq!(oneshot::wait(again).unwrap_err().code, "gone");
+}
+
+#[test]
+fn read_qr_is_bounded_and_released_with_its_owner() {
+    let dir = TestDir::new("ocr-qr-calls");
+    let service = OcrService(Arc::new(Reader::new(loader(&dir))));
+    let caller = Caller::of(&Arc::from("@a/b"));
+    let answer = oneshot::wait(service.read_qr(caller, look(URL, None))).expect("qr");
+    assert_eq!(answer.codes.len(), 1);
+    service.0.release("@a/b");
 }
 
 struct Told(Seen, Vec<Word>);

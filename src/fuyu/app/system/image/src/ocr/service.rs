@@ -23,9 +23,10 @@ impl Contract for OcrService {
             Err(error) => return reply(Err(error)),
         };
         let running = Arc::downgrade(&job);
+        let cancel_reader = Arc::clone(&reader);
         let cancel = Subscription::new(move || {
             if let Some(job) = running.upgrade() {
-                job.cancel();
+                cancel_reader.cancel_job(&job);
             }
         });
         let answer = within_time(TEXT, move || reader.run(&job, request));
@@ -37,7 +38,9 @@ impl Contract for OcrService {
 
     fn read_qr(&self, caller: Caller, request: Look) -> Answer<'_, Codes> {
         let (reader, who) = (Arc::clone(&self.0), owner(&caller).to_owned());
-        within_time(CODES, move || reader.read_qr(&who, request))
+        self.0.qr_calls.run(owner(&caller), CODES, move |call| {
+            reader.read_qr_for(&who, request, &call)
+        })
     }
 
     fn languages(&self, _: Caller, _: ()) -> Answer<'_, Languages> {

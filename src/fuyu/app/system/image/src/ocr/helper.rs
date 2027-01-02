@@ -193,6 +193,7 @@ mod tests {
             helper.0.stderr.as_mut().unwrap().read_exact(&mut ready).unwrap();
             assert_eq!(&ready, b"ready");
             let job = Job {
+                id: 0,
                 owner: "a".into(),
                 until: Instant::now(),
                 cancelled: AtomicBool::new(code == Code::Gone),
