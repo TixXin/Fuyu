@@ -45,8 +45,15 @@ pub(super) fn fits(rules: &[Rule], line: &[u8]) -> Option<u32> {
 struct Pages<F> {
     page: LinesPage,
     began: Instant,
+    budget: Duration,
     bytes: usize,
     send: F,
+}
+
+enum Stop {
+    Unread(Error),
+    Cancelled,
+    Fatal(Error),
 }
 
 impl<F: FnMut(LinesPage) -> Result<()>> Pages<F> {
@@ -59,6 +66,10 @@ impl<F: FnMut(LinesPage) -> Result<()>> Pages<F> {
         }
         Ok(())
     }
+
+    fn expired(&self) -> bool {
+        self.began.elapsed() > self.budget
+    }
 }
 
 impl Scan {
@@ -67,6 +78,17 @@ impl Scan {
         owner: &str,
         request: &Lines,
         cancel: &AtomicBool,
+        send: impl FnMut(LinesPage) -> Result<()>,
+    ) -> Result<()> {
+        self.find_within(owner, request, cancel, BUDGET, send)
+    }
+
+    pub(super) fn find_within(
+        &self,
+        owner: &str,
+        request: &Lines,
+        cancel: &AtomicBool,
+        budget: Duration,
         send: impl FnMut(LinesPage) -> Result<()>,
     ) -> Result<()> {
         if request.files.len() > MAX_FILES {
@@ -78,19 +100,29 @@ impl Scan {
         let mut pages = Pages {
             page: LinesPage::default(),
             began,
+            budget,
             bytes: 0,
             send,
         };
         for (file, path) in request.files.iter().enumerate() {
-            if began.elapsed() > BUDGET {
+            if pages.expired() {
                 return Err(Error::timeout("the search takes too long"));
             }
             if cancel.load(Ordering::Relaxed) {
                 return Ok(());
             }
             let file = file as u32;
-            if let Err(error) = self.find_in(owner, file, path, request, cancel, &mut pages) {
-                pages.page.unread.push(Unread::new(file, error.code.as_str().to_owned(), error.message));
+            match self.find_in(owner, file, path, request, cancel, &mut pages) {
+                Ok(()) => {}
+                Err(Stop::Unread(error)) => {
+                    pages.page.unread.push(Unread::new(
+                        file,
+                        error.code.as_str().to_owned(),
+                        error.message,
+                    ));
+                }
+                Err(Stop::Cancelled) => return Ok(()),
+                Err(Stop::Fatal(error)) => return Err(error),
             }
         }
         if cancel.load(Ordering::Relaxed) {
@@ -107,12 +139,18 @@ impl Scan {
         request: &Lines,
         cancel: &AtomicBool,
         pages: &mut Pages<F>,
-    ) -> Result<()> {
+    ) -> std::result::Result<(), Stop> {
         let places = &self.inner.places;
-        let path = places.follow(owner, written, Touch::Read)?.path;
-        let failed = |error: io::Error| place::failed(&path, &error);
+        let path = places
+            .follow(owner, written, Touch::Read)
+            .map_err(Stop::Unread)?
+            .path;
+        let failed = |error: io::Error| Stop::Unread(place::failed(&path, &error));
         if !fs::metadata(&path).map_err(failed)?.is_file() {
-            return Err(Error::invalid(format!("{} is not a file", path.display())));
+            return Err(Stop::Unread(Error::invalid(format!(
+                "{} is not a file",
+                path.display()
+            ))));
         }
         let head = match request.head_bytes {
             0 => HEAD_BYTES,
@@ -129,10 +167,10 @@ impl Scan {
             let mut piece = Piece::default();
             while !piece.ended {
                 if cancel.load(Ordering::Relaxed) {
-                    return Ok(());
+                    return Err(Stop::Cancelled);
                 }
-                if pages.began.elapsed() > BUDGET {
-                    return Err(Error::timeout("the search takes too long"));
+                if pages.expired() {
+                    return Err(Stop::Fatal(Error::timeout("the search takes too long")));
                 }
                 if !piece.advance(&mut reader, MATCHED).map_err(failed)? {
                     break;
@@ -151,16 +189,24 @@ impl Scan {
                         &path,
                         piece.start(offset),
                         line.bytes,
-                        || cancel.load(Ordering::Relaxed) || pages.began.elapsed() > BUDGET,
+                        || cancel.load(Ordering::Relaxed) || pages.expired(),
                     );
                 }
-                if cancel.load(Ordering::Relaxed) || pages.began.elapsed() > BUDGET {
+                if cancel.load(Ordering::Relaxed) {
                     if let Some(blob) = line.blob {
                         self.inner.blobs.remove(owner, blob);
                     }
-                    return Err(Error::timeout("the search was cancelled or took too long"));
+                    return Err(Stop::Cancelled);
                 }
-                pages.found(Found::new(file, rule, number, offset, line))?;
+                if pages.expired() {
+                    if let Some(blob) = line.blob {
+                        self.inner.blobs.remove(owner, blob);
+                    }
+                    return Err(Stop::Fatal(Error::timeout("the search takes too long")));
+                }
+                pages
+                    .found(Found::new(file, rule, number, offset, line))
+                    .map_err(Stop::Fatal)?;
                 given += 1;
             }
             offset += piece.taken();
