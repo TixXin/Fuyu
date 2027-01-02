@@ -640,6 +640,14 @@ async fn https_redirects_are_followed_for_node_and_plain_http_or_local_targets_a
         Some("https://cdn.example/node.zip")
     );
     assert_eq!(
+        download::redirect_target(from, "HTTPS://cdn.example/files/node.zip").as_deref(),
+        Some("https://cdn.example/files/node.zip")
+    );
+    assert_eq!(
+        download::redirect_target(from, "/cdn/node.zip?origin=http://mirror.example#frag").as_deref(),
+        Some("https://mirrors.example/cdn/node.zip?origin=http://mirror.example")
+    );
+    assert_eq!(
         download::redirect_target(from, "../v1.0.0/node.zip").as_deref(),
         Some("https://mirrors.example/dist/v1.0.0/node.zip")
     );
@@ -648,9 +656,14 @@ async fn https_redirects_are_followed_for_node_and_plain_http_or_local_targets_a
         "file:///etc/passwd",
         "https://user@cdn.example/node.zip",
         "https://127.0.0.1/node.zip",
+        "https://127.1/node.zip",
+        "https://2130706433/node.zip",
+        "https://0x7f000001/node.zip",
+        "https://0177.0.0.1/node.zip",
         "https://localhost/node.zip",
         "https://sub.localhost/node.zip",
         "https://[::1]/node.zip",
+        "https://[fe80::1%25lo0]/node.zip",
         "https://169.254.1.1/node.zip",
         "https://cdn.example/bad url",
     ] {

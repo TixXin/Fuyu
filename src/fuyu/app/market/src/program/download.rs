@@ -1,7 +1,7 @@
 use std::{
     fs::File,
     io::{self, Read, Seek, SeekFrom, Write},
-    net::IpAddr,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
     path::Path,
     sync::{Arc, Mutex, PoisonError},
 };
@@ -79,6 +79,19 @@ fn is_local_host(host: &str) -> bool {
     address.is_loopback() || address.is_unspecified() || link_local
 }
 
+fn is_nonstandard_ipv4(host: &str) -> bool {
+    let host = host.trim_end_matches('.');
+    let Some(last) = host.rsplit('.').next().filter(|part| !part.is_empty()) else {
+        return false;
+    };
+    let numeric_tail = last.bytes().all(|b| b.is_ascii_digit())
+        || last
+            .strip_prefix("0x")
+            .or_else(|| last.strip_prefix("0X"))
+            .is_some_and(|hex| !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+    numeric_tail && host.parse::<Ipv4Addr>().is_err()
+}
+
 fn host_of(url: &str) -> Option<&str> {
     let (_, rest) = url.split_once("://")?;
     let authority = rest.split(['/', '?', '#']).next()?;
@@ -87,7 +100,9 @@ fn host_of(url: &str) -> Option<&str> {
     }
     if let Some(after_open) = authority.strip_prefix('[') {
         let (inside, tail) = after_open.split_once(']')?;
-        if inside.is_empty() || (!tail.is_empty() && tail.strip_prefix(':').and_then(|port| port.parse::<u16>().ok()).is_none()) {
+        if inside.parse::<Ipv6Addr>().is_err()
+            || (!tail.is_empty() && tail.strip_prefix(':').and_then(|port| port.parse::<u16>().ok()).is_none())
+        {
             return None;
         }
         return Some(&authority[..inside.len() + 2]);
@@ -96,7 +111,11 @@ fn host_of(url: &str) -> Option<&str> {
         Some((host, port)) => (host, Some(port)),
         None => (authority, None),
     };
-    if host.is_empty() || port.is_some_and(|port| port.parse::<u16>().is_err()) {
+    if host.is_empty()
+        || host.contains(['[', ']'])
+        || is_nonstandard_ipv4(host)
+        || port.is_some_and(|port| port.parse::<u16>().is_err())
+    {
         return None;
     }
     Some(host)
@@ -126,21 +145,24 @@ pub(super) fn redirect_target(from: &str, location: &str) -> Option<String> {
     if !is_plain_url(location) {
         return None;
     }
-    let (scheme, rest) = from.split_once("://")?;
+    let (from_scheme, rest) = from.split_once("://")?;
+    let scheme = from_scheme.to_ascii_lowercase();
     let (authority, path_and_query) = match rest.find(['/', '?', '#']) {
         Some(index) => (&rest[..index], &rest[index..]),
         None => (rest, "/"),
     };
     let path = path_and_query.split(['?', '#']).next().unwrap_or("/");
-    let resolved = if location.contains("://") {
-        location.to_owned()
+    let head = location.split(['/', '?', '#']).next().unwrap_or("");
+    let resolved = if head.ends_with(':') && location[head.len()..].starts_with("//") {
+        let loc_scheme = head.trim_end_matches(':').to_ascii_lowercase();
+        format!("{loc_scheme}://{}", &location[head.len() + 2..])
     } else if location.starts_with("//") {
         format!("{scheme}:{location}")
     } else if location.starts_with('/') {
         format!("{scheme}://{authority}{location}")
     } else if location.starts_with('?') {
         format!("{scheme}://{authority}{path}{location}")
-    } else if location.split(['/', '?', '#']).next().is_some_and(|head| head.contains(':')) {
+    } else if head.contains(':') {
         return None;
     } else {
         let dir = path.rsplit_once('/').map_or("", |(prefix, _)| prefix);
