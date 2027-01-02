@@ -87,8 +87,7 @@ last_reviewed: 2027-01-02
 
 **要用户做或点头的**
 
-1. 发一版新的 `@fuyu-app/plugin` 到 npm，包已打好，见[开发包从哪个提交发](#开发包从哪个提交发)。
-2. 定开放日期。**开放以后契约只加不改**（`src/fuyu/AGENTS.md`「改契约」），`prd.md` 还把「至少 20 台机器各开满 5 天」写成开放第三方上架的条件，要不要等由用户定。
+定开放日期。**开放以后契约只加不改**（`src/fuyu/AGENTS.md`「改契约」），`prd.md` 还把「至少 20 台机器各开满 5 天」写成开放第三方上架的条件，要不要等由用户定。
 
 **开放那天改这几处，一起上**
 
@@ -144,8 +143,8 @@ done
 
 **从市场固定的那个提交发（`fuyu-plugins` 的 `market/v4/tools.json`），不从 `main` 发。** 它要等于 Fuyu Next 最新发布版的标签。`main` 上有还没发布的能力，作者用了，市场编不过，用户的浮屿也没有。每发一版 Fuyu Next，按这个顺序跟一次：把 `tools.json` 换成新标签的提交，再从同一个标签发 npm 和 crates.io。
 
-- **npm**：0.1.0 是 12-29 发的，比 0.1.5 旧。0.1.1 已从 `next-v0.1.5` 打好，在 `~/.fuyu-dispatch/npm/fuyu-app-plugin-0.1.1.tgz`，试发通过，也用它新建、编、点过一个插件。等用户登录后发。
-- 发出去以后再把 `src/fuyu/sdk/node/package.json` 的版本号改成 0.1.1：`fuyu plugin new` 照它写依赖，先改会让新建的 Node 插件装不上。
+- **npm**：2027-01-02 从 `next-v0.1.5` 发了 0.1.1。做法是从标签里取出 `src/fuyu/sdk/node`，改版本号，`npm pack`，先用打好的包新建、编、点一个插件，再由用户登录后 `npm publish <包>`。发布后要过几分钟才下载得到。
+- 能下载以后才改 `main` 里 `src/fuyu/sdk/node/package.json` 的版本号：`fuyu plugin new` 照它写依赖，先改会让新建的 Node 插件装不上。
 - **还有一处没对齐**：`fuyu plugin new` 给 Rust 插件写的是仓库的 `main`，可能比发布版新。发到 crates.io 并换成版本号后就没这个问题。
 
 沿用第 3 版的 `release`、`ci-push` 两个环境和目录钥匙。

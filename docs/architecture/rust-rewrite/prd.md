@@ -20,7 +20,7 @@ last_reviewed: 2026-12-30
 | 77 个官方插件分四批 | 仓库里有 63 个，都还没上架，也不随安装包发，见[功能拆分表](features.md#做到哪了) |
 | 版本号从 1.0.0 起 | 从 0.1.0 起，标签是 `next-v<版本>` |
 | 开发、编译、测试都在 Windows 那台 | 12-26 起代码并进本仓库 `main`，在 Mac 上也开发，规矩见 [src/fuyu/AGENTS.md](../../../src/fuyu/AGENTS.md) |
-| 示例插件一跑通就把开发包发到 crates.io | 还没发。Node 开发包 12-29 发到了 npm（`@fuyu-app/plugin` 0.1.0） |
+| 示例插件一跑通就把开发包发到 crates.io | 还没发。Node 开发包在 npm（`@fuyu-app/plugin`，2027-01-02 发了 0.1.1） |
 
 ## 一句话
 
