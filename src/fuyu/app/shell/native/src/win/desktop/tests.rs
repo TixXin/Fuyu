@@ -186,6 +186,24 @@ fn a_card_finds_the_new_icons_after_the_shell_came_back() {
 }
 
 #[test]
+fn a_card_drops_topmost_even_when_no_other_program_is_open() {
+    if !desktop::available("无普通窗口时桌面卡片退出置顶检查") {
+        return;
+    }
+    on_a_desktop_of_its_own(|| {
+        let manager = icons_window();
+        let window = open(w!("STATIC"), None);
+        unsafe { SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE) }.unwrap();
+        assert!(order::is_topmost(window));
+        let _panel = Panel::adopt_raw(window, Kind::Desktop, std::rc::Rc::new(|_| {})).unwrap();
+        drain();
+        assert!(!order::is_topmost(window));
+        assert!(is_under(manager, window) && sits_right(window, manager));
+        assert!(!settle(window));
+    });
+}
+
+#[test]
 fn every_screen_has_a_desk() {
     assert_eq!(desks().len(), screens().len());
 }

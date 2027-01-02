@@ -76,6 +76,9 @@ fn right_after(window: HWND, icons: HWND) -> HWND {
 
 pub(super) fn hold(window: HWND, change: &mut WINDOWPOS) {
     change.flags |= SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    if !change.flags.contains(SWP_NOZORDER) && change.hwndInsertAfter == HWND_NOTOPMOST && order::is_topmost(window) {
+        return;
+    }
     let Some(icons) = icons() else {
         change.hwndInsertAfter = HWND_BOTTOM;
         change.flags &= !SWP_NOZORDER;
