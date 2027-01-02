@@ -174,7 +174,7 @@ impl Island {
     ) {
         let at = now(cx);
         let phase = touch_phase(phase);
-        if self.resizing() {
+        if !self.can_turn() {
             if self.paging.swipe_live {
                 self.paging.swipe_live = self.swipe.track_inertia_phase(x, phase, at);
             }
