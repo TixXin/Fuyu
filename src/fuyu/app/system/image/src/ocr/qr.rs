@@ -33,6 +33,14 @@ fn sample_grey(picture: &RgbaImage, x: u32, y: u32, factor: u32) -> u8 {
 
 pub(crate) fn read(picture: &RgbaImage) -> Vec<Code> {
     let factor = shrink_factor(picture.width(), picture.height());
+    let codes = read_shrunk(picture, factor);
+    if codes.is_empty() && factor > 1 {
+        return read_shrunk(picture, 1);
+    }
+    codes
+}
+
+fn read_shrunk(picture: &RgbaImage, factor: u32) -> Vec<Code> {
     let width = (picture.width() / factor).max(1);
     let height = (picture.height() / factor).max(1);
     let mut prepared = rqrr::PreparedImage::prepare_from_greyscale(
