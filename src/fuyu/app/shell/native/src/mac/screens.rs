@@ -23,6 +23,7 @@ unsafe extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGDisplayBounds(display: u32) -> CGRect;
+    fn CGDisplayMirrorsDisplay(display: u32) -> u32;
     fn CGEventCreate(source: *const c_void) -> *mut c_void;
     fn CGEventGetLocation(event: *const c_void) -> CGPoint;
     fn CGEventSourceButtonState(state_id: i32, button: u32) -> bool;
@@ -78,6 +79,10 @@ fn notch(screen: &NSScreen, area: Pixels) -> Option<Pixels> {
     notch_from_areas(area.top, screen.safeAreaInsets().top, left.origin.x, left.size.width, right.origin.x, right.size.width, aux_height)
 }
 
+fn unmirrored(ids: &[u32], mirrors: impl Fn(u32) -> u32) -> Vec<u32> {
+    ids.iter().copied().filter(|&id| mirrors(id) == 0).collect()
+}
+
 fn cg_screens() -> Vec<Screen> {
     let mut ids = [0u32; MAX_DISPLAYS];
     let mut count = 0u32;
@@ -85,8 +90,9 @@ fn cg_screens() -> Vec<Screen> {
         return Vec::new();
     }
     let main = unsafe { CGMainDisplayID() };
-    ids.into_iter()
-        .take(count as usize)
+    let shown = (count as usize).min(ids.len());
+    unmirrored(&ids[..shown], |id| unsafe { CGDisplayMirrorsDisplay(id) })
+        .into_iter()
         .map(|id| {
             let rect = unsafe { CGDisplayBounds(id) };
             let area = from_quartz_rect(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height);
@@ -148,6 +154,12 @@ pub fn front_spot() -> Option<Spot> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mirrored_secondary_displays_are_filtered_out() {
+        assert_eq!(unmirrored(&[1, 2, 3], |id| if id == 2 { 1 } else { 0 }), [1, 3]);
+        assert_eq!(unmirrored(&[], |_| 0), Vec::<u32>::new());
+    }
 
     #[test]
     #[ignore = "needs a live macOS session with the user present"]
