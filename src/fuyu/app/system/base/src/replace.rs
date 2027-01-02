@@ -117,7 +117,7 @@ pub fn move_to(from: &Path, to: &Path, replace: bool, call: &Call) -> io::Result
     })
 }
 
-fn temporary_beside(path: &Path, private: bool) -> io::Result<(PathBuf, fs::File)> {
+pub(crate) fn temporary_beside(path: &Path, private: bool) -> io::Result<(PathBuf, fs::File)> {
     let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
