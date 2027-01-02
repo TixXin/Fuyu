@@ -3,7 +3,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering::SeqCst},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use app_kernel::{
@@ -26,7 +26,6 @@ use super::{Bridge, NODE, World, lock, mark, package, snapshot};
 use crate::offer::fake::quiet;
 
 const BOTH: &str = r#"
-title = { zh = "南钟", en = "South Clock" }
 points = [
   { kind = "island.page/v2", id = "main", title = { zh = "钟页", en = "Clock Page" } },
   { kind = "widget/v2", id = "face", title = { zh = "钟卡", en = "Clock Card" }, sizes = ["m"] }
@@ -55,12 +54,17 @@ struct Rig {
 }
 
 fn setup(cx: &mut TestAppContext, chinese: bool) -> Rig {
+    cx.executor().allow_parking();
     let runtime = Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
     let world = runtime.block_on(async {
         let world = World::new();
         world.fakes.node.store(true, SeqCst);
         world.fakes.script("first", quiet);
         let folder = package(&world, NODE, Node, "first", BOTH);
+        let manifest = folder.join("plugin.toml");
+        let named = std::fs::read_to_string(&manifest).unwrap()
+            .replace("[title]\nzh = \"甲\"\nen = \"A\"", "[title]\nzh = \"南钟\"\nen = \"South Clock\"");
+        std::fs::write(manifest, named).unwrap();
         suspend(&world);
         world.kernel.install(folder, false, Patience::User).await.unwrap();
         broken(&world, NODE).await;
@@ -105,6 +109,18 @@ fn setup(cx: &mut TestAppContext, chinese: bool) -> Rig {
 }
 
 impl Rig {
+    fn until(&mut self, what: &str, ready: impl Fn(&mut Self) -> bool) {
+        let end = Instant::now() + Duration::from_secs(10);
+        while !ready(self) {
+            assert!(Instant::now() < end, "{what}: {}", self.a11y_text());
+            self.view.executor().advance_clock(Duration::from_millis(1));
+            self.view.run_until_parked();
+            self.runtime.block_on(tokio::task::yield_now());
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        self.view.run_until_parked();
+    }
+
     fn a11y_text(&mut self) -> String {
         self.view.update(|window, _| window.refresh());
         self.view.run_until_parked();
@@ -114,6 +130,13 @@ impl Rig {
                 .map(|tree| format!("{:?}", tree.nodes))
                 .unwrap_or_default()
         })
+    }
+
+    fn shows(&mut self, words: &str) {
+        self.until(words, |rig| {
+            let frame = rig.a11y_text();
+            frame.contains("南钟") && frame.contains(words)
+        });
     }
 
     fn has_retry_button(&mut self, label: &str) -> bool {
@@ -186,8 +209,7 @@ fn bound_retry_starts_once_and_stale_incident_from_second_site_cannot_relaunch(c
 
     let before = mark(&rig.world);
     rig.view.update(|window, cx| panel_retry.run(window, cx));
-    rig.runtime.block_on(rig.world.up(NODE));
-    rig.view.run_until_parked();
+    rig.until("the plugin runs again", |rig| rig.world.kernel.status(NODE) == Some(Status::Running));
     assert_eq!(rig.world.kernel.status(NODE), Some(Status::Running));
     assert_eq!(mark(&rig.world).launches, before.launches + 1);
     assert_eq!(rig.world.heard(NODE, "\"start\""), 1);
@@ -223,21 +245,18 @@ fn bound_retry_starts_once_and_stale_incident_from_second_site_cannot_relaunch(c
     let before_double = mark(&rig.world);
     let first_snap = snapshot(&rig.world, NODE);
     rig.view.update(|window, cx| first_site.run(window, cx));
-    rig.runtime.block_on(rig.world.until(|w| {
-        w.fakes.launches.load(SeqCst) > before_double.launches
-            && matches!(w.kernel.status(NODE), Some(Status::Broken { .. }))
-            && snapshot(w, NODE) != first_snap
-    }));
+    rig.until("the retry fails again", |rig| {
+        rig.world.fakes.launches.load(SeqCst) > before_double.launches
+            && matches!(rig.world.kernel.status(NODE), Some(Status::Broken { .. }))
+            && snapshot(&rig.world, NODE) != first_snap
+    });
     let after_first = mark(&rig.world);
     assert_eq!(after_first.launches, before_double.launches + 1);
 
     rig.open_page(PAGE_KEY);
     rig.view.update(|window, cx| second_site.run(window, cx));
-    rig.view.executor().advance_clock(Duration::from_millis(50));
-    rig.view.run_until_parked();
-    let frame = rig.a11y_text();
+    rig.shows("状态已变动");
     assert_eq!(mark(&rig.world).launches, after_first.launches);
-    assert!(frame.contains("南钟") && frame.contains("状态已变动"), "{frame}");
 
     rig.close();
 }
@@ -246,7 +265,7 @@ fn bound_retry_starts_once_and_stale_incident_from_second_site_cannot_relaunch(c
 fn unretryable_states_hide_buttons_and_failed_retries_show_the_reason(cx: &mut TestAppContext) {
     let mut rig = setup(cx, true);
     rig.open_page(PAGE_KEY);
-    assert!(rig.has_retry_button("重试"));
+    rig.until("the page offers a retry", |rig| rig.has_retry_button("重试"));
 
     let mut page_layout = PageLayout::default();
     page_layout.set_dock(PAGE_KEY, Dock::Right);
@@ -270,8 +289,11 @@ fn unretryable_states_hide_buttons_and_failed_retries_show_the_reason(cx: &mut T
         RetryOffer::Unavailable
     ));
 
-    rig.runtime.block_on(rig.world.kernel.end_hunt()).unwrap();
     rig.world.fakes.node.store(false, SeqCst);
+    rig.runtime.block_on(rig.world.kernel.end_hunt()).unwrap();
+    rig.until("the plugin cannot start without Node", |rig| {
+        matches!(rig.world.kernel.status(NODE), Some(Status::Broken { .. })) && snapshot(&rig.world, NODE).can_retry()
+    });
     rig.sync_book();
 
     let blocked = rig.view.update(|_, cx| match rig.bridge.page_retry(&page_entry(), cx) {
@@ -280,17 +302,11 @@ fn unretryable_states_hide_buttons_and_failed_retries_show_the_reason(cx: &mut T
     });
     rig.open_page(crate::plugins::home::HOME);
     rig.view.update(|window, cx| blocked.run(window, cx));
-    rig.view.executor().advance_clock(Duration::from_millis(50));
-    rig.view.run_until_parked();
-    let frame = rig.a11y_text();
-    assert!(frame.contains("南钟") && frame.contains("Node"), "{frame}");
+    rig.shows("Node");
 
     let held = rig.runtime.block_on(rig.world.kernel.prepare_backup()).unwrap().unwrap();
     rig.view.update(|window, cx| blocked.run(window, cx));
-    rig.view.executor().advance_clock(Duration::from_millis(50));
-    rig.view.run_until_parked();
-    let busy_frame = rig.a11y_text();
-    assert!(busy_frame.contains("南钟") && busy_frame.contains("正忙"), "{busy_frame}");
+    rig.shows("正忙");
     drop(held);
 
     rig.world.fakes.node.store(true, SeqCst);
@@ -395,10 +411,7 @@ fn closed_wing_drawer_falls_back_to_island_toast_and_tray_omits_disabled_cleanup
     });
     assert!(rig.view.cx.windows().contains(&drawer_window));
     assert!(!wing.read_with(&rig.view, |wing, _| wing.shows_drawer_in(drawer_window)));
-    rig.view.executor().advance_clock(Duration::from_millis(50));
-    rig.view.run_until_parked();
-    let frame = rig.a11y_text();
-    assert!(frame.contains("南钟") && frame.contains("Node"), "{frame}");
+    rig.shows("Node");
 
     rig.world.fakes.node.store(true, SeqCst);
     rig.runtime.block_on(async {
