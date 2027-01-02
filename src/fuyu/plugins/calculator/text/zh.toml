@@ -75,7 +75,7 @@ powerKey = "乘方"
 sqrtKey = "平方根"
 
 [currency]
-from = "换算"
+from = "货币"
 updated = "汇率更新于 {time}"
 never = "还没有汇率"
 neverHint = "点刷新下载最新汇率，离线时会保留上次下载的数据。"

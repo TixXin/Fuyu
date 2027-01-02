@@ -96,6 +96,10 @@ pub fn math_field(
     column(parts).gap(Size::Xs).grow().into()
 }
 
+pub fn beside(label: &str, picker: impl Into<Node>) -> Node {
+    column([Node::from(text(label).dim().size(Size::S)), picker.into()]).gap(Size::Xs).grow().into()
+}
+
 pub fn focused(mut node: Node) -> Node {
     if let Node::Stack(stack) = &mut node {
         for child in &mut stack.children {
@@ -204,11 +208,11 @@ fn keypad_node(env: &Env) -> Node {
             if let Some(key) = name_key {
                 btn.name = env.t(key).to_owned();
             }
-            Node::from(btn)
+            Node::from(column([Node::from(btn)]).grow())
         });
         rows.push(Node::from(row(btns).gap(Size::Xs)));
     }
-    column(rows).gap(Size::Xs).into()
+    column(rows).gap(Size::Xs).grow().into()
 }
 
 fn calc_panel(state: &Calculator, narrow: bool, env: &Env) -> Node {
@@ -347,7 +351,7 @@ fn unit_panel(state: &Calculator, category: UnitCategory, narrow: bool, env: &En
     let inputs = if narrow {
         column([val_field, unit_picker.into()]).gap(Size::Xs)
     } else {
-        let mut r = row([val_field, unit_picker.into()]).gap(Size::S);
+        let mut r = row([val_field, beside(env.t("page.unit"), unit_picker)]).gap(Size::S);
         r.narrow = NARROW_WIDTH;
         r
     };
@@ -385,7 +389,7 @@ fn currency_panel(state: &Calculator, narrow: bool, env: &Env) -> Node {
     let inputs = if narrow {
         column([val_field, picker.into()]).gap(Size::Xs)
     } else {
-        let mut r = row([val_field, picker.into()]).gap(Size::S);
+        let mut r = row([val_field, beside(env.t("currency.from"), picker)]).gap(Size::S);
         r.narrow = NARROW_WIDTH;
         r
     };

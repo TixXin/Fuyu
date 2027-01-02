@@ -197,7 +197,7 @@ fn todo_row(todos: &Todos, env: &Env, rules: &Rules, today: &str, todo: &Todo, s
     }
     if !scheduled && !todo.completed {
         let (name, key) = if todo.started_at.is_some() { ("square", "row.stop") } else { ("play", "row.start") };
-        line = line.trail(Button::icon_only(name, env.tf(key, &title)).on(Act::Start(todo.id.clone())));
+        line = line.keeps(1).trail(Button::icon_only(name, env.tf(key, &title)).on(Act::Start(todo.id.clone())));
     }
     if todos.expand && !todo.completed && !todo.subtasks.is_empty() {
         let toggles = todo.subtasks.iter().map(|subtask| {

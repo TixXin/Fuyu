@@ -21,7 +21,7 @@ use crate::loan::{
 };
 use crate::lunar::{age_of, lunar_of};
 use crate::model::MAX_VALUE_CHARS;
-use crate::page::{focused, math_field, result_item, segmented};
+use crate::page::{beside, focused, math_field, result_item, segmented};
 use crate::radix::{COMMON_BASES, format_in_base, group_digits, parse_in_base};
 use crate::tax::{
     BonusMode, SalaryInput, estimate_insurance, normalize_insurance_percent, salary_tax,
@@ -521,7 +521,7 @@ pub fn radix_panel(state: &Calculator, narrow: bool, env: &Env) -> Node {
     let controls = if narrow {
         column([val_field, base_picker.into(), custom_picker.into()]).gap(Size::Xs)
     } else {
-        let mut r = row([val_field, base_picker.into(), custom_picker.into()]).gap(Size::S);
+        let mut r = row([val_field, beside(env.t("radix.base"), base_picker), beside(env.t("radix.custom"), custom_picker)]).gap(Size::S);
         r.narrow = NARROW_WIDTH;
         r
     };
