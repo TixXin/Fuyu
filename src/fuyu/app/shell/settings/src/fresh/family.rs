@@ -20,6 +20,7 @@ impl FreshSettings {
 
     fn part_row(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
+        let title = said(&card.title, lang);
         let switch = Switch::new(self, card, lang);
         let (mut word, mut tone, why) = state(card);
         if switch.status == Word::StatePaused {
@@ -27,7 +28,18 @@ impl FreshSettings {
         }
         let quiet = matches!(word, Word::StateRunning | Word::StateIdle | Word::StateOff);
         let note = why.filter(|why| !why.is_empty()).map_or_else(|| said(&card.summary, lang), |why| why.to_owned().into());
-        let mut entry = Entry::new(SharedString::from(format!("part-{}", card.plugin)), said(&card.title, lang))
+        let mut parts = vec![title.to_string()];
+        if !card.official {
+            parts.push(self.known.facts.maker_of(card).text(lang).to_owned());
+        }
+        if !quiet {
+            parts.push(word.text(lang).to_owned());
+        }
+        if !note.is_empty() {
+            parts.push(note.to_string());
+        }
+        let mut entry = Entry::new(SharedString::from(format!("part-{}", card.plugin)), title)
+            .name(parts.join(" · "))
             .shape(Shape::Row)
             .icon(card.icon.clone().unwrap_or_else(|| "puzzle".into()))
             .note(note)
