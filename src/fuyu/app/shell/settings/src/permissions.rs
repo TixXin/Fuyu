@@ -5,7 +5,7 @@ use app_kit::{
     form::{Control, Field, Section},
 };
 use fuyu_system_desktop::permission::{
-    ACCESSIBILITY, AUTOMATION, FILES_AND_FOLDERS, KEYCHAIN, NOTIFICATIONS, PASTEBOARD,
+    ACCESSIBILITY, AUTOMATION, FILES_AND_FOLDERS, KEYCHAIN, MICROPHONE, NOTIFICATIONS, PASTEBOARD,
     SCREEN_RECORDING, State,
 };
 use gpui::SharedString;
@@ -42,7 +42,7 @@ const fn row(name: &'static str, title: Say, needed_for: Say) -> Row {
     }
 }
 
-const ROWS: [Row; 7] = [
+const ROWS: [Row; 8] = [
     Row {
         name: ACCESSIBILITY,
         title: ("辅助功能", "Accessibility"),
@@ -111,6 +111,18 @@ const ROWS: [Row; 7] = [
             "Needed to read files on the Desktop, in Downloads and in Documents",
         ),
     ),
+    Row {
+        name: MICROPHONE,
+        title: ("麦克风", "Microphone"),
+        needed_for: (
+            "没有它用不了：语音输入、用麦克风录音的插件",
+            "Needed for voice input and plugins that record from the microphone",
+        ),
+        after: (
+            "。列表里没有浮屿，就先在插件里录一次音，等 macOS 问过再来",
+            ". If Fuyu is not on the list, start a recording in a plugin once so that macOS asks, then come back",
+        ),
+    },
 ];
 
 const OPEN_SYSTEM: Say = ("去系统设置", "Open System Settings");

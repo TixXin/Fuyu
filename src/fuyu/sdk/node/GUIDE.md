@@ -1380,7 +1380,15 @@ export default definePlugin<{ id: bigint | null; doneId: bigint | null; level: n
 ```
 
 - **取消与收尾**。放弃当前录音调 `rec.cancel({ id })`（不建 blob，返回是否命中）。达到时长上限（`'max-duration'`）、电脑睡眠（`'sleep'`）或默认麦克风断开无法重连（`'device-lost'`）时主程序自动把已录内容封成 WAV，通过 `AudioRecordV1.events.ended` 推送；中途停用插件会立即停止采集并释放临时音频。
-- **权限与错误码**。系统未授麦克风权限时失败对象满足 `err.code === 'os-permission'` 且 `err.permission === 'microphone'`；无麦克风回 `not-found`，已在录音回 `busy`，时长越界回 `bad-params`，不支持回 `unsupported`。
+- **权限与错误码**。系统未授麦克风权限时失败对象满足 `err.code === 'os-permission'` 且 `err.permission === 'microphone'`；无麦克风回 `not-found`，已在录音回 `busy`，时长越界回 `bad-params`，不支持回 `unsupported`。可在用户操作后配合 `OsPermissionV1`（`os-permission/v1`）查权限状态或打开系统设置页：
+
+```ts
+const perm = cx.service(OsPermissionV1)
+const state = await perm.state({ name: 'microphone' })
+if (state === 'missing') await perm.open_settings({ name: 'microphone' })
+```
+
+`OsPermissionV1` 识别的名字：`accessibility`、`screen-recording`、`automation`、`pasteboard`、`notifications`、`keychain`、`files-and-folders`、`microphone`；返回 `'granted' | 'missing' | 'not-needed' | 'unknown'`，查询绝不弹框（Windows 各项均返回 `'not-needed'`，仅 `'notifications'` 支持 `open_settings`）。
 - **假主程序测试**。用 `host.serve(AudioRecordV1, { start: …, stop: …, cancel: … })` 接管调用，用 `host.emit(AudioRecordV1.states.level, { id: 1n, level: 0.4, peak: 0.7, elapsedMs: 500n })` 和 `host.emit(AudioRecordV1.events.ended, …)` 模拟音量和自动收尾。
 
 ### 单个窗口截图和识别语言

@@ -15,11 +15,12 @@ use app_system_base::{
     poll::Poller,
 };
 use fuyu_system_desktop::permission::{
-    ACCESSIBILITY, AUTOMATION, KEYCHAIN, NAMES, NOTIFICATIONS, PASTEBOARD, SCREEN_RECORDING, State,
+    ACCESSIBILITY, AUTOMATION, KEYCHAIN, MICROPHONE, NAMES, NOTIFICATIONS, PASTEBOARD,
+    SCREEN_RECORDING, State,
 };
 use serde_json::{Value, json};
 
-use super::{Grants, Pace, Permissions};
+use super::{Grants, Pace, Permissions, WATCHED};
 
 const MUSIC: &str = "com.apple.Music";
 
@@ -190,7 +191,7 @@ fn with_nothing_missing_it_looks_once_and_stops() {
     let (scripted, poller, permissions) = made(pace(1, 1, 1, 1));
     let (heard, _flow) = listen(&permissions);
     assert!(wait_until(|| !poller.is_running()));
-    assert_eq!(scripted.looks(), 3);
+    assert_eq!(scripted.looks(), WATCHED.len());
     assert!(heard.take().is_empty());
 }
 
@@ -212,11 +213,11 @@ fn it_looks_often_for_a_while_after_the_settings_were_opened() {
     let (scripted, _, permissions) = made(pace(2, 3_600_000, 400, 1));
     scripted.tell(SCREEN_RECORDING, None, Some(State::Missing));
     let (heard, _flow) = listen(&permissions);
-    assert!(wait_until(|| scripted.looks() == 3));
+    assert!(wait_until(|| scripted.looks() == WATCHED.len()));
     thread::sleep(Duration::from_millis(30));
-    assert_eq!(scripted.looks(), 3);
+    assert_eq!(scripted.looks(), WATCHED.len());
     assert_eq!(permissions.open_settings(SCREEN_RECORDING), Ok(()));
-    assert!(wait_until(|| scripted.looks() > 9));
+    assert!(wait_until(|| scripted.looks() > WATCHED.len() * 3));
     thread::sleep(Duration::from_millis(600));
     let settled = scripted.looks();
     thread::sleep(Duration::from_millis(30));
@@ -252,11 +253,11 @@ fn a_look_that_could_not_be_made_changes_nothing() {
     let (scripted, _, permissions) = made(pace(2, 2, 2, 2));
     scripted.tell(ACCESSIBILITY, None, Some(State::Missing));
     let (heard, _flow) = listen(&permissions);
-    assert!(wait_until(|| scripted.looks() > 3));
+    assert!(wait_until(|| scripted.looks() > WATCHED.len()));
     scripted.tell(ACCESSIBILITY, None, None);
     assert_eq!(permissions.state(ACCESSIBILITY, None), Ok(State::Missing));
     let before = scripted.looks();
-    assert!(wait_until(|| scripted.looks() > before + 6));
+    assert!(wait_until(|| scripted.looks() > before + WATCHED.len() * 2));
     assert!(heard.take().is_empty());
 }
 
@@ -283,4 +284,18 @@ fn notification_access_is_queried_without_opening_settings() {
     assert_eq!(permissions.state(NOTIFICATIONS, None), Ok(State::Missing));
     assert_eq!(grants.looks(), 0);
     assert!(grants.opened().is_empty());
+}
+
+#[test]
+fn microphone_is_known_watched_and_can_open_its_settings_page() {
+    let (scripted, poller, permissions) = made(pace(2, 2, 2, 2));
+    scripted.tell(MICROPHONE, None, Some(State::Missing));
+    assert_eq!(permissions.state(MICROPHONE, None), Ok(State::Missing));
+    assert_eq!(permissions.open_settings(MICROPHONE), Ok(()));
+    assert_eq!(scripted.opened(), [MICROPHONE]);
+    let (heard, _flow) = listen(&permissions);
+    assert!(wait_until(|| scripted.looks() > WATCHED.len() * 2));
+    scripted.tell(MICROPHONE, None, Some(State::Granted));
+    hears(&heard, json!({"name": "microphone", "state": "granted"}));
+    assert!(wait_until(|| !poller.is_running()));
 }

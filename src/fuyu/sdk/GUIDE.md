@@ -2199,6 +2199,7 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 处理器、内存、显卡、网速、最占的程序 | `machine`（`sysinfo`） | `SysinfoV1` | `FakeSysinfo`：`set_base`、`set_gpu`、`set_programs`、`set_disk`、`set_battery`、`asked()` |
 | U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
 | 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
+| 系统权限 | `desktop`（`permission`） | `OsPermissionV1` | `FakeOsPermission`：`set(名, 目标, State)`、`opened()` |
 | 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`states()`、`refuse_places(…)` |
 | 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`set_info(…)`、`set_running(…)`、`launched()`、`launches()`、`activated()` |
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
@@ -2780,7 +2781,7 @@ cx.send(async move {
 
 订阅 `level()` 持续收 `Option<Level>`（`level` 和 `peak` 范围 0 到 1，`elapsed_ms` 为已录毫秒数；未录音或结束后回 `None`）；订阅 `ended()` 收自动收尾通知 `Ended { id, reason, recorded, error }`（达到最长时长 `MaxDuration`、电脑睡眠 `Sleep`、默认麦克风断开无法重连 `DeviceLost` 或采集失败 `Failed` 时触发）。录音中途换默认麦克风会尝试切到新设备继续录，切不过去或电脑睡眠时自动把已录内容封好 WAV；插件停用时立刻关麦、停线程并丢弃临时音频，没人录音时不留后台线程。
 
-常见错误码：系统没给麦克风权限回 `os-permission`（`failure.permission.as_deref() == Some("microphone")`），无可用麦克风回 `not-found`，已在录音回 `busy`，时长越界回 `bad-params`，当前平台不支持回 `unsupported`。拿到 `recorded.blob` 后用 `BlobV1` 读取、另存或转借，用完记得 `release`。
+常见错误码：系统没给麦克风权限回 `os-permission`（`failure.permission.as_deref() == Some("microphone")`），无可用麦克风回 `not-found`，已在录音回 `busy`，时长越界回 `bad-params`，当前平台不支持回 `unsupported`。收到 `os-permission` 时，可在用户操作后通过 `os-permission/v1` 查 `"microphone"`（`MICROPHONE`）状态，或调 `open_settings` 打开系统设置的麦克风隐私页。拿到 `recorded.blob` 后用 `BlobV1` 读取、另存或转借，用完记得 `release`。
 
 ```rust
 use fuyu_plugin::api::Caller;
@@ -3318,6 +3319,23 @@ cx.run(async move { apps.info(Caller::default(), path).await }, Act::GotInfo);
 ```
 
 `fuyu_system_desktop::apps::Info` 给出 `name`、`path`、`version` 和 `icon`。系统没提供版本时为空。图标是 PNG 的 blob 编号，取不到时为空，用完调 `BlobV1` 的 `release`。测试用 `FakeApps::set_info` 预填。
+
+### 系统权限 `OsPermissionV1`
+
+清单 `uses` 加 `"os-permission/v1"`，依赖 `fuyu-system-desktop`，类型在 `fuyu_system_desktop::permission`。只查询系统授权状态、绝不弹框；`state(About::new(name))` 返回 `State`（`Granted`、`Missing`、`NotNeeded`、`Unknown`），`open_settings(Page::new(name))` 打开系统设置对应页面（同一项 10 秒内只开一次，没有页面时回 `unsupported`），订阅 `changed()` 接收状态变化。
+
+| 常量 | 名字 | 说明 |
+|---|---|---|
+| `ACCESSIBILITY` | `"accessibility"` | 辅助功能：自动粘贴、取选中文字、窗口操作等 |
+| `SCREEN_RECORDING` | `"screen-recording"` | 屏幕录制：截图、录屏、框选翻译、取色（允许后需重开浮屿） |
+| `AUTOMATION` | `"automation"` | 自动化：按目标程序授权，需传 `About::with_target` |
+| `PASTEBOARD` | `"pasteboard"` | 从其他 App 粘贴（macOS 15.4+） |
+| `NOTIFICATIONS` | `"notifications"` | 系统通知（Windows 和 Mac 均支持 `open_settings`） |
+| `KEYCHAIN` | `"keychain"` | 钥匙串（无系统设置页，`open_settings` 回 `unsupported`） |
+| `FILES_AND_FOLDERS` | `"files-and-folders"` | 文件与文件夹（桌面、下载、文稿） |
+| `MICROPHONE` | `"microphone"` | 麦克风：录麦克风声音（`audio-record/v1`）；未授权或尚未询问算 `Missing` |
+
+Windows 上各项 `state` 均返回 `NotNeeded`，仅 `notifications` 支持 `open_settings`。测试用 `FakeOsPermission`：未设置的项按 Windows 行为回答，用 `set(name, target, state)` 指定状态，`opened()` 查看打开过的页面。
 
 ### 选中的文字 `SelectionV1`
 
