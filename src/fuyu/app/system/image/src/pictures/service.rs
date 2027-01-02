@@ -18,6 +18,7 @@ type Answer<'a, T> = BoxFuture<'a, Result<T, Failure>>;
 impl ImageService {
     pub fn release(&self, owner: &str) {
         self.0.calls.release(owner);
+        self.0.icon_calls.release(owner);
     }
 
     fn call<'a, T: Send + 'static>(
@@ -35,8 +36,8 @@ impl ImageService {
 
 impl Contract for ImageService {
     fn info(&self, caller: Caller, request: Probe) -> Answer<'_, Info> {
-        self.call(&caller, QUICK, move |pictures, who, _| {
-            pictures.info(who, request)
+        self.call(&caller, QUICK, move |pictures, who, call| {
+            pictures.info_for(who, request, call)
         })
     }
 
@@ -53,8 +54,9 @@ impl Contract for ImageService {
     }
 
     fn icon_of(&self, caller: Caller, request: IconOf) -> Answer<'_, Made> {
-        self.call(&caller, QUICK, move |pictures, who, call| {
-            pictures.icon_of_for(who, request, call)
+        let (pictures, who) = (Arc::clone(&self.0), owner(&caller).to_owned());
+        self.0.icon_calls.run(owner(&caller), QUICK, move |call| {
+            pictures.icon_of_for(&who, request, &call)
         })
     }
 }

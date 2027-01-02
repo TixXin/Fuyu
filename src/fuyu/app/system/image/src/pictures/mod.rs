@@ -9,7 +9,8 @@ mod stitch;
 use std::{
     collections::{HashMap, HashSet},
     io::Write,
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Condvar, Mutex, PoisonError},
+    time::Duration,
 };
 
 use app_system_base::{
@@ -38,6 +39,49 @@ pub(crate) use canvas::{crop, within};
 const CACHED: usize = 256;
 const CACHED_BYTES: usize = 16 * 1024 * 1024;
 const APPS: &str = "shell:";
+const GATE_WAIT: Duration = Duration::from_millis(50);
+
+struct Gate {
+    limit: usize,
+    active: Mutex<usize>,
+    ready: Condvar,
+}
+
+struct Permit<'a>(&'a Gate);
+
+impl Drop for Permit<'_> {
+    fn drop(&mut self) {
+        let mut active = self.0.active.lock().unwrap_or_else(PoisonError::into_inner);
+        *active = active.saturating_sub(1);
+        self.0.ready.notify_one();
+    }
+}
+
+impl Gate {
+    fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            active: Mutex::new(0),
+            ready: Condvar::new(),
+        }
+    }
+
+    fn acquire(&self, call: &Call) -> Result<Permit<'_>> {
+        let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            call.check()?;
+            if *active < self.limit {
+                *active += 1;
+                return Ok(Permit(self));
+            }
+            let (guard, _) = self
+                .ready
+                .wait_timeout(active, GATE_WAIT)
+                .unwrap_or_else(PoisonError::into_inner);
+            active = guard;
+        }
+    }
+}
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Key {
@@ -98,6 +142,8 @@ pub struct Pictures {
     icons: Icons,
     cache: Mutex<Cache>,
     calls: Calls,
+    gate: Gate,
+    icon_calls: Calls,
 }
 
 impl Pictures {
@@ -111,11 +157,18 @@ impl Pictures {
                 line: icon::Line::new(icon::of),
             },
             cache: Mutex::default(),
-            calls: Calls::new(4),
+            calls: Calls::new(32),
+            gate: Gate::new(4),
+            icon_calls: Calls::new(64),
         }
     }
 
     pub fn info(&self, owner: &str, request: Probe) -> Result<Info> {
+        self.info_for(owner, request, &Call::default())
+    }
+
+    fn info_for(&self, owner: &str, request: Probe, call: &Call) -> Result<Info> {
+        let _permit = self.gate.acquire(call)?;
         let ((width, height, format), size) = match &request.source {
             Source::Path(path) => {
                 let file = self.loader.file(owner, path)?;
@@ -135,6 +188,7 @@ impl Pictures {
     }
 
     fn run_for(&self, owner: &str, request: Run, call: &Call) -> Result<Made> {
+        let _permit = self.gate.acquire(call)?;
         if request.steps.len() > MAX_STEPS {
             return Err(Error::invalid(format!("at most {MAX_STEPS} steps at once")));
         }
@@ -186,6 +240,7 @@ impl Pictures {
     }
 
     fn thumbnail_for(&self, owner: &str, request: Thumbnail, call: &Call) -> Result<Made> {
+        let _permit = self.gate.acquire(call)?;
         let side = request.side;
         if side == 0 || side > MAX_THUMBNAIL_SIDE {
             return Err(Error::invalid(format!(
@@ -247,7 +302,7 @@ impl Pictures {
         };
         let name = key.name.clone();
         let small = self.cached(key, || {
-            let picture = self.icons.line.of(&name, side)?;
+            let picture = self.icons.line.of(&name, side, call)?;
             let (width, height) = picture.dimensions();
             Ok(Small {
                 width,

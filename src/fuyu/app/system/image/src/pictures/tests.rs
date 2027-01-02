@@ -469,6 +469,26 @@ fn a_picture_with_deep_colours_shrinks_to_one_dot() {
     assert_eq!(read(made.bytes.unwrap().0), RgbaImage::from_pixel(1, 1, Rgba([255; 4])));
 }
 
+#[test]
+fn more_than_four_concurrent_image_calls_queue_instead_of_failing_busy() {
+    use app_system_base::{contract::Caller, oneshot};
+    use fuyu_system_image::image::Image;
+
+    let desk = desk();
+    let service = super::ImageService(Arc::new(desk.pictures));
+    let source = inline(&two_halves(64, 32));
+    let pending: Vec<_> = (0..8)
+        .map(|_| {
+            let request = Thumbnail::new(source.clone(), 16).with_output(Output::Inline);
+            service.thumbnail(Caller::default(), request)
+        })
+        .collect();
+    for call in pending {
+        let made = oneshot::wait(call).expect("queued thumbnail succeeds");
+        assert_eq!((made.width, made.height), (16, 8));
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn many_icons_asked_at_once_all_come() {
