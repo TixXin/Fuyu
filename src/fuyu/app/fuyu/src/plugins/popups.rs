@@ -8,7 +8,7 @@ mod web;
 
 use std::{
     cell::{Cell, RefCell},
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
@@ -18,13 +18,13 @@ use app_kernel::{Kernel, OpenTarget, WindowAt};
 use app_shell_core::{
     place::Rect,
     popup::{Anchor, Refusal, admit},
-    taskbar::{SLOT_WIDTH_RANGE, State, TaskbarSettings},
+    taskbar::{SLOT_WIDTH_RANGE, Slots, State, TaskbarSettings},
 };
 use app_shell_ui::{NotBack, Popup, Stays, taskbar::{Strip, StripHost, StripSpec}};
 use app_system_base::flow::PerPlugin;
 use fuyu_api::{BoxFuture, Caller, Closed, Failure, Out, Point, PointEntry};
 use fuyu_contracts_island::{
-    CloseWindow, OpenInstance, PageMessage, UpdateWindow, WidgetHost, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
+    CloseWindow, OpenInstance, PageMessage, TaskbarWindow, UpdateWindow, WidgetHost, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
 };
 use futures::{FutureExt, StreamExt, channel::{mpsc, oneshot}, future::Shared};
 use gpui::{
@@ -45,6 +45,7 @@ const AROUND_LIST: f32 = 140.0;
 const KEPT: Duration = Duration::from_secs(60);
 
 type Keep = Rc<dyn Fn(Put, &mut App)>;
+type KeepDismissed = Rc<dyn Fn(BTreeSet<String>, &mut App)>;
 type FlushPut = Arc<dyn Fn() + Send + Sync>;
 pub type Put = BTreeMap<String, (i32, i32)>;
 pub(super) type Answer<T> = oneshot::Sender<Result<T, Failure>>;
@@ -58,6 +59,15 @@ pub(super) struct Places {
     leaving_seq: Cell<u64>,
     leaving: RefCell<Option<Shared<Task<()>>>>,
     taskbar: RefCell<TaskbarSettings>,
+    taskbar_slots: Rc<RefCell<Slots>>,
+    taskbar_dismissed: RefCell<BTreeSet<String>>,
+    keep_dismissed: RefCell<Option<KeepDismissed>>,
+    dismissed_dirty: Cell<bool>,
+    taskbar_auto_tried: RefCell<BTreeSet<String>>,
+    #[cfg(test)]
+    taskbar_supported: Cell<Option<bool>>,
+    #[cfg(test)]
+    taskbar_eyes: RefCell<Option<app_shell_ui::taskbar::Bars>>,
     changes: PerPlugin<WindowInfo>,
     said: PerPlugin<PageMessage>,
     pub(super) connected: Cell<bool>,
@@ -125,11 +135,19 @@ impl WindowHost for Orders {
     }
 
     fn close_window(&self, caller: Caller, request: CloseWindow) -> BoxFuture<'_, Result<(), Failure>> {
+        let by_user = caller.by_user;
         self.ask(caller, move |bridge, plugin, cx, send| {
             let at = At::new(plugin, Point::Window, &request.window);
-            let held = bridge.popups.borrow().contains_key(&at);
-            let result = if held { Ok(()) } else { bridge.check_declared(&at) };
-            _ = send.send(result.map(|()| bridge.remove_window(&at, cx)));
+            let held = bridge.popups.borrow().get(&at).cloned();
+            let is_taskbar = held.as_ref().is_some_and(|h| matches!(h.native, Native::Strip(_)))
+                || bridge.is_declared_taskbar(&at);
+            let result = if held.is_some() { Ok(()) } else { bridge.check_declared(&at) };
+            _ = send.send(result.map(|()| {
+                if by_user && is_taskbar {
+                    bridge.dismiss_taskbar(&at, cx);
+                }
+                bridge.remove_window(&at, cx);
+            }));
         })
     }
 
@@ -228,9 +246,13 @@ impl Bridge {
 
     pub fn set_taskbar(&self, settings: TaskbarSettings, cx: &mut App) {
         self.places.taskbar.replace(settings.cleaned());
-        let active = self.popups.borrow().iter().find_map(|(at, held)| matches!(held.native, Native::Strip(_)).then(|| at.clone()));
-        if let Some(at) = active && !self.chosen(&at) {
-            self.remove_window(&at, cx);
+        let active: Vec<_> = self.popups.borrow().iter()
+            .filter_map(|(at, held)| matches!(held.native, Native::Strip(_)).then(|| at.clone()))
+            .collect();
+        for at in active {
+            if !self.chosen(&at) {
+                self.remove_window(&at, cx);
+            }
         }
     }
 
@@ -244,6 +266,7 @@ impl Bridge {
         for popup in windows {
             popup.update(cx, |popup, cx| popup.hear(app_shell_native::Moment::ScreensChanged, cx));
         }
+        self.taskbar_screens_changed(cx);
     }
 
     fn refused(&self, at: &At, error: Failure) {
@@ -305,7 +328,7 @@ impl Bridge {
         &self, checked: reconcile::Checked, position: Option<AskedAt>, press: bool,
         menu: Option<menu_anchor::Click<'_>>, restore: Option<(&UpdateWindow, bool)>, cx: &mut App,
     ) -> Result<Rc<Inside>, Failure> {
-        let reconcile::Checked { at, point, edge, existing, quiet, .. } = checked;
+        let reconcile::Checked { at, point, edge, taskbar, existing, quiet, auto_opened, .. } = checked;
         let kernel = self.kernel().ok_or_else(missing)?;
         let plan = edge::Plan::new(&point, position, |stays| anchor(&kernel, &at.plugin, &point, stays))?;
         let (width, height) = plan.size(&point);
@@ -327,7 +350,7 @@ impl Bridge {
         let once = menu.filter(|_| existing.is_none()).and_then(|click| click.position(self, &at, &mut info));
         let held = match existing {
             Some(held) => held,
-            None => self.make_window(&at, &point, edge, info, plan, cx)?,
+            None => self.make_window(&at, &point, (edge, taskbar, auto_opened), info, plan, cx)?,
         };
         let host = held.host;
         host.opening.replace(checked.opening.filter(|_| !host.info.borrow().visible));
@@ -363,8 +386,15 @@ impl Bridge {
                     return Err(error);
                 }
             }
-            Native::Strip(_) if press && host.ready.get() && !hidden => self.remove_window(&at, cx),
+            Native::Strip(_) if press && host.ready.get() && !hidden => {
+                self.dismiss_taskbar(&at, cx);
+                self.remove_window(&at, cx);
+            }
             Native::Strip(strip) => {
+                if !auto_opened {
+                    host.auto_opened.set(false);
+                    self.undismiss_taskbar(&at, cx);
+                }
                 strip.update(cx, |strip, cx| strip.hide(false, cx));
                 if host.ready.get() && strip.read(cx).unavailable() {
                     return Err(busy());
@@ -375,12 +405,15 @@ impl Bridge {
     }
 
     fn make_window(
-        &self, at: &At, point: &PointEntry, edge: Option<edge::Declaration>, info: WindowInfo, plan: edge::Plan, cx: &mut App,
+        &self, at: &At, point: &PointEntry, kind: (Option<edge::Declaration>, Option<TaskbarWindow>, bool),
+        info: WindowInfo, plan: edge::Plan, cx: &mut App,
     ) -> Result<Held, Failure> {
+        let (edge, taskbar, auto_opened) = kind;
         let strip = info.kind == WindowKind::Taskbar;
+        let conflict = taskbar.as_ref().is_some_and(|declared| self.conflicts_with_existing(at, declared));
         let windows = self.popups.borrow();
-        let used = windows.iter().map(|(key, held)| (at.plugin == key.plugin, matches!(held.native, Native::Strip(_))));
-        admit(used, strip, !strip || cfg!(windows), !strip || self.chosen(at)).map_err(|why| match why {
+        let used = windows.iter().map(|(key, held)| (at.plugin == key.plugin, conflict && matches!(held.native, Native::Strip(_))));
+        admit(used, strip, !strip || self.taskbar_supported(), !strip || self.chosen(at)).map_err(|why| match why {
             Refusal::Unsupported => unsupported(),
             Refusal::TaskbarBusy => busy(),
             Refusal::PluginLimit => Failure::new("busy", "a plugin may have at most 8 windows"),
@@ -403,14 +436,18 @@ impl Bridge {
             me: me.clone(), page: RefCell::new(page), page_owner: RefCell::new(page_owner),
             getting_seq: Cell::default(), getting: RefCell::default(),
             pane: RefCell::default(), readers: RefCell::default(), trouble: Cell::default(),
-            bridge: self.me.clone(), at: at.clone(), edge: edge.map(edge::Dock::new), window: Cell::default(), stays: plan.stays,
+            bridge: self.me.clone(), at: at.clone(), edge: edge.map(edge::Dock::new), taskbar: taskbar.clone(),
+            window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
-            hidden: Cell::default(), quiet: Cell::default(), ready: Cell::default(), opening: RefCell::default(), pending: RefCell::default(),
+            hidden: Cell::default(), quiet: Cell::default(), ready: Cell::default(),
+            auto_opened: Cell::new(auto_opened),
+            opening: RefCell::default(), pending: RefCell::default(),
         });
         let native = if is_native {
             Native::Page(Rc::default())
         } else if strip {
-            Native::Strip(taskbar::create(point, host.clone(), cx)?)
+            let declared = taskbar.ok_or_else(unsupported)?;
+            Native::Strip(taskbar::create(self, declared, host.clone(), cx)?)
         } else {
             Native::Popup(plan.make(self, &host, parent, cx)?)
         };
@@ -458,7 +495,9 @@ impl Bridge {
             self.remove_window(&at, cx);
         }
         let leaving = self.places.leaving.borrow().clone();
-        let flush_put = self.places.flush_put.borrow().clone().filter(|_| had_open || !self.places.put.borrow().is_empty());
+        let flush_put = self.places.flush_put.borrow().clone().filter(|_| {
+            had_open || !self.places.put.borrow().is_empty() || self.places.dismissed_dirty.get()
+        });
         let saving = flush_put.map(|flush| cx.background_executor().spawn(async move { flush() }).shared());
         match (leaving, saving) {
             (None, None) => None,
@@ -638,6 +677,13 @@ impl Bridge {
                 work(window, cx);
                 window.refresh();
             }));
+            if at.surface.point == Point::Window {
+                for other in self.strip_windows(at, cx) {
+                    if other != own {
+                        drop(other.update(cx, |_, window, _| window.refresh()));
+                    }
+                }
+            }
         }
     }
 }

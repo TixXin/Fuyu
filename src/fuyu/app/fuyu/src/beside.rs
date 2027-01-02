@@ -164,12 +164,22 @@ pub fn windows(bridge: &Bridge, tastes: &Tastes, settings: &app_shell_settings::
     settings.native_pages_ready(Arc::new(ForSettings(Arc::clone(&pages))));
     bridge.runs_native_pages_with(Arc::clone(&pages));
     let windows = tastes.windows();
+    let dismissed = tastes.taskbar_dismissed();
     let flush = windows.clone();
-    bridge.flushes_windows(move || flush.save());
+    let flush_dismissed = dismissed.clone();
+    bridge.flushes_windows(move || {
+        flush.save();
+        flush_dismissed.save();
+    });
     bridge.keeps_windows(windows.read().unwrap_or_default(), move |put, cx| {
         let windows = windows.clone();
         windows.note(put);
         cx.background_executor().spawn(async move { windows.save() }).detach();
+    });
+    bridge.keeps_taskbar_dismissed(dismissed.read().unwrap_or_default(), move |set, cx| {
+        let dismissed = dismissed.clone();
+        dismissed.note(set);
+        cx.background_executor().spawn(async move { dismissed.save() }).detach();
     });
     pages
 }

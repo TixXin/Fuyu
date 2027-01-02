@@ -1,62 +1,29 @@
+use std::collections::BTreeSet;
+
+use app_kernel::{Plugin, Status};
+use app_shell_core::taskbar::{Slots, Target};
 use app_shell_native::{Pixels, Screen, keeps_out_of_pictures, screens};
-use fuyu_api::Frame;
+use fuyu_api::{Frame, Point};
+use fuyu_contracts_island::{TaskbarScreens, TaskbarWindow, WindowKind};
 use fuyu_system_capture::screen::{Display, ScreenV1};
 use futures::future::{Either, select};
 use gpui::Context;
 
 use super::{
-    AnyElement, AnyWindowHandle, App, AppContext, Arc, At, Bridge, Cell, Entity, Failure,
-    Inside, Kernel, Native, PointEntry, Rc, Rect, RefCell, State, StreamExt, Strip, StripHost,
-    StripSpec, Task, UpdateWindow, Value, Window, WindowInfo, missing, mpsc,
+    AnyElement, AnyWindowHandle, App, AppContext, Arc, At, Bridge, Cell, Entity, Failure, Inside,
+    Kernel, Native, Rc, Rect, RefCell, State, StreamExt, Strip, StripHost, StripSpec, Task,
+    UpdateWindow, Window, WindowInfo, missing, mpsc,
 };
 use super::super::refresh::Request;
 
-fn invalid() -> Failure {
-    Failure::new(Failure::BAD_PARAMS, "taskbar screen must be primary or a Windows screen/v1 display id")
-}
+const MAX_DISMISSED: usize = 256;
+const MAX_DISMISSED_KEY_BYTES: usize = 256;
 
-fn display_id(value: &Value) -> Result<Option<String>, Failure> {
-    let id = value.as_str().ok_or_else(invalid)?;
-    if id == "primary" {
-        return Ok(None);
-    }
-    let id = id.to_ascii_uppercase();
-    let number = id.strip_prefix(r"\\.\DISPLAY").ok_or_else(invalid)?;
-    if number.starts_with('0') || !number.bytes().all(|b| b.is_ascii_digit()) || number.parse::<u32>().is_err() {
-        return Err(invalid());
-    }
-    Ok(Some(id))
-}
-
-#[derive(Clone)]
-struct Choice {
-    screen: Option<String>,
-    setting: Option<String>,
-}
-
-impl Choice {
-    fn read(point: &PointEntry) -> Result<Self, Failure> {
-        let screen = point.extra.get("screen").map(display_id).transpose()?.flatten();
-        let setting = point.extra.get("screen_setting").map(|value| {
-            value.as_str()
-                .filter(|key| !key.is_empty() && key.trim() == *key && !key.chars().any(char::is_control))
-                .map(str::to_owned)
-                .ok_or_else(|| Failure::new(Failure::BAD_PARAMS, "invalid taskbar screen_setting"))
-        }).transpose()?;
-        Ok(Self { screen, setting })
-    }
-
-    fn resolve(self, kernel: &Kernel, plugin: &str) -> Result<Option<String>, Failure> {
-        let Some(key) = &self.setting else { return Ok(self.screen) };
-        let settings = kernel.settings(plugin).map_err(|_| {
-            Failure::new(Failure::NOT_READY, "could not read the taskbar screen setting")
-        })?;
-        self.selected(settings.get(key))
-    }
-
-    fn selected(&self, value: Option<&Value>) -> Result<Option<String>, Failure> {
-        value.map_or_else(|| Ok(self.screen.clone()), display_id)
-    }
+fn clean_dismissed(set: BTreeSet<String>) -> BTreeSet<String> {
+    set.into_iter()
+        .filter(|key| !key.is_empty() && key.len() <= MAX_DISMISSED_KEY_BYTES && key.contains('#'))
+        .take(MAX_DISMISSED)
+        .collect()
 }
 
 #[derive(Default)]
@@ -72,12 +39,19 @@ impl Monitor {
             self.device = None;
         }
         if let Some(device) = &self.device {
-            let area = native.iter().find(|screen| screen.id.eq_ignore_ascii_case(device))?.area;
+            let area = native
+                .iter()
+                .find(|screen| screen.id.eq_ignore_ascii_case(device))?
+                .area;
             return Some(Rect::new(area.left, area.top, area.width(), area.height()));
         }
-        let bounds = displays.iter().find(|d| d.id.eq_ignore_ascii_case(id))?.bounds;
+        let bounds = displays
+            .iter()
+            .find(|d| d.id.eq_ignore_ascii_case(id))?
+            .bounds;
         let area = Pixels::new(bounds.x, bounds.y, bounds.width, bounds.height);
-        self.device = native.iter()
+        self.device = native
+            .iter()
             .find(|screen| screen.area == area && !screen.id.eq_ignore_ascii_case(id))
             .map(|screen| screen.id.clone());
         Some(Rect::new(bounds.x, bounds.y, bounds.width, bounds.height))
@@ -87,34 +61,85 @@ impl Monitor {
 struct Host {
     inside: Rc<Inside>,
     kernel: Arc<Kernel>,
-    choice: Choice,
+    declared: TaskbarWindow,
+    owner: String,
+    slots: Rc<RefCell<Slots>>,
     monitor: Rc<RefCell<Monitor>>,
     frame: Cell<Option<Frame>>,
 }
 
-pub(super) fn create(point: &PointEntry, inside: Rc<Inside>, cx: &mut App) -> Result<Entity<Strip>, Failure> {
+fn resolve_declared(
+    declared: &TaskbarWindow,
+    kernel: &Kernel,
+    plugin: &str,
+) -> Result<TaskbarScreens, Failure> {
+    let Some(key) = &declared.screen_setting else {
+        return Ok(declared.screens.clone());
+    };
+    let settings = kernel
+        .settings(plugin)
+        .map_err(|_| Failure::new(Failure::NOT_READY, "could not read the taskbar screen setting"))?;
+    declared.resolve_screens(settings.get(key))
+}
+
+fn initial_target(screens: &TaskbarScreens) -> Target {
+    match screens {
+        TaskbarScreens::All => Target::All,
+        _ => Target::Primary,
+    }
+}
+
+pub(super) fn create(
+    bridge: &Bridge,
+    declared: TaskbarWindow,
+    inside: Rc<Inside>,
+    cx: &mut App,
+) -> Result<Entity<Strip>, Failure> {
     let (spec, private) = {
         let info = inside.info.borrow();
-        (StripSpec { name: info.title.clone().into(), width: f64::from(info.bounds.width), screen: None }, info.hide_from_capture)
+        (
+            StripSpec {
+                name: info.title.clone().into(),
+                width: f64::from(info.bounds.width),
+                target: initial_target(&declared.screens),
+            },
+            info.hide_from_capture,
+        )
     };
     if private && !keeps_out_of_pictures() {
         return Err(super::unsupported());
     }
+    let owner = inside.at.name();
     let host = Rc::new(Host {
-        kernel: inside.bridge.upgrade().and_then(|bridge| bridge.kernel()).ok_or_else(missing)?,
+        kernel: bridge.kernel().ok_or_else(missing)?,
         inside,
-        choice: Choice::read(point)?,
+        declared,
+        owner,
+        slots: Rc::clone(&bridge.places.taskbar_slots),
         monitor: Rc::default(),
         frame: Cell::default(),
     });
+    #[cfg(test)]
+    let custom_eyes = bridge.places.taskbar_eyes.borrow().clone();
     Ok(cx.new(|cx| {
+        #[cfg(test)]
+        let mut strip = match custom_eyes {
+            Some(eyes) => Strip::seeing(eyes, spec, host, cx),
+            None => Strip::new(spec, host, cx),
+        };
+        #[cfg(not(test))]
         let mut strip = Strip::new(spec, host, cx);
         strip.hide_from_capture(private);
         strip
     }))
 }
 
-pub(super) fn update(strip: &mut Strip, next: &WindowInfo, request: &UpdateWindow, cx: &mut Context<Strip>) {
+pub(super) fn update(
+    strip: &mut Strip,
+    next: &WindowInfo,
+    request: &UpdateWindow,
+    cx: &mut Context<Strip>,
+) {
     if request.title.is_none() && request.bounds.is_none() {
         if request.visible.is_none() && request.hide_from_capture.is_none() {
             strip.refresh_screen(cx);
@@ -130,6 +155,163 @@ pub(super) fn update(strip: &mut Strip, next: &WindowInfo, request: &UpdateWindo
 }
 
 impl Bridge {
+    pub fn keeps_taskbar_dismissed(
+        &self,
+        dismissed: BTreeSet<String>,
+        keep: impl Fn(BTreeSet<String>, &mut App) + 'static,
+    ) {
+        *self.places.taskbar_dismissed.borrow_mut() = clean_dismissed(dismissed);
+        *self.places.keep_dismissed.borrow_mut() = Some(Rc::new(keep));
+    }
+
+    pub(super) fn dismiss_taskbar(&self, at: &At, cx: &mut App) {
+        let key = at.name();
+        let changed = {
+            let mut set = self.places.taskbar_dismissed.borrow_mut();
+            let inserted = set.insert(key);
+            if set.len() > MAX_DISMISSED {
+                *set = clean_dismissed(std::mem::take(&mut *set));
+            }
+            inserted
+        };
+        if changed {
+            self.save_taskbar_dismissed(cx);
+        }
+    }
+
+    pub(super) fn undismiss_taskbar(&self, at: &At, cx: &mut App) {
+        let key = at.name();
+        if self.places.taskbar_dismissed.borrow_mut().remove(&key) {
+            self.save_taskbar_dismissed(cx);
+        }
+    }
+
+    fn save_taskbar_dismissed(&self, cx: &mut App) {
+        self.places.dismissed_dirty.set(true);
+        let latest = self.places.taskbar_dismissed.borrow().clone();
+        let keep = self.places.keep_dismissed.borrow().clone();
+        if let Some(keep) = keep {
+            keep(latest, cx);
+        }
+    }
+
+    pub(super) fn is_declared_taskbar(&self, at: &At) -> bool {
+        let Some(kernel) = self.kernel() else { return false };
+        let plugins = kernel.plugins();
+        let Some(owner) = plugins.iter().find(|plugin| plugin.id == at.plugin) else {
+            return false;
+        };
+        let Some(manifest) = &owner.manifest else { return false };
+        let Some(id) = at.surface.id.split('#').next() else { return false };
+        manifest
+            .points
+            .iter()
+            .find(|point| point.kind == Point::Window && point.id == id)
+            .is_some_and(|point| WindowKind::of(point) == Some(WindowKind::Taskbar))
+    }
+
+    pub(super) fn taskbar_supported(&self) -> bool {
+        #[cfg(test)]
+        if let Some(supported) = self.places.taskbar_supported.get() {
+            return supported;
+        }
+        cfg!(windows)
+    }
+
+    pub(super) fn conflicts_with_existing(&self, at: &At, declared: &TaskbarWindow) -> bool {
+        if declared.screen_setting.is_some() {
+            return false;
+        }
+        self.popups.borrow().iter().any(|(key, held)| {
+            if key == at || !matches!(held.native, Native::Strip(_)) {
+                return false;
+            }
+            let Some(other) = &held.host.taskbar else { return false };
+            if other.screen_setting.is_some() {
+                return false;
+            }
+            match (&declared.screens, &other.screens) {
+                (TaskbarScreens::Primary, TaskbarScreens::Primary) => true,
+                (TaskbarScreens::Display(a), TaskbarScreens::Display(b)) => a.eq_ignore_ascii_case(b),
+                _ => false,
+            }
+        })
+    }
+
+    pub(super) fn sync_auto_taskbars(&self, plugins: &[Plugin], cx: &mut App) {
+        if !self.taskbar_supported() {
+            return;
+        }
+        let active_plugins: BTreeSet<&str> = plugins
+            .iter()
+            .filter(|plugin| matches!(plugin.status, Status::Idle | Status::Running))
+            .map(|plugin| plugin.id.as_ref())
+            .collect();
+        self.places.taskbar_auto_tried.borrow_mut().retain(|key| {
+            key.split_once('#')
+                .is_some_and(|(plugin, _)| active_plugins.contains(plugin))
+        });
+        for plugin in plugins {
+            if !matches!(plugin.status, Status::Idle | Status::Running) {
+                continue;
+            }
+            let Some(manifest) = &plugin.manifest else { continue };
+            for point in &manifest.points {
+                let Ok(Some(declared)) = TaskbarWindow::of(point) else { continue };
+                if !declared.auto_open {
+                    continue;
+                }
+                let at = At::new(&plugin.id, Point::Window, &point.id);
+                let key = at.name();
+                if self.popups.borrow().contains_key(&at)
+                    || self.places.taskbar_dismissed.borrow().contains(&key)
+                    || !self.chosen(&at)
+                {
+                    continue;
+                }
+                if !self.places.taskbar_auto_tried.borrow_mut().insert(key) {
+                    continue;
+                }
+                if let Ok(mut checked) = self.check_window(at, None, cx) {
+                    checked.auto_opened = true;
+                    if let Err(error) = self.show_checked(checked, None, false, None, None, cx) {
+                        log::debug!("plugins: skipped auto-open taskbar {}: {error}", point.id);
+                    }
+                }
+            }
+        }
+    }
+
+    pub(super) fn taskbar_screens_changed(&self, cx: &mut App) {
+        self.places.taskbar_auto_tried.borrow_mut().clear();
+        if let Some(kernel) = self.kernel() {
+            self.sync_auto_taskbars(&kernel.plugins(), cx);
+        }
+    }
+
+    pub(super) fn notify_other_strips(&self, cx: &mut App) {
+        self.places.taskbar_auto_tried.borrow_mut().clear();
+        let strips: Vec<_> = self
+            .popups
+            .borrow()
+            .values()
+            .filter_map(|held| match &held.native {
+                Native::Strip(strip) => Some(strip.clone()),
+                Native::Popup(_) | Native::Page(_) => None,
+            })
+            .collect();
+        for strip in strips {
+            strip.update(cx, |strip, cx| strip.resit(cx));
+        }
+    }
+
+    pub(super) fn strip_windows(&self, at: &At, cx: &App) -> Vec<AnyWindowHandle> {
+        match self.popups.borrow().get(at).map(|held| &held.native) {
+            Some(Native::Strip(strip)) => strip.read(cx).windows(),
+            _ => Vec::new(),
+        }
+    }
+
     pub(in super::super) fn taskbar_dark(&self, at: &At, cx: &App) -> Option<bool> {
         match &self.popups.borrow().get(at)?.native {
             Native::Strip(strip) => Some(strip.read(cx).dark()),
@@ -143,23 +325,40 @@ impl StripHost for Host {
         StripHost::content(&*self.inside, window, cx)
     }
 
+    fn claim(&self, screens: &[Rect]) -> Vec<Rect> {
+        self.slots.borrow_mut().claim(&self.owner, screens)
+    }
+
+    fn release_slots(&self) {
+        self.slots.borrow_mut().release(&self.owner);
+    }
+
     fn follow_screen(&self, cx: &mut Context<Strip>) -> Option<Task<()>> {
-        if self.choice.screen.is_none() && self.choice.setting.is_none() {
+        if self.declared.screen_setting.is_none()
+            && !matches!(self.declared.screens, TaskbarScreens::Display(_))
+        {
             return None;
         }
         let kernel = Arc::clone(&self.kernel);
-        let choice = self.choice.clone();
+        let declared = self.declared.clone();
         let inside = Rc::clone(&self.inside);
         let monitor = Rc::clone(&self.monitor);
         Some(cx.spawn(async move |strip, cx| {
             let reader = Arc::clone(&kernel);
             let plugin = Arc::clone(&inside.at.plugin);
-            let choice = cx.background_spawn(async move { choice.resolve(&reader, &plugin) }).await;
+            let choice = cx
+                .background_spawn(async move { resolve_declared(&declared, &reader, &plugin) })
+                .await;
             let id = match choice {
-                Ok(Some(id)) => id,
-                Ok(None) => {
+                Ok(TaskbarScreens::Display(id)) => id,
+                Ok(TaskbarScreens::All) => {
                     monitor.take();
-                    drop(strip.update(cx, |strip, cx| strip.select_screen(None, cx)));
+                    drop(strip.update(cx, |strip, cx| strip.select_target(Target::All, cx)));
+                    return;
+                }
+                Ok(_) => {
+                    monitor.take();
+                    drop(strip.update(cx, |strip, cx| strip.select_target(Target::Primary, cx)));
                     return;
                 }
                 Err(error) => return cx.update(|cx| inside.fail(error, cx)),
@@ -171,15 +370,30 @@ impl StripHost for Host {
                 Ok(watch) => watch,
                 Err(error) => return cx.update(|cx| inside.fail(error, cx)),
             };
-            let timeout = cx.background_executor().timer(std::time::Duration::from_secs(3));
+            let timeout = cx
+                .background_executor()
+                .timer(std::time::Duration::from_secs(3));
             let mut displays = match select(events.next(), timeout).await {
                 Either::Left((Some(displays), _)) => displays,
-                _ => return cx.update(|cx| inside.fail(Failure::new(Failure::NOT_READY, "no display list from screen/v1"), cx)),
+                _ => {
+                    return cx.update(|cx| {
+                        inside.fail(
+                            Failure::new(Failure::NOT_READY, "no display list from screen/v1"),
+                            cx,
+                        )
+                    });
+                }
             };
             loop {
                 let native = cx.background_spawn(async { screens() }).await;
-                let screen = monitor.borrow_mut().locate(&id, &displays, &native);
-                if strip.update(cx, |strip, cx| strip.select_screen(screen, cx)).is_err() {
+                let target = match monitor.borrow_mut().locate(&id, &displays, &native) {
+                    Some(rect) => Target::Screen(rect),
+                    None => Target::Missing,
+                };
+                if strip
+                    .update(cx, |strip, cx| strip.select_target(target, cx))
+                    .is_err()
+                {
                     return;
                 }
                 let Some(next) = events.next().await else { return };
@@ -208,11 +422,21 @@ impl StripHost for Host {
         host.frame(&bridge, rect, false, cx);
         host.seen(&bridge, Some(window), cx);
         if self.frame.replace(Some(frame)) != Some(frame) || changed {
-            bridge.rooms.borrow_mut().insert(at.clone(), (frame.width, frame.height));
-            let request = Request { frame, escaped: bridge.escaped(at), widget: None, retry: false };
+            bridge
+                .rooms
+                .borrow_mut()
+                .insert(at.clone(), (frame.width, frame.height));
+            let request = Request {
+                frame,
+                escaped: bridge.escaped(at),
+                widget: None,
+                retry: false,
+            };
             bridge.request(at.clone(), request, cx);
         }
-        drop(window.update(cx, |_, window, _| window.refresh()));
+        for one in bridge.strip_windows(at, cx) {
+            drop(one.update(cx, |_, window, _| window.refresh()));
+        }
     }
 
     fn failed(&self, cx: &mut App) {
@@ -221,60 +445,5 @@ impl StripHost for Host {
 }
 
 #[cfg(test)]
-mod tests {
-    use fuyu_system_capture::screen::Rect as Bounds;
-    use serde_json::json;
-
-    use super::*;
-
-    const OTHER: &str = r"\\.\DISPLAY2";
-
-    #[test]
-    fn a_setting_can_override_the_manifest_and_choose_primary_again() {
-        let mut point: PointEntry = serde_json::from_value(json!({
-            "kind": "plugin-window/v1", "id": "strip", "window": "taskbar",
-            "title": { "zh": "小条", "en": "Strip" }
-        })).unwrap();
-        assert_eq!(Choice::read(&point).unwrap().screen, None);
-        point.extra.insert("screen".into(), json!(OTHER));
-        point.extra.insert("screen_setting".into(), json!("display"));
-        let choice = Choice::read(&point).unwrap();
-        assert_eq!(choice.setting.as_deref(), Some("display"));
-        assert_eq!(choice.selected(None).unwrap().as_deref(), Some(OTHER));
-        assert_eq!(choice.selected(Some(&json!("primary"))).unwrap(), None);
-        for bad in [json!(null), json!(42), json!(""), json!("left"), json!(r"\\.\DISPLAY0")] {
-            assert!(choice.selected(Some(&bad)).unwrap_err().is(Failure::BAD_PARAMS));
-            point.extra.insert("screen".into(), bad);
-            assert!(Choice::read(&point).is_err());
-        }
-        point.extra.remove("screen");
-        point.extra.insert("screen_setting".into(), json!(false));
-        assert!(Choice::read(&point).is_err());
-    }
-
-    #[test]
-    fn a_display_can_move_and_return_with_a_new_windows_number() {
-        let display = |id: &str, x| {
-            let bounds = Bounds::new(x, -80, 1920, 1080);
-            Display::new(id.into(), bounds, bounds, 1.5, false)
-        };
-        let native = |id: &str, x| {
-            let area = Pixels::new(x, -80, 1920, 1080);
-            Screen { id: id.into(), area, work: area, scale: 1.5, primary: false, notch: None }
-        };
-        let mut monitor = Monitor::default();
-        let first = display(OTHER, -1920);
-        assert_eq!(
-            monitor.locate(OTHER, &[first], &[native("device-a", -1920)]),
-            Some(Rect::new(-1920, -80, 1920, 1080))
-        );
-        assert_eq!(monitor.locate(OTHER, &[], &[]), None);
-        let reused = display(OTHER, 1920);
-        assert_eq!(monitor.locate(OTHER, &[reused], &[native("device-b", 1920)]), None);
-        let next = display(r"\\.\DISPLAY4", 3840);
-        assert_eq!(
-            monitor.locate(OTHER, &[next], &[native("device-a", 3840)]),
-            Some(Rect::new(3840, -80, 1920, 1080))
-        );
-    }
-}
+#[path = "taskbar/tests.rs"]
+mod tests;

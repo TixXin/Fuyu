@@ -7,7 +7,7 @@ use app_kernel::OpenTarget;
 use app_shell_core::{place::Rect, taskbar::State};
 use app_shell_ui::{Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip, StripHost}};
 use fuyu_api::Failure;
-use fuyu_contracts_island::WindowInfo;
+use fuyu_contracts_island::{TaskbarWindow, WindowInfo};
 use gpui::{AnyElement, AnyWindowHandle, App, Entity, IntoElement, ParentElement, Styled, Window, div};
 
 use super::{Answer, At, Bridge, bounds, busy, edge, native::{NativePage, Trouble}, reconcile, unsupported, web};
@@ -39,6 +39,7 @@ pub(super) struct Inside {
     pub(super) bridge: Weak<Bridge>,
     pub(super) at: At,
     pub(super) edge: Option<edge::Dock>,
+    pub(super) taskbar: Option<TaskbarWindow>,
     pub(super) window: Cell<Option<AnyWindowHandle>>,
     pub(super) stays: Stays,
     pub(super) parent: Option<At>,
@@ -46,6 +47,7 @@ pub(super) struct Inside {
     pub(super) hidden: Cell<bool>,
     pub(super) quiet: Cell<bool>,
     pub(super) ready: Cell<bool>,
+    pub(super) auto_opened: Cell<bool>,
     pub(super) opening: RefCell<Option<OpenTarget>>,
     pub(super) pending: RefCell<Vec<Answer<()>>>,
     pub(super) page: RefCell<Option<web::PageFile>>,
@@ -152,7 +154,17 @@ impl StripHost for Inside {
             self.seen(&bridge, Some(window), cx);
             drop(window.update(cx, |_, window, _| window.refresh()));
         } else if !self.ready.get() && !self.hidden.get() {
-            let why = if matches!(state, State::Upright | State::NoBar) { unsupported() } else { busy() };
+            if self.auto_opened.get() && matches!(state, State::NoBar | State::BarHidden | State::Covered) {
+                self.seen(&bridge, None, cx);
+                return;
+            }
+            let why = if state == State::Upright || (state == State::NoBar && !bridge.taskbar_supported()) {
+                unsupported()
+            } else if state == State::NoBar {
+                Failure::new(Failure::NOT_FOUND, "taskbar display not found")
+            } else {
+                busy()
+            };
             self.reject(&bridge, why, cx);
         } else {
             self.answered(Err(busy()));

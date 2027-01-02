@@ -32,6 +32,7 @@ pub const PAGE_PLUGINS: &str = app_shell_settings::PAGE_PLUGINS;
 const LAST_PAGE: &str = "last_page";
 const POSITION: &str = "position";
 const WINDOWS: &str = "windows";
+const TASKBAR_DISMISSED: &str = "taskbar_dismissed";
 
 pub struct Tastes(Preferences);
 
@@ -124,6 +125,10 @@ impl Tastes {
         self.noted(WINDOWS)
     }
 
+    pub fn taskbar_dismissed(&self) -> Noted<std::collections::BTreeSet<String>> {
+        self.noted(TASKBAR_DISMISSED)
+    }
+
     fn known<T: Default + Serialize + DeserializeOwned>(&self, part: &str) -> T {
         let (settings, trouble) = self.0.read(part);
         if let Some(trouble) = trouble {
@@ -199,6 +204,20 @@ mod tests {
         position.note(None);
         position.save();
         assert_eq!(Tastes::open(path, unbounded().0).position().read().flatten(), None);
+    }
+
+    #[test]
+    fn dismissed_taskbar_strips_persist_across_restarts() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("settings.json");
+        let dismissed = Tastes::open(path.clone(), unbounded().0).taskbar_dismissed();
+        assert_eq!(dismissed.read(), None);
+        dismissed.note(["@a/one#strip".into()].into());
+        dismissed.save();
+        assert_eq!(
+            Tastes::open(path, unbounded().0).taskbar_dismissed().read(),
+            Some(["@a/one#strip".into()].into())
+        );
     }
 
     #[test]
