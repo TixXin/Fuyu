@@ -21,6 +21,15 @@ pub(super) const PAGE_FOUND: usize = 100;
 pub(super) const PAGE_BYTES: usize = 256 * 1024;
 const BUDGET: Duration = Duration::from_secs(60);
 
+fn prefix(line: &[u8], within: usize) -> &[u8] {
+    let mut end = within.min(line.len());
+    let limit = line.len().min(end.saturating_add(3));
+    while end < limit && line[end] & 0b1100_0000 == 0b1000_0000 {
+        end += 1;
+    }
+    &line[..end]
+}
+
 pub(super) fn fits(rules: &[Rule], line: &[u8]) -> Option<u32> {
     if rules.is_empty() {
         return Some(0);
@@ -29,7 +38,7 @@ pub(super) fn fits(rules: &[Rule], line: &[u8]) -> Option<u32> {
     let at = rules.iter().position(|rule| {
         let within = rule.within as usize;
         let text = if within > 0 && within < line.len() {
-            String::from_utf8_lossy(&line[..within])
+            String::from_utf8_lossy(prefix(line, within))
         } else {
             whole
                 .get_or_insert_with(|| String::from_utf8_lossy(line))
@@ -180,7 +189,7 @@ impl Scan {
                 break;
             }
             number += 1;
-            if let Some(rule) = fits(&request.rules, piece.text()) {
+            if let Some(rule) = fits(&request.rules, piece.body(offset)) {
                 let mut line = piece.line(offset);
                 if line.bytes > fuyu_system_data::scan::MAX_LINE as u64 {
                     line.blob = keep(

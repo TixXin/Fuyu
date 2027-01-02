@@ -375,3 +375,29 @@ fn lines_stops_on_send_failure_or_timeout_instead_of_marking_files_unread() {
     assert_eq!(delivered.len(), 1);
     assert!(delivered[0].unread.is_empty());
 }
+
+#[test]
+fn lines_strips_bom_and_aligns_utf8_boundary_for_within_rules() {
+    let setup = setup("scan-lines-bom-utf8");
+    let file = outside(&setup, "bom.txt", "\u{feff}标题详情\n另一行\n".as_bytes());
+    for within in [6, 5] {
+        let request = Lines::new()
+            .with_files(vec![file.clone()])
+            .with_rules(vec![
+                Rule::new()
+                    .with_contains(vec!["标题".into()])
+                    .with_within(within),
+            ]);
+        let mut hits = Vec::new();
+        setup
+            .scan
+            .find(OWNER, &request, &AtomicBool::new(false), |page| {
+                hits.extend(page.found);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(hits.len(), 1, "within={within}");
+        assert_eq!(hits[0].number, 1);
+        assert_eq!(hits[0].line.text, "标题详情");
+    }
+}
