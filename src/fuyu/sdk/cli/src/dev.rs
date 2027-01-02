@@ -132,7 +132,15 @@ fn explanation(summary: &str, said: &str) -> String {
     format!("{error}\n{hint}。仍在监听 / still watching")
 }
 
-fn once(options: &Options, app: Option<&Path>, last_id: &mut Option<String>) -> Option<Outcome> {
+fn trial_native_page_note(manifest: &fuyu_api::Manifest) -> Option<&'static str> {
+    if !manifest.id.starts_with("@fuyu/") && manifest.native_page_window().is_some() {
+        Some("提醒 / notice: 原生页面仍在试用，当前用开发者模式可以预览；打包成 .fuyu 安装或上架后会退回画插件的 view，请同步写好该窗口的 view / native_page is on trial: it previews here in developer mode, while installed .fuyu packages fall back to your view")
+    } else {
+        None
+    }
+}
+
+fn once(options: &Options, app: Option<&Path>, last_id: &mut Option<String>, noted_native_page: &mut bool) -> Option<Outcome> {
     let mut said = String::new();
     let cargo = options.dir.join("Cargo.toml");
     let result = if cargo.is_file() || options.dir.join("plugin.toml").is_file() || crate::node::selected(&options.dir) {
@@ -143,11 +151,16 @@ fn once(options: &Options, app: Option<&Path>, last_id: &mut Option<String>) -> 
     match result {
         Ok(done) => {
             println!("{done}");
-            if app.is_some()
-                && let Ok(text) = std::fs::read_to_string(done.folder.join("plugin.toml"))
+            if let Ok(text) = std::fs::read_to_string(done.folder.join("plugin.toml"))
                 && let Ok(manifest) = toml::from_str::<fuyu_api::Manifest>(&text)
             {
-                *last_id = Some(manifest.id);
+                if !*noted_native_page && let Some(note) = trial_native_page_note(&manifest) {
+                    eprintln!("{note}");
+                    *noted_native_page = true;
+                }
+                if app.is_some() {
+                    *last_id = Some(manifest.id);
+                }
             }
             Some(Outcome::Built(done.folder))
         }
@@ -194,11 +207,12 @@ pub fn dev(options: &Options, app: Option<&Path>) -> Result<(), Failed> {
     }
     let mut delivery = Delivery::default();
     let mut last_id = None;
+    let mut noted_native_page = false;
     let mut watcher = Watcher::default();
     while !STOP.load(Ordering::Relaxed) {
         delivery.reap();
         if watcher.changed(&options.dir)
-            && let Some(outcome) = once(options, app, &mut last_id)
+            && let Some(outcome) = once(options, app, &mut last_id, &mut noted_native_page)
             && let Some(app) = app
             && !STOP.load(Ordering::Relaxed)
             && let Err(error) = delivery.hand_over(app, &outcome)

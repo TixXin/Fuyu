@@ -44,6 +44,21 @@ pub(crate) fn is_made_by_nsh(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name == MADE_BY_NSH)
 }
 
+fn sync_nsh_entry(file: &Path, default_text: &str, entry: &str) -> Result<(), Failed> {
+    let Ok(existing) = std::fs::read_to_string(file) else { return Ok(()) };
+    let (Ok(current), Ok(template)) = (serde_json::from_str::<Value>(&existing), serde_json::from_str::<Value>(default_text)) else {
+        return Ok(());
+    };
+    let (Some(now), Some(base)) = (current.as_object(), template.as_object()) else { return Ok(()) };
+    if now.len() == base.len()
+        && now.get("capabilities") == base.get("capabilities")
+        && now.get("entry").and_then(Value::as_str).is_some_and(|old| old != entry)
+    {
+        std::fs::write(file, default_text.replace(ENTRY, entry))?;
+    }
+    Ok(())
+}
+
 fn furnish(folder: &Path, entry: &str) -> Result<(), Failed> {
     let kit = folder.join(KIT);
     let first = |text: &str| text.lines().next().map(|line| line.trim_end().to_owned());
@@ -56,6 +71,8 @@ fn furnish(folder: &Path, entry: &str) -> Result<(), Failed> {
         let file = folder.join(name);
         if !file.exists() {
             std::fs::write(file, text.replace(ENTRY, entry))?;
+        } else if name == "nsh.json" {
+            sync_nsh_entry(&file, text, entry)?;
         }
     }
     Ok(())
@@ -133,7 +150,7 @@ fn modules(script: &str) -> Vec<&str> {
     found
 }
 
-fn inspect(script: &Path) -> Result<(), Failed> {
+pub(crate) fn inspect(script: &Path) -> Result<(), Failed> {
     let bytes = std::fs::metadata(script)?.len();
     if bytes > SCRIPT_BYTES {
         return Err(Failed(format!("页面的脚本有 {bytes} 字节，超过 2 MiB / the page's script exceeds 2 MiB")));
@@ -219,6 +236,11 @@ mod tests {
         std::fs::write(folder.path().join(KIT), "export const mine = 1").unwrap();
         furnish(folder.path(), "board.tsx").unwrap();
         assert_eq!(read(KIT), "export const mine = 1");
+        furnish(folder.path(), "next.tsx").unwrap();
+        assert!(read("nsh.json").contains("next.tsx"));
+        std::fs::write(folder.path().join("nsh.json"), r#"{"entry":"custom.tsx","capabilities":{"host":["send"]},"extra":true}"#).unwrap();
+        furnish(folder.path(), "other.tsx").unwrap();
+        assert!(read("nsh.json").contains("custom.tsx"));
     }
 
     #[test]

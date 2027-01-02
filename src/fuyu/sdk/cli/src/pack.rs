@@ -7,7 +7,7 @@ mod win;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use fuyu_api::{Manifest, PluginRuntime};
+use fuyu_api::{Manifest, PageMisfit, PluginRuntime};
 
 use crate::{Diagnostic, Failed, Options, check};
 
@@ -105,6 +105,21 @@ fn validate(dir: &Path, files: &Files, text: &str, mut errors: Vec<String>) -> R
         ));
     }
     errors.extend(scripts_outside_pages(&manifest, files));
+    if let Some(point) = manifest.native_page_window() {
+        if let Err(why) = point.native_page_fits() {
+            let reason = if why == PageMisfit::TooNew { "比当前浮屿支持的 NSH 新 / newer than this Fuyu supports" } else { "缺少有效的 nsh 版本或过旧 / missing or outdated nsh version" };
+            errors.push(format!("{MANIFEST}: 原生页面版本不对（{reason}）\n  用当前浮屿支持的 NSH 重新执行 fuyu plugin build / rebuild with fuyu plugin build"));
+        }
+        if let Ok(Some(path)) = point.native_page() {
+            let script = dir.join(path);
+            if script.is_file() && let Err(error) = crate::native_page::inspect(&script) {
+                errors.push(format!("{path}: {}\n  用 fuyu plugin build 重新构建原生页面 / rebuild the native page with fuyu plugin build", error.0));
+            }
+        }
+        warnings.push(format!(
+            "{MANIFEST}: 原生页面仍在试用，仅官方插件和开发者模式（fuyu plugin dev）可用；打包成 .fuyu 安装后会退回画插件的 view，请确认该窗口的 view 可用 / native_page is on trial (official plugins and fuyu plugin dev only); installed .fuyu packages fall back to the plugin's view"
+        ));
+    }
     if let Err(why) = entry(&manifest, files) {
         errors.push(why);
     }

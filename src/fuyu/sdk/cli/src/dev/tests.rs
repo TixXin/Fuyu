@@ -41,7 +41,7 @@ fn watching_resumes_after_an_error_and_notices_renames_and_deleted_resources() {
     let cargo = dir.join("Cargo.toml");
     let mut watcher = Watcher::default();
     assert!(watcher.changed(&dir));
-    assert!(once(&Options { dir: dir.clone(), ..Options::default() }, None, &mut None).is_none());
+    assert!(once(&Options { dir: dir.clone(), ..Options::default() }, None, &mut None, &mut false).is_none());
     assert!(!watcher.changed(&dir));
     std::fs::write(&cargo, "[package]").unwrap();
     assert!(watcher.changed(&dir));
@@ -70,4 +70,19 @@ fn failure_keeps_cargo_location_and_disposes_of_notes_on_stop() {
     delivery.notes.push(note.clone());
     drop(delivery);
     assert!(!note.exists());
+}
+
+#[test]
+fn dev_notes_when_a_third_party_plugin_uses_a_trial_native_page() {
+    let manifest = |id: &str, points: &str| {
+        let text = format!(
+            "id = \"{id}\"\nversion = \"0.1.0\"\nlicense = \"MIT\"\ntitle = {{ zh = \"板\", en = \"Board\" }}\nsummary = {{ zh = \"说明\", en = \"Summary\" }}\nicon = \"assets/icon.svg\"\ncategories = [\"tools\"]\n{points}"
+        );
+        toml::from_str::<fuyu_api::Manifest>(&text).unwrap()
+    };
+    let native = "points = [{ kind = \"plugin-window/v1\", id = \"board\", title = { zh = \"板\", en = \"Board\" }, native_page = \"assets/native-page/main.js\", nsh = \"0.12.0\" }]\n";
+    let note = trial_native_page_note(&manifest("@me/board", native)).expect("third-party native_page warning");
+    assert!(note.contains("view") && note.contains(".fuyu"));
+    assert!(trial_native_page_note(&manifest("@fuyu/board", native)).is_none());
+    assert!(trial_native_page_note(&manifest("@me/board", "")).is_none());
 }

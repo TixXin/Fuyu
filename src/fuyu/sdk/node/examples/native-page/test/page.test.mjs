@@ -41,3 +41,11 @@ test('撕掉便签按稳定 id 删除，连点两项或重复点击同一项不�
   remove(snapshot[1].id)
   assert.deepEqual(state.notes.map(note => note.text), ['C'])
 })
+
+test('原生页示例在视图内读取语言而不是在顶层缓存', () => {
+  const page = read('page/main.tsx')
+  assert.doesNotMatch(page, /const\s+words\s*=\s*fuyu\.look\.language/)
+  assert.match(page, /const\s+words\s*=\s*\(\)\s*=>\s*fuyu\.look\.language/)
+  assert.match(page, /words\(\)\.add/)
+  assert.match(page, /words\(\)\.remove/)
+})
