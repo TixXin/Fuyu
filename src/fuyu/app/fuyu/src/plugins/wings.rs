@@ -123,7 +123,7 @@ fn docked(entries: &[PageEntry], layout: &PageLayout, sides: Sides, edge: WingEd
             if let Some(name) = layout.name(&key) {
                 entry.title = name.to_owned().into();
             }
-            if let Some(icon) = layout.icon(&key) {
+            if let Some(icon) = layout.icon(&key).filter(|icon| app_kit::has_icon(icon)) {
                 entry.icon = IconSource::Name(icon.to_owned().into());
             }
             Some(entry)
@@ -500,6 +500,18 @@ mod tests {
         assert_eq!(titles(both, WingEdge::Right), ["c", "Mine"]);
         assert_eq!(titles(both, WingEdge::Left), ["d"]);
         assert!(titles(Sides::default(), WingEdge::Right).is_empty());
+    }
+
+    #[test]
+    fn docked_ignores_unknown_layout_icons_and_keeps_known_ones() {
+        let mut layout = PageLayout::default();
+        layout.docks.extend([("a".to_owned(), Dock::Right), ("b".to_owned(), Dock::Right)]);
+        layout.icons.insert("a".into(), "star".into());
+        layout.icons.insert("b".into(), "unknown-legacy-icon".into());
+        let entries = ["a", "b"].map(page);
+        let pages = docked(&entries, &layout, Sides { left: false, right: true }, WingEdge::Right);
+        assert_eq!(pages[0].icon, IconSource::Name("star".into()));
+        assert_eq!(pages[1].icon, IconSource::Name("house".into()));
     }
 
     #[gpui::test]
