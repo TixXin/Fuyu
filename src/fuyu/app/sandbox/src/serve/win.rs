@@ -84,10 +84,10 @@ fn checked(done: i32) -> IoResult<()> {
     }
 }
 
-pub fn identity(place: &Path) -> IoResult<Identity> {
+fn identity_with(place: &Path, flags: u32) -> IoResult<Identity> {
     let file = OpenOptions::new()
         .access_mode(0)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .custom_flags(flags)
         .open(place)?;
     let mut found = FILE_ID_INFO::default();
     let size = mem::size_of::<FILE_ID_INFO>() as u32;
@@ -108,6 +108,22 @@ pub fn identity(place: &Path) -> IoResult<Identity> {
         volume: found.dwVolumeSerialNumber.into(),
         file: index.to_le_bytes(),
     })
+}
+
+pub fn identity(place: &Path) -> IoResult<Identity> {
+    identity_with(
+        place,
+        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+    )
+}
+
+pub fn target_identity(place: &Path) -> IoResult<Identity> {
+    identity_with(place, FILE_FLAG_BACKUP_SEMANTICS)
+}
+
+pub fn is_link(place: &Path) -> bool {
+    std::fs::symlink_metadata(place)
+        .is_ok_and(|meta| meta.file_type().is_symlink() || meta.file_type().is_symlink_dir())
 }
 
 pub fn place_of(file: &File) -> IoResult<PathBuf> {
