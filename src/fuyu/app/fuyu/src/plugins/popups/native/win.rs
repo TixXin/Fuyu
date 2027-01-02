@@ -1,8 +1,10 @@
 use std::{
+    collections::BTreeMap,
     fs::File,
     io,
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     path::Path,
+    sync::{Mutex, MutexGuard, PoisonError},
 };
 
 use windows::{
@@ -38,6 +40,12 @@ const SID_BYTES: usize = 68;
 const NO_CHILDREN: u32 = 1;
 const END_MS: u32 = 1_000;
 
+static IN_USE: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+
+fn in_use() -> MutexGuard<'static, BTreeMap<String, usize>> {
+    IN_USE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 struct Container {
     name: HSTRING,
     sid: PSID,
@@ -46,21 +54,29 @@ struct Container {
 unsafe impl Send for Container {}
 
 impl Container {
-    fn of(folder: &Path) -> io::Result<Self> {
-        let name = fence_of(folder);
+    fn of(folder: &Path, plugin: &str) -> io::Result<Self> {
+        let name = fence_of(folder, plugin);
+        let mut in_use = in_use();
         let sid = unsafe {
             CreateAppContainerProfile(&name, w!("Fuyu page"), w!("A plugin page of Fuyu"), None).or_else(|_| DeriveAppContainerSidFromAppContainerName(&name))?
         };
+        *in_use.entry(name.to_string()).or_default() += 1;
         Ok(Self { name, sid })
     }
 }
 
 impl Drop for Container {
     fn drop(&mut self) {
+        unsafe { FreeSid(self.sid) };
+        let (mut in_use, name) = (in_use(), self.name.to_string());
+        if let Some(others) = in_use.get_mut(&name).filter(|pages| **pages > 1) {
+            *others -= 1;
+            return;
+        }
+        in_use.remove(&name);
         if let Err(error) = take_down(&self.name) {
             log::info!("plugins: the fence of a page was not taken down: {error}");
         }
-        unsafe { FreeSid(self.sid) };
     }
 }
 
@@ -133,9 +149,9 @@ fn pipe(child_reads: bool) -> io::Result<(OwnedHandle, File)> {
     }
 }
 
-pub fn start(program: &Path, folder: &Path) -> io::Result<(Running, File, File)> {
+pub fn start(program: &Path, folder: &Path, plugin: &str) -> io::Result<(Running, File, File)> {
     let own = program.parent().ok_or_else(|| io::Error::other("the page program is in no folder"))?;
-    let container = Container::of(folder)?;
+    let container = Container::of(folder, plugin)?;
     let_read(folder, container.sid)?;
     let_containers_run(own)?;
     let (their_input, input) = pipe(true)?;
@@ -169,5 +185,27 @@ pub fn start(program: &Path, folder: &Path) -> io::Result<(Running, File, File)>
         drop(OwnedHandle::from_raw_handle(made.hThread.0));
         let process = OwnedHandle::from_raw_handle(made.hProcess.0);
         Ok((Running { process, id: made.dwProcessId, _container: container }, input, output))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::page_program::win::left;
+
+    #[test]
+    fn a_fence_left_by_a_killed_fuyu_is_taken_over_and_goes_with_the_last_page() {
+        let home = tempfile::tempdir().unwrap();
+        let page = |version: &str| Container::of(&home.path().join(version), "@me/board").unwrap();
+        let stays = |name: &HSTRING| left().contains(&name.to_string());
+        let killed = std::mem::ManuallyDrop::new(page("1.0.0-1"));
+        in_use().remove(&killed.name.to_string());
+        assert!(stays(&killed.name));
+        let (one, two) = (page("1.0.0-2"), page("1.0.1-3"));
+        assert!(one.name == killed.name && two.name == killed.name);
+        drop(one);
+        assert!(stays(&killed.name));
+        drop(two);
+        assert!(!stays(&killed.name));
     }
 }

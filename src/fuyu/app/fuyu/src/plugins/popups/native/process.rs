@@ -99,10 +99,10 @@ fn read(from: impl Read, mut told: mpsc::Sender<Said>) -> io::Result<()> {
     }
 }
 
-fn run(program: &PageProgram, path: &Path, folder: &Path, lines: Receiver<String>, mut told: mpsc::Sender<Said>, shared: &Shared) -> io::Result<()> {
+fn run(program: &PageProgram, path: &Path, folder: &Path, plugin: &str, lines: Receiver<String>, mut told: mpsc::Sender<Said>, shared: &Shared) -> io::Result<()> {
     is_plain(folder).inspect_err(|_| _ = told.try_send(Said::Unfit))?;
     let held = program.take(path).inspect_err(|_| _ = told.try_send(Said::Damaged))?;
-    let (child, input, output) = start(path, folder)?;
+    let (child, input, output) = start(path, folder, plugin)?;
     lock(shared).replace((child, held));
     lets_come_up(shared);
     std::thread::Builder::new().name("page-tell".into()).spawn(move || write(input, &lines))?;
@@ -129,13 +129,13 @@ fn end(child: &Shared, by: Instant) {
 }
 
 impl Process {
-    pub(super) fn start(program: PageProgram, path: PathBuf, folder: PathBuf, first: String, told: mpsc::Sender<Said>) -> io::Result<Self> {
+    pub(super) fn start(program: PageProgram, path: PathBuf, folder: PathBuf, plugin: Arc<str>, first: String, told: mpsc::Sender<Said>) -> io::Result<Self> {
         let (lines, waiting) = sync_channel(WAITING);
         _ = lines.try_send(first);
         let child = Shared::default();
         let shared = Arc::clone(&child);
         std::thread::Builder::new().name("page-hear".into()).spawn(move || {
-            if let Err(error) = run(&program, &path, &folder, waiting, told, &shared) {
+            if let Err(error) = run(&program, &path, &folder, &plugin, waiting, told, &shared) {
                 log::warn!("plugins: a page program failed: {error}");
             }
             end(&shared, Instant::now() + LEAVES_WITHIN);

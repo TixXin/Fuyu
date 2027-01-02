@@ -19,7 +19,7 @@ impl Running {
     pub fn lets_come_up(&self) {}
 }
 
-pub fn start(program: &Path, _: &Path) -> io::Result<(Running, ChildStdin, ChildStdout)> {
+pub fn start(program: &Path, _: &Path, _: &str) -> io::Result<(Running, ChildStdin, ChildStdout)> {
     let mut child = Command::new(program).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
     match (child.stdin.take(), child.stdout.take()) {
         (Some(input), Some(output)) => Ok((Running(child), input, output)),
