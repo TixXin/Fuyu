@@ -238,8 +238,7 @@ mod tests {
             }
         }
 
-        let reply: Result<Recognized> = Err(Error::invalid("the picture is too large"));
-        let stdout = app_system_base::contract::encode(&reply).unwrap();
+        let stdout = br#"{"Err":{"code":"bad-params","message":"the picture is too large"}}"#;
         let error = transfer_pipe(Broken, stdout.as_slice(), b"data", None).unwrap_err();
         assert_eq!(error.code, Code::Invalid);
     }
