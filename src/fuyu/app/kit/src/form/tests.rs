@@ -794,3 +794,35 @@ fn record_cells_with_plain_column_keys_stay_isolated_and_emit_cell_edits(cx: &mu
     assert_eq!(log.take(), ["a host Text(\"10.0.0.19\")"]);
     assert_eq!(cx.need(Role::TextInput, "地址 b").value(), Some("10.0.0.2"));
 }
+
+#[gpui::test]
+fn color_picker_preserves_hue_and_strength_through_black(cx: &mut TestAppContext) {
+    let (_, log, cx) = form_of(cx, picking);
+    cx.press(Role::Button, "强调色 #3b82f6");
+    let hue_before = cx.need(Role::Slider, "色相").numeric_value().unwrap();
+    let strength_before = cx.need(Role::Slider, "浓度").numeric_value().unwrap();
+    assert!(hue_before > 0.0 && strength_before > 0.0);
+
+    let drag_slider = |label: &str, share: f64, cx: &mut VisualTestContext| {
+        let bounds = cx.need(Role::Slider, label).bounds().unwrap();
+        let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+        let x = (bounds.x0 + (bounds.x1 - bounds.x0) * share) / scale;
+        let y = (bounds.y0 + bounds.y1) / (2.0 * scale);
+        let at = gpui::point(gpui::px(x as f32), gpui::px(y as f32));
+        cx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::default());
+        cx.simulate_mouse_move(at, gpui::MouseButton::Left, gpui::Modifiers::default());
+        cx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::default());
+        cx.run_until_parked();
+    };
+    drag_slider("明度", 0.0, cx);
+    assert_eq!(log.take(), [change("accent", Value::Text("#000000".into()))]);
+    assert_eq!(cx.need(Role::Slider, "色相").numeric_value(), Some(hue_before));
+    assert_eq!(cx.need(Role::Slider, "浓度").numeric_value(), Some(strength_before));
+
+    drag_slider("明度", 0.5, cx);
+    let sent = log.take();
+    assert_eq!(sent.len(), 1);
+    let FormEvent::Change { value: Value::Text(hex), .. } = &sent[0] else { panic!("{sent:?}") };
+    let restored = picks::parse(hex).expect("valid hex");
+    assert!(restored.s > 0.5, "color stays chromatic after lifting lightness: {hex}");
+}

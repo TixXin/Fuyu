@@ -495,7 +495,7 @@ impl Form {
                         let _ = this.update(cx, |_, cx| cx.emit(FormAction::Run { key: key.clone() }));
                     }).into_any_element()
             }
-            Control::Color { value } | Control::AutoColor { value } => Self::color(field, value, theme, cx),
+            Control::Color { value } | Control::AutoColor { value } => Self::color(field, value, theme, window, cx),
             Control::Date { value } => Self::date(field, value, theme, cx),
             Control::Path { value, folder } => Self::path(field, value, *folder, theme, cx),
             Control::Switches { options, on, least } => Self::switches(field, &Switches { options, on, least: *least }, theme, cx),
