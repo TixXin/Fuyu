@@ -1,4 +1,5 @@
 mod edit;
+mod fixes;
 mod hand;
 mod menu_undo;
 mod picture;

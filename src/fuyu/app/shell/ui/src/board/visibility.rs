@@ -154,6 +154,7 @@ impl Board {
     ) -> Option<Rc<Selection>> {
         let menu_open = self.menu().is_some_and(|menu| menu.read(cx).is_open());
         let face = self.at.as_deref().and_then(|id| self.piece(id)).is_some_and(|piece| self.host.face_drawn(&piece, cx));
+        let room = self.board_room();
         let visibility = self.visibility.as_mut()?;
         visibility.last = None;
         if scene.float.is_some() || menu_open {
@@ -167,7 +168,7 @@ impl Board {
             viewport: window.fully_visible_bounds(),
             scale: window.scale_factor(),
             font_scale: theme.font_scale,
-            room: self.board_room(),
+            room,
             page: self.page,
             turn: self.turned,
             down: self.down,

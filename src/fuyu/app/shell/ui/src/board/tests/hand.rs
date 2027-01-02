@@ -378,9 +378,7 @@ fn holding_a_widget_focuses_the_board_for_drag_keys_and_undo(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn editing_wheel_creates_a_second_page_while_dragging_and_stops_horizontal_swipes(
-    cx: &mut TestAppContext,
-) {
+fn editing_wheel_creates_a_second_page_while_dragging(cx: &mut TestAppContext) {
     let mut bench = bench(cx, THREE);
     bench.edit();
     let from = cell(&mut bench, 0.0, 0.0);
@@ -392,24 +390,74 @@ fn editing_wheel_creates_a_second_page_while_dragging_and_stops_horizontal_swipe
     bench.up(away);
     assert_eq!((bench.page(), bench.order()), (1, "bca".into()));
     assert_eq!(bench.ask(|board, _| board.pages()), 2);
+}
 
-    bench.keys("secondary-z");
-    assert_eq!(bench.ask(|board, _| board.pages()), 1);
-    let swipe = |bench: &mut Bench| {
-        let event = gpui::ScrollEvent {
-            position: point(px(300.0), px(100.0)),
-            delta: gpui::ScrollDelta::Pixels(point(px(-120.0), px(0.0))),
-            ..gpui::ScrollEvent::default()
-        };
-        bench.cx.update(|window, cx| {
-            window
-                .dispatch_event(gpui::PlatformInput::ScrollWheel(event), cx)
-                .propagate
-        })
+#[gpui::test]
+fn editing_stops_horizontal_swipes_from_bubbling_out_of_single_page_board(
+    cx: &mut TestAppContext,
+) {
+    use gpui::{AppContext, InteractiveElement, IntoElement, ParentElement, Render, Styled};
+
+    struct Outer {
+        board: gpui::Entity<crate::board::Board>,
+        bubbled: std::rc::Rc<std::cell::Cell<usize>>,
+    }
+
+    impl Render for Outer {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            let bubbled = std::rc::Rc::clone(&self.bubbled);
+            gpui::div()
+                .size_full()
+                .on_scroll(move |_: &gpui::ScrollEvent, _, _| {
+                    bubbled.set(bubbled.get() + 1);
+                })
+                .child(self.board.clone())
+        }
+    }
+
+    cx.update(|cx| {
+        app_kit::install(
+            app_kit::Theme::new(&app_kit::Spec {
+                lang: app_kit::Lang::En,
+                ..app_kit::Spec::default()
+            }),
+            cx,
+        );
+    });
+    let bubbled = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = std::rc::Rc::clone(&bubbled);
+    let (outer, view) = cx.add_window_view(move |window, cx| {
+        let host = std::rc::Rc::new(super::Told::default());
+        let board = cx.new(|cx| {
+            let mut board = crate::board::Board::new(host, super::layout(THREE), window, cx);
+            board.set_room(gpui::size(760.0, 250.0), cx);
+            board.set_kinds(["a", "b", "c"].map(|name| super::kind(name, &["s"])).into(), cx);
+            board.edit(true, cx);
+            board
+        });
+        Outer { board, bubbled: seen }
+    });
+    view.simulate_resize(gpui::size(px(1000.0), px(700.0)));
+    view.run_until_parked();
+    view.update(|window, _| window.refresh());
+    let swipe = gpui::ScrollEvent {
+        position: point(px(300.0), px(100.0)),
+        delta: gpui::ScrollDelta::Pixels(point(px(-120.0), px(0.0))),
+        ..gpui::ScrollEvent::default()
     };
-    assert!(!swipe(&mut bench));
-    bench.keys("escape");
-    assert!(swipe(&mut bench));
+    view.simulate_event(swipe.clone());
+    view.run_until_parked();
+    assert_eq!(bubbled.get(), 0);
+    let board = outer.read_with(view, |outer, _| outer.board.clone());
+    view.update(|_, cx| board.update(cx, |board, cx| board.edit(false, cx)));
+    view.update(|window, _| window.refresh());
+    view.simulate_event(swipe);
+    view.run_until_parked();
+    assert_eq!(bubbled.get(), 1);
 }
 
 #[gpui::test]
