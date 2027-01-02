@@ -514,6 +514,14 @@ impl Render for Input {
                 }
             }))
             .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                if this.state.read(cx).is_composing() {
+                    this.state.update(cx, |state, cx| {
+                        use gpui::EntityInputHandler;
+                        state.unmark_text(window, cx);
+                    });
+                    cx.stop_propagation();
+                    return;
+                }
                 if this.clear(window, cx) {
                     cx.stop_propagation();
                 }

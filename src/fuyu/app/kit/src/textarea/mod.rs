@@ -3,7 +3,7 @@ mod pasted;
 use std::rc::Rc;
 
 use gpui::{App, AppContext, Context, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
-use gpui_base::input::{Enter, InputAccessibility, InputEvent, MoveDown, MoveUp, Paste, Textarea as Editor, TextareaState};
+use gpui_base::input::{Enter, Escape, InputAccessibility, InputEvent, MoveDown, MoveUp, Paste, Textarea as Editor, TextareaState};
 
 use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, ring_width}, icon::Icon, image::{Image, Source, Trouble}, input::{Autofocus, Past, SendWhen, keeps_arrows, looks, shut}, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
@@ -576,6 +576,15 @@ impl Render for Textarea {
             }))
             .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
                 if this.walk(false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                if this.state.read(cx).is_composing() {
+                    this.state.update(cx, |state, cx| {
+                        use gpui::EntityInputHandler;
+                        state.unmark_text(window, cx);
+                    });
                     cx.stop_propagation();
                 }
             }))
