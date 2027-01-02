@@ -28,9 +28,11 @@ impl FreshSettings {
             if fault {
                 let good = self.known.facts.shop.as_ref().and_then(|shop| shop.goods.iter().find(|good| good.id == card.plugin));
                 if let Some(good) = good {
-                    let notes = (good.can_update || good.version == card.version)
-                        .then(|| said_or_fallback(&good.notes, lang))
-                        .unwrap_or_default();
+                    let notes = if good.can_update || good.version == card.version {
+                        said_or_fallback(&good.notes, lang)
+                    } else {
+                        Default::default()
+                    };
                     let heading = format!("{} · {}", Word::ShopNotes.text(lang), good.version);
                     drawer = drawer.children(Self::good_notices(good, lang))
                         .children((!notes.is_empty()).then(|| body::headed(heading.into(), Text::plain("notes", notes).size(Size::S), theme)))

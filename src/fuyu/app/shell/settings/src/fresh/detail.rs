@@ -325,7 +325,7 @@ impl FreshSettings {
             let show_notes = offer || shown.card.is_some_and(|card| card.version == good.version);
             let uses = offer.then(|| abilities::listed(good.needs.iter().map(String::as_str), good.runtime, lang)).flatten();
             let ability = if shown.card.is_some() { Word::DetailUses } else { Word::Abilities };
-            let notes = show_notes.then(|| crate::spec::said_or_fallback(&good.notes, lang)).unwrap_or_default();
+            let notes = if show_notes { crate::spec::said_or_fallback(&good.notes, lang) } else { Default::default() };
             let heading = format!("{} · {}", Word::ShopNotes.text(lang), good.version);
             let summary = said(&good.summary, lang);
             let title = said(&good.title, lang);
