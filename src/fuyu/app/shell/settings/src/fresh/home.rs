@@ -545,8 +545,17 @@ impl FreshSettings {
                 });
             }
         }).absolute().inset_0();
+        let restore_focus = (pages::is_look(&self.at) && self.appearance.wants_focus_restore()).then(|| {
+            let this = cx.weak_entity();
+            canvas(|_, _, _| (), move |_, (), window, cx| {
+                let this = this.clone();
+                window.defer(cx, move |window, cx| {
+                    let _ = this.update(cx, |view, cx| view.restore_look_focus(window, cx));
+                });
+            }).absolute().size_0()
+        });
         div().relative().size_full().flex().flex_col().children(above).child(editor)
-            .children(self.tab_trouble(theme, cx)).child(measured).into_any_element()
+            .children(self.tab_trouble(theme, cx)).child(measured).children(restore_focus).into_any_element()
     }
 }
 

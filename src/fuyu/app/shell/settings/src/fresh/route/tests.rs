@@ -226,6 +226,22 @@ fn offering_a_missing_plugin_opens_that_exact_id_even_when_titles_match(cx: &mut
                 let width = view.list_width.now();
                 assert_eq!(view.market.detail_view(width).and_then(|(_, id)| id).as_deref(), Some("@bob/timer"));
             });
+            if market_view == "split" {
+                view.update_in(cx, |view, window, cx| view.go(crate::pages::GENERAL.into(), window, cx));
+                cx.simulate_resize(size(px(500.0), px(900.0)));
+                cx.run_until_parked();
+                assert_eq!(
+                    asked(&view, Target::Plugin("@bob/timer".into()), cx),
+                    (MARKET.to_owned(), Some(Word::NotInstalled.text(lang).replace("{}", title)))
+                );
+                let _ = nodes(cx);
+                view.read_with(cx, |view, _| {
+                    let width = view.list_width.now();
+                    assert_eq!(view.market.detail_view(width).and_then(|(_, id)| id).as_deref(), Some("@bob/timer"));
+                });
+                cx.simulate_resize(size(px(1100.0), px(900.0)));
+                let _ = nodes(cx);
+            }
             assert_eq!(
                 asked(&view, Target::Plugin("@nobody/missing".into()), cx),
                 (MARKET.to_owned(), Some(Word::NoSuchPlugin.text(lang).to_owned()))

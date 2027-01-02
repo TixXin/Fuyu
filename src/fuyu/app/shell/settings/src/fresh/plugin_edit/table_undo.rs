@@ -2,7 +2,7 @@ mod rows;
 
 use std::sync::Arc;
 
-use app_kit::input::{EditorFocus, editor_focus};
+use app_kit::input::undo_passes_to_page;
 use gpui::{App, Context, EntityId, SharedString, Window};
 
 use super::{
@@ -184,7 +184,7 @@ impl FreshSettings {
         &mut self, key: &SharedString, mut step: Arc<TableUndo>, stage: Stage,
         window: &mut Window, cx: &mut Context<Self>,
     ) -> Option<(Option<Arc<TableUndo>>, Stage)> {
-        if self.table_modal(cx) || !matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control) {
+        if self.table_modal(cx) || !undo_passes_to_page(window, cx) {
             return None;
         }
         let target = self.plugin_target(key)?;

@@ -203,10 +203,12 @@ impl Page {
         } else {
             action.name(&label, notice.title(lang), lines)
         };
+        let reloading = action == Action::Reload && self.reading.get();
         let button = Button::new(("look-action", action as usize), label)
             .name(name)
             .size(Size::S)
-            .disabled(self.reading.get() || (action != Action::Reload && !self.pending.is_empty()))
+            .busy(reloading)
+            .disabled(action != Action::Reload && (self.reading.get() || !self.pending.is_empty()))
             .on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.look_action(serial, action, expected, window, cx));
             });

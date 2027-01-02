@@ -336,5 +336,8 @@ fn reloading_in_side_view_or_from_reload_button_keeps_keyboard_focus_off_the_flo
     kept.set("look", &json!({"font_scale": 1.0})).unwrap();
     press(cx, Role::Button, "Reload");
     wait(cx);
-    assert_ne!(cx.update(|window, cx| editor_focus(window, cx)), EditorFocus::Floor);
+    assert!(cx.update(|window, cx| {
+        editor_focus(window, cx) != EditorFocus::Floor
+            && window.focused(cx).is_some_and(|focused| focused.is_rendered(window))
+    }));
 }

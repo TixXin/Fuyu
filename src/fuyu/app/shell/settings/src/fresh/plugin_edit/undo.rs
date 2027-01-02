@@ -6,7 +6,7 @@ use app_kit::{
     Theme,
     button::Button,
     form::{FormAction, FormMoved},
-    input::{EditorFocus, editor_focus},
+    input::{EditorFocus, editor_focus, undo_passes_to_page},
 };
 use gpui::{AnyElement, App, IntoElement, RenderOnce, Task, div};
 
@@ -281,6 +281,7 @@ impl RenderOnce for TopicStatus {
         let (word, button) = if notice.target(settings, change).is_some() {
             let bind = match editor_focus(window, cx) {
                 EditorFocus::Floor => true,
+                EditorFocus::Empty => undo_passes_to_page(window, cx),
                 EditorFocus::Control => settings.panels.is_in_list(window, cx)
                     || !window.context_stack().iter().any(|part| part.contains("SideShellPages") || part.contains("FormShortcut")),
                 _ => false,

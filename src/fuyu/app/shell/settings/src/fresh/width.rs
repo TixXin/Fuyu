@@ -42,15 +42,20 @@ impl ListWidth {
     }
 
     pub(super) fn measure(&self, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
+        self.measure_with(false, cx)
+    }
+
+    pub(super) fn measure_with(&self, sync_market: bool, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
         let (this, room, known) = (cx.entity().downgrade(), self.room, self.now);
         canvas(move |bounds, window, cx| {
             let scale = Theme::of(cx).font_scale.max(1.0);
             let width = (bounds.size.width / window.rem_size() * 16.0 / scale).round();
             let next = Room::of(width);
-            if room != next || (width - known).abs() >= 4.0 {
+            if sync_market || room != next || (width - known).abs() >= 4.0 {
                 cx.defer(move |cx| {
                     this.try_update(cx, |this, cx| {
                         this.list_width = Self { now: width, room: next };
+                        this.market.sync_width(width);
                         cx.notify();
                     });
                 });

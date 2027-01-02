@@ -173,6 +173,7 @@ impl FreshSettings {
     pub(in crate::fresh) fn show_good(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         self.market.look_for(SharedString::default(), window, cx);
         self.market.peeking = !self.market.splits(self.list_width.now());
+        self.market.pending_peek = true;
         self.market.opened = Some(id);
         cx.notify();
     }

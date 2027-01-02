@@ -104,6 +104,43 @@ impl FreshSettings {
         })
     }
 
+    pub(super) fn valid_deferred_target(&self, target: &Target, allow_unread: bool) -> bool {
+        if !self.loaded || target.read == 0 || target.read != self.plugin_edit.read
+            || (!allow_unread && !self.plugin_edit.has_read(self.reading.get()))
+            || options::dynamic(&target.field) || super::is_table(&target.field)
+        {
+            return false;
+        }
+        let Some((plugin, name)) = super::spec::parts(&target.row.key) else { return false };
+        if plugin != target.plugin() || name != target.field.key || name.is_empty()
+            || name.contains(|c: char| c.is_control() || c.is_whitespace())
+            || pages::plugin_of(&target.page) != Some(plugin)
+            || self.plugin_edit.failed.contains_key(plugin)
+        {
+            return false;
+        }
+        let Some(Ok(owner)) = self.known.plugins.get(plugin) else { return false };
+        if owner.unverified.get().is_some() || owner.stopped.get().is_some()
+            || owner.confirmed.plugin() != plugin
+            || !owner.session.same_session(&target.session)
+            || !owner.confirmed.same_owner(&target.snapshot)
+        {
+            return false;
+        }
+        let Some(entry) = self.known.facts.entries.iter().find(|entry| entry.plugin == plugin && !entry.values.failed) else {
+            return false;
+        };
+        let mut fields = entry.settings.iter().filter(|field| field.key == name);
+        let Some(field) = fields.next().filter(|_| fields.next().is_none()) else { return false };
+        if field != &target.field || !super::ordinary(field) || !entry.editable(field)
+            || owner.confirmed.values().get(name) != Some(entry.now(field))
+        {
+            return false;
+        }
+        owner.confirmed.is_demo()
+            || owner.verify(self.source.as_ref(), entry).is_ok_and(|state| target.snapshot.matches_state(&state))
+    }
+
     pub(super) fn plugin_access(&self, plugin: &str) -> Access {
         if let Some(failure) = self.plugin_edit.failed.get(plugin) {
             return Access::Locked(failure.reason);

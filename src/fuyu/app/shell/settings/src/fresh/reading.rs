@@ -122,7 +122,7 @@ impl FreshSettings {
         self.prepare_appearance(window, cx);
         self.fill(window, cx);
         self.flush_plugin_submitted(window, cx);
-        self.restore_look_focus(window, cx);
+        self.clear_stale_look_focus();
         self.fill_trail(cx);
         self.panels.adopt(found, &self.known, cx);
         if is_shop_newer || !self.known.is_proxy_saved() {

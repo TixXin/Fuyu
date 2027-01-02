@@ -429,9 +429,11 @@ impl FreshSettings {
         }
     }
 
-    fn prepare_plugin(&mut self, input: Input) -> Option<(Ticket, Patch)> {
+    fn prepare_plugin(&mut self, input: Input, deferred: bool, allow_unread: bool) -> Option<(Ticket, Patch)> {
         let target = &input.target;
-        if !self.current_target(target) {
+        let valid = self.current_target(target)
+            || (deferred && self.valid_deferred_target(target, allow_unread));
+        if !valid {
             self.plugin_edit.retain_draft(input, Word::PluginEditRefresh);
             return None;
         }
@@ -483,13 +485,18 @@ impl FreshSettings {
     }
 
     fn submit_plugin(&mut self, input: Input, window: &mut Window, cx: &mut Context<Self>) {
+        self.submit_plugin_with(input, false, window, cx);
+    }
+
+    fn submit_plugin_with(&mut self, input: Input, deferred: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.plugin_edit.picker = None;
         let table = matches!(input.value, Given::Table(_));
+        let on_page = input.target.page == self.at;
         let title = input.target.row.title.clone();
-        if let Some((ticket, patch)) = self.prepare_plugin(input) {
+        if let Some((ticket, patch)) = self.prepare_plugin(input, deferred, false) {
             if table {
                 self.begin_table(&ticket, title, cx);
-            } else {
+            } else if on_page {
                 if !self.beside.is_bare() {
                     self.remember_as(ticket.key.clone(), title.clone(), Some(Before::Field(None)), Stage::Saving(ticket.serial), cx);
                 }
@@ -506,7 +513,7 @@ impl FreshSettings {
                     }
                 }
             }, window, cx);
-        } else if !table && self.plugin_edit.pending.is_empty() {
+        } else if !table && on_page && self.plugin_edit.pending.is_empty() {
             self.dismiss_plugin_notice(cx);
         }
         self.fill(window, cx);
@@ -705,15 +712,20 @@ impl FreshSettings {
         let keys: Vec<_> = mem::take(&mut self.plugin_edit.submitted).into_iter().collect();
         for key in keys {
             if let Some(input) = self.plugin_edit.typing.remove(&key) {
-                self.submit_plugin(input, window, cx);
+                self.submit_plugin_with(input, true, window, cx);
             }
         }
     }
 
     pub(super) fn send_plugin_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.plugin_edit.submitted.clear();
-        for (_, input) in mem::take(&mut self.plugin_edit.typing) {
-            self.submit_plugin(input, window, cx);
+        if !self.plugin_edit.has_read(self.reading.get()) {
+            self.plugin_edit.submitted.extend(self.plugin_edit.typing.keys().cloned());
+            self.panels.sync_plugin_inputs(&self.plugin_edit);
+        } else {
+            self.plugin_edit.submitted.clear();
+            for (_, input) in mem::take(&mut self.plugin_edit.typing) {
+                self.submit_plugin(input, window, cx);
+            }
         }
         self.send_cells(window, cx);
         self.send_secrets(window, cx);
@@ -721,10 +733,11 @@ impl FreshSettings {
 
     pub(super) fn finish_plugin_edits(&mut self) {
         self.plugin_edit.submitted.clear();
-        let typed = mem::take(&mut self.plugin_edit.typing).into_values();
-        let inputs: Vec<_> = typed.chain(self.finished_tables()).collect();
-        for input in inputs {
-            if let Some((_, patch)) = self.prepare_plugin(input) {
+        let typed = mem::take(&mut self.plugin_edit.typing).into_values().map(|input| (input, true));
+        let tables = self.finished_tables().into_iter().map(|input| (input, false));
+        let inputs: Vec<_> = typed.chain(tables).collect();
+        for (input, deferred) in inputs {
+            if let Some((_, patch)) = self.prepare_plugin(input, deferred, deferred) {
                 self.writes.push(Box::new(move |source| {
                     patch.write(source).map(|_| None).map_err(|_| "plugin settings not saved".to_owned())
                 }));

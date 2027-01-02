@@ -126,6 +126,7 @@ pub(super) struct Market {
     group: Group,
     closed: HashSet<&'static str>,
     peeking: bool,
+    pending_peek: bool,
     checking: bool,
     offers: cancel::Offers,
     listing: Listing<Narrowed, Sort>,
@@ -153,6 +154,7 @@ impl Market {
             group: kept.get(MARKET_GROUP).ok().flatten().unwrap_or_default(),
             closed: HashSet::new(),
             peeking: false,
+            pending_peek: false,
             checking: false,
             offers: cancel::Offers::default(),
             listing: Listing::default(),
@@ -172,10 +174,17 @@ impl Market {
     }
 
     pub(super) fn close_peek(&mut self) {
+        self.pending_peek = false;
         if self.peeking {
             self.offers.rebind();
         }
         self.peeking = false;
+    }
+
+    pub(super) fn sync_width(&mut self, width: f32) {
+        if std::mem::take(&mut self.pending_peek) {
+            self.peeking = !self.splits(width);
+        }
     }
 
     pub(super) fn clear_opened(&mut self) {
@@ -211,6 +220,7 @@ impl Market {
     }
 
     pub(super) fn look_for(&mut self, words: SharedString, window: &mut Window, cx: &mut Context<FreshSettings>) {
+        self.pending_peek = false;
         self.offers.rebind();
         self.narrowed = Narrowed::default();
         self.listing.roll.top();
@@ -303,7 +313,7 @@ impl FreshSettings {
         });
         let actions = vec![arrange.into_any_element(), narrowed.into_any_element(), options.into_any_element()];
         let top = toolbar(self.market.search.clone().into_any_element(), maker, actions, self.list_width.now(), &sheet);
-        header_bar(self.list_width.measure(cx).into_any_element(), top, second_row(tabs, switch), &sheet).into_any_element()
+        header_bar(self.list_width.measure_with(self.market.pending_peek, cx).into_any_element(), top, second_row(tabs, switch), &sheet).into_any_element()
     }
 
     fn market_options(&self, shop: &Shop, theme: &Theme, cx: &Context<Self>) -> AnyElement {

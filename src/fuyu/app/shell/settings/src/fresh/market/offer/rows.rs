@@ -107,6 +107,7 @@ impl FreshSettings {
                     if this.duplicate_listing(&id, lang, cx) {
                         return;
                     }
+                    this.market.pending_peek = false;
                     this.market.opened = Some(id.clone());
                     this.market.peeking = view != View::Split;
                     cx.notify();
@@ -192,6 +193,7 @@ impl FreshSettings {
                     if this.duplicate_listing(&id, lang, cx) {
                         return;
                     }
+                    this.market.pending_peek = false;
                     this.market.opened = Some(id.clone());
                     this.market.peeking = true;
                     cx.notify();

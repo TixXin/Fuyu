@@ -234,6 +234,10 @@ impl Page {
         self.reading.get()
     }
 
+    pub(super) fn wants_focus_restore(&self) -> bool {
+        !self.reading.get() && self.restore_focus.is_some()
+    }
+
     fn take_batch(&mut self, batch: u64) -> Vec<Notice> {
         if batch == 0 {
             return Vec::new();
@@ -521,28 +525,37 @@ impl FreshSettings {
         }
     }
 
+    pub(super) fn clear_stale_look_focus(&mut self) {
+        if !is_look(&self.at) {
+            self.appearance.restore_focus = None;
+        }
+    }
+
     pub(super) fn restore_look_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.appearance.reading.get() {
+            return;
+        }
         if !is_look(&self.at) {
             self.appearance.restore_focus = None;
             return;
         }
         let Some(target) = self.appearance.restore_focus.take() else { return };
+        let lost = window.focused(cx).is_none_or(|focused| !focused.is_rendered(window))
+            || app_kit::input::editor_focus(window, cx) == app_kit::input::EditorFocus::Floor;
+        if !lost {
+            return;
+        }
         let pair = match target {
             ReloadFocus::Theme => (self.appearance.theme_focus.clone(), self.appearance.form_focus.clone()),
             ReloadFocus::Form => (self.appearance.form_focus.clone(), self.appearance.theme_focus.clone()),
         };
-        window.defer(cx, move |window, cx| {
-            if app_kit::input::editor_focus(window, cx) != app_kit::input::EditorFocus::Floor {
-                return;
+        for anchor in [pair.0, pair.1].into_iter().flatten() {
+            if anchor.is_rendered(window) {
+                window.focus(&anchor, cx);
+                window.focus_next(cx);
+                break;
             }
-            for anchor in [pair.0, pair.1].into_iter().flatten() {
-                if anchor.is_rendered(window) {
-                    window.focus(&anchor, cx);
-                    window.focus_next(cx);
-                    break;
-                }
-            }
-        });
+        }
     }
 
     fn save_look(&mut self, mut request: Request, window: &mut Window, cx: &mut Context<Self>) {

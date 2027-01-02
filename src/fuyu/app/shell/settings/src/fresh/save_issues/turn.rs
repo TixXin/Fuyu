@@ -24,8 +24,8 @@ pub(super) struct Readings {
 }
 
 impl Readings {
-    pub(super) fn acknowledging(&self) -> Option<SaveId> {
-        self.acknowledging.clone()
+    pub(super) fn pending_recheck(&self) -> Option<SaveId> {
+        self.acknowledging.clone().or_else(|| self.changed.clone())
     }
 
     pub(super) fn mark_changed(&mut self, id: SaveId) {

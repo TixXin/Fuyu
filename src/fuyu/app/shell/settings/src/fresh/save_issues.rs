@@ -242,7 +242,7 @@ impl FreshSettings {
                     let other_changes = review.shown.entries.iter().filter(ordinary)
                         .ne(shown.entries.iter().filter(ordinary));
                     review.completed = completed;
-                    let interrupted = review.turns.acknowledging();
+                    let interrupted = review.turns.pending_recheck();
                     review.update(shown, !matches!(refresh, refresh::Refresh::None), window, cx);
                     let waiting = review.waiting();
                     let update_general = other_changes || this.general.outstanding != waiting;
