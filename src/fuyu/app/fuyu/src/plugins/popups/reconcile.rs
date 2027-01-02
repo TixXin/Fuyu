@@ -201,6 +201,7 @@ impl Bridge {
             .map(|held| held.host.at.clone())
             .collect();
         for at in stale {
+            self.places.taskbar_auto_tried.borrow_mut().remove(&at.name());
             self.remove_window(&at, cx);
         }
     }
@@ -287,8 +288,9 @@ impl Bridge {
             }
             popup.update(cx, Popup::close);
         } else if let Native::Strip(strip) = held.native {
+            let had_slots = !self.places.taskbar_slots.borrow().owned_by(&at.name()).is_empty();
             strip.update(cx, |strip, cx| strip.stop_now(cx));
-            released_strip = true;
+            released_strip = had_slots;
         }
         self.hold_parent(&host, cx);
         host.info.borrow_mut().closed = true;

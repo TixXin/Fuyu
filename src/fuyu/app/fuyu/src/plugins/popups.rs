@@ -245,7 +245,10 @@ impl Bridge {
     }
 
     pub fn set_taskbar(&self, settings: TaskbarSettings, cx: &mut App) {
-        self.places.taskbar.replace(settings.cleaned());
+        let cleaned = settings.cleaned();
+        if self.places.taskbar.replace(cleaned.clone()) != cleaned {
+            self.places.taskbar_auto_tried.borrow_mut().clear();
+        }
         let active: Vec<_> = self.popups.borrow().iter()
             .filter_map(|(at, held)| matches!(held.native, Native::Strip(_)).then(|| at.clone()))
             .collect();
@@ -392,12 +395,15 @@ impl Bridge {
             }
             Native::Strip(strip) => {
                 if !auto_opened {
-                    host.auto_opened.set(false);
                     self.undismiss_taskbar(&at, cx);
                 }
                 strip.update(cx, |strip, cx| strip.hide(false, cx));
-                if host.ready.get() && strip.read(cx).unavailable() {
-                    return Err(busy());
+                let (unavailable, state) = {
+                    let strip = strip.read(cx);
+                    (strip.unavailable(), strip.state())
+                };
+                if unavailable {
+                    return Err(taskbar::refusal(state, self.taskbar_supported()));
                 }
             }
         }

@@ -26,6 +26,16 @@ fn clean_dismissed(set: BTreeSet<String>) -> BTreeSet<String> {
         .collect()
 }
 
+pub(super) fn refusal(state: State, supported: bool) -> Failure {
+    if state == State::Upright || (state == State::NoBar && !supported) {
+        super::unsupported()
+    } else if state == State::NoBar {
+        Failure::new(Failure::NOT_FOUND, "taskbar display not found")
+    } else {
+        super::busy()
+    }
+}
+
 #[derive(Default)]
 struct Monitor {
     requested: String,
@@ -166,13 +176,19 @@ impl Bridge {
 
     pub(super) fn dismiss_taskbar(&self, at: &At, cx: &mut App) {
         let key = at.name();
+        if key.is_empty() || key.len() > MAX_DISMISSED_KEY_BYTES || !key.contains('#') {
+            return;
+        }
         let changed = {
             let mut set = self.places.taskbar_dismissed.borrow_mut();
-            let inserted = set.insert(key);
-            if set.len() > MAX_DISMISSED {
-                *set = clean_dismissed(std::mem::take(&mut *set));
+            if set.contains(&key) {
+                false
+            } else {
+                while set.len() >= MAX_DISMISSED {
+                    set.pop_first();
+                }
+                set.insert(key)
             }
-            inserted
         };
         if changed {
             self.save_taskbar_dismissed(cx);
@@ -233,6 +249,9 @@ impl Bridge {
             match (&declared.screens, &other.screens) {
                 (TaskbarScreens::Primary, TaskbarScreens::Primary) => true,
                 (TaskbarScreens::Display(a), TaskbarScreens::Display(b)) => a.eq_ignore_ascii_case(b),
+                (TaskbarScreens::Primary | TaskbarScreens::All, TaskbarScreens::All) => {
+                    !held.host.hidden.get() && held.host.ready.get()
+                }
                 _ => false,
             }
         })
@@ -406,7 +425,7 @@ impl StripHost for Host {
         let host = &self.inside;
         let Some((window, rect)) = shown.filter(|_| !host.hidden.get()) else {
             self.frame.set(None);
-            if matches!(state, State::BarHidden | State::Covered) {
+            if !host.auto_opened.get() && matches!(state, State::BarHidden | State::Covered) {
                 host.ready.set(true);
             }
             return StripHost::placed(&**host, state, None, cx);
@@ -416,9 +435,6 @@ impl StripHost for Host {
         let Some(dark) = bridge.taskbar_dark(at, cx) else { return };
         let frame = Frame::new(rect.width as u32, rect.height as u32, dark);
         let changed = host.window.get() != Some(window);
-        if changed && host.window.get().is_some() {
-            host.seen(&bridge, None, cx);
-        }
         host.frame(&bridge, rect, false, cx);
         host.seen(&bridge, Some(window), cx);
         if self.frame.replace(Some(frame)) != Some(frame) || changed {

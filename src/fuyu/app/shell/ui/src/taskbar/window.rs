@@ -73,7 +73,7 @@ impl Strip {
                 }
                 Err(error) if opening_now.upgrade().is_some() => {
                     log::error!("the taskbar strip did not open: {error:#}");
-                    drop(strip.update(cx, |strip, cx| strip.failed_slot(screen, cx)));
+                    drop(strip.update(cx, |strip, cx| strip.failed(cx)));
                 }
                 Err(_) => {}
             }

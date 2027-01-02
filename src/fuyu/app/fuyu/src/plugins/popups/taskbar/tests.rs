@@ -331,3 +331,67 @@ fn disabling_plugin_closes_all_taskbar_strips_and_releases_slots(cx: &mut TestAp
     assert!(events.iter().any(|info| info.id == "strip" && info.closed && !info.visible));
     rig.finish(cx);
 }
+
+#[gpui::test]
+fn auto_open_waiting_for_a_bar_rejects_manual_open_without_hanging_and_recovers(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx, Vec::new(), true);
+    rig.install("@a/wait", r#", screen = "primary", auto_open = true"#);
+
+    cx.update(|cx| rig.bridge.sync_windows(cx));
+    cx.run_until_parked();
+    let at = At::new("@a/wait", Point::Window, "strip");
+    assert!(cx.windows().is_empty());
+    assert!(rig.bridge.popups.borrow().contains_key(&at));
+    assert!(!rig.bridge.popups.borrow()[&at].host.info.borrow().visible);
+
+    let host = cx.update(|cx| rig.bridge.window_host(cx));
+    let caller = Caller::of(&"@a/wait".into()).with_by_user(true);
+    let opened = cx.spawn(async move |_| {
+        host.open_window(caller, OpenInstance { window: "strip".into(), ..Default::default() }).await
+    });
+    cx.run_until_parked();
+    let err = rig.runtime.block_on(opened).unwrap_err();
+    assert!(err.is(Failure::NOT_FOUND));
+    assert!(rig.bridge.popups.borrow().contains_key(&at));
+
+    *rig.bars.lock().unwrap() = vec![primary_bar()];
+    rig.tick(cx);
+    assert_eq!(cx.windows().len(), 1);
+    assert!(rig.bridge.popups.borrow()[&at].host.info.borrow().visible);
+    rig.finish(cx);
+}
+
+#[gpui::test]
+fn covering_primary_on_all_screens_keeps_secondary_visible_and_rival_does_not_loop(cx: &mut TestAppContext) {
+    let rig = Rig::new(cx, vec![primary_bar(), second_bar()], true);
+    rig.install("@a/all", r#", screen = "all", auto_open = true"#);
+    rig.install("@b/rival", r#", screen = "all", auto_open = true"#);
+    let (heard, _flow) = rig.listen("@a/all");
+
+    cx.update(|cx| rig.bridge.sync_windows(cx));
+    cx.run_until_parked();
+    let at = At::new("@a/all", Point::Window, "strip");
+    let rival_at = At::new("@b/rival", Point::Window, "strip");
+    assert_eq!(cx.windows().len(), 2);
+    assert!(!rig.bridge.popups.borrow().contains_key(&rival_at));
+
+    cx.update(|cx| rig.bridge.sync_windows(cx));
+    cx.run_until_parked();
+    assert!(!rig.bridge.popups.borrow().contains_key(&rival_at));
+    assert!(rig.bridge.places.taskbar_auto_tried.borrow().contains("@b/rival#strip"));
+    _ = heard.take();
+
+    let mut covered_primary = primary_bar();
+    covered_primary.covered = true;
+    *rig.bars.lock().unwrap() = vec![covered_primary, second_bar()];
+    rig.tick(cx);
+
+    assert!(rig.bridge.popups.borrow()[&at].host.info.borrow().visible);
+    let events: Vec<WindowInfo> = heard
+        .take()
+        .into_iter()
+        .map(|raw: Value| serde_json::from_value(raw).unwrap())
+        .collect();
+    assert!(!events.iter().any(|info| !info.visible));
+    rig.finish(cx);
+}

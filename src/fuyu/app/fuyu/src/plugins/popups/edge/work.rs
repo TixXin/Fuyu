@@ -19,6 +19,7 @@ impl Bridge {
             Moment::FrontChanged if self.desktop.borrow().is_some() => (false, true),
             _ => return,
         };
+        let taskbar_screens = matches!(moment, Moment::ScreensChanged | Moment::Resumed);
         let windows: Vec<_> = self.popups.borrow().values()
             .filter(|held| held.host.edge.is_some() && !held.host.hidden.get())
             .filter_map(|held| held.popup())
@@ -26,6 +27,9 @@ impl Bridge {
         Popup::refresh_edge_work(&windows, changed, read, |cx| {
             if desktop {
                 self.desktop_looks(cx);
+            }
+            if taskbar_screens && self.desktop.borrow().is_none() {
+                self.taskbar_screens_changed(cx);
             }
         }, cx);
     }

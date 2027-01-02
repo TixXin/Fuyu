@@ -367,8 +367,13 @@ impl Island for FakeIsland {
             let key = (caller.plugin().unwrap_or_default().to_owned(), id.clone());
             let mut asked = self.lock();
             let kind = asked.declared_kinds.get(&request.window).copied().unwrap_or(WindowKind::Normal);
-            if kind == WindowKind::Taskbar && asked.no_taskbar {
-                return Err(Failure::new(Failure::UNSUPPORTED, "taskbar strips are only supported on Windows"));
+            if kind == WindowKind::Taskbar {
+                if asked.no_taskbar || request.instance.is_some() || request.at.is_some() {
+                    return Err(Failure::new(Failure::UNSUPPORTED, "window or requested operation not supported"));
+                }
+                if !caller.by_user && asked.limited {
+                    return Err(Failure::new(Failure::UNSUPPORTED, "opening a taskbar strip requires a user action"));
+                }
             }
             if caller.by_user {
                 asked.quiet.remove(&key);
@@ -385,11 +390,12 @@ impl Island for FakeIsland {
                 asked.quiet.insert(key.clone());
             }
             asked.windows.push(OpenWindow { window: id.clone(), at: request.at });
+            let (width, height) = if kind == WindowKind::Taskbar { (280, 48) } else { (760, 540) };
             let info = asked.live.entry(key).or_insert_with(|| WindowInfo {
                 title: request.window,
                 id,
                 kind,
-                bounds: WindowBounds { width: 760, height: 540, ..WindowBounds::default() },
+                bounds: WindowBounds { width, height, ..WindowBounds::default() },
                 topmost: kind == WindowKind::Taskbar,
                 click_through: false,
                 visible: true,
@@ -610,7 +616,10 @@ mod tests {
         let list = answer(island.windows(caller(), ())).unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].kind, WindowKind::Taskbar);
+        assert_eq!(list[0].bounds.height, 48);
         assert!(list[0].topmost);
+        let with_instance = OpenInstance { window: "strip".into(), instance: Some("two".into()), at: None };
+        assert!(answer(island.open_instance(caller(), with_instance)).unwrap_err().is(Failure::UNSUPPORTED));
         island.without_taskbar();
         let err = answer(island.open_window(caller(), OpenWindow::new("strip".into()))).unwrap_err();
         assert!(err.is(Failure::UNSUPPORTED));

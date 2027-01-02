@@ -535,7 +535,7 @@ impl Strip {
                             .and_then(|slot| slot.panel.as_ref())
                             .is_some_and(Panel::alive)
                         {
-                            strip.failed_slot(screen, cx);
+                            strip.failed(cx);
                         }
                     }
                 }));
@@ -546,21 +546,38 @@ impl Strip {
         }
     }
 
-    fn failed_slot(&mut self, screen: Rect, cx: &mut Context<Self>) {
-        if let Some(slot) = self.slots.get_mut(&screen) {
-            slot.drop_window(cx);
-        }
-        if self.primary_shown().is_some() {
-            self.placed(cx);
+    pub(super) fn failed(&mut self, cx: &mut Context<Self>) {
+        self.stop_now(cx);
+        let host = Rc::clone(&self.host);
+        cx.defer(move |cx| host.failed(cx));
+    }
+
+    fn check_slot_panel(&self, screen: Rect, cx: &mut Context<Self>) {
+        let Some(slot) = self.slots.get(&screen) else { return };
+        if slot.seat.state != State::Shown {
             return;
         }
-        let host = Rc::clone(&self.host);
-        let placement = Rc::downgrade(&self.placement);
-        cx.defer(move |cx| {
-            if placement.upgrade().is_some() {
-                host.failed(cx);
+        let Some(panel) = slot.panel.as_ref() else { return };
+        let (send, done) = oneshot::channel();
+        let slot_placement = Rc::downgrade(&slot.placement);
+        panel.soon(move |panel| _ = send.send(panel.visible()));
+        cx.spawn(async move |strip, cx| {
+            let Ok(visible) = done.await else { return };
+            if !visible {
+                drop(strip.update(cx, |strip, cx| {
+                    if slot_placement.upgrade().is_some()
+                        && strip
+                            .slots
+                            .get(&screen)
+                            .and_then(|slot| slot.panel.as_ref())
+                            .is_some_and(Panel::alive)
+                    {
+                        strip.failed(cx);
+                    }
+                }));
             }
-        });
+        })
+        .detach();
     }
 
     fn ready_slot(&mut self, screen: Rect, made: Made, cx: &mut Context<Self>) {
@@ -573,12 +590,15 @@ impl Strip {
         slot.window = Some(made.window);
         slot.panel = made.panel;
         if self.needs_panel && slot.panel.is_none() {
-            return self.failed_slot(screen, cx);
+            return self.failed(cx);
         }
         slot.sync_name(self.spec.name.clone(), cx);
         slot.put(self.private);
         slot.sync_light(cx);
         self.leave_slot_later(screen, cx);
+        if self.primary_shown().is_none_or(|(primary, _, _)| primary != screen) {
+            self.check_slot_panel(screen, cx);
+        }
         self.placed(cx);
     }
 

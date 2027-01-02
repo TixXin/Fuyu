@@ -10,7 +10,7 @@ use fuyu_api::Failure;
 use fuyu_contracts_island::{TaskbarWindow, WindowInfo};
 use gpui::{AnyElement, AnyWindowHandle, App, Entity, IntoElement, ParentElement, Styled, Window, div};
 
-use super::{Answer, At, Bridge, bounds, busy, edge, native::{NativePage, Trouble}, reconcile, unsupported, web};
+use super::{Answer, At, Bridge, bounds, edge, native::{NativePage, Trouble}, reconcile, unsupported, web};
 
 #[derive(Clone)]
 pub(super) enum Native {
@@ -115,6 +115,7 @@ impl Inside {
             self.publish(bridge);
         }
         if seen {
+            self.auto_opened.set(false);
             self.ready.set(true);
             self.answered(Ok(()));
         }
@@ -154,20 +155,20 @@ impl StripHost for Inside {
             self.seen(&bridge, Some(window), cx);
             drop(window.update(cx, |_, window, _| window.refresh()));
         } else if !self.ready.get() && !self.hidden.get() {
+            let why = super::taskbar::refusal(state, bridge.taskbar_supported());
             if self.auto_opened.get() && matches!(state, State::NoBar | State::BarHidden | State::Covered) {
+                self.answered(Err(why));
                 self.seen(&bridge, None, cx);
                 return;
             }
-            let why = if state == State::Upright || (state == State::NoBar && !bridge.taskbar_supported()) {
-                unsupported()
-            } else if state == State::NoBar {
-                Failure::new(Failure::NOT_FOUND, "taskbar display not found")
-            } else {
-                busy()
-            };
             self.reject(&bridge, why, cx);
         } else {
-            self.answered(Err(busy()));
+            let why = if self.hidden.get() {
+                Failure::new(Failure::CANCELLED, "window hidden")
+            } else {
+                super::taskbar::refusal(state, bridge.taskbar_supported())
+            };
+            self.answered(Err(why));
             self.seen(&bridge, None, cx);
         }
     }
