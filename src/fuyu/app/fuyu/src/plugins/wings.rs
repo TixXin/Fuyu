@@ -438,6 +438,7 @@ impl Bridge {
     }
 
     fn forget_window_controls(&self, at: &At) {
+        self.trees.borrow_mut().remove(at);
         self.views.borrow_mut().remove(at);
         self.rooms.borrow_mut().remove(at);
         self.takes.borrow_mut().remove(at);

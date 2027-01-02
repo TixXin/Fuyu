@@ -107,6 +107,8 @@ pub struct Told {
     pub sizes: RefCell<Vec<crate::SizeChange>>,
     pub menus: RefCell<Vec<Vec<app_shell_native::Row>>>,
     pub board: RefCell<Option<Entity<crate::board::Board>>>,
+    pub drawn_pages: RefCell<std::collections::HashSet<SharedString>>,
+    pub missing_body: RefCell<std::collections::HashSet<SharedString>>,
     search: RefCell<Option<Entity<Input>>>,
     answer: RefCell<Option<Entity<Input>>>,
     shelf: RefCell<Option<Entity<List>>>,
@@ -147,6 +149,9 @@ impl Host for Told {
         window: &mut Window,
         cx: &mut App,
     ) -> AnyElement {
+        if !self.missing_body.borrow().contains(&page.key) {
+            self.drawn_pages.borrow_mut().insert(page.key.clone());
+        }
         if page.key == "board"
             && let Some(board) = self.board.borrow().clone()
         {
@@ -183,6 +188,12 @@ impl Host for Told {
             .h(px(height))
             .child(words(format!("inside {}", page.key)))
             .into_any_element()
+    }
+
+    fn page_has_body(&self, page: &PageEntry) -> bool {
+        page.standing == Standing::Ready
+            && self.drawn_pages.borrow().contains(&page.key)
+            && !self.missing_body.borrow().contains(&page.key)
     }
 
     fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement {

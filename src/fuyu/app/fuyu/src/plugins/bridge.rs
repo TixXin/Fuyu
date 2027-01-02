@@ -120,6 +120,7 @@ pub struct Bridge {
     messages: RefCell<Option<UnboundedReceiver<Msg>>>,
     windows: Arc<OnceLock<Arc<dyn WindowHost>>>,
     pub(super) views: RefCell<HashMap<At, Entity<Page>>>,
+    pub(super) trees: RefCell<HashSet<At>>,
     pub(super) failed: RefCell<HashSet<At>>,
     pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
     pub(super) replacing: RefCell<HashSet<String>>,
@@ -184,6 +185,7 @@ impl Bridge {
             messages: RefCell::new(Some(messages)),
             windows: Arc::clone(&teller.windows),
             views: RefCell::default(),
+            trees: RefCell::default(),
             failed: RefCell::default(),
             failures: RefCell::default(),
             replacing: RefCell::default(),
@@ -348,6 +350,7 @@ impl Bridge {
         if at.surface.point == Point::Banner && !self.read.borrow().contains(at) {
             view.update(cx, |page, cx| page.set_read(false, cx));
         }
+        self.trees.borrow_mut().remove(at);
         self.views.borrow_mut().insert(at.clone(), view.clone());
         view
     }
@@ -442,11 +445,16 @@ impl Bridge {
         div().relative().w(size.width).min_h(size.height).children(failure).children(missing).children(inside).children(toasts).into_any_element()
     }
 
-    fn holds_body(&self, at: &At, cx: &App) -> bool {
+    pub(super) fn has_page_body(&self, at: &At) -> bool {
         !self.failed.borrow().contains(at)
             && !self.failures.borrow().contains_key(&at.plugin)
             && !self.replacing.borrow().contains(&*at.plugin)
-            && self.element(at).is_some_and(|view| view.read(cx).has_tree())
+            && self.views.borrow().contains_key(at)
+            && self.trees.borrow().contains(at)
+    }
+
+    fn holds_body(&self, at: &At, cx: &App) -> bool {
+        self.has_page_body(at) && self.element(at).is_some_and(|view| view.read(cx).has_tree())
     }
 
     pub(super) fn act(&self, at: &At, action: Action, seal: String) {
@@ -523,6 +531,13 @@ impl Host for Bridge {
         let filled = page.key == home::HOME || page.key == home::glance::GLANCE
             || At::of(Point::IslandPage, &page.key).is_some_and(|at| self.holds_body(&at, cx));
         (element, filled)
+    }
+
+    fn page_has_body(&self, page: &PageEntry) -> bool {
+        page.standing == app_shell_ui::Standing::Ready
+            && (page.key == home::HOME
+                || page.key == home::glance::GLANCE
+                || At::of(Point::IslandPage, &page.key).is_some_and(|at| self.has_page_body(&at)))
     }
 
     fn page_foot(&self, page: &PageEntry, window: &mut Window, cx: &mut App) -> Option<AnyElement> { self.lifted_foot(page, window, cx) }
@@ -806,5 +821,41 @@ mod answer_tests {
         assert_eq!(answers, [Action::of(&false)]);
         assert_eq!(closed, [Closed::Acted]);
         runtime.block_on(world.kernel.close());
+    }
+
+    #[gpui::test]
+    fn page_has_body_requires_an_installed_unfailed_tree(cx: &mut gpui::TestAppContext) {
+        use app_kit::icon::IconSource;
+        use app_shell_ui::Standing;
+
+        let (bridge, _) = Bridge::new(true);
+        let at = At::new("@a/head", Point::IslandPage, "main");
+        let entry = PageEntry {
+            key: "@a/head#main".into(),
+            plugin: "@a/head".into(),
+            title: "Main".into(),
+            icon: IconSource::Name("layers".into()),
+            rank: None,
+            height: None,
+            takes_files: false,
+            standing: Standing::Ready,
+        };
+        assert!(!bridge.page_has_body(&entry));
+        let page = cx.new(|_| Page::new(|_| {}));
+        bridge.views.borrow_mut().insert(at.clone(), page);
+        assert!(!bridge.page_has_body(&entry));
+        bridge.trees.borrow_mut().insert(at.clone());
+        assert!(bridge.page_has_body(&entry));
+        bridge.failed.borrow_mut().insert(at.clone());
+        assert!(!bridge.page_has_body(&entry));
+        bridge.failed.borrow_mut().remove(&at);
+        bridge.replacing.borrow_mut().insert("@a/head".to_owned());
+        assert!(!bridge.page_has_body(&entry));
+        bridge.replacing.borrow_mut().clear();
+        assert!(bridge.page_has_body(&entry));
+        assert!(!bridge.page_has_body(&PageEntry {
+            standing: Standing::Starting,
+            ..entry
+        }));
     }
 }

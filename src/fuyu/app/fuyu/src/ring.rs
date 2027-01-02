@@ -348,6 +348,10 @@ impl Host for Desktop {
         self.plugins.page_with_body(page, size, window, cx)
     }
 
+    fn page_has_body(&self, page: &PageEntry) -> bool {
+        self.plugins.page_has_body(page)
+    }
+
     fn page_foot(&self, page: &PageEntry, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
         self.plugins.page_foot(page, window, cx)
     }

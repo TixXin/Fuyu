@@ -223,6 +223,7 @@ impl Bridge {
                     self.stop_live(&plugin, cx);
                     self.rooms.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.owners.borrow_mut().retain(|at, _| at.plugin != plugin);
+                    self.trees.borrow_mut().retain(|at| at.plugin != plugin);
                     self.views.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.drawn.borrow_mut().retain(|at, _| at.plugin != plugin);
                     self.bodies.borrow_mut().retain(|at, _| at.plugin != plugin);

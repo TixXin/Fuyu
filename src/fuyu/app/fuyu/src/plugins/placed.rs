@@ -377,6 +377,9 @@ impl Bridge {
                 page.focus_box_once_drawn(cx);
             }
         });
+        if at.surface.point == Point::IslandPage {
+            self.trees.borrow_mut().insert(at.clone());
+        }
         self.bind(at, &view, cx);
         self.takes_now(at, takes);
     }

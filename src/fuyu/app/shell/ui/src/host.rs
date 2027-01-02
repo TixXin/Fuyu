@@ -309,6 +309,10 @@ pub trait Host {
         (self.page(page, size, window, cx), true)
     }
 
+    fn page_has_body(&self, page: &PageEntry) -> bool {
+        page.standing == Standing::Ready
+    }
+
     fn page_foot(&self, _page: &PageEntry, _window: &mut Window, _cx: &mut App) -> Option<AnyElement> {
         None
     }

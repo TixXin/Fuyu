@@ -67,12 +67,12 @@ fn card(one: &Missed) -> HoverEntry {
 }
 
 impl Island {
-    pub(super) fn has_missed(&self) -> bool {
+    pub(crate) fn has_missed(&self) -> bool {
         !self.missing.list.is_empty()
     }
 
     pub(super) fn note_missed(&mut self, notice: &Notice, why: Closed) {
-        let seen = self.closed.touched || self.is_open() || self.is_read(&notice.banner);
+        let seen = self.closed.touched || self.panel_in_sight() || self.is_read(&notice.banner);
         if self.reminders.settings.missed && why == Closed::Expired && !seen && !notice.banner.stays() {
             self.keep_missed(notice);
         }
