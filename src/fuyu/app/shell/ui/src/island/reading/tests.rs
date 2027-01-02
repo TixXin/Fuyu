@@ -1,15 +1,15 @@
 use std::{cell::RefCell, rc::Rc, time::Instant};
 
-use app_kit::Theme;
+use app_kit::{Theme, button::Button as KitButton, context_menu::{Menu, MenuGroup, MenuItem, MenuSpec}, popover::Popover, stage};
 use app_shell_core::{
     arbiter::{attention::Cause, banner::Button, lane::Lane},
     open::session::OpenedBy,
     settings::IslandSettings,
 };
-use gpui::{AnyElement, App, Pixels, Size, TestAppContext, Window};
+use gpui::{AnyElement, App, AppContext as _, Bounds, IntoElement, ParentElement, Pixels, SharedString, Size, TestAppContext, Window, div};
 
 use crate::{
-    CardKeyTarget, Deed, Host, Island, Notice, PageEntry,
+    CardKeyTarget, Deed, HeaderEntry, Host, Island, Notice, PageEntry,
     tests::{Bench, Told, bench, notice},
 };
 
@@ -28,6 +28,14 @@ impl Host for Recorder {
 
     fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement {
         self.base.banner(plugin, id, window, cx)
+    }
+
+    fn header(&self, entry: &HeaderEntry, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.base.header(entry, window, cx)
+    }
+
+    fn headers_seen(&self, keys: &[SharedString], cx: &mut App) {
+        self.base.headers_seen(keys, cx);
     }
 
     fn utc_offset_minutes(&self) -> i32 {
@@ -349,4 +357,116 @@ fn a_new_island_and_a_picture_cannot_use_an_old_target(cx: &mut TestAppContext) 
     assert!(answers(&bench).is_empty());
     assert!(press(&mut bench, &current[0]));
     assert_eq!(answers(&bench), [("node".into(), "allow".into())]);
+}
+
+#[gpui::test]
+fn header_more_actions_blocks_early_current_and_late_approval_keys_then_accepts_one_fresh_press(
+    cx: &mut TestAppContext,
+) {
+    let (mut bench, host) = recording(cx);
+    let entries = ["one", "two", "three", "four", "five"].map(|key| HeaderEntry {
+        key: key.into(),
+        plugin: key.into(),
+        pages: Vec::new(),
+    });
+    bench.ask(|island, window, cx| {
+        island.unfold(OpenedBy::Click, window, cx);
+        island.set_headers(entries.to_vec(), cx);
+    });
+    show(&mut bench, request("rust", "short"));
+    let targets = host.targets();
+    assert!(bench.shows("更多操作") && !bench.shows("header five"));
+
+    let before_open = now(&mut bench);
+    bench.wait(20);
+    bench.press("更多操作");
+    assert!(bench.shows("header five"));
+
+    assert!(!deliver(&mut bench, &targets[1], before_open));
+    assert!(!press(&mut bench, &targets[0]));
+    assert!(!press(&mut bench, &targets[1]));
+
+    let step = bench.ask(|_, _, cx| Theme::of(cx).motion.press_gap);
+    let before_close = now(&mut bench);
+    bench.wait(20);
+    bench.keys("escape");
+    assert!(!bench.shows("header five"));
+
+    bench.cx.executor().advance_clock(step);
+    bench.cx.run_until_parked();
+    assert!(!deliver(&mut bench, &targets[1], before_close));
+    assert!(answers(&bench).is_empty());
+
+    bench.cx.executor().advance_clock(step);
+    bench.cx.run_until_parked();
+    let fresh = now(&mut bench);
+    assert!(bench.ask(|island, window, cx| island.press_card_hit(&targets[1], fresh, window, cx)));
+    assert_eq!(answers(&bench), [("rust".into(), "deny".into())]);
+}
+
+#[gpui::test]
+fn popups_in_another_window_do_not_block_the_island_and_switching_windows_closes_more_actions(
+    cx: &mut TestAppContext,
+) {
+    struct OtherWindow {
+        menu: gpui::Entity<Menu>,
+    }
+    impl gpui::Render for OtherWindow {
+        fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
+            let popup = Popover::button("other-more", KitButton::new("open", "别窗更多"), |_, _| {
+                div().into_any_element()
+            })
+            .open(true);
+            stage(Theme::of(cx), div().child(self.menu.clone()).child(popup))
+        }
+    }
+
+    cx.update(|cx| app_kit::install(Theme::new(&app_kit::Spec::default()), cx));
+    let other = cx.add_window(|window, cx| {
+        let menu = cx.new(Menu::new);
+        let spec = MenuSpec::new("设置菜单", vec![MenuGroup::new(vec![MenuItem::new("a", "项")])]);
+        menu.update(cx, |menu, cx| menu.open(spec, Bounds::default(), window, cx));
+        OtherWindow { menu }
+    });
+    let (mut bench, host) = recording(cx);
+    let step = bench.ask(|_, _, cx| Theme::of(cx).motion.press_gap);
+    let entries = ["one", "two", "three", "four", "five"].map(|key| HeaderEntry {
+        key: key.into(),
+        plugin: key.into(),
+        pages: Vec::new(),
+    });
+    bench.ask(|island, window, cx| {
+        island.unfold(OpenedBy::Click, window, cx);
+        island.set_headers(entries.to_vec(), cx);
+    });
+    show(&mut bench, request("rust", "short"));
+    let first = host.targets();
+
+    bench.cx.update(|_, cx| other.update(cx, |_, window, _| window.refresh()).unwrap());
+    bench.cx.run_until_parked();
+    assert!(press(&mut bench, &first[1]));
+    assert_eq!(answers(&bench), [("rust".into(), "deny".into())]);
+    bench.cx.update(|_, cx| other.update(cx, |_, window, _| window.remove_window()).unwrap());
+
+    show(&mut bench, request("node", "short"));
+    let next = host.targets();
+    bench.cx.update(|window, _| window.activate_window());
+    bench.cx.run_until_parked();
+    bench.press("更多操作");
+    assert!(bench.shows("header five"));
+    assert!(!press(&mut bench, &next[1]));
+
+    let before_switch = now(&mut bench);
+    bench.cx.executor().advance_clock(step);
+    bench.cx.deactivate_window();
+    assert!(!bench.shows("header five"));
+
+    bench.cx.executor().advance_clock(step);
+    bench.cx.run_until_parked();
+    assert!(!deliver(&mut bench, &next[1], before_switch));
+    assert!(answers(&bench).is_empty());
+
+    let fresh = now(&mut bench);
+    assert!(bench.ask(|island, window, cx| island.press_card_hit(&next[1], fresh, window, cx)));
+    assert_eq!(answers(&bench), [("node".into(), "deny".into())]);
 }

@@ -1,7 +1,7 @@
 use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
 
 use super::*;
-use crate::{control::Opt, select::Select, testing::{Log, Seen, show}, text::Text};
+use crate::{control::Opt, input::{MenuActivity, MenuSample}, select::Select, testing::{Log, Seen, show}, text::Text};
 
 fn opened(cx: &mut TestAppContext, how: How) -> (Log<bool>, &mut VisualTestContext) {
     let log = Log::default();
@@ -196,4 +196,58 @@ fn escape_from_a_text_box_takes_back_the_question_before_it_closes(cx: &mut Test
     assert!(log.take().is_empty());
     cx.keys("escape");
     assert_eq!(log.take(), [false]);
+}
+
+#[gpui::test]
+fn click_popover_tracks_window_activity_isolates_shortcuts_and_closes_on_deactivation(cx: &mut TestAppContext) {
+    let other = cx.add_empty_window().update(|window, _| window.window_handle());
+    let hits = Log::default();
+    let recorded = hits.clone();
+    let cx = show(cx, move |_, _| {
+        let outside = recorded.clone();
+        let inside = recorded.clone();
+        let popup = Popover::button("more", Button::new("open", "更多"), move |_, _| {
+            Button::new("inside", "内层").shortcut("Ctrl+Alt+Y")
+                .on_press({
+                    let inside = inside.clone();
+                    move |_, _| inside.add("inside")
+                })
+                .into_any_element()
+        })
+        .name("更多操作")
+        .own_shortcuts();
+        div()
+            .child(Button::new("outside", "外层").shortcut("Ctrl+Alt+Y").on_press(move |_, _| outside.add("outside")))
+            .child(Button::new("plain", "别处").shortcut("Ctrl+Alt+N").on_press({
+                let behind = recorded.clone();
+                move |_, _| behind.add("behind")
+            }))
+            .child(popup)
+    });
+    let start = cx.update(|window, cx| MenuSample::take(window, cx));
+    let other_sample = cx.update(|_, cx| other.update(cx, |_, window, cx| MenuSample::take(window, cx)).unwrap());
+
+    cx.press(Role::Button, "更多");
+    cx.need(Role::Dialog, "更多操作");
+    assert_eq!(cx.update(|window, cx| start.check(window, cx)), MenuActivity::Open);
+    assert_eq!(cx.update(|_, cx| other.update(cx, |_, window, cx| other_sample.check(window, cx)).unwrap()), MenuActivity::Idle);
+
+    cx.keys("secondary-alt-n");
+    cx.keys("secondary-alt-y");
+    assert_eq!(hits.take(), ["inside"]);
+
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let before_close = cx.update(|_, cx| cx.background_executor().now());
+    cx.wait(20);
+    cx.deactivate_window();
+    assert!(cx.node(Role::Dialog, "更多操作").is_none());
+    let closed_at = cx.update(|window, cx| {
+        assert_eq!(start.check(window, cx), MenuActivity::Changed);
+        start.changed_at(window, cx).unwrap()
+    });
+    assert!(closed_at > before_close);
+
+    cx.keys("secondary-alt-n");
+    assert_eq!(hits.take(), ["behind"]);
 }
