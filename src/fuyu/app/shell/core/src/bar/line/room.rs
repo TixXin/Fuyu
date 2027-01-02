@@ -112,7 +112,15 @@ pub fn plan_around(
         let wing = |zone: &[usize]| Wing {
             items: zone
                 .iter()
-                .map(|index| WingItem::movable(items[*index].width.ceil()))
+                .map(|index| {
+                    let item = &items[*index];
+                    let width = item.width.ceil();
+                    if saved.iter().any(|place| place.id == item.offered.id) {
+                        WingItem::fixed(width)
+                    } else {
+                        WingItem::movable(width)
+                    }
+                })
                 .collect(),
             capacity,
         };
