@@ -643,3 +643,31 @@ fn escape_while_composing_keeps_the_text_annotation_open(cx: &mut TestAppContext
     cx.keys("escape");
     assert!(cx.update(|_, cx| view.read(cx).writing.is_none()));
 }
+
+#[gpui::test]
+fn toolbar_level_and_color_chips_are_keyboard_focusable(cx: &mut TestAppContext) {
+    let (view, _, cx) = annotate(cx);
+    cx.press(Role::Button, "矩形 (R)");
+    let thick = cx.need(Role::Button, "粗");
+    let blue = cx.need(Role::Button, "蓝色");
+    assert!(thick.supports_action(gpui::accesskit::Action::Focus));
+    assert!(blue.supports_action(gpui::accesskit::Action::Focus));
+    let focused_label = |cx: &mut VisualTestContext| -> Option<String> {
+        cx.redraw();
+        cx.update(|window, _| {
+            let tree = window.last_a11y_tree_update()?;
+            tree.nodes.iter().find(|(id, _)| *id == tree.focus).and_then(|(_, node)| node.label().map(str::to_owned))
+        })
+    };
+    let mut reached = false;
+    for _ in 0..40 {
+        cx.keys("tab");
+        if focused_label(cx).as_deref() == Some("粗") {
+            reached = true;
+            cx.keys("space");
+            break;
+        }
+    }
+    assert!(reached, "Tab never reached the thick brush chip");
+    assert_eq!(cx.update(|_, cx| view.read(cx).style().level), Level::Thick);
+}
