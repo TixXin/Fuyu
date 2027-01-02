@@ -1,6 +1,7 @@
 use super::bounce::Bounce;
 
 const MAX_STEP_SECONDS: f64 = 1.0 / 60.0;
+const MAX_ADVANCE_SECONDS: f64 = 4.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HoverEffect {
@@ -86,8 +87,17 @@ pub struct HoverSpring {
 
 impl HoverSpring {
     pub fn advance(&mut self, target: f64, seconds: f64, shape: &HoverShape) {
+        if !target.is_finite()
+            || !seconds.is_finite()
+            || seconds <= 0.0
+            || !shape.response.is_finite()
+            || shape.response <= 0.0
+            || !shape.damping.is_finite()
+        {
+            return;
+        }
         let omega = std::f64::consts::TAU / shape.response;
-        let mut left = seconds;
+        let mut left = seconds.min(MAX_ADVANCE_SECONDS);
         while left > 0.0 {
             let step = left.min(MAX_STEP_SECONDS);
             let pull = omega * omega * (target - self.value);
