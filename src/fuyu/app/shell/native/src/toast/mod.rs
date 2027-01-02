@@ -22,7 +22,7 @@ pub fn shows_words_when_locked(id: &str) -> bool {
     #[cfg(target_os = "macos")]
     {
         let _ = id;
-        false
+        mac::shows_words_when_locked()
     }
 }
 
