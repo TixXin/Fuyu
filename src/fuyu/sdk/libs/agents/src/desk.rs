@@ -97,6 +97,8 @@ pub struct Desk<H> {
     #[serde(skip)]
     pub(crate) learning: Vec<String>,
     #[serde(skip)]
+    pub(crate) learned_ms: Map<u64>,
+    #[serde(skip)]
     helping: Vec<String>,
     #[serde(skip)]
     named: Vec<String>,
@@ -673,8 +675,8 @@ impl<H: Harness> Desk<H> {
         if matches!(body.hook_event_name.as_str(), "SessionStart" | "UserPromptSubmit" | "Stop") {
             self.find_link(&body.session_id, cx);
             self.learn(&body.session_id, cx);
-        } else if body.hook_event_name == "PostToolUse" && self.sessions.iter().any(|one| one.id == body.session_id && one.facts.is_empty()) {
-            self.learn(&body.session_id, cx);
+        } else if body.hook_event_name == "PostToolUse" {
+            self.learn_at_work(&body.session_id, cx);
         }
         if told.arrived_ms != 0 {
             self.settle(&body, told.arrived_ms, cx);
