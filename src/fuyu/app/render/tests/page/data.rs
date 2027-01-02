@@ -204,3 +204,40 @@ fn an_empty_table_draws_embedded_forms_and_popovers(cx: &mut TestAppContext) {
     cx.press(Role::Button, "导入");
     assert_eq!(told.take(), [json!({ "action": "\"import\"" })]);
 }
+
+#[gpui::test]
+fn switching_columns_on_a_same_id_table_cancels_pending_width_events_and_resets_manual_widths(cx: &mut TestAppContext) {
+    use app_kit::table::TableEvent;
+    use std::collections::HashMap;
+
+    let tab_a = table("main", [table_column("name", "名字"), table_column("used", "占用")])
+        .rows([table_row("a", [TableCell::from("甲"), TableCell::from("1 MB")])])
+        .on_width("width_a");
+    let tab_b = table("main", [table_column("name", "名字"), table_column("extra", "备注")])
+        .rows([table_row("b", [TableCell::from("乙"), TableCell::from("新")])])
+        .on_width("width_b");
+
+    let (page, told, cx) = show(cx, column([tab_a]));
+    let col_width = |cx: &mut gpui::VisualTestContext| {
+        let bounds = cx.need(Role::ColumnHeader, "名字").bounds().expect("header bounds");
+        let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+        (bounds.x1 - bounds.x0) / scale
+    };
+    let initial = col_width(cx);
+    cx.update(|_, cx| {
+        let entity = page.read(cx).table("main").expect("table kept");
+        entity.update(cx, |table, cx| {
+            table.set_widths(HashMap::from([("name".into(), 300.0)]), cx);
+            cx.emit(TableEvent::Width { column: "name".into(), wide: Some(300.0) });
+        });
+    });
+    cx.run_until_parked();
+    let widened = col_width(cx);
+    assert!(widened > initial + 40.0, "initial={initial}, widened={widened}");
+
+    set(&page, cx, column([tab_b]));
+    cx.wait(500);
+    assert!(told.take().is_empty());
+    let after = col_width(cx);
+    assert!((after - initial).abs() < 10.0, "initial={initial}, after={after}");
+}
