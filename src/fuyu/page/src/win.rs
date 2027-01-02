@@ -13,10 +13,10 @@ use windows::{
     Win32::{
         Foundation::{COLORREF, CloseHandle, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{
-            Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
+            Dwm::{DWMWA_CLOAK, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
             Gdi::{
                 CreateSolidBrush, DeleteObject, FillRect, GetMonitorInfoW, HBRUSH, HDC, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO,
-                MonitorFromPoint,
+                MonitorFromPoint, UpdateWindow,
             },
         },
         Security::{GetTokenInformation, TOKEN_QUERY, TokenIsAppContainer},
@@ -89,15 +89,34 @@ pub fn fence(_: &Path) -> io::Result<()> {
     if is_fenced == 0 { Err(io::Error::other("not in an app container")) } else { Ok(()) }
 }
 
+fn set_cloaked(own: HWND, cloaked: bool) {
+    let cloaked = BOOL::from(cloaked);
+    unsafe {
+        _ = DwmSetWindowAttribute(own, DWMWA_CLOAK, (&raw const cloaked).cast(), size_of::<BOOL>() as u32);
+    }
+}
+
+fn reveal(own: HWND, child: Option<HWND>, ready: impl FnOnce()) {
+    set_cloaked(own, true);
+    unsafe {
+        _ = ShowWindow(own, SW_SHOW);
+        if let Some(child) = child {
+            _ = InvalidateRect(Some(child), None, false);
+            _ = UpdateWindow(child);
+        }
+    }
+    set_cloaked(own, false);
+    unsafe {
+        _ = SetForegroundWindow(own);
+    }
+    ready();
+}
+
 fn obey(order: Order, own: HWND) {
     unsafe {
         match order {
             Order::Show if crate::failed() || IsWindowVisible(own).as_bool() => {}
-            Order::Show => {
-                _ = ShowWindow(own, SW_SHOW);
-                _ = SetForegroundWindow(own);
-                say(&Said::Ready(()));
-            }
+            Order::Show => reveal(own, shown().map(|shown| shown.view.hwnd()), || say(&Said::Ready(()))),
             Order::Front if IsWindowVisible(own).as_bool() => {
                 if IsIconic(own).as_bool() {
                     _ = ShowWindow(own, SW_RESTORE);
@@ -303,5 +322,62 @@ pub fn run(start: Start, bundle: Bundle, host: HostChannel) -> ExitCode {
             ExitCode::FAILURE
         }
         _ => ExitCode::FAILURE,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use windows::Win32::{
+        Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT},
+        UI::WindowsAndMessaging::{DestroyWindow, WM_PAINT, WS_CHILD, WS_VISIBLE},
+    };
+
+    use super::*;
+
+    static CHILD_PAINTS: AtomicUsize = AtomicUsize::new(0);
+
+    unsafe extern "system" fn default_proc(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        unsafe { DefWindowProcW(hwnd, message, w, l) }
+    }
+
+    unsafe extern "system" fn count_paint(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        if message == WM_PAINT {
+            let mut paint = PAINTSTRUCT::default();
+            unsafe {
+                _ = BeginPaint(hwnd, &mut paint);
+                CHILD_PAINTS.fetch_add(1, Ordering::AcqRel);
+                _ = EndPaint(hwnd, &paint);
+            }
+            return LRESULT(0);
+        }
+        unsafe { DefWindowProcW(hwnd, message, w, l) }
+    }
+
+    #[test]
+    fn reveal_paints_the_child_before_signalling_ready() {
+        CHILD_PAINTS.store(0, Ordering::Release);
+        unsafe {
+            let instance = GetModuleHandleW(None).unwrap().into();
+            let parent_class = w!("FuyuPageRevealTestParent");
+            let child_class = w!("FuyuPageRevealTestChild");
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(default_proc), hInstance: instance, lpszClassName: parent_class, ..Default::default() });
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(count_paint), hInstance: instance, lpszClassName: child_class, ..Default::default() });
+            let own = CreateWindowExW(WINDOW_EX_STYLE(0), parent_class, w!(""), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 0, 0, 240, 160, None, None, Some(instance), None).unwrap();
+            let child = CreateWindowExW(WINDOW_EX_STYLE(0), child_class, w!(""), WS_CHILD | WS_VISIBLE, 0, 0, 200, 120, Some(own), None, Some(instance), None).unwrap();
+            assert_eq!(CHILD_PAINTS.load(Ordering::Acquire), 0);
+
+            let mut painted_at_ready = 0;
+            let mut visible_at_ready = false;
+            reveal(own, Some(child), || {
+                painted_at_ready = CHILD_PAINTS.load(Ordering::Acquire);
+                visible_at_ready = IsWindowVisible(own).as_bool();
+            });
+            _ = DestroyWindow(own);
+
+            assert!(visible_at_ready);
+            assert!(painted_at_ready >= 1);
+        }
     }
 }

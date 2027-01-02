@@ -82,7 +82,9 @@ fn obey(order: Order) {
     match order {
         Order::Show if crate::failed() || window.isVisible() => {}
         Order::Show => {
+            window.displayIfNeeded();
             come_up(&window, mtm);
+            window.displayIfNeeded();
             report(&window, mtm);
             say(&Said::Ready(()));
         }
