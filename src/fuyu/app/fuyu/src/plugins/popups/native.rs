@@ -19,14 +19,14 @@ use app_kernel::Plugin;
 use app_kit::{Look, Theme, on_theme};
 use app_shell_core::place::Rect;
 use app_shell_ui::{Popup, Stays};
-use fuyu_api::{Failure, Json, PointEntry};
+use fuyu_api::{Failure, Json, Manifest, PointEntry};
 use fuyu_contracts_island::{PageMessage, UpdateWindow};
-use futures::{StreamExt, channel::mpsc};
-use gpui::{App, AppContext, Entity, Rgba, Subscription, Task};
+use futures::{FutureExt, StreamExt, channel::{mpsc, oneshot}, select_biased};
+use gpui::{App, AppContext, AsyncApp, Entity, Rgba, Subscription, Task};
 use serde_json::json;
 
-use super::{Bridge, Inside, unsupported, web::{color, look}};
-use process::{Process, Said};
+use super::{At, Bridge, Inside, unsupported, web::{color, look}};
+use process::{LEAVES_WITHIN, Process, Said};
 use crate::page_program::Slot;
 
 pub(super) use {fetch::Getting, swap::Trouble};
@@ -66,10 +66,28 @@ fn dress(theme: &Theme) -> Json {
     })
 }
 
+fn deliver_tail(
+    bridge: &Weak<Bridge>,
+    at: &At,
+    owner: Option<&std::sync::Weak<Manifest>>,
+    said: Said,
+    cx: &mut AsyncApp,
+) {
+    let Said::Send(data) = said else { return };
+    cx.update(|_| {
+        let Some(bridge) = bridge.upgrade() else { return };
+        if owner.is_none_or(|expected| bridge.page_owner_is_current(&at.plugin, expected)) {
+            bridge.places.said.send(&at.plugin, &PageMessage::new(at.surface.id.clone(), data));
+        }
+    });
+}
+
 #[derive(Default)]
 pub(super) struct NativePage {
     process: RefCell<Option<Process>>,
-    hears: RefCell<Vec<Task<()>>>,
+    hears: RefCell<Option<Task<()>>>,
+    waits: RefCell<Option<Task<()>>>,
+    stopping: RefCell<Option<oneshot::Sender<()>>>,
     dresses: RefCell<Option<Subscription>>,
     look: RefCell<Json>,
     round: Cell<u64>,
@@ -117,14 +135,41 @@ impl NativePage {
         self.greeted.set(false);
         let round = self.round.get() + 1;
         self.round.set(round);
+        let (stop_tx, stop_rx) = oneshot::channel::<()>();
+        self.stopping.replace(Some(stop_tx));
         let (own, weak) = (Rc::downgrade(self), Rc::downgrade(host));
+        let (bridge_weak, at, owner) = (host.bridge.clone(), host.at.clone(), host.page_owner.borrow().clone());
         let hears = cx.spawn(async move |cx| {
-            while let Some(said) = heard.next().await {
-                let Some(host) = weak.upgrade() else { return };
-                let Some(page) = own.upgrade() else { return };
+            let mut stop_rx = stop_rx.fuse();
+            let stopped = loop {
+                let next = select_biased! {
+                    _ = stop_rx => break true,
+                    said = heard.next().fuse() => said,
+                };
+                let Some(said) = next else { break false };
+                let (Some(host), Some(page)) = (weak.upgrade(), own.upgrade()) else {
+                    deliver_tail(&bridge_weak, &at, owner.as_ref(), said, cx);
+                    break true;
+                };
+                if page.round.get() != round {
+                    deliver_tail(&bridge_weak, &at, owner.as_ref(), said, cx);
+                    break true;
+                }
                 cx.update(|cx| host.hear_page(&page, said, cx));
+            };
+            if !stopped {
+                cx.update(|cx| Self::fell(&own, &weak, round, cx));
+                return;
             }
-            cx.update(|cx| Self::fell(&own, &weak, round, cx));
+            let mut limit = cx.background_executor().timer(LEAVES_WITHIN).fuse();
+            loop {
+                let said = select_biased! {
+                    said = heard.next().fuse() => said,
+                    _ = limit => break,
+                };
+                let Some(said) = said else { break };
+                deliver_tail(&bridge_weak, &at, owner.as_ref(), said, cx);
+            }
         });
         let (own, weak) = (Rc::downgrade(self), Rc::downgrade(host));
         let waits = cx.spawn(async move |cx| {
@@ -133,7 +178,8 @@ impl NativePage {
                 cx.update(|cx| Self::fell(&own, &weak, round, cx));
             }
         });
-        self.hears.replace(vec![hears, waits]);
+        self.hears.replace(Some(hears));
+        self.waits.replace(Some(waits));
         let own = Rc::downgrade(self);
         self.dresses.replace(Some(on_theme(cx, move |cx| {
             if let Some(own) = own.upgrade() {
@@ -176,7 +222,7 @@ impl NativePage {
         if process.say(&json!({ "data": data })) { Ok(()) } else { Err(Failure::new("busy", "too much is waiting for the page")) }
     }
 
-    pub(super) fn change(&self, request: &UpdateWindow, cx: &mut App) -> Result<(), Failure> {
+    pub(super) fn change(&self, bridge: &Bridge, request: &UpdateWindow, cx: &mut App) -> Result<(), Failure> {
         if request.topmost.is_some() || request.click_through.is_some() {
             return Err(unsupported());
         }
@@ -188,7 +234,7 @@ impl NativePage {
             }
         }
         if request.visible == Some(false) {
-            self.stop(cx);
+            self.stop(bridge, cx);
         }
         Ok(())
     }
@@ -199,15 +245,28 @@ impl NativePage {
         }
     }
 
-    pub(super) fn stop(&self, cx: &mut App) {
+    pub(super) fn stop(&self, bridge: &Bridge, cx: &mut App) {
         self.uncover(cx);
         self.round.set(self.round.get() + 1);
         self.dresses.take();
+        if let Some(stop) = self.stopping.take() {
+            _ = stop.send(());
+        }
+        if let Some(waits) = self.waits.take() {
+            cx.defer(move |_| drop(waits));
+        }
         let hears = self.hears.take();
-        cx.defer(move |_| drop(hears));
-        if let Some(process) = self.process.take() {
-            let last = process.leave();
-            cx.background_spawn(last).detach();
+        let left = self.process.take().map(|process| cx.background_spawn(process.leave()));
+        if hears.is_some() || left.is_some() {
+            let task = cx.spawn(async move |_| {
+                if let Some(hears) = hears {
+                    hears.await;
+                }
+                if let Some(left) = left {
+                    left.await;
+                }
+            });
+            bridge.note_leaving_page(task, cx);
         }
     }
 }
@@ -240,7 +299,7 @@ impl Inside {
 
     pub(in super::super) fn close_covered(&self, bridge: &Bridge, page: &NativePage, cx: &mut App) {
         if self.hidden.get() {
-            page.stop(cx);
+            page.stop(bridge, cx);
             self.seen(bridge, None, cx);
         } else {
             bridge.remove_window(&self.at, cx);

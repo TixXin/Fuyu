@@ -26,7 +26,7 @@ use fuyu_api::{BoxFuture, Caller, Closed, Failure, Out, Point, PointEntry};
 use fuyu_contracts_island::{
     CloseWindow, OpenInstance, PageMessage, UpdateWindow, WidgetHost, WindowAt as AskedAt, WindowBounds, WindowHost, WindowInfo, WindowKind,
 };
-use futures::{StreamExt, channel::{mpsc, oneshot}};
+use futures::{FutureExt, StreamExt, channel::{mpsc, oneshot}, future::Shared};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Entity,
     Task, Window,
@@ -53,6 +53,8 @@ type Order = Box<dyn FnOnce(&Bridge, &mut App) + Send>;
 pub(super) struct Places {
     put: RefCell<Put>,
     keep: RefCell<Option<Keep>>,
+    leaving_seq: Cell<u64>,
+    leaving: RefCell<Option<Shared<Task<()>>>>,
     taskbar: RefCell<TaskbarSettings>,
     changes: PerPlugin<WindowInfo>,
     said: PerPlugin<PageMessage>,
@@ -420,6 +422,28 @@ impl Bridge {
         *self.places.keep.borrow_mut() = Some(Rc::new(keep));
     }
 
+    pub(super) fn note_leaving_page(&self, task: Task<()>, cx: &mut App) {
+        let seq = self.places.leaving_seq.get().wrapping_add(1);
+        self.places.leaving_seq.set(seq);
+        let prior = self.places.leaving.take();
+        let combined = cx.spawn(async move |_| {
+            match prior {
+                Some(prior) => {
+                    futures::future::join(prior, task).await;
+                }
+                None => task.await,
+            }
+        }).shared();
+        self.places.leaving.replace(Some(combined.clone()));
+        let me = self.me.clone();
+        cx.spawn(async move |_| {
+            combined.await;
+            if let Some(bridge) = me.upgrade() && bridge.places.leaving_seq.get() == seq {
+                bridge.places.leaving.take();
+            }
+        }).detach();
+    }
+
     fn put_down(&self, at: &At, place: Option<(i32, i32)>, cx: &mut App) {
         let latest = {
             let key = at.name();
@@ -457,7 +481,7 @@ impl Bridge {
             held.native.hide_from_capture(next.hide_from_capture, cx)?;
         }
         match held.native.clone() {
-            Native::Page(page) => page.change(&request, cx)?,
+            Native::Page(page) => page.change(self, &request, cx)?,
             Native::Popup(popup) => host.update_popup(popup, &request, &current, &next, target, cx)?,
             Native::Strip(strip) => strip.update(cx, |strip, cx| {
                 taskbar::update(strip, &next, &request, cx);

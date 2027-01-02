@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Instant};
+use std::{collections::BTreeSet, sync::Arc, time::Instant};
 
 use app_kernel::{Kernel, Patience};
 use app_kit::{Spec, install};
@@ -18,6 +18,7 @@ use crate::{
 const ID: &str = "@a/board";
 const OTHER: &str = "@b/notes";
 const POINTS: &str = r#"points = [{ kind = "plugin-window/v1", id = "board", title = { zh = "板", en = "Board" }, native_page = "assets/board/main.js", nsh = "NSH" }]"#;
+const OPTIONAL_POINTS: &str = r#"points = [{ kind = "plugin-window/v1", id = "board", title = { zh = "板", en = "Board" }, native_page = "assets/board/main.js", nsh = "NSH", page_by_choice = true }]"#;
 
 fn setup(cx: &mut TestAppContext) -> (Runtime, World, Rc<Bridge>) {
     setup_with(PAGE_NSH, cx)
@@ -334,5 +335,66 @@ fn reinstalling_while_a_page_is_starting_delivers_none_of_its_events_to_the_new_
     new_page.exit();
     cx.update(|cx| bridge.close_popup(ID, "board", cx));
     cx.run_until_parked();
+    close(&runtime, &world.kernel);
+}
+
+#[gpui::test]
+fn switching_or_closing_right_after_an_edit_still_delivers_the_last_message(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    let optional = world.package(ID, "2.0.0", "views", &OPTIONAL_POINTS.replace("NSH", PAGE_NSH));
+    std::fs::create_dir_all(optional.join("assets").join("board")).unwrap();
+    std::fs::write(optional.join("assets").join("board").join("main.js"), "").unwrap();
+    runtime.block_on(world.kernel.install(optional, false, Patience::User)).unwrap();
+
+    let temp = tempfile::tempdir().unwrap();
+    let fake = process::fake::FakeProgram::new(temp.path().join("fuyu-page"));
+    bridge.runs_native_pages_with(Arc::new(PageProgram::given(fake.path()).into()));
+    cx.update(|cx| bridge.set_paged(BTreeSet::from([ID.to_owned()]), cx));
+
+    let said_heard = Heard::default();
+    let mut said_flow = bridge.places.said.listen(ID, said_heard.out());
+    assert!(begin(&mut said_flow).is_pending());
+
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
+    let page1 = fake.next();
+    page1.say(&json!({ "ready": null }));
+    cx.run_until_parked();
+
+    page1.say(&json!({ "send": { "edit": 1 } }));
+    page1.say(&json!({ "send": { "edit": 2 } }));
+    cx.update(|cx| bridge.set_paged(BTreeSet::new(), cx));
+    page1.exit();
+
+    let start = Instant::now();
+    let mut received = Vec::new();
+    while received.len() < 2 {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+        received.extend(said_heard.take());
+    }
+    assert_eq!(received[0]["data"], json!({ "edit": 1 }));
+    assert_eq!(received[1]["data"], json!({ "edit": 2 }));
+
+    cx.update(|cx| bridge.set_paged(BTreeSet::from([ID.to_owned()]), cx));
+    let page2 = fake.next();
+    page2.say(&json!({ "ready": null }));
+    cx.run_until_parked();
+
+    page2.say(&json!({ "send": { "edit": 3 } }));
+    cx.update(|cx| bridge.close_popup(ID, "board", cx));
+    page2.exit();
+
+    let start = Instant::now();
+    let mut tail = Vec::new();
+    while tail.is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+        tail.extend(said_heard.take());
+    }
+    assert_eq!(tail[0]["data"], json!({ "edit": 3 }));
     close(&runtime, &world.kernel);
 }

@@ -254,7 +254,7 @@ impl Bridge {
             if keeps {
                 self.put_down(at, Some(place), cx);
             }
-            page.stop(cx);
+            page.stop(self, cx);
         }
         if let Native::Popup(popup) = held.native {
             if !opening && host.stays == Stays::UntilClosedWhereItWasPut && popup.read(cx).is_open()

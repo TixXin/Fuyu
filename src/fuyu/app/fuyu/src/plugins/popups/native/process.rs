@@ -23,7 +23,7 @@ use crate::page_program::{InUse, PageProgram};
 
 const WAITING: usize = 64;
 const LINE_BYTES: u64 = PAGE_MESSAGE_BYTES as u64 + 128;
-const LEAVES_WITHIN: Duration = Duration::from_secs(1);
+pub(super) const LEAVES_WITHIN: Duration = Duration::from_secs(1);
 const LOOK_AGAIN: Duration = Duration::from_millis(20);
 const MOST_FILES: usize = 5_000;
 
@@ -108,8 +108,13 @@ fn read(from: impl Read, mut told: mpsc::Sender<Said>) -> io::Result<()> {
             log::warn!("plugins: a page program said something unknown");
             continue;
         };
-        if told.try_send(said).is_err_and(|error| !error.is_disconnected()) {
-            log::warn!("plugins: a page speaks faster than it is heard");
+        let must_hear = matches!(said, Said::Send(_) | Said::Ready(()) | Said::Closed(()) | Said::Hello { .. });
+        if let Err(error) = told.try_send(said) && !error.is_disconnected() {
+            if !must_hear {
+                log::warn!("plugins: a page speaks faster than it is heard");
+            } else if futures::executor::block_on(futures::SinkExt::send(&mut told, error.into_inner())).is_err() {
+                return Ok(());
+            }
         }
     }
 }

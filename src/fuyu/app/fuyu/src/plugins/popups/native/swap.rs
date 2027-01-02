@@ -150,7 +150,7 @@ impl Bridge {
             Err(error) => return host.reject(self, error, cx),
         };
         if let Some(Native::Page(page)) = self.put_native(host, Native::Popup(popup.clone())) {
-            page.stop(cx);
+            page.stop(self, cx);
         }
         if !host.hidden.get() {
             popup.update(cx, |popup, cx| popup.open_at(place, cx));
