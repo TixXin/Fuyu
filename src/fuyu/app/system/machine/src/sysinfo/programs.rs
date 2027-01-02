@@ -96,9 +96,7 @@ pub(super) fn top(mut all: Vec<Merged>, limit: usize) -> Vec<Merged> {
             .then_with(|| a.cmp(&b))
     });
     let mut keep = vec![false; all.len()];
-    for slot in keep.iter_mut().take(limit) {
-        *slot = true;
-    }
+    keep[..limit].fill(true);
     for index in by_memory.into_iter().take(limit) {
         keep[index] = true;
     }
