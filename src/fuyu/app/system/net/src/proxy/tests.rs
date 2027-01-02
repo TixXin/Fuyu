@@ -306,3 +306,59 @@ fn environment_and_system_proxies_route_by_request_scheme() {
         Some("socks5h://c:3")
     );
 }
+
+#[test]
+fn pac_evaluates_websocket_schemes_as_http_without_poisoning_failures() {
+    struct StrictWinHttpPac {
+        seen: Mutex<Vec<String>>,
+    }
+
+    impl SystemSource for StrictWinHttpPac {
+        fn environment(&self, _: &str) -> Option<String> {
+            None
+        }
+
+        fn detect(&self) -> OsProxy {
+            OsProxy {
+                script: Some("http://wpad/proxy.pac".into()),
+                ..OsProxy::default()
+            }
+        }
+
+        fn evaluate(&self, _: &PacSource, url: &str) -> Option<String> {
+            self.seen.lock().unwrap().push(url.to_owned());
+            if url.starts_with("http://") {
+                Some("PROXY ws-http:8080".into())
+            } else if url.starts_with("https://") {
+                Some("PROXY wss-https:8443".into())
+            } else {
+                None
+            }
+        }
+    }
+
+    let source = Arc::new(StrictWinHttpPac {
+        seen: Mutex::new(Vec::new()),
+    });
+    let proxies = Proxies::new(Arc::clone(&source) as _);
+    assert_eq!(
+        proxies.choose("ws", "chat.example.com", 80).as_deref(),
+        Some("http://ws-http:8080")
+    );
+    assert_eq!(
+        proxies.choose("wss", "chat.example.com", 443).as_deref(),
+        Some("http://wss-https:8443")
+    );
+    assert_eq!(
+        proxies.choose("https", "api.example.com", 443).as_deref(),
+        Some("http://wss-https:8443")
+    );
+    assert_eq!(
+        *source.seen.lock().unwrap(),
+        [
+            "http://chat.example.com:80/",
+            "https://chat.example.com:443/",
+            "https://api.example.com:443/",
+        ]
+    );
+}

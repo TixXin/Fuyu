@@ -253,8 +253,15 @@ impl Proxies {
             None if os.server.is_none() && os.auto_detect => PacSource::Discover,
             None => return manual(),
         };
+        let pac_scheme = if scheme.eq_ignore_ascii_case("ws") {
+            "http"
+        } else if scheme.eq_ignore_ascii_case("wss") {
+            "https"
+        } else {
+            scheme
+        };
         let target = format!(
-            "{scheme}://{}:{port}/",
+            "{pac_scheme}://{}:{port}/",
             if host.contains(':') && !host.starts_with('[') {
                 format!("[{host}]")
             } else {
