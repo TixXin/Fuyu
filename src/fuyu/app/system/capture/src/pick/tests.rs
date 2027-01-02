@@ -463,21 +463,21 @@ fn what_old_plugins_send_and_keep_still_reads() {
 
 #[test]
 fn an_undelivered_pick_closes_the_cover_and_drops_its_blob() {
-    let mut rig = rig();
-    rig._flow = Box::pin(std::future::pending());
-    let (session, _) = rig.open(quiet());
-    rig.pick(session, None);
-    assert!(matches!(rig.order(), Order::Close { session: closed } if closed == session));
-    assert!(rig.blobs.size("@a/b", 1).is_err());
-    assert!(rig.picks.open("@c/d", quiet()).is_ok());
+    let mut cover = rig();
+    cover._flow = Box::pin(std::future::pending());
+    let (session, _) = cover.open(quiet());
+    cover.pick(session, None);
+    assert!(matches!(cover.order(), Order::Close { session: closed } if closed == session));
+    assert!(cover.blobs.size("@a/b", 1).is_err());
+    assert!(cover.picks.open("@c/d", quiet()).is_ok());
 
-    let mut rig = rig();
-    rig._flow = Box::pin(std::future::pending());
-    let session = started(&rig);
-    rig.picks.heard(session, Heard::Steer(Steer::Copy));
-    assert!(matches!(rig.order(), Order::Close { session: closed } if closed == session));
-    assert!(matches!(rig.order(), Order::Close { session: closed } if closed == session));
-    assert!(rig.blobs.size("@a/b", 1).is_err());
+    let mut long = rig();
+    long._flow = Box::pin(std::future::pending());
+    let session = started(&long);
+    long.picks.heard(session, Heard::Steer(Steer::Copy));
+    assert!(matches!(long.order(), Order::Close { session: closed } if closed == session));
+    assert!(matches!(long.order(), Order::Close { session: closed } if closed == session));
+    assert!(long.blobs.size("@a/b", 1).is_err());
 }
 
 #[test]
