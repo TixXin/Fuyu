@@ -128,19 +128,36 @@ fn changed(row: &Row, sources: &Sources) -> Option<String> {
 
 pub(crate) fn unquoted(raw: &str) -> Option<String> {
     let raw = raw.trim();
-    if let Some(rest) = raw.strip_prefix('"') {
-        return serde_json::from_str(&format!("\"{}\"", &rest[..rest.find('"')?])).ok();
+    if raw.starts_with('"') {
+        let mut stream = serde_json::Deserializer::from_str(raw).into_iter::<String>();
+        let value = stream.next()?.ok()?;
+        let tail = raw[stream.byte_offset()..].trim();
+        return (tail.is_empty() || tail.starts_with('#')).then_some(value);
     }
     if let Some(rest) = raw.strip_prefix('\'') {
-        return Some(rest[..rest.find('\'')?].to_owned());
+        let mut out = String::new();
+        let mut chars = rest.char_indices();
+        while let Some((at, ch)) = chars.next() {
+            if ch == '\'' {
+                if rest[at + 1..].starts_with('\'') {
+                    chars.next();
+                    out.push('\'');
+                    continue;
+                }
+                let tail = rest[at + 1..].trim();
+                return (tail.is_empty() || tail.starts_with('#')).then_some(out);
+            }
+            out.push(ch);
+        }
+        return None;
     }
     let plain = raw.split(" #").next().unwrap_or_default().trim();
     (!plain.is_empty() && plain != "~" && plain != "null").then(|| plain.to_owned())
 }
 
 fn configured(list: &str, plugin: &str, key: &str) -> Option<String> {
-    if list.trim_start().starts_with('[') {
-        let items = serde_json::from_str::<Vec<Value>>(list).ok()?;
+    if let Some(parsed) = crate::switches::json_array(list) {
+        let items = parsed.ok()?;
         let entry = items.iter().find(|entry| entry["id"] == plugin)?;
         return entry["config"][key].as_str().map(str::to_owned);
     }

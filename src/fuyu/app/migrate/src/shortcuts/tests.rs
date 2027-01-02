@@ -313,3 +313,13 @@ async fn the_island_keys_come_over_and_the_layer_key_only_when_it_was_picked() {
         assert_eq!(computer.keys()["fuyu"]["island-layer"], layer);
     }
 }
+
+#[tokio::test]
+async fn escaped_quotes_in_plugins_yml_do_not_block_shortcut_migration() {
+    let computer = Computer::new();
+    let list = "- id: app-notices\n  config:\n    apps: \"[{\\\"id\\\":\\\"a\\\",\\\"name\\\":\\\"App\\\"}]\"\n- id: timer\n  config:\n    shortcut: \"Ctrl+Alt+M\"\n";
+    computer.write("me/.fuyu/plugins-v3/plugins.yml", list);
+    let kernel = computer.kernel();
+    assert_eq!(bring(&kernel, &computer.install()), Ok(1));
+    assert_eq!(computer.keys()["@fuyu/timer"]["open"], "Ctrl+Alt+M");
+}
