@@ -44,7 +44,6 @@ pub enum Target {
     Primary,
     All,
     Screen(Rect),
-    Missing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,7 +81,6 @@ pub fn select_bars(bars: &[Bar], target: Target) -> Vec<&Bar> {
             picked.sort_by_key(|bar| (!bar.primary, bar.screen.left, bar.screen.top));
             picked
         }
-        Target::Missing => Vec::new(),
     }
 }
 

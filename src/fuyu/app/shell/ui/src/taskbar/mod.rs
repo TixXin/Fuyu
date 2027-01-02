@@ -212,24 +212,6 @@ impl Strip {
         }
         let changed = self.spec.target != target;
         self.spec.target = target;
-        if target == Target::Missing {
-            self.looking = None;
-            self.bars.clear();
-            self.order.clear();
-            self.drop_all_windows(cx);
-            self.host.claim(&[]);
-            let before = std::mem::replace(&mut self.seat, Seat::default());
-            let was_inspected = std::mem::replace(&mut self.inspected, true);
-            if !was_inspected || before != self.seat {
-                self.placement = Rc::new(());
-                if before.state != self.seat.state {
-                    let host = Rc::clone(&self.host);
-                    cx.defer(move |cx| host.told(State::NoBar, cx));
-                }
-                self.placed(cx);
-            }
-            return;
-        }
         if self.looking.is_none() {
             self.looking = Some(Self::keep_looking(Arc::clone(&self.eyes), cx));
         } else if changed && self.inspected {
@@ -245,7 +227,7 @@ impl Strip {
     }
 
     pub fn resit(&mut self, cx: &mut Context<Self>) {
-        if !self.hidden && self.inspected && self.spec.target != Target::Missing {
+        if !self.hidden && self.inspected {
             self.sit(cx);
         }
     }
@@ -369,7 +351,7 @@ impl Strip {
                 let eyes = Arc::clone(&eyes);
                 let bars = cx.background_spawn(async move { eyes() }).await;
                 let there = strip.update(cx, |strip, cx| {
-                    if strip.hidden || strip.spec.target == Target::Missing {
+                    if strip.hidden {
                         return false;
                     }
                     strip.bars = bars;

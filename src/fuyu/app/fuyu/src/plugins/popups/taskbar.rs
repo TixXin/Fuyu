@@ -407,7 +407,7 @@ impl StripHost for Host {
                 let native = cx.background_spawn(async { screens() }).await;
                 let target = match monitor.borrow_mut().locate(&id, &displays, &native) {
                     Some(rect) => Target::Screen(rect),
-                    None => Target::Missing,
+                    None => Target::Primary,
                 };
                 if strip
                     .update(cx, |strip, cx| strip.select_target(target, cx))

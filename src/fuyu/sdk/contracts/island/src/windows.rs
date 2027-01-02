@@ -88,7 +88,7 @@ impl WindowKind {
 /// 写在 `plugin-window/v1`（`window = "taskbar"`）的 `screen` 字段，或由 `screen_setting` 指向的字符串设置里：
 /// - 省略或 `"primary"`：只放主屏任务栏（默认）。
 /// - `"all"`：每块带横向任务栏的屏幕各放一条。拔掉屏幕时收起，插回来再出现。
-/// - Windows `screen/v1` 显示器 id（例如 `\\.\DISPLAY2`）：只放指定屏幕。拔掉该屏时收起，插回来再出现。
+/// - Windows `screen/v1` 显示器 id（例如 `\\.\DISPLAY2`）：只放指定屏幕。该屏断开时暂用主屏，不改设置，接回再回去。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TaskbarScreens {

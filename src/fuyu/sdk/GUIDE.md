@@ -1517,7 +1517,7 @@ points = [
 - 省略 `window` 或写 `"normal"` 是普通窗口，默认 760 × 540，可缩放，默认不置顶。`"popup"` 是弹窗，点别处就收，能用图钉固定。`"small"` 是小窗，持续打开，在前台再按快捷键可关。弹窗和小窗默认置顶，清单宽高各 240 到 900，默认 380 × 559。
 - `at = "pointer"` 在鼠标旁，`"center"` 在屏幕中间。弹窗默认在鼠标旁，小窗默认先居中，以后记住位置。用 `at_setting = "place"` 让用户通过设置选。侧预览 `"side"` 用 `beside` 指向已显示的主窗，位置跟随主窗。贴边小窗用 `edge`，打开省略 `at`，更新省略 `bounds`，见 [edge-bar](examples/edge-bar/)。
 - `x`、`y` 是窗口左上角相对主屏左上角的桌面坐标。Windows 用物理像素，左边或上方的副屏可以为负。Mac 用点。两边的 `width`、`height` 都是逻辑尺寸，不要再乘缩放倍数。
-- Windows 横向任务栏用 `window = "taskbar"`。同一块屏的同一个位置互斥，不同屏幕互不冲突。清单可用 `screen`（`"primary"`、`"all"` 或 Windows `screen/v1` 显示器 id，默认 `"primary"`）和 `screen_setting` 选屏，用 `auto_open = true` 在启动时自动出现（用户手动关掉过的不再自己回来，直到再次手动打开）。拔掉屏幕时收起，插回来再出现。位置被占或用户选了别的插件时会报 `busy`。不能传 `instance` 或 `at`。改尺寸只改宽度（40 到 480），保留原位置和高度，别传置顶或点穿。隐藏仍占位，见 [taskbar-screen](examples/taskbar-screen/)。
+- Windows 横向任务栏用 `window = "taskbar"`。同一块屏的同一个位置互斥，不同屏幕互不冲突。清单可用 `screen`（`"primary"`、`"all"` 或 Windows `screen/v1` 显示器 id，默认 `"primary"`）和 `screen_setting` 选屏，用 `auto_open = true` 在启动时自动出现（用户手动关掉过的不再自己回来，直到再次手动打开）。`all` 里拔掉的屏幕收起，插回来再出现；单独指定的屏幕断开时暂用主屏，不改设置，接回再回去。位置被占或用户选了别的插件时会报 `busy`。不能传 `instance` 或 `at`。改尺寸只改宽度（40 到 480），保留原位置和高度，别传置顶或点穿。隐藏仍占位，见 [taskbar-screen](examples/taskbar-screen/)。
 - Mac 开任务栏小条会报 `unsupported`。要在 Mac 菜单栏放独立项目，见下方的弹窗例子。
 - 只想用快捷键开默认窗口时，命令写 `view = "doc"`。快捷键直接处理窗口，跳过 `command`。要在回调里开两份，就别让这条命令的 `view` 指向窗口。让用户在窗口和岛页之间选，用 `opens_island = true` 和 `view_setting = "<设置键>"`。Windows 还可用 `win_v_setting = "<开关的键>"` 让开关打开时用 Win+V 触发。
 
@@ -3025,8 +3025,8 @@ fuyu_plugin::export!(Meter);
 
 SDK 先更新可见性再调 `visible`。`act` 默认让所有可见页重画。到点和收到有效答复时用 `cx.redraw` 只刷目标窗。SDK 会比较序列化后的状态，变了才发存档。临时曲线也放在 `#[serde(skip)]` 的 `live` 里，限制点数。选屏、单位等用户偏好放清单设置。
 
-- **选屏**。Windows 横向任务栏用 `window = "taskbar"`。`screen` 填 `primary`（默认）、`all`（每块带横向任务栏的屏幕各放一条）或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。同一块屏的同一个位置才互斥，不同屏幕互不冲突。拔掉屏幕时收起，插回来再出现。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏、隐藏和关闭](examples/taskbar-screen/README.md)。
-- **任务栏短时消失**。小条已经显示过，主程序会继续找位置。`visible` 收到 `false` 时停采，等再次可见再采。不要循环开窗。首次打开就没有横向任务栏、指定屏未连接或同屏被占，会分别报 `unsupported`、`not-found` 或 `busy`。
+- **选屏**。Windows 横向任务栏用 `window = "taskbar"`。`screen` 填 `primary`（默认）、`all`（每块带横向任务栏的屏幕各放一条）或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。同一块屏的同一个位置才互斥，不同屏幕互不冲突。`all` 里拔掉的屏幕收起，插回来再出现；单独指定的屏幕断开时暂用主屏，不改设置，接回再回去。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏、隐藏和关闭](examples/taskbar-screen/README.md)。
+- **任务栏短时消失**。小条已经显示过，主程序会继续找位置。`visible` 收到 `false` 时停采，等再次可见再采。不要循环开窗。首次打开就没有横向任务栏、没找到任务栏或同屏被占，会分别报 `unsupported`、`not-found` 或 `busy`。
 - **浮屿重启**。在清单里加 `auto_open = true` 可让浮屿启动且插件就绪时自动出现。用户手动关掉过的不会再自己回来，直到用户再次手动打开；仍应保留岛页按钮。主动重新显示需要用户操作。Mac 没有这种小条（报 `unsupported`），改用同 id 的[普通窗口](#自己的窗口)，或从[菜单栏项目](examples/menu-item/)打开弹窗。实际遮挡、恢复和两行能否放下都要在真机确认。
 
 #### 多屏任务栏小条与启动自动出现

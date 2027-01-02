@@ -661,8 +661,8 @@ Subscribe before starting the timer. Cancel by id when dark and unsubscribe from
 
 **放在哪、何时重开**
 
-- Windows 横向任务栏用 `"window": "taskbar"`。`screen` 填 `primary`（默认）、`all`（每块带横向任务栏的屏幕各放一条）或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。同一块屏的同一个位置才互斥，不同屏幕互不冲突。拔掉屏幕时收起，插回来再出现。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏示例](../examples/taskbar-screen/README.md)。
-- 小条已经显示过，任务栏短时消失或屏幕拔掉时，主程序会收起并继续等屏幕或任务栏回来。按 `visible` 回调停采和恢复，不要反复开窗。首次打开可能报 `busy`、`not-found` 或 `unsupported`。
+- Windows 横向任务栏用 `"window": "taskbar"`。`screen` 填 `primary`（默认）、`all`（每块带横向任务栏的屏幕各放一条）或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。同一块屏的同一个位置才互斥，不同屏幕互不冲突。`all` 里拔掉的屏幕收起，插回来再出现；单独指定的屏幕断开时暂用主屏，不改设置，接回再回去。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏示例](../examples/taskbar-screen/README.md)。
+- 小条已经显示过，任务栏短时消失时，主程序会收起并继续等它回来。按 `visible` 回调停采和恢复，不要反复开窗。首次打开可能报 `busy`、`not-found` 或 `unsupported`。
 - 清单加 `"auto_open": true` 后，浮屿启动且插件就绪时自动出现。用户手动关掉过的不再自己回来，直到用户再次手动打开。保留岛页按钮，主动重新显示仍需用户触发。Mac 没有这种小条（报 `unsupported`），改用下节的普通窗口，或从[菜单栏项目](../examples/menu-item/node/)打开弹窗。布局和恢复要在真机确认。
 
 Each Windows display has one horizontal taskbar slot; strips on different displays do not conflict. Set `screen` to `"primary"`, `"all"`, or a `screen/v1` display id, and `"auto_open": true` to restore on startup unless closed by the user. Unplugged displays hide their strip and reappear when plugged back in. macOS returns `unsupported`.

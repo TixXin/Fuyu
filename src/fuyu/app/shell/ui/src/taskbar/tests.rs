@@ -417,7 +417,7 @@ fn all_screens_opens_a_window_per_display_and_hides_only_the_unplugged_one(cx: &
 }
 
 #[gpui::test]
-fn unplugging_a_named_screen_hides_the_strip_without_falling_back_to_primary(cx: &mut TestAppContext) {
+fn unplugging_a_named_screen_borrows_the_primary_one_until_it_is_back(cx: &mut TestAppContext) {
     let second_screen = Rect::new(1920, 0, 1920, 1080);
     let second = Bar {
         id: 14,
@@ -435,14 +435,11 @@ fn unplugging_a_named_screen_hides_the_strip_without_falling_back_to_primary(cx:
     assert_eq!(bench.windows(), 1);
     assert_eq!(bench.cx.read(|cx| bench.strip.read(cx).seat.bar), Some(14));
     bench.cx.update(|cx| {
-        bench.strip.update(cx, |strip, cx| strip.select_target(Target::Missing, cx))
+        bench.strip.update(cx, |strip, cx| strip.select_target(Target::Primary, cx))
     });
     bench.cx.run_until_parked();
-    assert_eq!(bench.windows(), 0);
-    assert_eq!(bench.cx.read(|cx| bench.strip.read(cx).state()), State::NoBar);
-    let count = bench.scans.load(Ordering::Relaxed);
-    bench.wait(LOOK_AGAIN_MS * 3.0);
-    assert_eq!(bench.scans.load(Ordering::Relaxed), count);
+    assert_eq!(bench.windows(), 1);
+    assert_eq!(bench.cx.read(|cx| bench.strip.read(cx).seat.bar), Some(bar().id));
     bench.cx.update(|cx| {
         bench.strip.update(cx, |strip, cx| strip.select_target(Target::Screen(second_screen), cx))
     });

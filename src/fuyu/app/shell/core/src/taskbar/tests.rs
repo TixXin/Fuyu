@@ -242,7 +242,7 @@ fn non_finite_width_or_broken_scale_is_never_reported_as_shown() {
 }
 
 #[test]
-fn select_bars_handles_primary_all_named_and_missing() {
+fn select_bars_handles_primary_all_and_named() {
     let second_screen = Rect::new(-1920, 0, 1920, 1080);
     let second = Bar {
         id: 8,
@@ -258,7 +258,6 @@ fn select_bars_handles_primary_all_named_and_missing() {
     assert_eq!(ids(Target::All), [7, 8]);
     assert_eq!(ids(Target::Screen(second_screen)), [8]);
     assert_eq!(ids(Target::Screen(Rect::new(9999, 0, 100, 100))), Vec::<isize>::new());
-    assert_eq!(ids(Target::Missing), Vec::<isize>::new());
 }
 
 #[test]
