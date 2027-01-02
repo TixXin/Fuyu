@@ -400,3 +400,26 @@ fn a_plugin_alone_on_the_list_is_offered_without_those_it_only_could_use() {
     assert!(offered(&needs));
     assert!(!offered(&uses));
 }
+
+#[test]
+fn release_notes_accept_single_language_objects_and_reject_invalid_types() {
+    let versions = [
+        version("1.0.0", json!({ "notes": { "zh": "修好抖动" } })),
+        version("1.1.0", json!({ "notes": { "en": "Fix jitter" } })),
+        version("1.2.0", json!({ "notes": null })),
+        version("1.3.0", json!({ "notes": {} })),
+        version("1.4.0", json!({ "notes": 42 })),
+    ];
+    let read = index(&json!([official(&versions)]));
+    let releases = &read.get("@fuyu/b").unwrap().releases;
+    assert_eq!(releases.len(), 4);
+    assert_eq!(read.unread.len(), 1);
+    let note_of = |ver: &str| {
+        let release = releases.iter().find(|release| release.version_text() == ver).unwrap();
+        (release.notes.zh.as_str(), release.notes.en.as_str())
+    };
+    assert_eq!(note_of("1.0.0"), ("修好抖动", ""));
+    assert_eq!(note_of("1.1.0"), ("", "Fix jitter"));
+    assert_eq!(note_of("1.2.0"), ("", ""));
+    assert_eq!(note_of("1.3.0"), ("", ""));
+}

@@ -101,7 +101,8 @@ impl Market {
             let choice = self.choice(&index, listing, &revoked, plugin, beta);
             let offered = choice.install.or(choice.update);
             let current = || listing.releases.iter().find(|release| Some(release.version_text()) == installed.as_deref());
-            let Some(shown) = offered.or_else(current).or_else(|| listing.releases.first().filter(|_| plugin.is_some())) else {
+            let matched = offered.or_else(current);
+            let Some(shown) = matched.or_else(|| listing.releases.first().filter(|_| plugin.is_some())) else {
                 continue;
             };
             let known = now.known.get(id);
@@ -128,7 +129,7 @@ impl Market {
                 official: listing.official,
                 categories: shown.categories.clone(),
                 version: shown.version_text().to_owned(),
-                notes: shown.notes.clone(),
+                notes: if matched.is_some() { shown.notes.clone() } else { Words::default() },
                 pictures: shown.pictures.clone(),
                 size: shown.size,
                 needs: shown.needs.clone(),
