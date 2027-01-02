@@ -302,8 +302,8 @@ function host() {
     if (gap < step - 10) return
     slot.at = now
     if (slot.sent && slot.beat === slot.sent.beat) {
-      if (gap > 2 * step) return
-      slot.silent += gap
+      if (gap > 5000) return
+      slot.silent += Math.min(gap, 2 * step)
       if (slot.silent >= 18000 || (slot.silent >= 4500 && slot.burned >= 2700)) {
         return terminate(slot, "Endless")
       }

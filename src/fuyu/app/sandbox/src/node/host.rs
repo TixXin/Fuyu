@@ -32,9 +32,14 @@ const UNANSWERED: Duration = Duration::from_secs(21);
 const TERMINATE: Duration = Duration::from_secs(2);
 const WARNING: u64 = 512 << 20;
 const CRITICAL: u64 = 768 << 20;
+const SLEEP_JUMP: Duration = Duration::from_secs(5);
 
 fn progress(gap: Duration) -> Duration {
-    if gap > CHECK * 2 { Duration::ZERO } else { gap }
+    if gap > SLEEP_JUMP {
+        Duration::ZERO
+    } else {
+        gap.min(CHECK * 2)
+    }
 }
 
 #[derive(Deserialize)]
@@ -456,6 +461,12 @@ mod tests {
     fn a_late_supervisor_does_not_charge_sleep_to_the_host_or_worker() {
         assert_eq!(progress(CHECK), CHECK);
         assert_eq!(progress(Duration::from_secs(60)), Duration::ZERO);
+    }
+
+    #[test]
+    fn scheduling_jitter_under_load_still_advances_watchdog() {
+        assert_eq!(progress(Duration::from_millis(350)), CHECK * 2);
+        assert_eq!(progress(Duration::from_secs(2)), CHECK * 2);
     }
 
     #[test]
