@@ -319,7 +319,10 @@ impl Runner for Sandbox {
 
     fn wait_stopped<'a>(&'a self, plugin: &'a str) -> fuyu_api::BoxFuture<'a, ()> {
         Box::pin(async move {
-            if let Some(done) = self.0.nodes.leftovers.pending(plugin) {
+            while let Some(done) = self.0.leftovers.pending(plugin) {
+                done.await;
+            }
+            while let Some(done) = self.0.nodes.leftovers.pending(plugin) {
                 done.await;
             }
         })
@@ -331,7 +334,9 @@ impl Runner for Sandbox {
             if launch.runtime == PluginRuntime::Node {
                 return shared.nodes.launch(launch, hears).await;
             }
-            self.wait_stopped(&launch.plugin).await;
+            while let Some(done) = shared.nodes.leftovers.pending(&launch.plugin) {
+                done.await;
+            }
             let tidy = || shared.tidy();
             shared.leftovers.room_for(&launch.plugin, tidy).await;
             if shared.dying.full().await {

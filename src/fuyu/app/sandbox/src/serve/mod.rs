@@ -27,6 +27,7 @@ use std::{
     io::{BufReader, Result},
     process::{Command, Stdio},
     sync::{Arc, mpsc as std_mpsc},
+    time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
@@ -68,10 +69,10 @@ fn read_down(feed: mpsc::UnboundedSender<Frame>) {
             Ok(frame) if frame.op == HELLO => {
                 hello = serde_json::from_slice(&frame.bytes).unwrap_or_default();
             }
-            Ok(frame) if frame.op == BYE => std::process::exit(0),
+            Ok(frame) if frame.op == BYE => return,
             Ok(frame) => {
                 if feed.send(frame).is_err() {
-                    std::process::exit(0);
+                    return;
                 }
             }
             Err(_) => {
@@ -100,12 +101,14 @@ pub fn serve() -> Result<()> {
         .max_blocking_threads(512)
         .enable_time()
         .build()?;
-    runtime.block_on(run())
+    let out = runtime.block_on(run());
+    runtime.shutdown_timeout(Duration::from_millis(200));
+    out
 }
 
 async fn run() -> Result<()> {
     let (up, queue) = std_mpsc::channel::<Frame>();
-    std::thread::Builder::new()
+    let writer = std::thread::Builder::new()
         .name("up".into())
         .spawn(move || write_up(queue))?;
     let (feed, mut frames) = mpsc::unbounded_channel::<Frame>();
@@ -145,6 +148,25 @@ async fn run() -> Result<()> {
             }
             _ => {}
         }
+    }
+    let mut finishing = Vec::new();
+    for (_, guest) in guests.drain() {
+        let seat = Arc::clone(&guest.seat);
+        stop(Some(guest));
+        finishing.push(seat);
+    }
+    let by = tokio::time::Instant::now() + Duration::from_secs(2);
+    let mut all_ended = true;
+    for seat in finishing {
+        let left = by.saturating_duration_since(tokio::time::Instant::now());
+        if left.is_zero() || !seat.stop.ended_within(left).await {
+            all_ended = false;
+            break;
+        }
+    }
+    drop(up);
+    if all_ended {
+        let _ = writer.join();
     }
     Ok(())
 }
