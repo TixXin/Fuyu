@@ -216,20 +216,30 @@ export function createRuntime(plugin, options = {}) {
       catch (problem) { diagnostic(failure(problem)) }
     }
   }
+  function drainPosted(redraw = true) {
+    for (let round = 0; round < 32 && posted.length && !stopped; round++) {
+      for (const { act, during } of posted.splice(0)) {
+        try { update('act', [act], during, undefined, redraw) } catch (e) { diagnostic(failure(e)) }
+      }
+    }
+    if (posted.length) diagnostic(failure('Too many posted actions', 'busy'))
+  }
+  function runCleanups() {
+    for (const fn of cleanups.splice(0).reverse()) {
+      try { synced(fn()) } catch (e) { diagnostic(failure(e)) }
+    }
+  }
   function dispose() {
     if (stopped) return
+    surfaces.clear()
+    runCleanups()
     stopped = true
     outbox.clear()
-    surfaces.clear()
     life.abort()
     answers.clear()
     settings.dispose()
     services.dispose()
     posted.length = 0
-    for (const fn of cleanups.reverse()) {
-      try { synced(fn()) } catch (e) { diagnostic(failure(e)) }
-    }
-    cleanups.length = 0
   }
   function dispatch(tag, m) {
     if (stopped) throw error('not-ready', 'Stopped')
@@ -292,6 +302,10 @@ export function createRuntime(plugin, options = {}) {
         return
       case 'stop':
         update('stop', [], m.id, {}, false)
+        drainPosted(false)
+        surfaces.clear()
+        runCleanups()
+        drainPosted(false)
         saveMemory()
         return done(m.id, snapshot(state).body)
       default: throw error('unsupported', tag)
@@ -317,6 +331,7 @@ export function createRuntime(plugin, options = {}) {
       else diagnostic(failure(e))
     } finally {
       if (tag === 'stop' || (tag === 'start' && !started)) dispose()
+      else if (started && !stopped) drainPosted()
     }
   }
   function turn(batch) {
@@ -326,12 +341,7 @@ export function createRuntime(plugin, options = {}) {
       const incoming = Array.isArray(batch) && batch.length > 0
       if (!Array.isArray(batch)) diagnostic(failure('Expected array', 'unsupported'))
       else for (const item of batch) receive(item)
-      for (let round = 0; round < 32 && posted.length && !stopped; round++) {
-        for (const { act, during } of posted.splice(0)) {
-          try { update('act', [act], during) } catch (e) { diagnostic(failure(e)) }
-        }
-      }
-      if (posted.length) diagnostic(failure('Too many posted actions', 'busy'))
+      if (!stopped) drainPosted()
       if (started && !stopped && dirty) save()
       const result = out
       out = []

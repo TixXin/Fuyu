@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { action, checkView, definePlugin, nodes, page, points, stringifyWire, view } from '@fuyu-app/plugin'
+import { TimerV1, action, checkView, definePlugin, nodes, page, points, stringifyWire, view } from '@fuyu-app/plugin'
 import { fake } from '@fuyu-app/plugin/fake'
 
 const start = { start: { id: 1n, protocol: 1, settings: {}, locale: 'zh-CN', data_dir: '', utc_offset_min: 480 } }
@@ -267,4 +267,36 @@ test('对象里的 undefined 属性在保存状态和编码动作时自动忽略
   assert.deepEqual(host.problems, [])
   assert.deepEqual(host.saved(), { count: 1 })
   assert.deepEqual(host.stop(), { count: 1 })
+})
+
+test('同批消息中 posted 立即生效，stop 前跑完 posted 且 onDispose 可调用宿主清理', () => {
+  const problems = []
+  const app = definePlugin({
+    initial: () => ({ ticks: 0, stopped: false }),
+    start(_, cx) {
+      cx.watch(TimerV1.events.clock, null, () => 'tick')
+      cx.onDispose(() => {
+        cx.hideBanner('tip')
+        cx.blobs.release(9n).catch(() => {})
+      })
+    },
+    view: state => view.text('ticks:' + state.ticks),
+    act(state, act) {
+      if (act === 'tick') state.ticks++
+      if (act === 'final') state.stopped = true
+    },
+    stop(_, cx) { cx.post('final') }
+  }).createRuntime({ diagnostic: problem => problems.push(problem) })
+  try {
+    const watch = app.turn([start]).find(m => m.watch).watch.id
+    const signal = seq => ({ signal: { watch, seq, body: { unixMs: 100n, utcOffsetMinutes: 0 } } })
+    const frame = { width: 200, height: 100, dark: false }
+    const rendered = app.turn([signal(1n), { render: { id: 2n, surface: page(), frame } }])
+    assert.equal(rendered.find(m => m.done?.id === 2n).done.body.text.spans[0].text, 'ticks:1')
+    const stopping = app.turn([signal(2n), { stop: { id: 3n } }])
+    assert.deepEqual(stopping.find(m => m.done?.id === 3n).done.body, { ticks: 2, stopped: true })
+    assert.ok(stopping.some(m => m.remove?.surface?.point === points.Banner && m.remove.surface.id === 'tip'))
+    assert.ok(stopping.some(m => m.call?.service === 'blob/v1' && m.call.method === 'release' && m.call.body.id === 9n))
+    assert.deepEqual(problems, [])
+  } finally { app.dispose() }
 })
