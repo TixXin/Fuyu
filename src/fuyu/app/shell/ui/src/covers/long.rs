@@ -1,4 +1,4 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::{Cell, RefCell}, rc::Rc};
 
 use app_kit::{
     Theme,
@@ -7,6 +7,7 @@ use app_kit::{
 };
 use app_shell_core::place::Rect;
 use app_shell_native::{Kind, Moment, Panel, Pixels, Reason, Told, screens};
+use futures::channel::oneshot;
 use gpui::{
     AnyWindowHandle, App, AppContext, Bounds, Context, Entity, EventEmitter, Focusable, IntoElement, ParentElement, Render, Styled, Subscription, Window,
     WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions, canvas, div, point, px, size,
@@ -49,7 +50,7 @@ pub struct Longs {
     spot: Spot,
     frame: Option<Kept>,
     sheet: Option<Kept>,
-    over: bool,
+    over: Rc<Cell<bool>>,
     _heard: Subscription,
 }
 
@@ -131,7 +132,7 @@ impl Longs {
             let around = Rect::new(area.left - BORDER, area.top - BORDER, area.width + BORDER * 2, area.height + BORDER * 2);
             let guess = ((GUESS.0 * scale) as i32, (GUESS.1 * scale) as i32);
             let (left, top) = bar_place(area, screen, guess, GAP, EDGE);
-            let longs = Self { bar: bar.clone(), spot: Spot { area, screen, scale, measured: (0, 0) }, frame: None, sheet: None, over: false, _heard: heard };
+            let longs = Self { bar: bar.clone(), spot: Spot { area, screen, scale, measured: (0, 0) }, frame: None, sheet: None, over: Rc::default(), _heard: heard };
             Self::make_frame(around, scale, cx);
             Self::make_sheet(Rect::new(left, top, guess.0, guess.1), scale, bar, cx);
             longs
@@ -151,18 +152,30 @@ impl Longs {
     }
 
     pub fn close(&mut self, cx: &mut Context<Self>) {
-        self.over = true;
+        self.over.set(true);
         self.remove(cx);
     }
 
     fn remove(&mut self, cx: &mut App) {
-        self.over = true;
+        self.over.set(true);
         for kept in [self.frame.take(), self.sheet.take()].into_iter().flatten() {
-            if let Some(panel) = &kept.panel {
-                panel.give_back_keyboard(Reason::Asked);
-                panel.show(false);
+            let window = kept.window;
+            if let Some(panel) = kept.panel {
+                let (sender, answer) = oneshot::channel();
+                panel.soon(move |panel| {
+                    panel.give_back_keyboard(Reason::Asked);
+                    panel.show(false);
+                    _ = sender.send(());
+                });
+                cx.spawn(async move |cx| {
+                    _ = answer.await;
+                    drop(panel);
+                    cx.update(|cx| drop(window.update(cx, |_, window, _| window.remove_window())));
+                })
+                .detach();
+            } else {
+                cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.remove_window())));
             }
-            cx.defer(move |cx| drop(kept.window.update(cx, |_, window, _| window.remove_window())));
         }
     }
 
@@ -176,17 +189,19 @@ impl Longs {
         cx.spawn(async move |longs, cx| {
             let Ok(window) = opening.await.inspect_err(|error| log::error!("the frame of a long screenshot did not open: {error:#}")) else { return };
             let kept = Kept { window: window.into(), panel: panel.borrow_mut().take() };
-            if let Some(panel) = &kept.panel {
-                panel.soon(move |panel| {
-                    panel.keep_out_of_pictures(true);
-                    panel.pass_through(true);
-                    panel.fit(pixels(around));
-                    panel.show(true);
-                });
-            }
-            if let Err(kept) = Self::keep(&longs, cx, kept, false) {
-                cx.update(|cx| drop(kept.window.update(cx, |_, window, _| window.remove_window())));
-            }
+            Self::finish_open(&longs, cx, kept, false, move |panel, over| {
+                if let Some(panel) = panel {
+                    panel.soon(move |panel| {
+                        if over.get() {
+                            return;
+                        }
+                        panel.keep_out_of_pictures(true);
+                        panel.pass_through(true);
+                        panel.fit(pixels(around));
+                        panel.show(true);
+                    });
+                }
+            });
         })
         .detach();
     }
@@ -213,30 +228,54 @@ impl Longs {
                 return;
             };
             let kept = Kept { window: window.into(), panel: panel.borrow_mut().take() };
-            if let Some(panel) = &kept.panel {
-                panel.soon(move |panel| {
-                    panel.keep_out_of_pictures(true);
-                    panel.fit(pixels(at));
-                    panel.show(true);
-                    panel.take_keyboard(Reason::Asked);
-                });
-            }
-            if let Err(kept) = Self::keep(&longs, cx, kept, true) {
-                cx.update(|cx| drop(kept.window.update(cx, |_, window, _| window.remove_window())));
-            }
+            Self::finish_open(&longs, cx, kept, true, move |panel, over| {
+                if let Some(panel) = panel {
+                    panel.soon(move |panel| {
+                        if over.get() {
+                            return;
+                        }
+                        panel.keep_out_of_pictures(true);
+                        panel.fit(pixels(at));
+                        panel.show(true);
+                        panel.take_keyboard(Reason::Asked);
+                    });
+                }
+            });
         })
         .detach();
     }
 
-    fn keep(longs: &gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp, kept: Kept, sheet: bool) -> Result<(), Kept> {
+    fn finish_open(
+        longs: &gpui::WeakEntity<Self>,
+        cx: &mut gpui::AsyncApp,
+        kept: Kept,
+        sheet: bool,
+        present: impl FnOnce(Option<&Panel>, Rc<Cell<bool>>),
+    ) {
+        let panel = kept.panel.clone();
+        match Self::keep(longs, cx, kept, sheet) {
+            Ok(over) => present(panel.as_ref(), over),
+            Err(kept) => {
+                cx.update(|cx| drop(kept.window.update(cx, |_, window, _| window.remove_window())));
+            }
+        }
+    }
+
+    fn keep(longs: &gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp, kept: Kept, sheet: bool) -> Result<Rc<Cell<bool>>, Kept> {
         let mut spare = Some(kept);
+        let mut over = None;
         drop(longs.update(cx, |longs, _| {
-            if !longs.over {
+            if !longs.over.get() {
                 let place = if sheet { &mut longs.sheet } else { &mut longs.frame };
                 *place = spare.take();
+                over = Some(Rc::clone(&longs.over));
             }
         }));
-        spare.map_or(Ok(()), Err)
+        match (spare, over) {
+            (None, Some(over)) => Ok(over),
+            (Some(kept), _) => Err(kept),
+            (None, None) => unreachable!(),
+        }
     }
 
     fn measured(&mut self, width: f32, height: f32) {
@@ -250,5 +289,66 @@ impl Longs {
         let (left, top) = bar_place(spot.area, spot.screen, wanted, GAP, EDGE);
         let at = Rect::new(left, top, wanted.0, wanted.1);
         panel.soon(move |panel| panel.fit(pixels(at)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_kit::{Spec, Theme, install};
+    use gpui::TestAppContext;
+
+    use super::*;
+
+    #[gpui::test]
+    fn cancelled_open_never_schedules_panel_show_and_active_open_gets_cancel_flag(
+        cx: &mut TestAppContext,
+    ) {
+        let longs = cx.update(|cx| {
+            install(Theme::new(&Spec::default()), cx);
+            let longs = Longs::open(Rect::new(100, 100, 400, 300), cx);
+            longs.update(cx, Longs::close);
+            longs
+        });
+        cx.run_until_parked();
+        let extra = cx.add_window(|_, _| Border);
+        let presented = Rc::new(Cell::new(false));
+        let mark = Rc::clone(&presented);
+        let weak = longs.downgrade();
+        let mut async_cx = cx.to_async();
+        Longs::finish_open(
+            &weak,
+            &mut async_cx,
+            Kept { window: extra.into(), panel: None },
+            true,
+            move |_, _| mark.set(true),
+        );
+        cx.run_until_parked();
+        assert!(!presented.get());
+        assert!(cx.windows().is_empty());
+
+        let live = cx.update(|cx| Longs::open(Rect::new(100, 100, 400, 300), cx));
+        cx.run_until_parked();
+        cx.update(|cx| {
+            if let Some(old) = live.update(cx, |longs, _| longs.sheet.take()) {
+                drop(old.window.update(cx, |_, window, _| window.remove_window()));
+            }
+        });
+        let extra = cx.add_window(|_, _| Border);
+        let flag = Rc::new(RefCell::new(None));
+        let seen = Rc::clone(&flag);
+        let weak = live.downgrade();
+        Longs::finish_open(
+            &weak,
+            &mut async_cx,
+            Kept { window: extra.into(), panel: None },
+            true,
+            move |_, over| *seen.borrow_mut() = Some(over),
+        );
+        let over = flag.borrow_mut().take().expect("active open should present");
+        assert!(!over.get());
+        cx.update(|cx| live.update(cx, Longs::close));
+        cx.run_until_parked();
+        assert!(over.get());
+        assert!(cx.windows().is_empty());
     }
 }

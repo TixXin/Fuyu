@@ -41,3 +41,15 @@ fn a_long_screenshot_has_two_windows_passes_on_what_is_pressed_and_takes_them_aw
     cx.run_until_parked();
     assert_eq!(cx.update(|cx| (longs.read(cx).windows(), cx.windows().len())), (0, 0));
 }
+
+#[gpui::test]
+fn closing_before_windows_open_keeps_no_window_and_marks_session_over(cx: &mut TestAppContext) {
+    let longs = cx.update(|cx| {
+        install(Theme::new(&Spec::default()), cx);
+        let longs = Longs::open(Rect::new(100, 100, 400, 300), cx);
+        longs.update(cx, Longs::close);
+        longs
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.update(|cx| (longs.read(cx).windows(), cx.windows().len())), (0, 0));
+}
