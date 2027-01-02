@@ -24,10 +24,6 @@ struct Line {
     bounds: CGRect,
 }
 
-fn is_cjk(c: char) -> bool {
-    matches!(c, '\u{3000}'..='\u{303F}' | '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7AF}' | '\u{FF00}'..='\u{FFEF}')
-}
-
 fn word_spans(line: &str) -> Vec<(String, usize, usize)> {
     let mut spans: Vec<(String, usize, usize)> = Vec::new();
     let mut open = false;
@@ -36,7 +32,7 @@ fn word_spans(line: &str) -> Vec<(String, usize, usize)> {
         let width = c.len_utf16();
         if c.is_whitespace() {
             open = false;
-        } else if is_cjk(c) {
+        } else if super::is_cjk_wide(c) {
             spans.push((c.to_string(), at, width));
             open = false;
         } else if let Some(last) = spans.last_mut().filter(|_| open) {

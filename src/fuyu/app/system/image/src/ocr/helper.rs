@@ -112,6 +112,35 @@ impl Drop for Helper {
     }
 }
 
+fn transfer_pipe(
+    input: impl Write,
+    output: impl Read,
+    bytes: &[u8],
+    region: Option<Rect>,
+) -> Result<Recognized> {
+    let sent = send(input, bytes, region);
+    let mut answer = Vec::new();
+    let read = output
+        .take(MESSAGE_LIMIT as u64 + 1)
+        .read_to_end(&mut answer);
+    if let Err(error) = sent {
+        if error.kind() == io::ErrorKind::BrokenPipe
+            && read.is_ok()
+            && !answer.is_empty()
+            && answer.len() <= MESSAGE_LIMIT
+            && let Ok(decoded) = decode::<Result<Recognized>>(&answer)
+        {
+            return decoded;
+        }
+        return Err(failed(error));
+    }
+    read.map_err(failed)?;
+    if answer.len() > MESSAGE_LIMIT {
+        return Err(Error::failed("the recognition result is too large"));
+    }
+    decode::<Result<Recognized>>(&answer).map_err(|error| Error::failed(error.message))?
+}
+
 fn run(mut command: Command, job: &Job, bytes: &[u8], region: Option<Rect>) -> Result<Recognized> {
     job.check()?;
     thread::scope(|scope| {
@@ -127,15 +156,7 @@ fn run(mut command: Command, job: &Job, bytes: &[u8], region: Option<Rect>) -> R
         let output = helper.0.stdout.take().ok_or_else(|| Error::failed("no helper output"))?;
         let transfer = thread::Builder::new()
             .name("fuyu-ocr-pipe".into())
-            .spawn_scoped(scope, move || {
-                send(input, bytes, region).map_err(failed)?;
-                let mut answer = Vec::new();
-                output.take(MESSAGE_LIMIT as u64 + 1).read_to_end(&mut answer).map_err(failed)?;
-                if answer.len() > MESSAGE_LIMIT {
-                    return Err(Error::failed("the recognition result is too large"));
-                }
-                decode::<Result<Recognized>>(&answer).map_err(|error| Error::failed(error.message))?
-            })
+            .spawn_scoped(scope, move || transfer_pipe(input, output, bytes, region))
             .map_err(failed)?;
         helper.wait(job)?;
         transfer.join().map_err(|_| Error::failed("the recognition pipe stopped"))?
@@ -201,5 +222,25 @@ mod tests {
             assert_eq!(helper.wait(&job).unwrap_err().code, code);
             assert!(!helper.0.try_wait().unwrap().expect("child still running").success());
         }
+    }
+
+    #[test]
+    fn broken_pipe_still_reads_the_helpers_structured_error() {
+        struct Broken;
+
+        impl Write for Broken {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed early"))
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let reply: Result<Recognized> = Err(Error::invalid("the picture is too large"));
+        let stdout = app_system_base::contract::encode(&reply).unwrap();
+        let error = transfer_pipe(Broken, stdout.as_slice(), b"data", None).unwrap_err();
+        assert_eq!(error.code, Code::Invalid);
     }
 }

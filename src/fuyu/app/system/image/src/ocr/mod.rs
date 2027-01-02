@@ -45,6 +45,19 @@ const WAIT_STEP: Duration = Duration::from_millis(50);
 const MAX_PIXELS: u64 = 16_000_000;
 const MAX_LONG_SIDE: u32 = 16_000;
 
+pub(crate) fn is_cjk_wide(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x1100..=0x11FF
+            | 0x2E80..=0x9FFF
+            | 0xAC00..=0xD7AF
+            | 0xF900..=0xFAFF
+            | 0xFE30..=0xFE4F
+            | 0xFF00..=0xFFEF
+            | 0x20000..=0x3FFFF
+    )
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Word {
     pub text: String,

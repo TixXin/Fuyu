@@ -49,14 +49,10 @@ struct Read {
     words: Vec<Out>,
 }
 
-fn is_wide(c: char) -> bool {
-    matches!(c as u32, 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF)
-}
-
 fn glue(text: &mut String, next: &str) {
     if let (Some(last), Some(first)) = (text.chars().last(), next.chars().next())
-        && !is_wide(last)
-        && !is_wide(first)
+        && !super::is_cjk_wide(last)
+        && !super::is_cjk_wide(first)
     {
         text.push(' ');
     }

@@ -119,6 +119,8 @@ fn recognised_lines_are_joined_into_paragraphs_only_when_they_wrap() {
         "Left column text goes\nRight column text here"
     );
     assert_eq!(lay_out(&[vec![word("  ", 0.0, 0.0, 9.0)]]).text, "");
+    let extended = vec![each_character(0.0, "𠀀𪚥豈字")];
+    assert_eq!(lay_out(&extended).text, "𠀀𪚥豈字");
 }
 
 type Seen = Arc<Mutex<Vec<(u32, u32)>>>;
