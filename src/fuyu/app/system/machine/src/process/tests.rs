@@ -505,3 +505,11 @@ fn an_expired_run_does_not_even_look_up_or_start_a_program() {
     assert_eq!(code_of(answer(&processes, run)), "timeout");
     assert!(traced.take().is_empty());
 }
+
+#[test]
+fn an_explicit_empty_path_does_not_fall_back_to_host_path() {
+    let (processes, _, _) = processes();
+    let shell = if cfg!(windows) { "cmd" } else { "sh" };
+    let run = Run::new(shell.into()).with_env([("PATH".to_owned(), String::new())].into());
+    assert_eq!(code_of(answer(&processes, run)), "not-found");
+}

@@ -379,7 +379,7 @@ fn timed_search(
 
 #[cfg(windows)]
 fn search(_: &Login, path: Option<&str>) -> which::Search {
-    system::search(path.map(|path| path.trim()).filter(|path| !path.is_empty()))
+    system::search(path.map(str::trim))
 }
 
 #[cfg(target_os = "macos")]
