@@ -145,16 +145,16 @@ where
     loop {
         let got = coming.next().await;
         life.heard.store(true, Ordering::SeqCst);
-        let incoming = match got {
+        let (size, happened) = match got {
             Some(Ok(Message::Text(text))) => {
                 let text = text.to_string();
-                (!text.is_empty()).then(|| (text.len(), Happened::message(id, text)))
+                (text.len(), Happened::message(id, text))
             }
             Some(Ok(Message::Binary(data))) => {
                 let bytes = data.to_vec();
-                Some((bytes.len(), Happened::binary(id, Bytes::new(bytes))))
+                (bytes.len(), Happened::binary(id, Bytes::new(bytes)))
             }
-            Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => None,
+            Some(Ok(Message::Ping(_) | Message::Pong(_) | Message::Frame(_))) => continue,
             Some(Ok(Message::Close(_))) => {
                 let _ = timeout(GOODBYE, coming.next()).await;
                 return Over::Broken;
@@ -168,11 +168,8 @@ where
             Some(Err(_)) => return Over::Broken,
         };
         life.telling.store(true, Ordering::SeqCst);
-        let size = incoming.as_ref().map_or(0, |(size, _)| *size);
         let wait = pace.take(Instant::now(), size, strange());
-        if let Some((_, happened)) = incoming {
-            book.tell(owner, &happened).await;
-        }
+        book.tell(owner, &happened).await;
         if !wait.is_zero() {
             sleep(wait).await;
         }

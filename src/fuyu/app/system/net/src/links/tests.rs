@@ -781,3 +781,19 @@ async fn dial_routes_through_an_explicit_proxy_when_system_proxy_is_blocked() {
     bench.links.hang_up(PHONES, &HangUp::new("home".into()));
     proxy_task.abort();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn empty_text_messages_are_delivered_and_pings_do_not_spend_stranger_pace() {
+    let bench = Bench::new().await;
+    let port = bench.opens(|_| {}).await;
+    let (mut phone, link) = bench.joins(port).await;
+    let started = Instant::now();
+    for _ in 0..30 {
+        phone.send(Message::Ping(Default::default())).await.unwrap();
+    }
+    phone.send(Message::text("")).await.unwrap();
+    phone.send(Message::text("after")).await.unwrap();
+    assert_eq!(bench.next().await, Happened::message(link, String::new()));
+    assert_eq!(bench.next().await, Happened::message(link, "after".into()));
+    assert!(started.elapsed() < Duration::from_secs(2));
+}
