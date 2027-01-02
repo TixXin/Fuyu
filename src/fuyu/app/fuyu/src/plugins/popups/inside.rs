@@ -77,7 +77,7 @@ impl Inside {
             _ = send.send(Err(reconcile::closed()));
         } else if let Some(error) = self.trouble_answer() {
             _ = send.send(Err(error));
-        } else if self.info.borrow().visible && self.trouble.get().is_none() {
+        } else if self.info.borrow().visible {
             _ = send.send(Ok(()));
         } else {
             self.pending.borrow_mut().push(send);
@@ -131,7 +131,7 @@ impl Inside {
         if seen {
             self.auto_opened.set(false);
             self.ready.set(true);
-            if self.trouble.get().is_none() {
+            if self.trouble_answer().is_none() {
                 self.answered(Ok(()));
             }
         }

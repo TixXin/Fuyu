@@ -939,7 +939,7 @@ fuyu.send({ hello: true })
 
 插件那头和网页窗口一模一样：`page_message` 收，`send_to_page` 回，见[用自己的网页画窗口](#用自己的网页画窗口)。页面脚本按普通 JSON 解析数字，超过 `2^53 - 1` 的 `bigint` 请转成十进制字符串再发。
 
-- `open_window` 与 `send_to_page` 会区分常见故障：用户取消下载报 `cancelled`，下载失败或程序尚未就绪报 `not-ready`，页面启动失败或意外关闭报 `failed`，版本不合或当前退回普通界面报 `unsupported`。提示窗未关时再次调 `open_window` 会重新尝试下载或打开。
+- 第一次打开要先下载小程序时，`open_window` 在下载进度窗显示出来后就回成功，不等下载完。页面能收消息之前，`send_to_page` 报 `not-ready`（下载中、用户取消、没下载成都是它）；页面启动失败或意外关闭，两个调用都报 `failed`；版本不合或当前画的是普通界面，`send_to_page` 报 `unsupported`。窗口还开着时再调一次 `open_window`，会重新下载或重新打开页面。等页面自己发来第一条 `page_message` 再回话最稳。
 
 ##### 颜色、图片和输入
 

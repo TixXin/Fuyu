@@ -529,7 +529,7 @@ fn send_to_page_before_sync_does_not_reach_an_obsolete_package_page(cx: &mut Tes
 }
 
 #[gpui::test]
-fn open_window_and_send_to_page_distinguish_download_cancel_failure_and_ready(cx: &mut TestAppContext) {
+fn open_window_answers_once_the_download_shows_and_messages_wait_for_the_page(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let (runtime, world, bridge) = setup(cx);
     ensure_page_folder(&world, ID);
@@ -546,13 +546,14 @@ fn open_window_and_send_to_page_distinguish_download_cancel_failure_and_ready(cx
         host
     });
     drive(&runtime, cx);
-    assert!(first.try_recv().unwrap().is_none());
+    assert!(host.info.borrow().visible);
+    assert!(first.try_recv().unwrap().unwrap().is_ok());
     let msg = PageMessage::new("board".into(), json!({ "a": 1 }));
     assert!(cx.update(|cx| bridge.tell_page(ID, &msg, cx)).unwrap_err().is(Failure::NOT_READY));
 
     cx.update(|cx| bridge.stops_getting(&host, cx));
     drive(&runtime, cx);
-    assert!(first.try_recv().unwrap().unwrap().unwrap_err().is(Failure::CANCELLED));
+    assert!(cx.update(|cx| bridge.tell_page(ID, &msg, cx)).unwrap_err().is(Failure::NOT_READY));
 
     let (send, mut second) = oneshot::channel();
     cx.update(|cx| {
@@ -560,10 +561,10 @@ fn open_window_and_send_to_page_distinguish_download_cancel_failure_and_ready(cx
         host.answer_when_shown(send);
     });
     drive(&runtime, cx);
-    assert!(second.try_recv().unwrap().is_none());
+    assert!(second.try_recv().unwrap().unwrap().is_ok());
     download.finish(Err(NodeFailure::Network));
     drive(&runtime, cx);
-    assert!(second.try_recv().unwrap().unwrap().unwrap_err().is(Failure::NOT_READY));
+    assert!(cx.update(|cx| bridge.tell_page(ID, &msg, cx)).unwrap_err().is(Failure::NOT_READY));
 
     download.reset();
     let (send, mut crash_first) = oneshot::channel();
@@ -572,13 +573,13 @@ fn open_window_and_send_to_page_distinguish_download_cancel_failure_and_ready(cx
         host.answer_when_shown(send);
     });
     drive(&runtime, cx);
-    assert!(crash_first.try_recv().unwrap().is_none());
+    assert!(crash_first.try_recv().unwrap().unwrap().is_ok());
     download.finish(Ok(()));
     drive(&runtime, cx);
     let crashed = fake.next();
     crashed.exit();
     wait_until(cx, || matches!(host.trouble.get(), Some(Trouble::Fell { can_retry: true, .. })));
-    assert!(crash_first.try_recv().unwrap().unwrap().unwrap_err().is("failed"));
+    assert!(cx.update(|cx| bridge.tell_page(ID, &msg, cx)).unwrap_err().is("failed"));
 
     let (send, mut third) = oneshot::channel();
     cx.update(|cx| {
