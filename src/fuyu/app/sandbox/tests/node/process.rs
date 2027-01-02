@@ -373,6 +373,56 @@ async fn stopping_a_node_copy_waits_for_worker_exit_in_stopped() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn non_empty_turn_answer_is_not_deadlocked_behind_queued_pushes() {
+    let Some(bench) = bench() else { return };
+    let script = r#"
+export default (_, push) => {
+  for (let id = 1; id <= 3; id++) push([{done:{id, body:"x".repeat(3000000)}}])
+  return [{done:{id:99, body:"ok"}}]
+}
+"#;
+    let (send, mut receipts) = mpsc::unbounded_channel();
+    let mut one = bench.listen(bench.folder.path(), "@t/nonempty", script, 128, Some(send)).await;
+    one.copy.turn(1, ASK.as_bytes().to_vec());
+    let mut ids = Vec::new();
+    let mut held = Vec::new();
+    let mut answered = false;
+    for _ in 0..4 {
+        let Heard::Answer(bytes, last) = one.next().await else { panic!("worker stopped") };
+        let receipt = receipts.try_recv().unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        if last {
+            assert!(!answered);
+            assert_eq!(body[0]["done"]["id"].as_u64(), Some(99));
+            answered = true;
+        } else {
+            ids.push(body[0]["done"]["id"].as_u64().unwrap());
+        }
+        held.push(receipt);
+        if answered {
+            for consumed in held.drain(..) {
+                consumed();
+            }
+        }
+    }
+    assert!(answered);
+    assert_eq!(ids, [1, 2, 3]);
+    stop(&bench, "@t/nonempty", &one).await;
+
+    let mut large = bench.node("@t/large-turn", r#"
+export default () => [1, 2, 3, 4].map(id => ({done:{id, body:"x".repeat(3500000)}}))
+"#, 128).await;
+    large.copy.turn(1, ASK.as_bytes().to_vec());
+    for id in 1..=4 {
+        let Heard::Answer(bytes, last) = large.next().await else { panic!("missing piece {id}") };
+        assert_eq!(last, id == 4);
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body[0]["done"]["id"].as_u64(), Some(id));
+    }
+    stop(&bench, "@t/large-turn", &large).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "1000 Worker restarts with a shared host"]
 async fn repeated_stops_release_workers_and_the_last_process() {
     let Some(bench) = bench() else { return };

@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url"
 const HELLO = 0, LOAD = 1, TURN = 2, STOP = 3, BYE = 4, PING = 5, CREDIT = 6
 const PIECE = 10, ANSWER = 11, GONE = 12, LOG = 13, ENDED = 14
 const READY = 16, PONG = 17, PUSH = 18, STOPPING = 19
-const LIMIT = 4 << 20, ROOM = 8 << 20, COST = 1024, VERSION = 1
+const LIMIT = 4 << 20, ROOM = 8 << 20, TURN_ROOM = 16 << 20, COST = 1024, VERSION = 1
 const tokens = /"[^"\\]*(?:\\.[^"\\]*)*"\s*:?|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g
 const known = new Set(["start", "call", "done", "failed", "part", "cancel", "signal", "watch-failed", "gap", "drive",
   "render", "rows", "act", "command", "visible", "delivery", "closed", "settings", "stop", "saved"])
@@ -53,9 +53,10 @@ async function plugin() {
   delete workerData.port
   let turn, runtime, pending, failed = false
   let parse = decode, stringify = encode
-  const budget = ROOM + 2 * COST
-  const waiting = []
-  let credit = budget, pushes = 0, replies = 0
+  const pushBudget = ROOM + 2 * COST
+  const replyBudget = TURN_ROOM + 4 * COST
+  const replyQueue = [], pushQueue = []
+  let credit = pushBudget, pushes = 0, replies = 0
   function fail(why, detail) {
     if (failed) return
     failed = true
@@ -66,13 +67,19 @@ async function plugin() {
     port.postMessage({ op, body }, [body.buffer])
   }
   function drain() {
-    while (!failed && waiting.length) {
-      const frame = waiting[0]
-      const reserve = frame.op === PUSH && !replies ? LIMIT + COST : 0
-      if (frame.cost + reserve > credit) return
-      if (frame.op === PUSH) pushes -= frame.cost
-      else replies -= frame.cost
-      post(waiting.shift())
+    while (!failed) {
+      if (replyQueue.length) {
+        const frame = replyQueue[0]
+        if (frame.cost > credit) return
+        replies -= frame.cost
+        post(replyQueue.shift())
+        continue
+      }
+      if (!pushQueue.length) return
+      const frame = pushQueue[0]
+      if (frame.cost + LIMIT + COST > credit) return
+      pushes -= frame.cost
+      post(pushQueue.shift())
     }
   }
   function write(op, text) {
@@ -80,16 +87,22 @@ async function plugin() {
     const length = Buffer.byteLength(text)
     if (length > LIMIT) return fail("Oversize")
     const cost = length + COST
-    if ((op === PUSH ? pushes : replies) + cost > budget) {
-      throw Object.assign(new Error("Node queue full"), { code: "busy" })
+    if (op === PUSH) {
+      if (pushes + cost > pushBudget) {
+        throw Object.assign(new Error("Node queue full"), { code: "busy" })
+      }
+      pushes += cost
+    } else {
+      if (replies + cost > replyBudget) {
+        throw Object.assign(new Error("Node queue full"), { code: "busy" })
+      }
+      replies += cost
     }
     const body = Buffer.allocUnsafeSlow(length)
     body.write(text)
     const frame = { op, body, cost }
-    if (op === ANSWER && text === "[]" && !replies && credit >= cost) return post(frame)
-    if (op === PUSH) pushes += cost
-    else replies += cost
-    waiting.push(frame)
+    if (op === PUSH) pushQueue.push(frame)
+    else replyQueue.push(frame)
     drain()
   }
   function send(batch, last) {
