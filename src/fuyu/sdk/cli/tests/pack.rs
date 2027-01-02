@@ -255,7 +255,7 @@ fn a_script_is_packed_only_in_the_folder_of_a_page() {
         let build = Build::new("rust");
         build.put("plugin.toml", format!("points = [{{ kind = \"plugin-window/v1\", id = \"board\", title = {{ zh = \"板\", en = \"Board\" }}, {page} }}]\n{MANIFEST}"));
         build.put("assets/board/index.html", "<p>");
-        build.put("assets/board/main.js", "1");
+        build.put("assets/board/main.js", "import { host } from \"nsh\"; host.post(\"ready\");\n");
         build.put("assets/other/more.js", "1");
         build.refused(&["assets/other/more.js", "folder of a page"]);
         build.remove("assets/other/more.js");
@@ -272,15 +272,18 @@ fn native_page_packages_warn_about_trial_fallback_and_validate_script() {
         )
     };
     build.put("plugin.toml", manifest(", nsh = \"0.12.0\""));
-    build.put("assets/native-page/main.js", "import { View } from \"nsh\";\n");
+    build.put("assets/native-page/main.js", "import { host, View } from \"nsh\"; host.post(\"ready\");\n");
     let packed = pack(&build.dir, &build.out).unwrap();
     assert!(packed.warnings.iter().any(|w| w.contains(".fuyu") && w.contains("view")), "{:?}", packed.warnings);
     fs::remove_file(&build.out).unwrap();
 
+    build.put("assets/native-page/main.js", "import { View } from \"nsh\";\n");
+    build.refused(&["assets/native-page/main.js", "./fuyu", "ready"]);
+
     build.put("assets/native-page/main.js", "import { x } from \"nsh/desktop\";\n");
     build.refused(&["assets/native-page/main.js", "nsh/desktop"]);
 
-    build.put("assets/native-page/main.js", "import { View } from \"nsh\";\n");
+    build.put("assets/native-page/main.js", "import { host, View } from \"nsh\"; host.post(\"ready\");\n");
     build.put("plugin.toml", manifest(", nsh = \"0.1.0\""));
     build.refused(&["plugin.toml", "nsh"]);
 }

@@ -137,17 +137,57 @@ impl Nsh {
     }
 }
 
-fn modules(script: &str) -> Vec<&str> {
+fn imports(script: &str) -> Vec<(&str, &str)> {
     let mut left = script.trim_start();
     let mut found = Vec::new();
     while let Some(rest) = left.strip_prefix("import").filter(|rest| !rest.trim_start().starts_with(['(', '.'])) {
         let Some(start) = rest.find(['"', '\'']) else { break };
+        let head = &rest[..start];
         let (quote, after) = rest[start..].split_at(1);
         let Some((name, after)) = after.split_once(quote) else { break };
-        found.push(name);
+        found.push((head, name));
         left = after.trim_start_matches(|c: char| c == ';' || c.is_whitespace());
     }
     found
+}
+
+fn modules(script: &str) -> Vec<&str> {
+    imports(script).into_iter().map(|(_, name)| name).collect()
+}
+
+fn is_ident(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')
+}
+
+fn imports_host(head: &str) -> bool {
+    if head.contains('*') {
+        return true;
+    }
+    let Some((_, inside)) = head.split_once('{') else { return false };
+    let Some((list, _)) = inside.split_once('}') else { return false };
+    list.split(',').any(|item| item.split_whitespace().next() == Some("host"))
+}
+
+fn posts_ready(script: &str) -> bool {
+    let bytes = script.as_bytes();
+    for (at, _) in script.match_indices("post") {
+        if at > 0 && is_ident(bytes[at - 1]) {
+            continue;
+        }
+        let Some(rest) = script[at + 4..].trim_start().strip_prefix('(') else { continue };
+        let rest = rest.trim_start();
+        let Some(quote) = rest.as_bytes().first().copied().filter(|b| matches!(b, b'"' | b'\'' | b'`')) else { continue };
+        let Some(rest) = rest[1..].strip_prefix("ready") else { continue };
+        let Some(rest) = rest.strip_prefix(quote as char) else { continue };
+        if rest.trim_start().starts_with([')', ',']) {
+            return true;
+        }
+    }
+    false
+}
+
+fn signals_ready(script: &str) -> bool {
+    imports(script).into_iter().any(|(head, name)| name == "nsh" && imports_host(head)) && posts_ready(script)
 }
 
 pub(crate) fn inspect(script: &Path) -> Result<(), Failed> {
@@ -159,6 +199,12 @@ pub(crate) fn inspect(script: &Path) -> Result<(), Failed> {
     let strangers: Vec<_> = modules(&code).into_iter().filter(|name| !matches!(*name, "nsh" | "nsh/base") && !name.starts_with("nsh:")).collect();
     if !strangers.is_empty() {
         return Err(Failed(format!("页面里只能用 nsh 和 nsh/base / a page may only use nsh and nsh/base, not: {}", strangers.join(", "))));
+    }
+    if !signals_ready(&code) {
+        return Err(Failed(
+            "页面编出来的脚本没有通知浮屿已准备好，请确认入口文件引入了 ./fuyu（只写 import { fuyu } from './fuyu' 但没使用会被编译器删掉，可改写为 import './fuyu' 或使用 fuyu） / the built page never signals ready; make sure the entry imports ./fuyu (an unused `{ fuyu }` import is elided, so use `fuyu` or `import './fuyu'`)"
+                .to_owned(),
+        ));
     }
     Ok(())
 }
@@ -251,5 +297,29 @@ mod tests {
         assert_eq!(watched(dir.path()), Some(dir.path().join("ui")));
         std::fs::write(dir.path().join("package.json"), r#"{ "fuyu": { "points": [{}, { "native_page": "page/main.tsx" }] } }"#).unwrap();
         assert_eq!(watched(dir.path()), Some(dir.path().join("page")));
+    }
+
+    #[test]
+    fn built_script_must_signal_ready() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("bundle.js");
+        for bad in [
+            "import{mount,View}from\"nsh\";mount(()=>null);",
+            "import{host}from\"nsh\";host.post(\"send\",1);",
+            "import{mount as host}from\"nsh\";host.post(\"ready\");",
+            "import{host}from\"nsh\";repost(\"ready\");",
+        ] {
+            std::fs::write(&script, bad).unwrap();
+            let why = inspect(&script).unwrap_err().0;
+            assert!(why.contains("./fuyu") && why.contains("ready"), "{bad}: {why}");
+        }
+        for good in [
+            "import{host as e,signal as s}from\"nsh\";setTimeout(()=>e.post(\"ready\"),0);",
+            "import * as n from 'nsh'; setTimeout(() => n.host.post('ready'), 0);",
+            "import { host } from \"nsh\"; host.post(`ready`, null);",
+        ] {
+            std::fs::write(&script, good).unwrap();
+            assert!(inspect(&script).is_ok(), "{good}");
+        }
     }
 }

@@ -119,7 +119,60 @@ fn channel(start: &Start, failed: Arc<AtomicBool>) -> HostChannel {
     channel_with(start.look.seen.clone(), failed, || system::order(Order::Show), || system::order(Order::Close))
 }
 
+fn is_ident(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')
+}
+
+fn imports_host(head: &str) -> bool {
+    if head.contains('*') {
+        return true;
+    }
+    let Some((_, inside)) = head.split_once('{') else { return false };
+    let Some((list, _)) = inside.split_once('}') else { return false };
+    list.split(',').any(|item| item.split_whitespace().next() == Some("host"))
+}
+
+fn has_host_import(script: &str) -> bool {
+    let mut left = script.trim_start();
+    while let Some(rest) = left.strip_prefix("import").filter(|rest| !rest.trim_start().starts_with(['(', '.'])) {
+        let Some(start) = rest.find(['"', '\'']) else { break };
+        let head = &rest[..start];
+        let (quote, after) = rest[start..].split_at(1);
+        let Some((name, after)) = after.split_once(quote) else { break };
+        if name == "nsh" && imports_host(head) {
+            return true;
+        }
+        left = after.trim_start_matches(|c: char| c == ';' || c.is_whitespace());
+    }
+    false
+}
+
+fn posts_ready(script: &str) -> bool {
+    let bytes = script.as_bytes();
+    for (at, _) in script.match_indices("post") {
+        if at > 0 && is_ident(bytes[at - 1]) {
+            continue;
+        }
+        let Some(rest) = script[at + 4..].trim_start().strip_prefix('(') else { continue };
+        let rest = rest.trim_start();
+        let Some(quote) = rest.as_bytes().first().copied().filter(|b| matches!(b, b'"' | b'\'' | b'`')) else { continue };
+        let Some(rest) = rest[1..].strip_prefix("ready") else { continue };
+        let Some(rest) = rest.strip_prefix(quote as char) else { continue };
+        if rest.trim_start().starts_with([')', ',']) {
+            return true;
+        }
+    }
+    false
+}
+
+fn signals_ready(script: &str) -> bool {
+    has_host_import(script) && posts_ready(script)
+}
+
 fn bundle_source(code: String, trial: Arc<dyn Trial>) -> Result<Bundle, String> {
+    if !signals_ready(&code) {
+        return Err("the page never signals ready (missing import './fuyu')".to_owned());
+    }
     let allowed = || parse_capabilities(CALLS).map(Some).map_err(|error| error.to_string());
     let policy = Policy { declared: allowed()?, granted: allowed()?, ..Default::default() };
     let mut bundle = Bundle::source(code).with_policy(policy);
