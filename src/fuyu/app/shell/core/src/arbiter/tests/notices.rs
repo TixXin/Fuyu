@@ -96,3 +96,32 @@ fn an_enabled_source_goes_to_the_system_once_when_the_island_is_hidden() {
     assert_eq!(said(&desk.set_room(Room::Open, 3.0)), ["expired direct"]);
     assert!(desk.banners().shown().is_none());
 }
+
+#[test]
+fn withdrawing_a_tinted_banner_does_not_bypass_the_tint_cooldown_for_the_same_tone() {
+    let desk = Desk::default();
+    let mut settings = Notices::default();
+    settings.routes.insert(
+        "a#alert".into(),
+        Route {
+            tint: true,
+            ..Route::default()
+        },
+    );
+    let mut lights = Signals::default();
+    let first = banner("a", "alert");
+    lights.offer(&first, Tone::Danger, &settings, 0.0);
+    lights.tick(&desk, &settings, MERGE_MS);
+    assert_eq!(lights.colors(&desk, MERGE_MS), (None, Some(Tone::Danger)));
+    lights.close(&first, Closed::Withdrawn);
+    assert_eq!(lights.colors(&desk, 500.0), (None, None));
+
+    lights.offer(&first, Tone::Danger, &settings, 1_000.0);
+    lights.tick(&desk, &settings, 1_000.0 + MERGE_MS);
+    assert_eq!(lights.colors(&desk, 1_000.0 + MERGE_MS), (None, None));
+    assert_eq!(lights.due_at(), Some(MERGE_MS + TINT_GAP_MS));
+
+    let ready = MERGE_MS + TINT_GAP_MS;
+    lights.tick(&desk, &settings, ready);
+    assert_eq!(lights.colors(&desk, ready), (None, Some(Tone::Danger)));
+}
