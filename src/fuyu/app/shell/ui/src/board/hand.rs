@@ -232,29 +232,42 @@ impl Board {
     }
 
     pub(super) fn carry_on(&mut self, cx: &mut Context<Self>) {
-        let (grid, page, room, margin) = (self.grid(), self.page, self.room, self.margin());
+        let (grid, mut page, room, margin) = (self.grid(), self.page, self.room, self.margin());
         let height = grid.height() * grid.scale;
+        let time = now(cx);
+        let turn = {
+            let Some(carry) = &mut self.hand.carry else {
+                return;
+            };
+            let (x, y) = carry.pointer;
+            let is_near =
+                y >= -REACH && y <= height + REACH && x >= -REACH && x <= room.width + REACH;
+            let seen = Seen {
+                x,
+                width: room.width,
+                inside: is_near,
+                back: page > 0,
+                forward: page < carry.lifted.pages(grid),
+            };
+            carry.flip.feed(seen, time)
+        };
+        page = match turn {
+            Some(Step::Back) => page - 1,
+            Some(Step::Forward) => page + 1,
+            None => page,
+        };
+        if page != self.page {
+            self.show_page(page);
+        }
         let Some(carry) = &mut self.hand.carry else {
             return;
         };
         let size = carry.lifted.item.size;
         let (x, y) = carry.pointer;
         let is_near = y >= -REACH && y <= height + REACH && x >= -REACH && x <= room.width + REACH;
-        let seen = Seen {
-            x,
-            width: room.width,
-            inside: is_near,
-            back: page > 0,
-            forward: page < carry.lifted.pages(grid),
-        };
-        let time = now(cx);
-        let turn = carry.flip.feed(seen, time);
-        let page = match turn {
-            Some(Step::Back) => page - 1,
-            Some(Step::Forward) => page + 1,
-            None => page,
-        };
-        carry.from = carry.from.filter(|(was, at)| *was == page && (x - at.0).hypot(y - at.1) <= SLOP);
+        carry.from = carry
+            .from
+            .filter(|(was, at)| *was == page && (x - at.0).hypot(y - at.1) <= SLOP);
         if is_near {
             let middle = |cells: usize| app_shell_core::board::size::length(cells) / 2.0;
             let left = (x - carry.grip.0 - margin) / grid.scale + middle(size.columns());
@@ -263,6 +276,8 @@ impl Board {
                 x: page as f64 * grid.page_step() + left.clamp(0.0, grid.width() - 1.0),
                 y: top.clamp(0.0, grid.height() - 1.0),
             });
+        } else if turn.is_some() {
+            carry.aim = Some(Aim::Page(page));
         }
         carry.turning = carry.flip.wait(time).map(|wait| {
             cx.spawn(async move |board, cx| {
@@ -271,9 +286,6 @@ impl Board {
                 drop(board.update(cx, |board, cx| board.carry_on(cx)));
             })
         });
-        if page != self.page {
-            self.show_page(page);
-        }
         self.settle(cx);
     }
 
@@ -286,6 +298,7 @@ impl Board {
             return;
         }
         carry.flip = EdgeFlip::default();
+        carry.aim = Some(Aim::Page(page));
         self.show_page(page);
         self.carry_on(cx);
     }

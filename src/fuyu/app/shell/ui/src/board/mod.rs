@@ -613,7 +613,11 @@ impl Board {
                 self.show_page(last);
             }
         }
-        self.down = self.down.min(self.deepest());
+        let next_down = self.down.min(self.deepest());
+        if let Some(carry) = &mut self.hand.carry {
+            carry.pointer.1 -= self.down - next_down;
+        }
+        self.down = next_down;
         self.check_menu(cx);
         if self.is_picture() {
             cx.notify();

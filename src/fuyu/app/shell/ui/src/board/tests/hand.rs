@@ -411,3 +411,50 @@ fn editing_wheel_creates_a_second_page_while_dragging_and_stops_horizontal_swipe
     bench.keys("escape");
     assert!(swipe(&mut bench));
 }
+
+#[gpui::test]
+fn cross_page_drop_lands_on_turned_page_outside_grid_and_after_scrolling(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    let from = cell(&mut bench, 0.0, 0.0);
+    let outside = point(px(900.0), px(60.0));
+    bench.down(from);
+    bench.drag_to(outside);
+    bench.keys("right");
+    assert_eq!(bench.page(), 1);
+    bench.up(outside);
+    assert_eq!((bench.page(), bench.order()), (1, "bca".into()));
+    assert_eq!(bench.ask(|board, _| board.pages()), 2);
+
+    let items = &[
+        ("a", "l"),
+        ("b", "s"),
+        ("c", "s"),
+        ("d", "s"),
+        ("e", "l"),
+        ("d", "m"),
+        ("e", "s"),
+    ];
+    let mut two = super::layout(items);
+    two.items[4].new_page = true;
+    bench.ask(|board, cx| {
+        board.set_layout(two, cx);
+        board.set_room(gpui::size(560.0, 190.0), cx);
+        board.turn_to(0, cx);
+    });
+    bench.wheel(400.0);
+    assert!(bench.ask(|board, _| board.down > 50.0));
+    let bottom = bench.middle("The c, 3 of 7, 1 by 1");
+    let edge = point(px(548.0), px(36.0));
+    bench.down(bottom);
+    bench.drag_to(point(px(300.0), px(36.0)));
+    bench.wait(1000);
+    bench.drag_to(edge);
+    bench.wait(500);
+    assert_eq!(bench.page(), 1);
+    assert_eq!(bench.ask(|board, _| board.down), 0.0);
+    bench.up(edge);
+    assert_eq!(bench.order(), "abdedce");
+}
