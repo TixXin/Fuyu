@@ -178,6 +178,13 @@ impl Market {
         self.peeking = false;
     }
 
+    pub(super) fn clear_opened(&mut self) {
+        self.close_peek();
+        if self.opened.take().is_some() {
+            self.offers.rebind();
+        }
+    }
+
     pub(super) fn detail_view(&self, width: f32) -> Option<(View, Option<String>)> {
         if self.splits(width) {
             return Some((View::Split, self.opened.clone()));

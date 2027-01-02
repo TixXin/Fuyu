@@ -156,3 +156,84 @@ fn restore_show_island_and_look_keep_sync_immediately(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(!source.island_off());
 }
+
+fn shop_good(id: &str, official: bool, runtime: fuyu_api::PluginRuntime) -> crate::shop::Good {
+    crate::shop::Good {
+        runtime,
+        id: id.into(),
+        title: fuyu_api::Words::new("计时器".into(), "Timer".into()),
+        summary: fuyu_api::Words::new("同名的插件".into(), "Same-titled plugin".into()),
+        notes: fuyu_api::Words::default(),
+        icon: None,
+        categories: Vec::new(),
+        publisher: if official { "Fuyu" } else { "Bob" }.into(),
+        official,
+        version: "1.0.0".into(),
+        size: 100,
+        needs: Vec::new(),
+        part_of: None,
+        company: Default::default(),
+        bundle: None,
+        web_window: None,
+        native_page: None,
+        installed: None,
+        can_update: false,
+        moved: None,
+        beta: false,
+        has_beta: false,
+        pictures: Vec::new(),
+        going: None,
+        hitch: None,
+    }
+}
+
+#[gpui::test]
+fn offering_a_missing_plugin_opens_that_exact_id_even_when_titles_match(cx: &mut TestAppContext) {
+    use app_kit::Lang;
+    use gpui::{px, size};
+    use crate::{shop::{Shop, Stock}, tests::screen::nodes};
+    for lang in [Lang::Zh, Lang::En] {
+        for market_view in ["split", "compact"] {
+            let folder = tempfile::tempdir().unwrap();
+            let source = Arc::new(Told::default());
+            let mut initial = facts();
+            initial.shop = Some(Shop {
+                stock: Stock::Ready,
+                goods: vec![
+                    shop_good("@alice/timer", true, fuyu_api::PluginRuntime::Rust),
+                    shop_good("@bob/timer", false, fuyu_api::PluginRuntime::Node),
+                ],
+                ..Shop::default()
+            });
+            *lock(&source.facts) = initial;
+            let kept = Preferences::open(folder.path().join("settings.json")).0;
+            kept.set("settings-market-view", &market_view).unwrap();
+            let given = OpenFresh { source: source.clone(), kept, island: None };
+            cx.update(|cx| app_kit::install(Theme::new(&Spec { lang, ..Spec::default() }), cx));
+            let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(given, window, cx));
+            cx.simulate_resize(size(px(1100.0), px(900.0)));
+            cx.simulate_accessibility_activation();
+            cx.run_until_parked();
+            let title = if lang == Lang::Zh { "计时器" } else { "Timer" };
+            assert_eq!(
+                asked(&view, Target::Plugin("@bob/timer".into()), cx),
+                (MARKET.to_owned(), Some(Word::NotInstalled.text(lang).replace("{}", title)))
+            );
+            let tree = nodes(cx);
+            assert!(tree.iter().any(|node| node.role() == gpui::Role::Label && node.label() == Some("@bob/timer")));
+            assert!(!tree.iter().any(|node| node.role() == gpui::Role::Label && node.label() == Some("@alice/timer")));
+            view.read_with(cx, |view, _| {
+                let width = view.list_width.now();
+                assert_eq!(view.market.detail_view(width).and_then(|(_, id)| id).as_deref(), Some("@bob/timer"));
+            });
+            assert_eq!(
+                asked(&view, Target::Plugin("@nobody/missing".into()), cx),
+                (MARKET.to_owned(), Some(Word::NoSuchPlugin.text(lang).to_owned()))
+            );
+            view.read_with(cx, |view, _| {
+                let width = view.list_width.now();
+                assert_eq!(view.market.detail_view(width).and_then(|(_, id)| id), None);
+            });
+        }
+    }
+}

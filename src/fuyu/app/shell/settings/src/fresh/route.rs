@@ -125,10 +125,16 @@ impl FreshSettings {
         let title = good.map(|good| said(&good.title, lang));
         self.go(MARKET.into(), window, cx);
         let (what, why) = match &title {
-            Some(title) => (Word::NotInstalled.text(lang).replace("{}", title).into(), Word::NotInstalledHint),
-            None => (Word::NoSuchPlugin.shared(lang), Word::NoSuchPluginHint),
+            Some(title) => {
+                self.show_good(plugin.to_owned(), window, cx);
+                (Word::NotInstalled.text(lang).replace("{}", title).into(), Word::NotInstalledHint)
+            }
+            None => {
+                self.market.clear_opened();
+                self.market.look_for(SharedString::default(), window, cx);
+                (Word::NoSuchPlugin.shared(lang), Word::NoSuchPluginHint)
+            }
         };
-        self.market.look_for(title.unwrap_or_default(), window, cx);
         self.say_note(what, why, cx);
     }
 

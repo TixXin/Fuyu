@@ -106,7 +106,9 @@ impl FreshSettings {
 
     fn market_chosen(&self, shop: &Shop, theme: &Theme, cx: &Context<Self>) -> Option<AnyElement> {
         let shown = || self.market.listing.order.iter().filter_map(|&at| shop.goods.get(at));
-        let good = shown().find(|good| self.market.opened.as_deref() == Some(good.id.as_str())).or_else(|| shown().next())?;
+        let good = self.market.opened.as_deref()
+            .and_then(|id| shown().find(|good| good.id == id).or_else(|| shop.goods.iter().find(|good| good.id == id && self.has_head(shop, good))))
+            .or_else(|| shown().next())?;
         let cancel = self.cancel_button(good, theme.lang, cx);
         let has_cancel = cancel.is_some();
         let sheet = self.detail(&good.id, theme, cx).map(|sheet| {
