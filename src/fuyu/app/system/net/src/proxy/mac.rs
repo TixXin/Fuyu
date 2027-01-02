@@ -1,11 +1,17 @@
 use std::{
     ffi::{CString, c_char, c_void},
-    process::{Command, Stdio},
-    sync::{Arc, Mutex, PoisonError, Weak},
+    sync::{
+        Arc, Mutex, PoisonError, Weak,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
+use app_system_base::{Error, Result, subscription::Subscription};
+use block2::{DynBlock, RcBlock};
+
 use super::{OsProxy, PacSource};
+use crate::network::Changed;
 
 type CfType = *const c_void;
 type CfIndex = isize;
@@ -68,92 +74,123 @@ unsafe extern "C" {
     ) -> CfType;
 }
 
+#[link(name = "SystemConfiguration", kind = "framework")]
+unsafe extern "C" {
+    fn SCDynamicStoreCopyProxies(store: CfType) -> CfType;
+}
+
+unsafe extern "C" {
+    fn dispatch_queue_create(label: *const c_char, attributes: *mut c_void) -> *mut c_void;
+    fn dispatch_release(queue: *mut c_void);
+}
+
+#[link(name = "Network", kind = "framework")]
+unsafe extern "C" {
+    fn nw_path_monitor_create() -> *mut c_void;
+    fn nw_path_monitor_set_queue(monitor: *mut c_void, queue: *mut c_void);
+    fn nw_path_monitor_set_update_handler(
+        monitor: *mut c_void,
+        handler: &DynBlock<dyn Fn(*mut c_void)>,
+    );
+    fn nw_path_monitor_start(monitor: *mut c_void);
+    fn nw_path_monitor_cancel(monitor: *mut c_void);
+    fn nw_release(object: *mut c_void);
+}
+
+pub fn watch(changed: Changed) -> Result<Subscription> {
+    let seen = AtomicBool::new(false);
+    let handler = RcBlock::new(move |path: *mut c_void| {
+        if path.is_null() {
+            return;
+        }
+        if seen.swap(true, Ordering::AcqRel) {
+            changed();
+        }
+    });
+    let monitor = unsafe { nw_path_monitor_create() };
+    if monitor.is_null() {
+        return Err(Error::failed("cannot create a network monitor"));
+    }
+    let queue =
+        unsafe { dispatch_queue_create(c"com.tixxin.fuyu.proxy".as_ptr(), std::ptr::null_mut()) };
+    if queue.is_null() {
+        unsafe { nw_release(monitor) };
+        return Err(Error::failed("cannot create a network queue"));
+    }
+    unsafe {
+        nw_path_monitor_set_queue(monitor, queue);
+        nw_path_monitor_set_update_handler(monitor, &handler);
+        nw_path_monitor_start(monitor);
+        dispatch_release(queue);
+    }
+    let monitor = monitor as usize;
+    Ok(Subscription::new(move || unsafe {
+        nw_path_monitor_cancel(monitor as *mut c_void);
+        nw_release(monitor as *mut c_void);
+    }))
+}
+
 pub fn detect() -> OsProxy {
-    let output = Command::new("/usr/sbin/scutil")
-        .arg("--proxy")
-        .stdin(Stdio::null())
-        .output();
-    let Ok(output) = output else {
+    let Some(dict) = owned(unsafe { SCDynamicStoreCopyProxies(std::ptr::null()) }) else {
         return OsProxy::default();
     };
-    if !output.status.success() {
+    parse_dict(dict.0)
+}
+
+fn cf_string(text: &str) -> Option<Owned> {
+    let text = CString::new(text).ok()?;
+    owned(unsafe { CFStringCreateWithCString(std::ptr::null(), text.as_ptr(), UTF8) })
+}
+
+fn dict_value(dict: CfType, key: &str) -> Option<CfType> {
+    let key = cf_string(key)?;
+    let value = unsafe { CFDictionaryGetValue(dict, key.0) };
+    (!value.is_null()).then_some(value)
+}
+
+fn bool_of(dict: CfType, key: &str) -> bool {
+    let Some(value) = dict_value(dict, key) else {
+        return false;
+    };
+    if unsafe { CFGetTypeID(value) != CFNumberGetTypeID() } {
+        return false;
+    }
+    let mut flag: i32 = 0;
+    let read = unsafe { CFNumberGetValue(value, NUMBER_SINT32, (&raw mut flag).cast::<c_void>()) };
+    read != 0 && flag != 0
+}
+
+fn dict_string(dict: CfType, key: &str) -> Option<String> {
+    string_of(dict_value(dict, key)?)
+}
+
+fn dict_port(dict: CfType, key: &str) -> Option<u16> {
+    port_of(dict_value(dict, key)?)
+}
+
+fn dict_exceptions(dict: CfType) -> Vec<String> {
+    let Some(list) = dict_value(dict, "ExceptionsList") else {
+        return Vec::new();
+    };
+    if unsafe { CFGetTypeID(list) != CFArrayGetTypeID() } {
+        return Vec::new();
+    }
+    let count = unsafe { CFArrayGetCount(list) };
+    (0..count)
+        .filter_map(|index| string_of(unsafe { CFArrayGetValueAtIndex(list, index) }))
+        .collect()
+}
+
+fn parse_dict(dict: CfType) -> OsProxy {
+    if dict.is_null() || unsafe { CFGetTypeID(dict) != CFDictionaryGetTypeID() } {
         return OsProxy::default();
     }
-    parse(&String::from_utf8_lossy(&output.stdout))
-}
-
-fn top_level_lines(text: &str) -> impl Iterator<Item = &str> {
-    let mut depth = 0usize;
-    text.lines().filter_map(move |line| {
-        let trimmed = line.trim();
-        if trimmed == "}" {
-            depth = depth.saturating_sub(1);
-            return None;
-        }
-        let current = depth;
-        if trimmed.ends_with('{') {
-            depth += 1;
-        }
-        (current == 1).then_some(trimmed)
-    })
-}
-
-fn field(text: &str, key: &str) -> Option<String> {
-    top_level_lines(text).find_map(|line| {
-        if line.ends_with('{') {
-            return None;
-        }
-        let (name, value) = line.split_once(':')?;
-        (name.trim() == key)
-            .then(|| value.trim().to_owned())
-            .filter(|value| !value.is_empty())
-    })
-}
-
-fn exceptions(text: &str) -> Vec<&str> {
-    let mut depth = 0usize;
-    let mut in_list = false;
-    let mut list = Vec::new();
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed == "}" {
-            if in_list && depth == 2 {
-                in_list = false;
-            }
-            depth = depth.saturating_sub(1);
-            continue;
-        }
-        if trimmed.ends_with('{') {
-            if depth == 1 && trimmed.starts_with("ExceptionsList") {
-                in_list = true;
-            }
-            depth += 1;
-            continue;
-        }
-        if in_list
-            && depth == 2
-            && let Some((_, value)) = trimmed.split_once(':')
-        {
-            let entry = value.trim();
-            if !entry.is_empty() {
-                list.push(entry);
-            }
-        }
-    }
-    list
-}
-
-fn parse(text: &str) -> OsProxy {
-    let on = |key: &str| field(text, key).as_deref() == Some("1");
     let server = |prefix: &str, scheme: &str| {
-        if !on(&format!("{prefix}Enable")) {
+        if !bool_of(dict, &format!("{prefix}Enable")) {
             return None;
         }
-        let host = field(text, &format!("{prefix}Proxy"))?;
-        let port = field(text, &format!("{prefix}Port"))?
-            .parse::<u16>()
-            .ok()
-            .filter(|&port| port > 0)?;
+        let host = dict_string(dict, &format!("{prefix}Proxy"))?;
+        let port = dict_port(dict, &format!("{prefix}Port"))?;
         let host = if host.contains(':') && !host.starts_with('[') {
             format!("[{host}]")
         } else {
@@ -161,9 +198,9 @@ fn parse(text: &str) -> OsProxy {
         };
         Some(format!("{scheme}://{host}:{port}"))
     };
-    let mut bypass = exceptions(text);
-    if on("ExcludeSimpleHostnames") && !bypass.contains(&"<local>") {
-        bypass.push("<local>");
+    let mut bypass = dict_exceptions(dict);
+    if bool_of(dict, "ExcludeSimpleHostnames") && !bypass.iter().any(|item| item == "<local>") {
+        bypass.push("<local>".to_owned());
     }
     let mut servers = Vec::new();
     if let Some(http) = server("HTTP", "http") {
@@ -178,10 +215,10 @@ fn parse(text: &str) -> OsProxy {
     OsProxy {
         server: (!servers.is_empty()).then(|| servers.join(";")),
         bypass: (!bypass.is_empty()).then(|| bypass.join(",")),
-        script: on("ProxyAutoConfigEnable")
-            .then(|| field(text, "ProxyAutoConfigURLString"))
+        script: bool_of(dict, "ProxyAutoConfigEnable")
+            .then(|| dict_string(dict, "ProxyAutoConfigURLString"))
             .flatten(),
-        auto_detect: on("ProxyAutoDiscoveryEnable"),
+        auto_detect: bool_of(dict, "ProxyAutoDiscoveryEnable"),
     }
 }
 
@@ -198,9 +235,7 @@ fn owned(value: CfType) -> Option<Owned> {
 }
 
 fn cf_url(text: &str) -> Option<Owned> {
-    let text = CString::new(text).ok()?;
-    let string =
-        owned(unsafe { CFStringCreateWithCString(std::ptr::null(), text.as_ptr(), UTF8) })?;
+    let string = cf_string(text)?;
     owned(unsafe { CFURLCreateWithString(std::ptr::null(), string.0, std::ptr::null()) })
 }
 

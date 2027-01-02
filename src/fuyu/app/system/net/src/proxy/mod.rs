@@ -106,9 +106,12 @@ impl SystemSource for Os {
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     fn watch(&self, changed: Changed) -> app_system_base::Result<Option<Subscription>> {
-        win::watch(changed).map(Some)
+        #[cfg(windows)]
+        return win::watch(changed).map(Some);
+        #[cfg(target_os = "macos")]
+        return mac::watch(changed).map(Some);
     }
 }
 
