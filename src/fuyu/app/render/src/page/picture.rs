@@ -501,8 +501,8 @@ mod tests {
             let copy_page = copy.read(cx);
             let chat = copy_page.kept.chat_snapshots().remove("ask").expect("chat is not missing");
             assert_eq!(chat.turns[0].blocks, [ChatBlock::Text("答案".into())]);
-            assert_eq!(copy_page.input("title").unwrap().read(cx).text(cx), "初草稿");
-            assert_eq!(copy_page.kept.areas.get("body").unwrap().entity.read(cx).text(cx), "原草稿");
+            assert_eq!(copy_page.input("title").unwrap().read(cx).text(cx), "草稿初");
+            assert_eq!(copy_page.kept.areas.get("body").unwrap().entity.read(cx).text(cx), "草稿原");
             let at = At::top(&copy_page.shared);
             assert_eq!(at.picture("art/a.png"), Some("pic/art/a.png".into()));
             assert_eq!(at.svg("art/b.svg"), Some(app_kit::icon::IconSource::Name("svg/art/b.svg".into())));
