@@ -14,19 +14,21 @@ use std::{
 use app_system_base::{Error, Result};
 
 use super::objc::{
-    AudioBuffer, AudioBufferList, AudioStreamBasicDescription, CMSampleTimingInfo, CMTime, CfOwned,
-    CMAudioFormatDescriptionCreate, CMAudioFormatDescriptionGetStreamBasicDescription,
+    AssocSlot, AudioBuffer, AudioBufferList, AudioStreamBasicDescription, CMSampleTimingInfo,
+    CMTime, CfOwned, CMAudioFormatDescriptionCreate,
+    CMAudioFormatDescriptionGetStreamBasicDescription,
     CMAudioSampleBufferCreateReadyWithPacketDescriptions, CMBlockBufferCreateWithMemoryBlock,
     CMBlockBufferReplaceDataBytes, CMSampleBufferCreateCopyWithNewTiming,
     CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer, CMSampleBufferGetFormatDescription,
-    CMSampleBufferGetSampleTimingInfoArray, Id, OBJC_ASSOCIATION_ASSIGN, Obj, Pool, Ref,
-    box_ptr_object, class, class_addMethod, class_addProtocol, error_text, flag, instances_respond,
-    msg_send_fn, nsdictionary, nsnumber_f64, nsnumber_i64, nsstring, objc_allocateClassPair,
-    objc_getAssociatedObject, objc_getProtocol, objc_registerClassPair, objc_setAssociatedObject,
-    once_zero, responds, sel, send_bool, send_id, send_isize, send_usize, truthy,
+    CMSampleBufferGetSampleTimingInfoArray, Id, Obj, Pool, Ref, class, class_addMethod,
+    class_addProtocol, error_text, flag, instances_respond, msg_send_fn, nsdictionary,
+    nsnumber_f64, nsnumber_i64, nsstring, objc_allocateClassPair, objc_getProtocol,
+    objc_registerClassPair, once_zero, responds, sel, send_bool, send_id, send_isize, send_usize,
+    super_dealloc, truthy,
 };
 
 const FINISH_TIMEOUT: Duration = Duration::from_secs(20);
+const WRITING_STATUS: isize = 1;
 const COMPLETED_STATUS: isize = 2;
 const AAC_FOURCC: i64 = 0x6161_6320;
 const LINEAR_PCM: u32 = 0x6C70_636D;
@@ -55,15 +57,14 @@ unsafe extern "C" fn on_segment_data(
     segment_data: Id,
     _segment_type: isize,
 ) {
+    let _pool = Pool::enter();
     if segment_data.is_null() {
         return;
     }
-    let ctx_ptr =
-        unsafe { objc_getAssociatedObject(this, (&raw const SEGMENT_CTX_KEY).cast()) } as *const SegmentSink;
-    if ctx_ptr.is_null() {
+    let Some(sink) = (unsafe { AssocSlot::<SegmentSink>::get(this, &raw const SEGMENT_CTX_KEY) })
+    else {
         return;
-    }
-    let sink = unsafe { &*ctx_ptr };
+    };
     let len = send_usize(segment_data, c"length");
     if len == 0 {
         return;
@@ -79,6 +80,13 @@ unsafe extern "C" fn on_segment_data(
         sink.bytes_written.fetch_add(len as u64, Ordering::Relaxed);
     } else {
         sink.failed.store(true, Ordering::Relaxed);
+    }
+}
+
+unsafe extern "C" fn on_segment_dealloc(this: Id, _cmd: Id) {
+    unsafe {
+        AssocSlot::<SegmentSink>::release_in_dealloc(this, &raw const SEGMENT_CTX_KEY);
+        super_dealloc(this);
     }
 }
 
@@ -104,6 +112,13 @@ fn segment_delegate_class() -> Option<Id> {
                 sel(c"assetWriter:didOutputSegmentData:segmentType:"),
                 on_segment_data as *const c_void,
                 c"v@:@@q".as_ptr(),
+            )
+        }) && truthy(unsafe {
+            class_addMethod(
+                cls,
+                sel(c"dealloc"),
+                on_segment_dealloc as *const c_void,
+                c"v@:".as_ptr(),
             )
         });
         if !added {
@@ -146,29 +161,30 @@ pub(super) fn check_writer_support() -> Result<()> {
     Ok(())
 }
 
-pub(super) struct VideoSpec {
+pub(crate) struct VideoSpec {
     pub width: u32,
     pub height: u32,
     pub fps: u32,
     pub bitrate: u32,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Appended {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Appended {
     Written,
     Busy,
     Failed,
 }
 
-pub(super) struct FragmentedWriter {
+pub(crate) struct FragmentedWriter {
     writer: Obj,
     video_input: Obj,
     audio_input: Option<Obj>,
     _delegate: Obj,
-    sink_ptr: *mut SegmentSink,
+    sink_slot: AssocSlot<SegmentSink>,
     bytes_written: Arc<AtomicU64>,
     write_failed: Arc<AtomicBool>,
-    has_video_frame: bool,
+    last_video_pts: Option<i64>,
+    audio_next_frame: Option<i64>,
 }
 
 unsafe impl Send for FragmentedWriter {}
@@ -177,18 +193,7 @@ impl Drop for FragmentedWriter {
     fn drop(&mut self) {
         let set_del: unsafe extern "C" fn(Id, Id, Id) = unsafe { msg_send_fn() };
         unsafe { set_del(self.writer.0, sel(c"setDelegate:"), null_mut()) };
-        if !self.sink_ptr.is_null() {
-            unsafe {
-                objc_setAssociatedObject(
-                    self._delegate.0,
-                    (&raw const SEGMENT_CTX_KEY).cast(),
-                    null_mut(),
-                    OBJC_ASSOCIATION_ASSIGN,
-                );
-                drop(Box::from_raw(self.sink_ptr));
-            }
-            self.sink_ptr = null_mut();
-        }
+        self.sink_slot.clear();
     }
 }
 
@@ -199,7 +204,7 @@ fn build_video_settings(spec: &VideoSpec) -> Option<Obj> {
     let profile = nsstring("H264_High_AutoLevel")?;
     let compression = nsdictionary(&[
         ("AverageBitRate", &bitrate),
-        ("ExpectedSourceFrameRate", &fps),
+        ("ExpectedFrameRate", &fps),
         ("MaxKeyFrameInterval", &gop),
         ("ProfileLevel", &profile),
     ])?;
@@ -245,7 +250,7 @@ fn make_input(media_type: &str, settings: &Obj) -> Option<Obj> {
     Some(input)
 }
 
-fn retime_sample(sbuf: Ref, offset_nanos: i64) -> Option<CfOwned> {
+fn retime_sample(sbuf: Ref, offset_nanos: i64) -> Option<(CfOwned, i64)> {
     let zero = CMTime::zero();
     let mut timing = [CMSampleTimingInfo {
         duration: zero,
@@ -264,22 +269,25 @@ fn retime_sample(sbuf: Ref, offset_nanos: i64) -> Option<CfOwned> {
     if status != 0 || count <= 0 {
         return None;
     }
+    let mut first_pts = None;
     for entry in &mut timing[..count as usize] {
         if let Some(pts) = entry.presentation_time_stamp.to_nanos() {
-            entry.presentation_time_stamp =
-                CMTime::make((pts - offset_nanos).max(0), 1_000_000_000);
+            let shifted = (pts - offset_nanos).max(0);
+            first_pts.get_or_insert(shifted);
+            entry.presentation_time_stamp = CMTime::make(shifted, 1_000_000_000);
         }
         if let Some(dts) = entry.decode_time_stamp.to_nanos() {
             entry.decode_time_stamp = CMTime::make((dts - offset_nanos).max(0), 1_000_000_000);
         }
     }
+    let first_pts = first_pts?;
     let mut out: Ref = null();
     let status =
         unsafe { CMSampleBufferCreateCopyWithNewTiming(null(), sbuf, count, timing.as_ptr(), &mut out) };
     if status != 0 {
         return None;
     }
-    CfOwned::from_create(out)
+    Some((CfOwned::from_create(out)?, first_pts))
 }
 
 impl FragmentedWriter {
@@ -362,18 +370,16 @@ impl FragmentedWriter {
             None
         };
 
-        let (sink_ptr, assoc_val) = box_ptr_object(Box::new(SegmentSink {
-            file: Mutex::new(file),
-            bytes_written: Arc::clone(&bytes_written),
-            failed: Arc::clone(&write_failed),
-        }));
+        let sink_slot = AssocSlot::attach(
+            delegate.0,
+            &raw const SEGMENT_CTX_KEY,
+            SegmentSink {
+                file: Mutex::new(file),
+                bytes_written: Arc::clone(&bytes_written),
+                failed: Arc::clone(&write_failed),
+            },
+        );
         unsafe {
-            objc_setAssociatedObject(
-                delegate.0,
-                (&raw const SEGMENT_CTX_KEY).cast(),
-                assoc_val,
-                OBJC_ASSOCIATION_ASSIGN,
-            );
             set_obj(writer.0, sel(c"setDelegate:"), delegate.0);
         }
 
@@ -382,10 +388,11 @@ impl FragmentedWriter {
             video_input,
             audio_input,
             _delegate: delegate,
-            sink_ptr,
+            sink_slot,
             bytes_written,
             write_failed,
-            has_video_frame: false,
+            last_video_pts: None,
+            audio_next_frame: None,
         };
 
         if !send_bool(this.writer.0, c"startWriting") {
@@ -417,12 +424,15 @@ impl FragmentedWriter {
         if self.has_failed() {
             return Appended::Failed;
         }
-        let Some(retimed) = retime_sample(sbuf, offset_nanos) else {
+        let Some((retimed, pts_nanos)) = retime_sample(sbuf, offset_nanos) else {
             return Appended::Failed;
         };
-        let appended = append_sample(self.video_input.0, retimed.0);
+        if self.last_video_pts.is_some_and(|prev| pts_nanos <= prev) {
+            return Appended::Busy;
+        }
+        let appended = append_sample(self.writer.0, self.video_input.0, retimed.0);
         if appended == Appended::Written {
-            self.has_video_frame = true;
+            self.last_video_pts = Some(pts_nanos);
         }
         appended
     }
@@ -431,7 +441,7 @@ impl FragmentedWriter {
         let Some(audio_in) = &self.audio_input else {
             return Appended::Written;
         };
-        if !self.has_video_frame {
+        if self.last_video_pts.is_none() {
             return Appended::Busy;
         }
         if self.has_failed() {
@@ -441,14 +451,33 @@ impl FragmentedWriter {
             return Appended::Written;
         };
         let stereo = to_stereo_48k(&pcm.samples, pcm.channels, pcm.rate);
-        if stereo.is_empty() {
+        let total_frames = stereo.len() / AUDIO_CHANNELS as usize;
+        if total_frames == 0 {
             return Appended::Written;
         }
         let pts_nanos = (raw_stamp_nanos - offset_nanos).max(0);
-        let Some(audio_buf) = make_stereo_sample_buffer(&stereo, pts_nanos) else {
+        let raw_frame = (i128::from(pts_nanos) * 48_000 / 1_000_000_000) as i64;
+        let (start_frame, slice) = match self.audio_next_frame {
+            Some(next) if (raw_frame - next).abs() <= 480 => (next, &stereo[..]),
+            Some(next) if raw_frame < next => {
+                let skip = (next - raw_frame) as usize;
+                if skip >= total_frames {
+                    return Appended::Written;
+                }
+                (next, &stereo[skip * AUDIO_CHANNELS as usize..])
+            }
+            _ => (raw_frame.max(0), &stereo[..]),
+        };
+        let kept_frames = (slice.len() / AUDIO_CHANNELS as usize) as i64;
+        let Some(audio_buf) = make_stereo_sample_buffer(slice, CMTime::make(start_frame, 48_000))
+        else {
             return Appended::Failed;
         };
-        append_sample(audio_in.0, audio_buf.0)
+        let appended = append_sample(self.writer.0, audio_in.0, audio_buf.0);
+        if appended == Appended::Written {
+            self.audio_next_frame = Some(start_frame + kept_frames);
+        }
+        appended
     }
 
     pub fn cancel(&mut self) {
@@ -459,22 +488,24 @@ impl FragmentedWriter {
 
     pub fn finish(mut self, duration_nanos: i64) -> Result<()> {
         let _pool = Pool::enter();
-        if !self.has_video_frame {
+        let Some(last_v) = self.last_video_pts else {
             self.cancel();
             return Err(Error::failed("no video frames were recorded"));
-        }
+        };
+        let audio_end_ns = self
+            .audio_next_frame
+            .map_or(0, |f| (i128::from(f) * 1_000_000_000 / 48_000) as i64);
+        let end_nanos = duration_nanos.max(last_v + 1_000_000).max(audio_end_ns);
         let end_fn: unsafe extern "C" fn(Id, Id, CMTime) = unsafe { msg_send_fn() };
         let mark_fn: unsafe extern "C" fn(Id, Id) = unsafe { msg_send_fn() };
         let finish_fn: unsafe extern "C" fn(Id, Id, *const c_void) = unsafe { msg_send_fn() };
         let (block, rx) = once_zero();
         unsafe {
-            if duration_nanos > 0 {
-                end_fn(
-                    self.writer.0,
-                    sel(c"endSessionAtSourceTime:"),
-                    CMTime::make(duration_nanos, 1_000_000_000),
-                );
-            }
+            end_fn(
+                self.writer.0,
+                sel(c"endSessionAtSourceTime:"),
+                CMTime::make(end_nanos, 1_000_000_000),
+            );
             mark_fn(self.video_input.0, sel(c"markAsFinished"));
             if let Some(audio) = &self.audio_input {
                 mark_fn(audio.0, sel(c"markAsFinished"));
@@ -502,7 +533,10 @@ impl FragmentedWriter {
     }
 }
 
-fn append_sample(input: Id, sbuf: Ref) -> Appended {
+fn append_sample(writer: Id, input: Id, sbuf: Ref) -> Appended {
+    if send_isize(writer, c"status") != WRITING_STATUS {
+        return Appended::Failed;
+    }
     if !send_bool(input, c"isReadyForMoreMediaData") {
         return Appended::Busy;
     }
@@ -667,7 +701,7 @@ fn to_stereo_48k(samples: &[f32], channels: usize, rate: f64) -> Vec<f32> {
     out
 }
 
-fn make_stereo_sample_buffer(samples: &[f32], pts_nanos: i64) -> Option<CfOwned> {
+fn make_stereo_sample_buffer(samples: &[f32], pts: CMTime) -> Option<CfOwned> {
     let frames = samples.len() / AUDIO_CHANNELS as usize;
     if frames == 0 {
         return None;
@@ -723,7 +757,7 @@ fn make_stereo_sample_buffer(samples: &[f32], pts_nanos: i64) -> Option<CfOwned>
             block.0,
             format.0,
             frames as isize,
-            CMTime::make(pts_nanos, 1_000_000_000),
+            pts,
             null(),
             &mut sbuf,
         )

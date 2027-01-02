@@ -10,7 +10,7 @@ use windows::{
         SizeInt32,
     },
     Win32::{
-        Foundation::{E_FAIL, HMODULE, HWND, POINT, RECT},
+        Foundation::{E_FAIL, FreeLibrary, HMODULE, HWND, POINT, RECT},
         Graphics::{
             Direct3D::D3D_DRIVER_TYPE_HARDWARE,
             Direct3D11::{
@@ -55,10 +55,10 @@ use windows::{
     core::{GUID, HSTRING, Interface, factory, w},
 };
 
-use super::audio::{AUDIO_CHANNELS, AUDIO_SAMPLE_RATE};
-use crate::record::format::{even, fit};
+use crate::record::format::{AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, even, fit};
 
 const AAC_BYTES_PER_SECOND: u32 = 20_000;
+const D3D11_MAX_SIDE: u32 = 16_384;
 
 pub(super) fn ensure_supported() -> Result<()> {
     let wgc_ok = GraphicsCaptureSession::IsSupported().unwrap_or(false);
@@ -68,10 +68,15 @@ pub(super) fn ensure_supported() -> Result<()> {
         ));
     }
     for dll in [w!("mfplat.dll"), w!("mfreadwrite.dll")] {
-        if unsafe { LoadLibraryExW(dll, None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.is_err() {
-            return Err(Error::unsupported(
-                "Media Foundation is unavailable on this Windows edition",
-            ));
+        match unsafe { LoadLibraryExW(dll, None, LOAD_LIBRARY_SEARCH_SYSTEM32) } {
+            Ok(module) => {
+                let _ = unsafe { FreeLibrary(module) };
+            }
+            Err(_) => {
+                return Err(Error::unsupported(
+                    "Media Foundation is unavailable on this Windows edition",
+                ));
+            }
         }
     }
     Ok(())
@@ -311,6 +316,9 @@ pub(super) fn resolve_region(area: Rect) -> Result<MonitorRegion> {
             "the region inside the display is too small to record",
         ));
     }
+    if width > D3D11_MAX_SIDE || height > D3D11_MAX_SIDE {
+        return Err(Error::invalid("the region is too large to record"));
+    }
     Ok(MonitorRegion {
         monitor: monitor.0 as isize,
         x: rel_x,
@@ -354,6 +362,20 @@ impl TargetGeometry {
     }
 }
 
+fn visible_window_crop(hwnd: HWND, width: u32, height: u32) -> (u32, u32, u32, u32) {
+    crate::screen::shown::outer(hwnd)
+        .zip(crate::screen::shown::frame(hwnd))
+        .and_then(|(outer, inner)| {
+            let left = (inner.left - outer.left).max(0) as u32;
+            let top = (inner.top - outer.top).max(0) as u32;
+            let cw = (inner.right - inner.left).max(0) as u32;
+            let ch = (inner.bottom - inner.top).max(0) as u32;
+            (cw >= 2 && ch >= 2 && left + cw <= width && top + ch <= height)
+                .then_some((left, top, cw, ch))
+        })
+        .unwrap_or((0, 0, width, height))
+}
+
 pub(super) fn resolve_window(window_id: &str) -> Result<TargetGeometry> {
     let hwnd = crate::screen::shown::parse(window_id)?;
     if crate::screen::shown::barred(hwnd) {
@@ -372,7 +394,11 @@ pub(super) fn resolve_window(window_id: &str) -> Result<TargetGeometry> {
     if size.Width < 2 || size.Height < 2 {
         return Err(Error::invalid("the window is too small to record"));
     }
-    let input = (even(size.Width as u32), even(size.Height as u32));
+    if size.Width > D3D11_MAX_SIDE as i32 || size.Height > D3D11_MAX_SIDE as i32 {
+        return Err(Error::invalid("the window is too large to record"));
+    }
+    let (_, _, vis_w, vis_h) = visible_window_crop(hwnd, size.Width as u32, size.Height as u32);
+    let input = (even(vis_w), even(vis_h));
     let output = fit(input.0, input.1);
     Ok(TargetGeometry::Window {
         hwnd: hwnd.0 as isize,
@@ -426,11 +452,10 @@ impl ActiveCapture {
         .map_err(|error| Error::failed(format!("cannot create frame pool: {error}")))?;
 
         let canvas = geometry.input();
-        let crop_origin = match geometry {
-            TargetGeometry::Region { region, .. } => (region.x, region.y),
-            TargetGeometry::Window { .. } => (0, 0),
+        let (region_origin, window_hwnd) = match geometry {
+            TargetGeometry::Region { region, .. } => ((region.x, region.y), None),
+            TargetGeometry::Window { hwnd, .. } => ((0, 0), Some(*hwnd)),
         };
-        let is_window = matches!(geometry, TargetGeometry::Window { .. });
         let pool_size = std::sync::Mutex::new(initial_size);
         let gpu_shared = gpu.clone();
         let source = pool.clone();
@@ -441,12 +466,23 @@ impl ActiveCapture {
                 let time = frame.SystemRelativeTime()?.Duration;
                 let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
                 let texture: ID3D11Texture2D = unsafe { access.GetInterface() }?;
-                let crop = (crop_origin.0, crop_origin.1, canvas.0, canvas.1);
+                let (crop_x, crop_y) = match window_hwnd {
+                    Some(raw) => {
+                        let (wx, wy, _, _) = visible_window_crop(
+                            HWND(raw as *mut _),
+                            content_size.Width.max(0) as u32,
+                            content_size.Height.max(0) as u32,
+                        );
+                        (wx, wy)
+                    }
+                    None => region_origin,
+                };
+                let crop = (crop_x, crop_y, canvas.0, canvas.1);
                 if let Some(copy) = gpu_shared.copy_subregion(&texture, crop, canvas)? {
                     on_frame(copy, time);
                 }
                 let _ = frame.Close();
-                if is_window
+                if window_hwnd.is_some()
                     && content_size.Width > 0
                     && content_size.Height > 0
                     && let Ok(mut last_size) = pool_size.lock()

@@ -103,7 +103,6 @@ struct Inner {
     sleep_watch: Option<Arc<dyn SleepWatch>>,
     next_id: AtomicU64,
     state: Mutex<State>,
-    pending_ends: Mutex<Vec<(String, u64, StopReason, Option<String>)>>,
     progress: PerPlugin<Option<Progress>>,
     ended: PerPlugin<Ended>,
 }
@@ -143,7 +142,6 @@ impl ScreenRecorder {
                 sleep_watch: None,
                 next_id: AtomicU64::new(0),
                 state: Mutex::default(),
-                pending_ends: Mutex::default(),
                 progress: PerPlugin::default(),
                 ended: PerPlugin::default(),
             }),
@@ -203,6 +201,7 @@ impl ScreenRecorder {
                     path: path.clone(),
                     cancelled: Arc::clone(&cancelled),
                     last_progress: Arc::clone(&last_progress),
+                    pending_end: None,
                     control: None,
                 },
             );
@@ -239,13 +238,13 @@ impl ScreenRecorder {
                     drop(sleep_guard);
                     opened.control.abort();
                     let _ = fs::remove_file(&path);
-                    self.drain_pending_end(owner, id);
                     return Err(Error::gone("screen recording was stopped before starting"));
                 }
                 let (width, height, system_audio) =
                     (opened.width, opened.height, opened.system_audio);
                 let mut need_sleep_watch = false;
                 let mut leftover = Some(opened.control);
+                let mut early_end = None;
                 let still_active = {
                     let mut state = self.lock();
                     if let Some(entry) = state.active.get_mut(owner)
@@ -256,6 +255,7 @@ impl ScreenRecorder {
                         entry.system_audio = system_audio;
                         entry.control = leftover.take();
                         entry.opened = true;
+                        early_end = entry.pending_end.take();
                         need_sleep_watch = state.sleep_guard.is_none();
                         true
                     } else {
@@ -267,7 +267,6 @@ impl ScreenRecorder {
                     let _ = fs::remove_file(&path);
                 }
                 if cancelled.load(Ordering::Acquire) || !still_active {
-                    self.drain_pending_end(owner, id);
                     return Err(Error::gone("screen recording was stopped before starting"));
                 }
                 if need_sleep_watch {
@@ -284,8 +283,8 @@ impl ScreenRecorder {
                         self.inner.progress.send(owner, &Some(initial));
                     }
                 }
-                if let Some((reason, error)) = self.drain_pending_end(owner, id) {
-                    self.spawn_auto_finish(owner.to_owned(), id, reason, error);
+                if let Some(early) = early_end {
+                    self.spawn_auto_finish(owner.to_owned(), id, early.reason, early.error);
                 }
                 Ok(Started::new(id, (width, height), fps, max_seconds)
                     .with_system_audio(system_audio))
@@ -300,7 +299,6 @@ impl ScreenRecorder {
                 };
                 drop(sleep_guard);
                 let _ = fs::remove_file(&path);
-                self.drain_pending_end(owner, id);
                 Err(error)
             }
         }
@@ -353,17 +351,22 @@ impl ScreenRecorder {
         match found {
             Found::Active(mut session, sleep_guard, finishing) => {
                 drop(sleep_guard);
-                let result = self.finalize_session(owner, &mut session, StopReason::Requested);
-                if let Ok(recorded) = &result
-                    && session.cancelled.load(Ordering::Acquire)
-                {
-                    self.inner.blobs.remove(owner, recorded.blob);
-                    let err = Error::gone("screen recording was cancelled");
-                    self.complete_finishing(owner, request.id, &finishing, Err(err.clone()));
-                    self.inner.progress.send(owner, &None);
-                    return Err(err);
+                let outcome = self.finalize_session(owner, &mut session, StopReason::Requested);
+                let (result, cancelled_blob) = {
+                    let mut state = self.lock();
+                    state.finishing.remove(&(owner.to_owned(), request.id));
+                    match outcome {
+                        Ok(recorded) if session.cancelled.load(Ordering::Acquire) => (
+                            Err(Error::gone("screen recording was cancelled")),
+                            Some(recorded.blob),
+                        ),
+                        other => (other, None),
+                    }
+                };
+                if let Some(blob) = cancelled_blob {
+                    self.inner.blobs.remove(owner, blob);
                 }
-                self.complete_finishing(owner, request.id, &finishing, result.clone());
+                finishing.complete(result.clone());
                 self.inner.progress.send(owner, &None);
                 result
             }
@@ -448,7 +451,6 @@ impl ScreenRecorder {
         };
         drop(sleep_guard);
         if let Some(mut session) = session {
-            self.drain_pending_end(owner, session.id);
             if let Some(control) = session.control.take() {
                 control.abort();
             }

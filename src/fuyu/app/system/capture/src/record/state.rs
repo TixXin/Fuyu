@@ -8,9 +8,14 @@ use std::{
 };
 
 use app_system_base::{Error, Result, subscription::Subscription};
-use fuyu_system_capture::record::{Progress, Recorded};
+use fuyu_system_capture::record::{Progress, Recorded, StopReason};
 
 use super::SessionControl;
+
+pub(super) struct PendingEnd {
+    pub reason: StopReason,
+    pub error: Option<String>,
+}
 
 pub(super) struct ActiveSession {
     pub id: u64,
@@ -21,6 +26,7 @@ pub(super) struct ActiveSession {
     pub path: PathBuf,
     pub cancelled: Arc<AtomicBool>,
     pub last_progress: Arc<Mutex<Option<Progress>>>,
+    pub pending_end: Option<PendingEnd>,
     pub control: Option<Arc<dyn SessionControl>>,
 }
 

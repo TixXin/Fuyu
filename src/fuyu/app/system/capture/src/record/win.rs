@@ -34,18 +34,22 @@ use video::{
 const FRAME_QUEUE_CAPACITY: usize = 6;
 const AUDIO_PUMP_TICKS: i64 = TICKS_PER_SECOND / 100;
 
-struct WinRtGuard(PhantomData<*const ()>);
+struct WinRtGuard(bool, PhantomData<*const ()>);
 
 impl WinRtGuard {
     fn enter() -> Self {
-        let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
-        Self(PhantomData)
+        Self(
+            unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_ok(),
+            PhantomData,
+        )
     }
 }
 
 impl Drop for WinRtGuard {
     fn drop(&mut self) {
-        unsafe { RoUninitialize() };
+        if self.0 {
+            unsafe { RoUninitialize() };
+        }
     }
 }
 
@@ -72,9 +76,9 @@ struct WinControl {
 
 impl SessionControl for WinControl {
     fn set_paused(&self, paused: bool) -> Result<u64> {
-        let now = qpc_now();
         let elapsed = {
             let mut state = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+            let now = qpc_now();
             if paused {
                 state.pacer.pause(now);
             } else {
@@ -95,12 +99,8 @@ impl SessionControl for WinControl {
     }
 
     fn elapsed_ms(&self) -> u64 {
-        let now = qpc_now();
-        self.shared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .pacer
-            .elapsed_ms(now)
+        let state = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        state.pacer.elapsed_ms(qpc_now())
     }
 
     fn finalize(&self) -> Result<Finalized> {
@@ -160,6 +160,7 @@ impl Drop for WinControl {
 
 impl Backend for System {
     fn open(&self, spec: SessionSpec, sink: EventSink) -> Result<OpenedSession> {
+        let _winrt = WinRtGuard::enter();
         ensure_supported()?;
         if free_disk_bytes(&spec.path).is_some_and(|free| free < START_FREE_BYTES) {
             return Err(Error::failed(

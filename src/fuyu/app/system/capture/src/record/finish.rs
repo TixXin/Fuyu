@@ -13,7 +13,7 @@ use fuyu_system_capture::record::{Ended, Progress, Recorded, StopReason};
 use super::{
     EventSink, RecordEvent, ScreenRecorder,
     format::PROGRESS_STEP_MS,
-    state::{ActiveSession, FinishedEntry, Finishing, Handout},
+    state::{ActiveSession, FinishedEntry, Finishing, Handout, PendingEnd},
 };
 
 impl ScreenRecorder {
@@ -126,40 +126,28 @@ impl ScreenRecorder {
                     }
                 }
                 RecordEvent::Ended { reason, error } => {
-                    let ready = recorder
-                        .lock()
-                        .active
-                        .get(&owner)
-                        .is_some_and(|entry| entry.id == id && entry.opened);
+                    let ready = {
+                        let mut state = recorder.lock();
+                        match state.active.get_mut(&owner) {
+                            Some(entry) if entry.id == id && entry.opened => true,
+                            Some(entry) if entry.id == id => {
+                                if entry.pending_end.is_none() {
+                                    entry.pending_end = Some(PendingEnd {
+                                        reason,
+                                        error: error.clone(),
+                                    });
+                                }
+                                false
+                            }
+                            _ => false,
+                        }
+                    };
                     if ready {
                         recorder.spawn_auto_finish(owner.clone(), id, reason, error);
-                    } else {
-                        recorder
-                            .inner
-                            .pending_ends
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .push((owner.clone(), id, reason, error));
                     }
                 }
             }
         })
-    }
-
-    pub(super) fn drain_pending_end(&self, owner: &str, id: u64) -> Option<(StopReason, Option<String>)> {
-        let mut pending = self
-            .inner
-            .pending_ends
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let at = pending
-            .iter()
-            .position(|(who, sid, _, _)| who == owner && *sid == id)?;
-        let (_, _, reason, error) = pending.remove(at);
-        let _ = pending
-            .extract_if(.., |(who, sid, _, _)| who == owner && *sid == id)
-            .count();
-        Some((reason, error))
     }
 
     pub(super) fn spawn_auto_finish(

@@ -31,8 +31,8 @@ use super::{
     Backend, EventSink, Finalized, OpenedSession, RecordEvent, ScreenRecorder, SessionControl,
     SessionSpec, SleepCallback,
     format::{
-        CHECK_EVERY_TICKS, KEEP_FREE_BYTES, LimitWatch, NANOS_PER_SECOND, Pacer, SOFT_MAX_BYTES,
-        Step, TICKS_PER_SECOND, Timeline, even, fit,
+        AudioAssembler, CHECK_EVERY_TICKS, KEEP_FREE_BYTES, LimitWatch, NANOS_PER_SECOND, Pacer,
+        SOFT_MAX_BYTES, Step, TICKS_PER_SECOND, Timeline, audio_frames_at, even, fit,
     },
 };
 
@@ -505,4 +505,401 @@ fn format_pacer_timeline_and_limits_keep_even_dimensions_and_deduct_pauses() {
         ),
         Some(StopReason::DiskFull)
     );
+}
+
+#[test]
+fn timeline_guarantees_strictly_increasing_pts_across_out_of_order_pause_and_resume() {
+    let mut timeline = Timeline::default();
+    let s = NANOS_PER_SECOND;
+    let off0 = timeline.video(10 * s).expect("first frame");
+    assert_eq!(10 * s - off0, 0);
+
+    let off1 = timeline.video(12 * s + 5_000_000).expect("second frame");
+    let pts1 = (12 * s + 5_000_000) - off1;
+    assert_eq!(pts1, 2 * s + 5_000_000);
+
+    timeline.pause(12 * s);
+    timeline.resume(20 * s);
+
+    assert_eq!(
+        timeline.video(20 * s - 1),
+        None,
+        "frames captured before resume must be dropped"
+    );
+    let off2 = timeline.video(20 * s + 2_000_000).expect("resumed frame");
+    let pts2 = (20 * s + 2_000_000) - off2;
+    assert!(
+        pts2 > pts1,
+        "PTS after pause/resume must strictly exceed previous PTS ({pts2} <= {pts1})"
+    );
+
+    let mut exact = Timeline::default();
+    let e0 = exact.video(10 * s).unwrap();
+    assert_eq!(10 * s - e0, 0);
+    let e1 = exact.video(12 * s).unwrap();
+    assert_eq!(12 * s - e1, 2 * s);
+    exact.pause(12 * s);
+    exact.resume(20 * s);
+    assert_eq!(
+        exact.video(20 * s),
+        None,
+        "frame with identical output PTS at exact resume timestamp must be skipped"
+    );
+    let e2 = exact.video(20 * s + 1).expect("strictly newer frame accepted");
+    assert_eq!((20 * s + 1) - e2, 2 * s + 1);
+}
+
+#[test]
+fn pacer_and_audio_assembler_trim_pre_video_audio_and_reject_stale_post_resume_packets() {
+    let mut pacer = Pacer::new(30);
+    let mut audio = AudioAssembler::default();
+    let origin = 10 * TICKS_PER_SECOND;
+    let ten_ms = TICKS_PER_SECOND / 100;
+
+    assert_eq!(pacer.timeline(origin - 30 * ten_ms), None);
+    pacer.push("v0", origin);
+
+    let early_ticks = pacer.timeline(origin - 30 * ten_ms).expect("negative pre-origin offset");
+    assert!(early_ticks < 0);
+    audio.push(early_ticks, &[-1.0f32; 480 * 2]);
+
+    let mut straddling = vec![-1.0f32; 240 * 2];
+    straddling.extend(std::iter::repeat_n(0.5f32, 240 * 2));
+    let straddle_ticks = pacer.timeline(origin - ten_ms / 2).unwrap();
+    audio.push(straddle_ticks, &straddling);
+
+    let active_ticks = pacer.timeline(origin + ten_ms / 2).unwrap();
+    audio.push(active_ticks, &[0.75f32; 480 * 2]);
+
+    let (chunk, start_ticks, dur_ticks) = audio
+        .take_until(audio_frames_at(2 * ten_ms))
+        .expect("aligned audio");
+    assert_eq!(start_ticks, 0);
+    assert!(dur_ticks > 0);
+    assert_eq!(chunk.len(), (240 + 480) * 2);
+    assert!(chunk[..240 * 2].iter().all(|&v| (v - 0.5).abs() < f32::EPSILON));
+    assert!(chunk[240 * 2..].iter().all(|&v| (v - 0.75).abs() < f32::EPSILON));
+
+    pacer.pause(origin + 5 * ten_ms);
+    pacer.resume(origin + 105 * ten_ms);
+    assert_eq!(pacer.timeline(origin + 104 * ten_ms), None);
+    pacer.push("stale", origin + 104 * ten_ms);
+    assert!(matches!(pacer.next(origin + 105 * ten_ms), Step::Wait(_)));
+}
+
+#[test]
+fn late_ended_event_after_stop_is_ignored_and_concurrent_stop_cancel_never_returns_deleted_blob() {
+    struct GatedBackend {
+        enter_tx: mpsc::SyncSender<()>,
+        proceed_rx: Mutex<Option<mpsc::Receiver<()>>>,
+    }
+
+    struct GatedSession {
+        file: Mutex<Option<File>>,
+        enter_tx: mpsc::SyncSender<()>,
+        proceed_rx: Mutex<Option<mpsc::Receiver<()>>>,
+    }
+
+    impl SessionControl for GatedSession {
+        fn set_paused(&self, _: bool) -> Result<u64> {
+            Ok(0)
+        }
+        fn is_paused(&self) -> bool {
+            false
+        }
+        fn elapsed_ms(&self) -> u64 {
+            500
+        }
+        fn finalize(&self) -> Result<Finalized> {
+            if let Some(mut f) = self.file.lock().unwrap().take() {
+                f.write_all(&fmp4_media_fragment(1)).unwrap();
+                f.flush().unwrap();
+            }
+            let _ = self.enter_tx.try_send(());
+            if let Some(rx) = self.proceed_rx.lock().unwrap().take() {
+                let _ = rx.recv_timeout(Duration::from_secs(2));
+            }
+            Ok(Finalized { duration_ms: 500 })
+        }
+        fn abort(&self) {
+            let _ = self.file.lock().unwrap().take();
+        }
+    }
+
+    impl Backend for GatedBackend {
+        fn open(&self, spec: SessionSpec, _sink: EventSink) -> Result<OpenedSession> {
+            let mut file = File::create(&spec.path).unwrap();
+            file.write_all(&fmp4_init_segment()).unwrap();
+            file.flush().unwrap();
+            Ok(OpenedSession {
+                width: 640,
+                height: 360,
+                system_audio: false,
+                control: Arc::new(GatedSession {
+                    file: Mutex::new(Some(file)),
+                    enter_tx: self.enter_tx.clone(),
+                    proceed_rx: Mutex::new(self.proceed_rx.lock().unwrap().take()),
+                }),
+            })
+        }
+    }
+
+    let (_dir, blobs, backend, recorder) = setup("screen-record-late-end");
+    let first = recorder
+        .start("@a/rec", Start::new(Target::Window("1".into())))
+        .expect("started");
+    let first_session = backend.latest();
+    first_session.push_fragment(500);
+    let stopped = recorder.stop("@a/rec", Stop::new(first.id)).expect("stopped");
+    first_session.trigger_end(StopReason::TargetLost, None);
+
+    let second = recorder
+        .start("@a/rec", Start::new(Target::Window("2".into())))
+        .expect("second");
+    assert_eq!(
+        recorder.status("@a/rec"),
+        Some(Progress::new(second.id, 0, false))
+    );
+    assert!(blobs.size("@a/rec", stopped.blob).is_ok());
+    assert!(recorder.cancel("@a/rec", Cancel::new(second.id)).unwrap());
+
+    let dir2 = TestDir::new("screen-record-stop-cancel-race");
+    let data2 = dir2.join("data");
+    let places2 = Places::new(Arc::new(move |plugin: &str| data2.join(plugin)), silent());
+    let blobs2 = Blobs::new(dir2.join("blobs"), places2);
+    let (enter_tx, enter_rx) = mpsc::sync_channel(1);
+    let (proceed_tx, proceed_rx) = mpsc::sync_channel(1);
+    let gated = Arc::new(GatedBackend {
+        enter_tx,
+        proceed_rx: Mutex::new(Some(proceed_rx)),
+    });
+    let rec2 = ScreenRecorder::new(gated, dir2.join("recordings"), blobs2.clone());
+    let started = rec2
+        .start("@a/race", Start::new(Target::Window("3".into())))
+        .expect("race start");
+    let rec_stop = rec2.clone();
+    let stop_handle = std::thread::spawn(move || rec_stop.stop("@a/race", Stop::new(started.id)));
+    enter_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+
+    let rec_cancel = rec2.clone();
+    let cancel_handle =
+        std::thread::spawn(move || rec_cancel.cancel("@a/race", Cancel::new(started.id)));
+    std::thread::sleep(Duration::from_millis(20));
+    let _ = proceed_tx.send(());
+
+    let stop_res = stop_handle.join().unwrap();
+    let cancel_res = cancel_handle.join().unwrap().unwrap();
+    match stop_res {
+        Ok(recorded) => {
+            assert!(!cancel_res);
+            assert!(blobs2.size("@a/race", recorded.blob).is_ok());
+        }
+        Err(err) => {
+            assert_eq!(err.code, Code::Gone);
+            assert!(cancel_res);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_fragmented_writer_flushes_real_h264_and_aac_segments_across_pause_resume() {
+    use std::ptr::{null, null_mut};
+
+    use super::mac::{
+        objc::{
+            AudioStreamBasicDescription, CMAudioFormatDescriptionCreate,
+            CMAudioSampleBufferCreateReadyWithPacketDescriptions,
+            CMBlockBufferCreateWithMemoryBlock, CMBlockBufferReplaceDataBytes, CMSampleTimingInfo,
+            CMTime, CfOwned, Pool, Ref,
+        },
+        writer::{Appended, FragmentedWriter, VideoSpec},
+    };
+
+    #[link(name = "CoreVideo", kind = "framework")]
+    unsafe extern "C" {
+        fn CVPixelBufferCreate(
+            allocator: Ref,
+            width: usize,
+            height: usize,
+            pixel_format: u32,
+            attrs: Ref,
+            out: *mut Ref,
+        ) -> i32;
+    }
+
+    #[link(name = "CoreMedia", kind = "framework")]
+    unsafe extern "C" {
+        fn CMVideoFormatDescriptionCreateForImageBuffer(
+            allocator: Ref,
+            image_buffer: Ref,
+            out: *mut Ref,
+        ) -> i32;
+        fn CMSampleBufferCreateReadyWithImageBuffer(
+            allocator: Ref,
+            image_buffer: Ref,
+            format_description: Ref,
+            sample_timing: *const CMSampleTimingInfo,
+            out: *mut Ref,
+        ) -> i32;
+    }
+
+    fn make_video_frame(width: usize, height: usize, pts_nanos: i64) -> CfOwned {
+        let mut pix: Ref = null();
+        assert_eq!(
+            unsafe { CVPixelBufferCreate(null(), width, height, 0x4247_5241, null(), &mut pix) },
+            0
+        );
+        let pix = CfOwned::from_create(pix).expect("pixel buffer");
+        let mut desc: Ref = null();
+        assert_eq!(
+            unsafe { CMVideoFormatDescriptionCreateForImageBuffer(null(), pix.0, &mut desc) },
+            0
+        );
+        let desc = CfOwned::from_create(desc).expect("video format desc");
+        let timing = CMSampleTimingInfo {
+            duration: CMTime::make(1, 30),
+            presentation_time_stamp: CMTime::make(pts_nanos, 1_000_000_000),
+            decode_time_stamp: CMTime::default(),
+        };
+        let mut sbuf: Ref = null();
+        assert_eq!(
+            unsafe {
+                CMSampleBufferCreateReadyWithImageBuffer(null(), pix.0, desc.0, &timing, &mut sbuf)
+            },
+            0
+        );
+        CfOwned::from_create(sbuf).expect("video sample buffer")
+    }
+
+    fn make_pcm_packet(frames: usize, pts_nanos: i64) -> CfOwned {
+        let asbd = AudioStreamBasicDescription {
+            sample_rate: 48_000.0,
+            format_id: 0x6C70_636D,
+            format_flags: 1 | (1 << 3),
+            bytes_per_packet: 8,
+            frames_per_packet: 1,
+            bytes_per_frame: 8,
+            channels_per_frame: 2,
+            bits_per_channel: 32,
+            reserved: 0,
+        };
+        let mut fmt: Ref = null();
+        assert_eq!(
+            unsafe {
+                CMAudioFormatDescriptionCreate(null(), &asbd, 0, null(), 0, null(), null(), &mut fmt)
+            },
+            0
+        );
+        let fmt = CfOwned::from_create(fmt).expect("audio format");
+        let samples = vec![0.05f32; frames * 2];
+        let byte_len = samples.len() * size_of::<f32>();
+        let mut block: Ref = null();
+        assert_eq!(
+            unsafe {
+                CMBlockBufferCreateWithMemoryBlock(
+                    null(),
+                    null_mut(),
+                    byte_len,
+                    null(),
+                    null(),
+                    0,
+                    byte_len,
+                    0,
+                    &mut block,
+                )
+            },
+            0
+        );
+        let block = CfOwned::from_create(block).expect("block buffer");
+        assert_eq!(
+            unsafe {
+                CMBlockBufferReplaceDataBytes(samples.as_ptr().cast(), block.0, 0, byte_len)
+            },
+            0
+        );
+        let mut sbuf: Ref = null();
+        assert_eq!(
+            unsafe {
+                CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+                    null(),
+                    block.0,
+                    fmt.0,
+                    frames as isize,
+                    CMTime::make(pts_nanos, 1_000_000_000),
+                    null(),
+                    &mut sbuf,
+                )
+            },
+            0
+        );
+        CfOwned::from_create(sbuf).expect("audio sample buffer")
+    }
+
+    let _pool = Pool::enter();
+    let dir = TestDir::new("macos-fmp4-writer");
+    let mp4_path = dir.join("live.mp4");
+    let spec = VideoSpec {
+        width: 128,
+        height: 72,
+        fps: 30,
+        bitrate: 2_000_000,
+    };
+    let mut writer =
+        FragmentedWriter::create(&mp4_path, &spec, true).expect("AVAssetWriter opens");
+    let mut timeline = Timeline::default();
+    let base = 10 * NANOS_PER_SECOND;
+    let frame_step = NANOS_PER_SECOND / 30;
+
+    for i in 0..45 {
+        let stamp = base + i * frame_step;
+        if let Some(offset) = timeline.video(stamp) {
+            let v = make_video_frame(128, 72, stamp);
+            assert_ne!(writer.append_video(v.0, offset), Appended::Failed);
+        }
+        if let Some(offset) = timeline.audio(stamp) {
+            let a = make_pcm_packet(1600, stamp);
+            assert_ne!(writer.append_audio(a.0, offset, stamp), Appended::Failed);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+
+    let pause_at = base + 44 * frame_step + 5_000_000;
+    timeline.pause(pause_at);
+    let resume_at = pause_at + 5 * NANOS_PER_SECOND;
+    timeline.resume(resume_at);
+
+    for i in 0..35 {
+        let stamp = resume_at + i * frame_step;
+        if let Some(offset) = timeline.video(stamp) {
+            let v = make_video_frame(128, 72, stamp);
+            assert_ne!(writer.append_video(v.0, offset), Appended::Failed);
+        }
+        if let Some(offset) = timeline.audio(stamp) {
+            let a = make_pcm_packet(1600, stamp);
+            assert_ne!(writer.append_audio(a.0, offset, stamp), Appended::Failed);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+
+    let live_until = Instant::now() + Duration::from_secs(3);
+    while writer.bytes_written() == 0 && Instant::now() < live_until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let mid_bytes = fs::read(&mp4_path).expect("mid-recording file exists");
+    let mid_boxes = parse_mp4_boxes(&mid_bytes);
+    assert!(
+        mid_boxes.starts_with(&[*b"ftyp", *b"moov"]),
+        "init segment flushed while still recording: {mid_boxes:?}"
+    );
+
+    let end_stamp = resume_at + 35 * frame_step;
+    writer
+        .finish(timeline.duration_nanos(end_stamp))
+        .expect("AVAssetWriter finishes cleanly");
+    let final_bytes = fs::read(&mp4_path).expect("final MP4");
+    let final_boxes = parse_mp4_boxes(&final_bytes);
+    assert!(final_boxes.starts_with(&[*b"ftyp", *b"moov"]));
+    assert!(final_boxes.contains(b"moof"));
+    assert!(final_boxes.contains(b"mdat"));
 }

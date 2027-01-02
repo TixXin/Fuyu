@@ -1,6 +1,6 @@
 mod filter;
-mod objc;
-mod writer;
+pub(super) mod objc;
+pub(super) mod writer;
 
 use std::{
     ffi::c_void,
@@ -24,14 +24,13 @@ use super::{
 };
 use filter::{cf_i64, fetch_shareable_content, plan_region_filter, plan_window_filter};
 use objc::{
-    CFArrayGetCount, CFArrayGetValueAtIndex, CFDictionaryGetTypeID, CFGetTypeID,
+    AssocSlot, CFArrayGetCount, CFArrayGetValueAtIndex, CFDictionaryGetTypeID, CFGetTypeID,
     CGPreflightScreenCaptureAccess, CGRect, CMSampleBufferGetImageBuffer,
     CMSampleBufferGetPresentationTimeStamp, CMSampleBufferGetSampleAttachmentsArray, CMTime,
-    GcdQueue, Id, OBJC_ASSOCIATION_ASSIGN, Obj, ObjcBool, Pool, Ref, box_ptr_object, class,
-    class_addMethod, class_addProtocol, error_text, flag, free_disk_bytes, host_now_nanos,
-    instances_respond, load_sck, msg_send_fn, objc_allocateClassPair, objc_getAssociatedObject,
-    objc_getProtocol, objc_registerClassPair, objc_setAssociatedObject, once_one, responds, sel,
-    send_id, truthy,
+    GcdQueue, Id, Obj, ObjcBool, Pool, Ref, class, class_addMethod, class_addProtocol, error_text,
+    flag, free_disk_bytes, host_now_nanos, instances_respond, load_sck, msg_send_fn,
+    objc_allocateClassPair, objc_getProtocol, objc_registerClassPair, once_one, responds, sel,
+    send_id, super_dealloc, truthy,
 };
 use writer::{Appended, FragmentedWriter, VideoSpec, check_writer_support};
 
@@ -126,6 +125,7 @@ impl CallbackContext {
             || None,
             || free_disk_bytes(&check_path),
         ) {
+            guard.timeline.pause(stamp);
             guard.ended_sent = true;
             drop(guard);
             (self.sink)(RecordEvent::Ended {
@@ -143,6 +143,7 @@ impl CallbackContext {
         if guard.aborted || guard.ended_sent {
             return;
         }
+        guard.timeline.pause(host_now_nanos());
         guard.ended_sent = true;
         let has_frames = guard.timeline.has_started();
         drop(guard);
@@ -168,19 +169,24 @@ unsafe extern "C" fn on_stream_sample(
     kind: isize,
 ) {
     let _pool = Pool::enter();
-    let ptr =
-        unsafe { objc_getAssociatedObject(this, (&raw const STREAM_CTX_KEY).cast()) } as *const CallbackContext;
-    if !ptr.is_null() {
-        unsafe { (*ptr).handle_sample(sbuf, kind) };
+    if let Some(ctx) = unsafe { AssocSlot::<CallbackContext>::get(this, &raw const STREAM_CTX_KEY) }
+    {
+        ctx.handle_sample(sbuf, kind);
     }
 }
 
 unsafe extern "C" fn on_stream_stopped(this: Id, _cmd: Id, _stream: Id, error: Id) {
     let _pool = Pool::enter();
-    let ptr =
-        unsafe { objc_getAssociatedObject(this, (&raw const STREAM_CTX_KEY).cast()) } as *const CallbackContext;
-    if !ptr.is_null() {
-        unsafe { (*ptr).handle_stream_stopped(error) };
+    if let Some(ctx) = unsafe { AssocSlot::<CallbackContext>::get(this, &raw const STREAM_CTX_KEY) }
+    {
+        ctx.handle_stream_stopped(error);
+    }
+}
+
+unsafe extern "C" fn on_stream_dealloc(this: Id, _cmd: Id) {
+    unsafe {
+        AssocSlot::<CallbackContext>::release_in_dealloc(this, &raw const STREAM_CTX_KEY);
+        super_dealloc(this);
     }
 }
 
@@ -218,7 +224,15 @@ fn stream_output_class() -> Option<Id> {
                 c"v@:@@".as_ptr(),
             )
         });
-        if !ok1 || !ok2 {
+        let ok3 = truthy(unsafe {
+            class_addMethod(
+                cls,
+                sel(c"dealloc"),
+                on_stream_dealloc as *const c_void,
+                c"v@:".as_ptr(),
+            )
+        });
+        if !ok1 || !ok2 || !ok3 {
             return None;
         }
         unsafe { objc_registerClassPair(cls) };
@@ -304,13 +318,35 @@ struct RunningStream {
     stream: Obj,
     output_obj: Obj,
     _queue: GcdQueue,
-    ctx_ptr: *mut CallbackContext,
+    slot: AssocSlot<CallbackContext>,
+    with_audio: bool,
 }
 
 unsafe impl Send for RunningStream {}
 
 impl RunningStream {
     fn stop_capture(&mut self) {
+        self.slot.clear();
+        if responds(self.stream.0, c"removeStreamOutput:type:error:") {
+            let rem_out: unsafe extern "C" fn(Id, Id, Id, isize, *mut Id) -> ObjcBool =
+                unsafe { msg_send_fn() };
+            let mut kinds = vec![OUTPUT_SCREEN];
+            if self.with_audio {
+                kinds.push(OUTPUT_AUDIO);
+            }
+            for kind in kinds {
+                let mut err: Id = null_mut();
+                let _ = unsafe {
+                    rem_out(
+                        self.stream.0,
+                        sel(c"removeStreamOutput:type:error:"),
+                        self.output_obj.0,
+                        kind,
+                        &raw mut err,
+                    )
+                };
+            }
+        }
         let (block, rx) = once_one(|_: Id| ());
         let stop_fn: unsafe extern "C" fn(Id, Id, *const c_void) = unsafe { msg_send_fn() };
         unsafe {
@@ -326,18 +362,7 @@ impl RunningStream {
 
 impl Drop for RunningStream {
     fn drop(&mut self) {
-        if !self.ctx_ptr.is_null() {
-            unsafe {
-                objc_setAssociatedObject(
-                    self.output_obj.0,
-                    (&raw const STREAM_CTX_KEY).cast(),
-                    null_mut(),
-                    OBJC_ASSOCIATION_ASSIGN,
-                );
-                drop(Box::from_raw(self.ctx_ptr));
-            }
-            self.ctx_ptr = null_mut();
-        }
+        self.slot.clear();
     }
 }
 
@@ -349,8 +374,8 @@ struct MacControl {
 
 impl SessionControl for MacControl {
     fn set_paused(&self, paused: bool) -> Result<u64> {
-        let now = host_now_nanos();
         let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = host_now_nanos();
         if paused {
             guard.timeline.pause(now);
         } else {
@@ -368,16 +393,18 @@ impl SessionControl for MacControl {
     }
 
     fn elapsed_ms(&self) -> u64 {
-        let now = host_now_nanos();
-        self.state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .timeline
-            .duration_ms(now)
+        let guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.timeline.duration_ms(host_now_nanos())
     }
 
     fn finalize(&self) -> Result<Finalized> {
         self.closed.store(true, Ordering::SeqCst);
+        {
+            let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            let now = host_now_nanos();
+            guard.timeline.pause(now);
+            guard.ended_sent = true;
+        }
         let mut running = self
             .running
             .lock()
@@ -388,10 +415,9 @@ impl SessionControl for MacControl {
         }
         drop(running);
 
-        let now = host_now_nanos();
         let (writer, duration_nanos, duration_ms) = {
             let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-            guard.ended_sent = true;
+            let now = host_now_nanos();
             let dur_ns = guard.timeline.duration_nanos(now);
             let dur_ms = guard.timeline.duration_ms(now);
             (guard.writer.take(), dur_ns, dur_ms)
@@ -483,6 +509,11 @@ impl Backend for System {
         unsafe {
             if let Some(src_rect) = plan.source_rect {
                 set_rect(config.0, sel(c"setSourceRect:"), src_rect);
+            } else if responds(config.0, c"setIgnoreShadowsSingleWindow:") {
+                set_bool(config.0, sel(c"setIgnoreShadowsSingleWindow:"), flag(true));
+            }
+            if responds(config.0, c"setCaptureResolution:") {
+                set_isize(config.0, sel(c"setCaptureResolution:"), 1);
             }
             set_usize(config.0, sel(c"setWidth:"), plan.output.0 as usize);
             set_usize(config.0, sel(c"setHeight:"), plan.output.1 as usize);
@@ -519,19 +550,15 @@ impl Backend for System {
             .ok_or_else(|| Error::unsupported("cannot register SCStreamOutput"))?;
         let output_obj = Obj::owned(send_id(out_cls, c"new"))
             .ok_or_else(|| Error::failed("cannot allocate SCStreamOutput"))?;
-        let (ctx_ptr, assoc_ctx) = box_ptr_object(Box::new(CallbackContext {
-            state: Arc::clone(&state),
-            sink,
-            frame_status_key,
-        }));
-        unsafe {
-            objc_setAssociatedObject(
-                output_obj.0,
-                (&raw const STREAM_CTX_KEY).cast(),
-                assoc_ctx,
-                OBJC_ASSOCIATION_ASSIGN,
-            );
-        }
+        let slot = AssocSlot::attach(
+            output_obj.0,
+            &raw const STREAM_CTX_KEY,
+            CallbackContext {
+                state: Arc::clone(&state),
+                sink,
+                frame_status_key,
+            },
+        );
 
         let stream_cls = class(c"SCStream").unwrap();
         let init_stream: unsafe extern "C" fn(Id, Id, Id, Id, Id) -> Id = unsafe { msg_send_fn() };
@@ -545,15 +572,7 @@ impl Backend for System {
             )
         });
         let Some(stream) = stream else {
-            unsafe {
-                objc_setAssociatedObject(
-                    output_obj.0,
-                    (&raw const STREAM_CTX_KEY).cast(),
-                    null_mut(),
-                    OBJC_ASSOCIATION_ASSIGN,
-                );
-                drop(Box::from_raw(ctx_ptr));
-            }
+            slot.clear();
             if let Some(mut w) = state.lock().unwrap_or_else(PoisonError::into_inner).writer.take() {
                 w.cancel();
             }
@@ -561,15 +580,7 @@ impl Backend for System {
         };
 
         let Some(queue) = GcdQueue::serial(c"com.tixxin.fuyu.next.screen-record") else {
-            unsafe {
-                objc_setAssociatedObject(
-                    output_obj.0,
-                    (&raw const STREAM_CTX_KEY).cast(),
-                    null_mut(),
-                    OBJC_ASSOCIATION_ASSIGN,
-                );
-                drop(Box::from_raw(ctx_ptr));
-            }
+            slot.clear();
             if let Some(mut w) = state.lock().unwrap_or_else(PoisonError::into_inner).writer.take() {
                 w.cancel();
             }
@@ -580,7 +591,8 @@ impl Backend for System {
             stream,
             output_obj,
             _queue: queue,
-            ctx_ptr,
+            slot,
+            with_audio: spec.system_audio,
         };
 
         let add_out: unsafe extern "C" fn(Id, Id, Id, isize, *mut c_void, *mut Id) -> ObjcBool =

@@ -2,13 +2,13 @@ use std::{
     ffi::{CStr, CString, c_char, c_void},
     mem::MaybeUninit,
     path::Path,
-    sync::{Mutex, OnceLock, PoisonError, mpsc},
+    sync::{Arc, Mutex, OnceLock, PoisonError, mpsc},
 };
 
 use block2::RcBlock;
 
-pub(super) type Id = *mut c_void;
-pub(super) type Ref = *const c_void;
+pub(crate) type Id = *mut c_void;
+pub(crate) type Ref = *const c_void;
 
 #[cfg(target_arch = "aarch64")]
 pub(super) type ObjcBool = bool;
@@ -26,7 +26,7 @@ pub(super) struct CGRect {
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-pub(super) struct CMTime {
+pub(crate) struct CMTime {
     pub value: i64,
     pub timescale: i32,
     pub flags: u32,
@@ -59,7 +59,7 @@ impl CMTime {
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-pub(super) struct CMSampleTimingInfo {
+pub(crate) struct CMSampleTimingInfo {
     pub duration: CMTime,
     pub presentation_time_stamp: CMTime,
     pub decode_time_stamp: CMTime,
@@ -67,7 +67,7 @@ pub(super) struct CMSampleTimingInfo {
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-pub(super) struct AudioStreamBasicDescription {
+pub(crate) struct AudioStreamBasicDescription {
     pub sample_rate: f64,
     pub format_id: u32,
     pub format_flags: u32,
@@ -92,6 +92,12 @@ pub(super) struct AudioBufferList {
     pub buffers: [AudioBuffer; 1],
 }
 
+#[repr(C)]
+struct ObjcSuper {
+    receiver: Id,
+    super_class: Id,
+}
+
 #[link(name = "objc")]
 unsafe extern "C" {
     fn objc_getClass(name: *const c_char) -> Id;
@@ -105,15 +111,16 @@ unsafe extern "C" {
         types: *const c_char,
     ) -> ObjcBool;
     pub(super) fn class_addProtocol(cls: Id, protocol: Id) -> ObjcBool;
-    pub(super) fn objc_setAssociatedObject(
+    fn objc_setAssociatedObject(
         object: Id,
         key: *const c_void,
         value: Id,
         policy: usize,
     );
-    pub(super) fn objc_getAssociatedObject(object: Id, key: *const c_void) -> Id;
+    fn objc_getAssociatedObject(object: Id, key: *const c_void) -> Id;
     fn sel_registerName(name: *const c_char) -> Id;
     fn objc_msgSend();
+    fn objc_msgSendSuper(sup: *const ObjcSuper, op: Id);
     #[cfg(target_arch = "x86_64")]
     fn objc_msgSend_stret();
     fn objc_retain(object: Id) -> Id;
@@ -187,7 +194,7 @@ unsafe extern "C" {
     pub(super) fn CMAudioFormatDescriptionGetStreamBasicDescription(
         desc: Ref,
     ) -> *const AudioStreamBasicDescription;
-    pub(super) fn CMAudioFormatDescriptionCreate(
+    pub(crate) fn CMAudioFormatDescriptionCreate(
         allocator: Ref,
         asbd: *const AudioStreamBasicDescription,
         layout_size: usize,
@@ -197,7 +204,7 @@ unsafe extern "C" {
         extensions: Ref,
         out: *mut Ref,
     ) -> i32;
-    pub(super) fn CMBlockBufferCreateWithMemoryBlock(
+    pub(crate) fn CMBlockBufferCreateWithMemoryBlock(
         allocator: Ref,
         memory_block: *mut c_void,
         block_length: usize,
@@ -208,13 +215,13 @@ unsafe extern "C" {
         flags: u32,
         out: *mut Ref,
     ) -> i32;
-    pub(super) fn CMBlockBufferReplaceDataBytes(
+    pub(crate) fn CMBlockBufferReplaceDataBytes(
         source: *const c_void,
         dest: Ref,
         offset: usize,
         length: usize,
     ) -> i32;
-    pub(super) fn CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+    pub(crate) fn CMAudioSampleBufferCreateReadyWithPacketDescriptions(
         allocator: Ref,
         data_buffer: Ref,
         format_desc: Ref,
@@ -241,7 +248,7 @@ unsafe extern "C" {}
 #[link(name = "UniformTypeIdentifiers", kind = "framework")]
 unsafe extern "C" {}
 
-pub(super) struct Pool(*mut c_void);
+pub(crate) struct Pool(*mut c_void);
 
 impl Pool {
     pub fn enter() -> Self {
@@ -278,7 +285,7 @@ impl Drop for Obj {
     }
 }
 
-pub(super) struct CfOwned(pub Ref);
+pub(crate) struct CfOwned(pub Ref);
 
 unsafe impl Send for CfOwned {}
 unsafe impl Sync for CfOwned {}
@@ -567,9 +574,61 @@ pub(super) fn once_zero() -> (ZeroArgBlock, mpsc::Receiver<()>) {
     (block, rx)
 }
 
-pub(super) const OBJC_ASSOCIATION_ASSIGN: usize = 0;
+const OBJC_ASSOCIATION_ASSIGN: usize = 0;
 
-pub(super) fn box_ptr_object<T>(boxed: Box<T>) -> (*mut T, Id) {
-    let raw = Box::into_raw(boxed);
-    (raw, raw.cast())
+type SlotCell<T> = Arc<Mutex<Option<Arc<T>>>>;
+
+pub(super) unsafe fn super_dealloc(this: Id) {
+    if let Some(base) = class(c"NSObject") {
+        let sup = ObjcSuper {
+            receiver: this,
+            super_class: base,
+        };
+        unsafe { objc_msgSendSuper(&raw const sup, sel(c"dealloc")) };
+    }
+}
+
+pub(super) struct AssocSlot<T> {
+    inner: SlotCell<T>,
+}
+
+impl<T> AssocSlot<T> {
+    pub fn attach(target: Id, key: *const u8, value: T) -> Self {
+        let inner: SlotCell<T> = Arc::new(Mutex::new(Some(Arc::new(value))));
+        let raw = Box::into_raw(Box::new(Arc::clone(&inner)));
+        unsafe {
+            objc_setAssociatedObject(target, key.cast(), raw.cast(), OBJC_ASSOCIATION_ASSIGN);
+        }
+        Self { inner }
+    }
+
+    pub fn clear(&self) {
+        *self.inner.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
+
+    pub unsafe fn get(target: Id, key: *const u8) -> Option<Arc<T>> {
+        let ptr = unsafe { objc_getAssociatedObject(target, key.cast()) } as *const SlotCell<T>;
+        if ptr.is_null() {
+            return None;
+        }
+        unsafe { &*ptr }
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub unsafe fn release_in_dealloc(target: Id, key: *const u8) {
+        let ptr = unsafe { objc_getAssociatedObject(target, key.cast()) } as *mut SlotCell<T>;
+        if !ptr.is_null() {
+            unsafe {
+                objc_setAssociatedObject(
+                    target,
+                    key.cast(),
+                    std::ptr::null_mut(),
+                    OBJC_ASSOCIATION_ASSIGN,
+                );
+                drop(Box::from_raw(ptr));
+            }
+        }
+    }
 }
