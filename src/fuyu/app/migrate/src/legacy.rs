@@ -429,7 +429,7 @@ fn encode_symmetric_key(hex: &str) -> Result<String, Error> {
     }
     let mut out = String::with_capacity(47);
     out.push_str("sym:");
-    for chunk in bytes.chunks_exact(3) {
+    for chunk in bytes.as_chunks::<3>().0 {
         let triple = (u32::from(chunk[0]) << 16) | (u32::from(chunk[1]) << 8) | u32::from(chunk[2]);
         out.push(char::from(TABLE[((triple >> 18) & 0x3f) as usize]));
         out.push(char::from(TABLE[((triple >> 12) & 0x3f) as usize]));

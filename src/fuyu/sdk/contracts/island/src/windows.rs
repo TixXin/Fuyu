@@ -393,7 +393,7 @@ mod tests {
         assert_eq!(named.resolve_screens(Some(&Json::from("primary"))).unwrap(), TaskbarScreens::Primary);
         for bad in [
             r#""window":"taskbar","screen":"left""#,
-            r#""window":"taskbar","screen":""#,
+            r#""window":"taskbar","screen":"""#,
             r#""window":"taskbar","screen":42"#,
             r#""window":"taskbar","screen":"\\\\.\\DISPLAY0""#,
             r#""window":"taskbar","screen_setting":false"#,

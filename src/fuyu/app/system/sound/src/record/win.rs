@@ -193,21 +193,27 @@ fn decode_samples(
         SampleEncoding::Float32 => {
             let bytes = unsafe { std::slice::from_raw_parts(data, count * 4) };
             bytes
-                .chunks_exact(4)
-                .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|chunk| f32::from_le_bytes(*chunk))
                 .collect()
         }
         SampleEncoding::Pcm16 => {
             let bytes = unsafe { std::slice::from_raw_parts(data, count * 2) };
             bytes
-                .chunks_exact(2)
-                .map(|chunk| f32::from(i16::from_le_bytes([chunk[0], chunk[1]])) / 32_768.0)
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|chunk| f32::from(i16::from_le_bytes(*chunk)) / 32_768.0)
                 .collect()
         }
         SampleEncoding::Pcm24 => {
             let bytes = unsafe { std::slice::from_raw_parts(data, count * 3) };
             bytes
-                .chunks_exact(3)
+                .as_chunks::<3>()
+                .0
+                .iter()
                 .map(|chunk| {
                     let sign = if chunk[2] & 0x80 != 0 { 0xFF } else { 0x00 };
                     let value = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], sign]);
@@ -218,9 +224,11 @@ fn decode_samples(
         SampleEncoding::Pcm32 => {
             let bytes = unsafe { std::slice::from_raw_parts(data, count * 4) };
             bytes
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|chunk| {
-                    let value = i32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+                    let value = i32::from_le_bytes(*chunk);
                     (f64::from(value) / 2_147_483_648.0) as f32
                 })
                 .collect()

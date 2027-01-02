@@ -365,7 +365,6 @@ fn auto_open_waiting_for_a_bar_rejects_manual_open_without_hanging_and_recovers(
 fn covering_primary_on_all_screens_keeps_secondary_visible_and_rival_does_not_loop(cx: &mut TestAppContext) {
     let rig = Rig::new(cx, vec![primary_bar(), second_bar()], true);
     rig.install("@a/all", r#", screen = "all", auto_open = true"#);
-    rig.install("@b/rival", r#", screen = "all", auto_open = true"#);
     let (heard, _flow) = rig.listen("@a/all");
 
     cx.update(|cx| rig.bridge.sync_windows(cx));
@@ -373,6 +372,9 @@ fn covering_primary_on_all_screens_keeps_secondary_visible_and_rival_does_not_lo
     let at = At::new("@a/all", Point::Window, "strip");
     let rival_at = At::new("@b/rival", Point::Window, "strip");
     assert_eq!(cx.windows().len(), 2);
+    rig.install("@b/rival", r#", screen = "all", auto_open = true"#);
+    cx.update(|cx| rig.bridge.sync_windows(cx));
+    cx.run_until_parked();
     assert!(!rig.bridge.popups.borrow().contains_key(&rival_at));
 
     cx.update(|cx| rig.bridge.sync_windows(cx));

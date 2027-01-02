@@ -1,7 +1,7 @@
 use std::{
     collections::BTreeSet,
     sync::{Arc, Mutex, mpsc},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use app_kernel::{
@@ -101,7 +101,14 @@ pub(crate) struct QuietRunner {
 
 impl QuietRunner {
     pub(crate) fn lose_process(&self) {
-        let hears = self.hears.lock().unwrap().clone().expect("plugin launched");
+        let until = Instant::now() + Duration::from_secs(10);
+        let hears = loop {
+            if let Some(hears) = self.hears.lock().unwrap().clone() {
+                break hears;
+            }
+            assert!(Instant::now() < until, "plugin launched");
+            std::thread::sleep(Duration::from_millis(10));
+        };
         hears.ended(Ending::ProcessLost {
             running: false,
             alone: false,

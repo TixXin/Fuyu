@@ -70,6 +70,18 @@ impl Rig {
         }
     }
 
+    fn block_saves(&self) {
+        let file = self.dir.join("timer.json");
+        fs::rename(&file, self.dir.join("set-aside")).unwrap();
+        fs::create_dir(&file).unwrap();
+    }
+
+    fn allow_saves(&self) {
+        let file = self.dir.join("timer.json");
+        fs::remove_dir(&file).unwrap();
+        fs::rename(self.dir.join("set-aside"), &file).unwrap();
+    }
+
     fn restart(&mut self) {
         self.timer = open(&self.dir, &self.clock, &self.events, &self.shown, false);
     }
@@ -372,7 +384,7 @@ fn an_unreadable_file_is_never_overwritten_and_is_merged_once_it_reads_again() {
 fn a_failed_save_leaves_nothing_in_memory() {
     let rig = Rig::new("timer-readonly");
     rig.timer.at("a", at("first", START + MINUTE)).unwrap();
-    fs::create_dir(rig.dir.join("timer.json.tmp")).unwrap();
+    rig.block_saves();
     assert_eq!(
         rig.timer
             .at("a", at("second", START + MINUTE))
@@ -380,7 +392,7 @@ fn a_failed_save_leaves_nothing_in_memory() {
             .code,
         Code::Failed
     );
-    fs::remove_dir(rig.dir.join("timer.json.tmp")).unwrap();
+    rig.allow_saves();
     assert_eq!(rig.pass(MINUTE), ["a first"]);
 }
 
@@ -653,8 +665,7 @@ fn a_failed_release_stops_ringing_and_retries_without_reviving_old_timers() {
     rig.timer.at("b", at("saved", START)).unwrap();
     rig.timer.at("b", at("other", START + MINUTE)).unwrap();
     assert_eq!(rig.shown.take(), ["show a shown shown"]);
-    let blocked = rig.dir.join("timer.json.tmp");
-    fs::create_dir(&blocked).unwrap();
+    rig.block_saves();
     assert_eq!(rig.timer.release("a").unwrap_err().code, Code::Failed);
     assert_eq!(rig.shown.take(), ["dismiss a shown"]);
     rig.events.refuse(false);
@@ -662,7 +673,7 @@ fn a_failed_release_stops_ringing_and_retries_without_reviving_old_timers() {
     assert_eq!(rig.rang(), ["b saved"]);
     assert!(rig.pass(MINUTE).is_empty());
     assert!(rig.shown.take().is_empty());
-    fs::remove_dir(blocked).unwrap();
+    rig.allow_saves();
     assert_eq!(rig.pass(0), ["b other"]);
     rig.restart();
     assert!(rig.pass(3 * MINUTE).is_empty());

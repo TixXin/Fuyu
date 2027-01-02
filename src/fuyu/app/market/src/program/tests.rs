@@ -625,7 +625,7 @@ async fn a_newer_version_is_taken_when_nothing_runs_and_one_that_was_given_up_is
 
 #[tokio::test]
 async fn https_redirects_are_followed_for_node_and_plain_http_or_local_targets_are_refused() {
-    assert!(NODE.redirects);
+    const { assert!(NODE.redirects) };
     let from = "https://mirrors.example/dist/v1.0.0/node.zip";
     assert_eq!(
         download::redirect_target(from, "https://cdn.example/files/node.zip").as_deref(),

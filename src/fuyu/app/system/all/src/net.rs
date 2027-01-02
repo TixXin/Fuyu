@@ -155,7 +155,7 @@ mod tests {
 
         runner.lose_process();
         let failure = runtime
-            .block_on(tokio::time::timeout(Duration::from_secs(5), task))
+            .block_on(async { tokio::time::timeout(Duration::from_secs(5), task).await })
             .expect("tls connect was not cancelled on run_ended")
             .unwrap()
             .unwrap_err();
