@@ -138,3 +138,34 @@ fn the_state_of_the_screens_can_be_heard() {
     let watch = system().watch_displays(Box::new(|_| {})).unwrap();
     drop(watch);
 }
+
+#[test]
+fn display_setting_reads_unaligned_dword_and_rejects_short_data() {
+    let mut bytes = vec![0u8; offset_of!(POWERBROADCAST_SETTING, Data) + 5];
+    let raw = unsafe { bytes.as_mut_ptr().add(1) };
+    let header = POWERBROADCAST_SETTING {
+        PowerSetting: GUID_SESSION_DISPLAY_STATUS,
+        DataLength: 3,
+        Data: [1],
+    };
+    unsafe { raw.cast::<POWERBROADCAST_SETTING>().write_unaligned(header) };
+    assert_eq!(unsafe { display_status(raw) }, None);
+    let valid = POWERBROADCAST_SETTING {
+        PowerSetting: GUID_SESSION_DISPLAY_STATUS,
+        DataLength: 4,
+        Data: [0],
+    };
+    unsafe {
+        raw.cast::<POWERBROADCAST_SETTING>().write_unaligned(valid);
+        raw.add(offset_of!(POWERBROADCAST_SETTING, Data))
+            .cast::<u32>()
+            .write_unaligned(0x0100);
+    }
+    assert_eq!(unsafe { display_status(raw) }, Some(true));
+    unsafe {
+        raw.add(offset_of!(POWERBROADCAST_SETTING, Data))
+            .cast::<u32>()
+            .write_unaligned(0);
+    }
+    assert_eq!(unsafe { display_status(raw) }, Some(false));
+}
