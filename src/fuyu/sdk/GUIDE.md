@@ -50,8 +50,6 @@ cargo run --manifest-path <sdk>/../Cargo.toml -p fuyu-command --
 | `command` | 登记一条加一命令，执行时打开页面 |
 | `agent` | 把一家 AI 代理接进「AI 会话」，见[接一家 AI 代理](#接一家-ai-代理) |
 
-注意，`service` 模板里如果写着 `timer.now(Caller::default())`，要补成 `timer.now(Caller::default(), ())`。时间服务的请求是空元组。
-
 ### 先检查，再打包
 
 `FUYU plugin check <文件夹>` 直接读文件，不调用 Cargo；写了 `native_page` 时会用 NSH 真编一遍页面。它看清单、图标、两份文案、服务名和接入点。服务按清单的 `uses` 和 `provides` 查，不分析 Rust 代码（打包时补的 `uses` 见第 9 节）。诊断给出文件、从 1 开始的行号和改法。缺文件或二进制文件用第 1 行。缺译文时指向另一份文案里已有的键。
@@ -433,6 +431,7 @@ tabs(self.tab.clone(), [
 ```
 
 - 放着的歌、倒计时这类自己走的滑条：`slider("进度", 0.0, 总毫秒, 当时的毫秒).step(1000.0).runs(当时的 Unix 毫秒, 1.0).clock().wheel(5000.0)`。主程序自己往前走，不用每秒重画；拖着时停在手上，松手交一次。`.clock()` 在旁边写 `分:秒`，`.wheel(…)` 是滚轮一格改多少，负数反着来。停下来就去掉 `.runs`。
+- `select` 会占满整行。和输入框并排时各包一层 `column([…]).grow()`，不包的话输入框会被挤得看不见。
 - `input` 的两个参数是 `key`（同一棵树里唯一）和读屏名字。`.submit()` 按回车交；`.on()` 停手 300 毫秒交一次，`.send(SendWhen::Every)` 每个字都交，`.send(SendWhen::Enter)` 只在回车时交。
 - 每个字都交的框（搜索框）里有字时，按 Esc 先清空，空着再按才关小窗或收起岛。想按一次就离开，写 `.escape_leaves()`。
 - `.on()` 和 `.submit()` 可以一起用：打字时走 `on`；按回车只走 `submit`（`cx.value()` 是框里全部的字），不会再为同一段字走一次 `on`。
@@ -664,6 +663,8 @@ row_item(clip.id.as_str(), clip.text.as_str()).menu(menu("", [
     menu_item("delete", "删除").shortcut("Delete").danger().on(Act::Delete),
 ]))
 ```
+
+鼠标移到行上时，`.button(…)` 和 `.menu(…)` 的「更多」会盖住右边的 `trail`。`trail` 里有能点的按钮时写 `.keeps(个数)` 把它们留住，悬停按钮用 `Button::icon_only`，宽的文字按钮还是会盖住。
 
 - 点一项交回它的 `on`。说的是哪几行：`cx.value::<Vec<String>>()`（行 id，按列表里的顺序）；`cx.row()` 是第一个。右键没选中的行就只有那一行，右键选中的行是全部选中的。
 - 选了好几行时弹的是排在最前面、挂了菜单的那一行的菜单，所以同一个列表里各行的项最好一样。

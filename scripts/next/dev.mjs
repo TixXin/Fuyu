@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { runLogged } from "./build-log.mjs";
 import { dataFolder, followInstalled } from "./installed.mjs";
+import { KEPT, keepRunning } from "./keep.mjs";
 import { PARTLY, requireIdle, watchDevelopment } from "./watch.mjs";
 
 const HERE = fileURLToPath(import.meta.url);
@@ -27,7 +28,7 @@ const DRAWS_THE_SCREEN = [
 const HELP = `pnpm dev:next [--no-watch] [--plugin <id>] [--no-plugins] [--build-only] [--win] [--page]
 
   在本机编译并启动新版浮屿的开发版，只重编改过的部分。按 Ctrl+C 退出。
-  默认监听源码，设置布局就地刷新，主程序编译成功后自动重启。
+  默认监听源码，设置布局就地刷新，主程序编译成功后自动重启。开一次就行，监听脚本自己更新了也会接着用。
   开发版里开着的官方插件自动用本地源码，保存后就地换上；关着的不编。
   --no-watch     只启动一次，关闭自动刷新
   --plugin <id>  另外开发一个没装或关着的插件（文件夹名，可重复）
@@ -109,10 +110,20 @@ function buildPlugins(cli, stage, selected) {
   const failed = [];
   for (const [index, name] of stale.entries()) {
     const folder = join(stage, group(name), name);
+    const kept = join(DEV, "built", name);
+    const keptStamp = `${kept}.stamp`;
+    if (existsSync(kept) && existsSync(keptStamp) && readFileSync(keptStamp, "utf8") === wanted.get(name)) {
+      cpSync(kept, folder, { recursive: true });
+      continue;
+    }
     console.log(`[dev:next] 插件 ${index + 1}/${stale.length}：${name}`);
     mkdirSync(dirname(folder), { recursive: true });
     try {
       run(cli, ["plugin", "build", join("src", "fuyu", "plugins", name), "--out", folder, "--target-dir", SDK_TARGET]);
+      rmSync(keptStamp, { force: true });
+      rmSync(kept, { recursive: true, force: true });
+      cpSync(folder, kept, { recursive: true });
+      writeFileSync(keptStamp, wanted.get(name));
     } catch (error) {
       if (group(name) === "bundled") throw error;
       rmSync(folder, { recursive: true, force: true });
@@ -262,11 +273,12 @@ async function main() {
   const page = values.page ? join(DEV, PAGE) : undefined;
   const { env, launch } = route({ win: values.win, buildOnly: values["build-only"], env: process.env, platform: process.platform });
   if (launch && !values["no-watch"]) {
+    if (!process.env[KEPT]) return keepRunning(HERE, process.argv.slice(2), process.env);
     const own = process.platform === "win32" ? process.env.USERPROFILE : process.env.HOME;
     return watchDevelopment({
       root: ROOT, dev: DEV, program: join(DEV, PROGRAM),
       env: environment(process.env, own, page), buildEnv: buildEnvironment(env),
-      args, plugins, selected, publish,
+      args, plugins, selected, publish, script: HERE,
       installed: followInstalled(dataFolder(process.env, process.platform), join(NEXT, "plugins")),
     });
   }

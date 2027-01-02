@@ -75,7 +75,7 @@ powerKey = "Power"
 sqrtKey = "Square root"
 
 [currency]
-from = "From"
+from = "Currency"
 updated = "Rates from {time}"
 never = "No rates yet"
 neverHint = "Press Refresh to download exchange rates; offline mode keeps the last saved snapshot."

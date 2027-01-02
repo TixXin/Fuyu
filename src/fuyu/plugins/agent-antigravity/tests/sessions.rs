@@ -266,3 +266,54 @@ fn the_pace_is_told_while_it_works_and_leaves_out_the_users_pauses() {
     assert_eq!(session.speed, 100, "{session:?}");
     assert_eq!(session.status, Status::Working);
 }
+
+fn time_passes(world: &mut World, ms: u64) {
+    world.fake.pass(ms);
+    world.fake.emit(TimerV1::due(), &Due::new("stale".to_owned(), 2, 0, 0).with_missed(false));
+}
+
+#[test]
+fn a_turn_that_was_cut_off_stops_and_a_silent_one_is_called_so() {
+    for (last, after_two, after_ten) in [
+        (json!({ "type": "PLANNER_RESPONSE", "status": "CANCELED", "created_at": "2027-01-15T08:00:00Z" }), (Status::Idle, false), (Status::Idle, false)),
+        (json!({ "type": "GENERIC", "status": "RUNNING", "created_at": "2027-01-15T08:00:00Z" }), (Status::Working, false), (Status::Working, true)),
+    ] {
+        let mut world = World::new();
+        let tp = format!("{GEMINI}/antigravity-cli/brain/s-cut/.system_generated/logs/transcript.jsonl");
+        world.told_status("running", json!({ "conversationId": "s-cut", "hookEventName": "PreInvocation", "cwd": "C:/work/proj", "transcriptPath": tp }));
+        world.fs.put(&tp, last.to_string() + "\n");
+        time_passes(&mut world, 60_000);
+        assert_eq!(world.session("s-cut").status, Status::Working);
+        time_passes(&mut world, 60_000);
+        let session = world.session("s-cut");
+        assert_eq!((session.status, session.stale), after_two);
+        time_passes(&mut world, 8 * 60_000);
+        let session = world.session("s-cut");
+        assert_eq!((session.status, session.stale), after_ten);
+    }
+}
+
+#[test]
+fn a_record_that_grows_without_a_hook_is_not_silent() {
+    let mut world = World::new();
+    let tp = format!("{GEMINI}/antigravity-cli/brain/s-long/.system_generated/logs/transcript.jsonl");
+    world.told_status("running", json!({ "conversationId": "s-long", "hookEventName": "PreInvocation", "cwd": "C:/work/proj", "transcriptPath": tp }));
+    world.fs.put(&tp, json!({ "type": "GENERIC", "created_at": "2027-01-15T08:09:00Z" }).to_string() + "\n");
+    time_passes(&mut world, 10 * 60_000);
+    let session = world.session("s-long");
+    assert_eq!((session.status, session.stale, session.updated_ms), (Status::Working, false, NOW + 9 * 60_000));
+}
+
+#[test]
+fn the_time_of_a_turn_runs_through_its_model_calls_and_starts_over_with_the_next() {
+    let mut world = World::new();
+    let body = |event: &str| json!({ "conversationId": "s-turn", "hookEventName": event, "cwd": "C:/work/proj" });
+    world.told_status("running", body("PreInvocation"));
+    world.fake.pass(60_000);
+    world.told_status("running", body("PreInvocation"));
+    assert_eq!(world.session("s-turn").turn_ms, NOW);
+    world.told_status("stop", json!({ "conversationId": "s-turn", "hookEventName": "Stop", "cwd": "C:/work/proj", "last_assistant_message": "好了\n✓" }));
+    world.fake.pass(60_000);
+    world.told_status("running", body("PreInvocation"));
+    assert_eq!(world.session("s-turn").turn_ms, NOW + 120_000);
+}

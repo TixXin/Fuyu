@@ -406,3 +406,18 @@ fn conversations_called_the_same_are_told_apart_by_their_folder() {
     world.put(CLAUDE, vec![made("a", "E:/work/one", "修登录"), made("b", "E:/work/one", "修登录")]);
     assert!(!world.page().contains("one · 修登录"));
 }
+
+#[test]
+fn a_finished_child_comes_after_all_that_still_run() {
+    let mut world = World::new();
+    let made = |id: &str, status: Status, parent: &str, ago: u64| session("claudeCode", id, status, NOW + 100 - ago).with_parent_id(parent.into()).with_turn_ms(NOW);
+    world.put(CLAUDE, vec![
+        made("lead", Status::Working, "", 1),
+        made("finished", Status::Done, "lead", 2),
+        made("helps", Status::Working, "lead", 30),
+        made("other", Status::Working, "", 20),
+    ]);
+    world.show(true);
+    let page = world.page();
+    assert!(order(&page, "task lead", "task helps") && order(&page, "task helps", "task other") && order(&page, "task other", "task finished"), "{page}");
+}

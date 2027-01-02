@@ -1,17 +1,20 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { runLogged } from "./build-log.mjs";
+import { AGAIN, handOver, scriptsWork, takeOver } from "./keep.mjs";
 
 const LIVE = "src/fuyu/app/shell/settings/live.json";
 const BUNDLE = "src/fuyu/app/packaging/bundled.json";
+const SCRIPTS = new Set(["dev", "watch", "keep", "installed", "build-log"].map((name) => `scripts/next/${name}.mjs`));
 export const PARTLY = 3;
 const SKIP = new Set(["target", "tests", "node_modules", ".git", "examples", "benches"]);
 
 export function classify(file, plugins) {
   const path = file.replaceAll("\\", "/");
   const parts = path.split("/");
+  if (SCRIPTS.has(path)) return "scripts";
   if (parts.some((part) => SKIP.has(part)) || /(^|\/)\.[^/]+$|(~|\.sw[px]|\.tmp|\.md)$/i.test(path)) return null;
   if (path === LIVE) return "layout";
   if (path.startsWith(LIVE + ".")) return null;
@@ -22,21 +25,35 @@ export function classify(file, plugins) {
   return null;
 }
 
+export function realChanges(began = Date.now()) {
+  const seen = new Map();
+  return (file) => {
+    const status = statSync(file, { throwIfNoEntry: false });
+    if (status?.isDirectory()) return false;
+    const now = status ? status.ctimeMs : null;
+    const before = seen.has(file) ? seen.get(file) : began;
+    seen.set(file, now);
+    if (now === null || before === null) return now !== before;
+    return now > before;
+  };
+}
+
 function observe(root, onFile) {
   const watching = [];
+  const isChanged = realChanges();
   const listen = (folder, recursive) => {
     const dir = join(root, folder);
     if (!existsSync(dir)) return;
     const watcher = watch(dir, { recursive }, (_, name) => {
       if (!name) return;
       const file = join(dir, name);
-      if (statSync(file, { throwIfNoEntry: false })?.isDirectory()) return;
+      if (!isChanged(file)) return;
       onFile(relative(root, file).split(sep).join("/"));
     });
     watcher.on("error", (error) => console.error("[dev:next]", error.message));
     watching.push(watcher);
   };
-  for (const folder of ["", ".cargo", "src/fuyu", "src/fuyu/app"]) listen(folder, false);
+  for (const folder of ["", ".cargo", "scripts/next", "src/fuyu", "src/fuyu/app"]) listen(folder, false);
   for (const folder of ["src/fuyu/sdk", "src/fuyu/plugins"]) listen(folder, true);
   for (const entry of readdirSync(join(root, "src/fuyu/app"), { withFileTypes: true })) {
     if (entry.isDirectory() && !SKIP.has(entry.name)) listen("src/fuyu/app/" + entry.name, true);
@@ -59,6 +76,10 @@ function write(dir, name, value) {
   const temp = join(dir, name + ".tmp");
   writeFileSync(temp, value);
   renameSync(temp, join(dir, name));
+}
+
+function isSame(one, other) {
+  return existsSync(one) && existsSync(other) && statSync(one).size === statSync(other).size && readFileSync(one).equals(readFileSync(other));
 }
 
 function launch(program, dir, env) {
@@ -96,13 +117,14 @@ export function requireIdle(dev) {
   throw new Error("已有监听会话 / Already watching");
 }
 
-export async function watchDevelopment({ root, dev, program, env, buildEnv, args, plugins, selected, publish, installed }) {
+export async function watchDevelopment({ root, dev, program, env, buildEnv, args, plugins, selected, publish, installed, script }) {
   mkdirSync(dev, { recursive: true });
   const lock = join(dev, "watch.pid");
   requireIdle(dev);
   writeFileSync(lock, String(process.pid), { flag: "wx" });
   process.once("exit", () => rmSync(lock, { force: true }));
-  const dir = mkdtempSync(join(dev, "watch-"));
+  const taken = script ? takeOver(dev) : null;
+  const dir = taken?.dir ?? mkdtempSync(join(dev, "watch-"));
   const stage = join(dir, "stage");
   const ready = join(dir, "ready");
   const errorFile = join(dir, "restart-error");
@@ -121,8 +143,9 @@ export async function watchDevelopment({ root, dev, program, env, buildEnv, args
   const isLoaded = (name) => installed().get(name) === join(dev, "develop", name)
     && existsSync(mark("loaded", name)) && existsSync(mark("stamps", name))
     && readFileSync(mark("loaded", name), "utf8") === readFileSync(mark("stamps", name), "utf8");
-  let current, builder, pending, timer, previewTimer;
+  let current, builder, pending, timer, previewTimer, scriptTimer;
   let busy = false;
+  let isOld = false;
   let closing = false;
   const preview = () => {
     try {
@@ -136,16 +159,36 @@ export async function watchDevelopment({ root, dev, program, env, buildEnv, args
     if (change === "layout") {
       clearTimeout(previewTimer);
       previewTimer = setTimeout(preview, 80);
+    } else if (change === "scripts") {
+      clearTimeout(scriptTimer);
+      scriptTimer = setTimeout(() => {
+        isOld = true;
+        if (!busy) renew();
+      }, 800);
     } else if (change) {
       schedule(change);
     }
   });
-  function finish(code) {
-    if (closing) return;
+  function rest() {
     closing = true;
     stopWatching();
-    clearTimeout(timer);
-    clearTimeout(previewTimer);
+    for (const one of [timer, previewTimer, scriptTimer]) clearTimeout(one);
+  }
+  function renew() {
+    isOld = false;
+    if (closing || !script) return;
+    if (!scriptsWork(script)) {
+      console.error("[dev:next] 监听脚本的新版有错，先用现在这份 / The new watcher does not run, keeping this one");
+      return;
+    }
+    rest();
+    if (current) handOver(dev, current.child.pid, dir);
+    console.log("[dev:next] 监听脚本更新了，换上新的，岛不用重开 / Watcher updated in place");
+    process.exit(AGAIN);
+  }
+  function finish(code) {
+    if (closing) return;
+    rest();
     builder?.child.kill();
     current?.child.kill();
     process.exitCode = code;
@@ -163,7 +206,10 @@ export async function watchDevelopment({ root, dev, program, env, buildEnv, args
 
   function open() {
     rmSync(ready, { force: true });
-    const started = launch(program, dev, { ...env, FUYU_NEXT_WATCH: dir });
+    hold(launch(program, dev, { ...env, FUYU_NEXT_WATCH: dir }));
+  }
+
+  function hold(started) {
     current = started;
     started.done.then((code) => {
       if (current !== started || closing) return;
@@ -235,8 +281,11 @@ export async function watchDevelopment({ root, dev, program, env, buildEnv, args
       return;
     }
     if (status !== 0 && status !== PARTLY) throw new Error("编译失败，等待下次保存 / Build failed, waiting for changes");
-    const host = part !== "plugins";
     const first = !current;
+    const made = join(stage, basename(program));
+    const isKept = current && isSame(made, program);
+    if (isKept) rmSync(made);
+    const host = part !== "plugins" && !isKept;
     if (host && current) await restart();
     if (closing) return;
     const plan = publish(stage, first, dev, isLoaded);
@@ -269,10 +318,12 @@ export async function watchDevelopment({ root, dev, program, env, buildEnv, args
     } finally {
       busy = false;
       if (part === "all" && current && developed().length) pending = combine(pending, "plugins");
+      if (isOld) renew();
       if (pending) schedule(pending);
     }
   }
 
+  if (taken) hold(taken.app);
   preview();
   pending = "all";
   await drain();

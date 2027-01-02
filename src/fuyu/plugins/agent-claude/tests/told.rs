@@ -58,3 +58,17 @@ fn a_tool_is_told_in_words_and_never_as_json() {
     assert_eq!(detail("Agent", json!({ "description": "查资料", "prompt": "…" })), "Agent 查资料");
     assert_eq!(detail("Read", json!({ "file_path": "/a/b.rs" })), "Read /a/b.rs");
 }
+
+#[test]
+fn the_context_and_model_are_read_again_while_it_works_but_not_after_every_tool() {
+    let mut world = World::new(None);
+    let record = |used: u64| json!({ "type": "assistant", "message": { "model": "claude-opus-5-6", "usage": { "input_tokens": used } } }).to_string();
+    world.fs.put(RECORD, record(10_000));
+    world.says("UserPromptSubmit", json!({ "prompt": "做", "transcript_path": RECORD }));
+    world.fs.put(RECORD, record(20_000));
+    for (passes, used) in [(5_000, 10_000), (30_000, 20_000)] {
+        world.fake.pass(passes);
+        world.says("PostToolUse", json!({ "tool_name": "Read", "tool_input": { "file_path": "a" }, "transcript_path": RECORD }));
+        assert_eq!(world.session("s").context_used, used);
+    }
+}

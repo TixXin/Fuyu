@@ -455,6 +455,8 @@ pub struct TranscriptTail {
     pub context_tokens: Option<u64>,
     pub context_model: Option<String>,
     pub answers: Vec<(u64, Option<u64>, u64)>,
+    pub latest_ms: u64,
+    pub interrupted: bool,
 }
 
 const PACED: usize = 5;
@@ -547,6 +549,8 @@ pub fn parse_transcript_tail(tail: &str, partial_first_line: bool) -> Transcript
     }
 
     TranscriptTail {
+        latest_ms: records.iter().filter_map(|rec| rec["created_at"].as_str()).find_map(parse_rfc3339_ms).unwrap_or(0),
+        interrupted: records.first().is_some_and(|rec| rec["status"] == "CANCELED"),
         answers,
         reply: last_reply.unwrap_or_default(),
         running_tool,

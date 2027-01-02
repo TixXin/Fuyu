@@ -9,7 +9,7 @@
     "file-shelf": ["file-shelf"],
     "translation": ["translation"],
     "ai-services": ["ai-services"],
-    "voice-input": ["voice-input"],
+    "voice-input": [],
     "timer": ["timer"],
     "agents": ["agents", "agent-claude", "agent-codex", "agent-antigravity", "agent-copilot", "agent-cursor", "agent-droid", "agent-grok", "agent-kimi", "agent-opencode", "agent-qoder", "agent-notices", "terminals", "keep-awake", "push"],
     "messages": ["messages", "mail"],
@@ -31,7 +31,7 @@
   "profiles": [
     ["写代码", "Coding", ["agents", "clipboard-history", "screenshot", "todos", "file-shelf", "timer"]],
     ["办公", "Office", ["todos", "calendar", "mail", "clipboard-history", "translation", "screenshot", "file-shelf"]],
-    ["学习", "Study", ["todos", "calendar", "translation", "clipboard-history", "music", "timer", "voice-input"]],
+    ["学习", "Study", ["todos", "calendar", "translation", "clipboard-history", "music", "timer"]],
     ["休闲", "Fun", ["music", "file-shelf", "screenshot"]]
   ],
   "names": {

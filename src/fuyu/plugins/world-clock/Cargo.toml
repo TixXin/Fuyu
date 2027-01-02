@@ -89,5 +89,5 @@ settings = [
     { value = "same", zh = "与数字同大", en = "Same as digits" },
     { value = "medium", zh = "稍小", en = "Medium" },
     { value = "small", zh = "较小", en = "Small" },
-  ] },
+  ], hidden = true },
 ]

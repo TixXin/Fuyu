@@ -83,16 +83,16 @@ fn skipping_uses_only_the_enabled_features_and_the_shared_plugins_are_requested_
     assert_eq!(guide.list.defaults.len(), 23);
     guide.act(Action::Skip);
     let first = guide.record.pending.clone();
-    assert_eq!(first.len(), 41);
-    assert_eq!(first.len() + 1, guide.list.names.len());
+    assert_eq!(first.len(), 40);
+    assert_eq!(first.len() + 2, guide.list.names.len());
     let local_api = guide.list.id("local-api");
     assert!(guide.list.known(&local_api));
     assert_eq!(guide.list.label(&local_api, Lang::Zh), "本机接口");
     assert_eq!(guide.list.label(&local_api, Lang::En), "Local API");
-    for name in ["todos", "clipboard-history", "voice-input", "system-indicators", "sync"] {
+    for name in ["todos", "clipboard-history", "system-indicators", "sync"] {
         assert!(first.contains(&guide.list.id(name)));
     }
-    for name in ["caps-lock", "ask", "agent-usage", "local-api", "theme-market", "desktop-widgets"] {
+    for name in ["caps-lock", "voice-input", "ask", "agent-usage", "local-api", "theme-market", "desktop-widgets"] {
         assert!(!first.contains(&guide.list.id(name)));
     }
     for id in &first {

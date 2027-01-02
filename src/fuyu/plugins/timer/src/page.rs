@@ -74,7 +74,7 @@ fn line(timer: &Timer, env: &Env) -> Row {
     };
     item = item.trail(toggle).trail(Button::icon_only("x", env.t("row.remove")).on(Act::Remove(id())));
     if timer.kind == Kind::Countdown {
-        item = item.button(button(env.t("row.more")).on(Act::Extend(id())));
+        item = item.keeps(2).button(Button::icon_only("plus", env.t("row.more")).on(Act::Extend(id())));
     }
     item
 }

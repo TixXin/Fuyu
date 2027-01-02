@@ -235,6 +235,8 @@ fn recent_notices_deduplicate_cap_limit_skip_test_and_recalled_and_sync_live_ses
     );
     assert_eq!(recent[0].session.detail, "updated");
     assert_eq!(recent[1].session.detail, "fresher");
+    sync_recent(&mut recent, &[session("s4", Status::Working, "the next turn").with_turn_ms(2_000)]);
+    assert_eq!(recent[1].session.detail, "fresher");
 
     trim_recent(&mut recent, true, 2);
     assert_eq!(recent.len(), 2);

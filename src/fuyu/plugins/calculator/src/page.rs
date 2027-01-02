@@ -28,20 +28,15 @@ pub fn digits_of(env: &Env) -> usize {
 }
 
 pub fn nav_sidebar(tabs: &[Tab], active: Tab, env: &Env) -> Node {
-    let mut rows = Vec::new();
-    for pair in tabs.chunks(2) {
-        let mut line = Vec::new();
-        for &tab in pair {
-            let label = env.t(&tab.nav_key()).to_owned();
-            let full = env.t(&tab.text_key()).to_owned();
-            let mut item = button(label).on(Act::PickTab(tab));
-            item.name = full;
-            item = if tab == active { item.primary() } else { item.ghost() };
-            line.push(Node::from(item));
-        }
-        rows.push(Node::from(row(line).gap(Size::Xs)));
-    }
-    column(rows).gap(Size::Xs).into()
+    let side = |start: usize| {
+        let items = tabs.iter().skip(start).step_by(2).map(|&tab| {
+            let mut item = button(env.t(&tab.nav_key())).on(Act::PickTab(tab));
+            item.name = env.t(&tab.text_key()).to_owned();
+            Node::from(if tab == active { item.primary() } else { item.ghost() })
+        });
+        Node::from(column(items).gap(Size::Xs))
+    };
+    row([side(0), side(1)]).gap(Size::Xs).align(Align::Start).into()
 }
 
 pub fn nav_compact(tabs: &[Tab], active: Tab, env: &Env) -> Node {
@@ -94,6 +89,10 @@ pub fn math_field(
         parts.push(text(env.t("page.invalid")).tone(Tone::Danger).size(Size::S).into());
     }
     column(parts).gap(Size::Xs).grow().into()
+}
+
+pub fn beside(label: &str, picker: impl Into<Node>) -> Node {
+    column([Node::from(text(label).dim().size(Size::S)), picker.into()]).gap(Size::Xs).grow().into()
 }
 
 pub fn focused(mut node: Node) -> Node {
@@ -204,11 +203,11 @@ fn keypad_node(env: &Env) -> Node {
             if let Some(key) = name_key {
                 btn.name = env.t(key).to_owned();
             }
-            Node::from(btn)
+            Node::from(column([Node::from(btn)]).grow())
         });
         rows.push(Node::from(row(btns).gap(Size::Xs)));
     }
-    column(rows).gap(Size::Xs).into()
+    column(rows).gap(Size::Xs).grow().into()
 }
 
 fn calc_panel(state: &Calculator, narrow: bool, env: &Env) -> Node {
@@ -347,7 +346,7 @@ fn unit_panel(state: &Calculator, category: UnitCategory, narrow: bool, env: &En
     let inputs = if narrow {
         column([val_field, unit_picker.into()]).gap(Size::Xs)
     } else {
-        let mut r = row([val_field, unit_picker.into()]).gap(Size::S);
+        let mut r = row([val_field, beside(env.t("page.unit"), unit_picker)]).gap(Size::S);
         r.narrow = NARROW_WIDTH;
         r
     };
@@ -385,7 +384,7 @@ fn currency_panel(state: &Calculator, narrow: bool, env: &Env) -> Node {
     let inputs = if narrow {
         column([val_field, picker.into()]).gap(Size::Xs)
     } else {
-        let mut r = row([val_field, picker.into()]).gap(Size::S);
+        let mut r = row([val_field, beside(env.t("currency.from"), picker)]).gap(Size::S);
         r.narrow = NARROW_WIDTH;
         r
     };

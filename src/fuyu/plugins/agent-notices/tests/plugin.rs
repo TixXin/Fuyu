@@ -654,3 +654,24 @@ fn sound_packs_import_with_pace_audition_fallback_to_builtin_open_folder_and_rem
     assert!(fake.plugin().packs.is_empty());
     assert_eq!(fake.plugin().pack, "builtin");
 }
+
+#[test]
+fn recent_notices_are_still_there_after_the_plugin_stopped() {
+    let world = World::new();
+    world.agents.set(vec![session("kept", Status::Working, "", START_MS)]);
+    let mut fake = world.fake().start();
+    world.push_sessions(&mut fake, vec![session("kept", Status::Done, "All done", START_MS + 1_000)]);
+    fake.command("dismiss");
+    assert_eq!(fake.plugin().recent.len(), 1);
+
+    let kept = serde_json::to_value(fake.plugin()).expect("state");
+    let again = world.fake().state(kept.clone()).start();
+    assert_eq!(again.plugin().recent, fake.plugin().recent);
+
+    let off = world.fake().state(kept.clone()).setting("agentNoticeRecentBar", false).start();
+    assert!(off.plugin().recent.is_empty());
+
+    let mut broken = kept;
+    broken["recent"].as_array_mut().expect("recent").insert(0, json!({ "key": 1 }));
+    assert_eq!(world.fake().state(broken).start().plugin().recent.len(), 1);
+}
