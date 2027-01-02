@@ -60,10 +60,24 @@ pub(super) struct Inside {
 }
 
 impl Inside {
+    fn trouble_answer(&self) -> Option<Failure> {
+        match self.trouble.get()? {
+            Trouble::Misfit(_) => Some(unsupported()),
+            Trouble::Fell { .. } => Some(Failure::new("failed", "the page did not open")),
+            Trouble::NoProgram => match &*self.getting.borrow() {
+                Some(super::native::Getting::Now { .. } | super::native::Getting::Opening) => None,
+                Some(super::native::Getting::Stopped) => Some(Failure::new(Failure::CANCELLED, "the page program download was cancelled")),
+                Some(super::native::Getting::Failed(_)) | None => Some(Failure::new(Failure::NOT_READY, "the page program is not ready")),
+            },
+        }
+    }
+
     pub(super) fn answer_when_shown(&self, send: Answer<()>) {
         if self.info.borrow().closed {
             _ = send.send(Err(reconcile::closed()));
-        } else if self.info.borrow().visible {
+        } else if let Some(error) = self.trouble_answer() {
+            _ = send.send(Err(error));
+        } else if self.info.borrow().visible && self.trouble.get().is_none() {
             _ = send.send(Ok(()));
         } else {
             self.pending.borrow_mut().push(send);
@@ -117,7 +131,9 @@ impl Inside {
         if seen {
             self.auto_opened.set(false);
             self.ready.set(true);
-            self.answered(Ok(()));
+            if self.trouble.get().is_none() {
+                self.answered(Ok(()));
+            }
         }
     }
 

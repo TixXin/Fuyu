@@ -61,14 +61,18 @@ impl Bridge {
                 let went_back = program.goes_back().await.is_ok();
                 let Some(host) = host.upgrade() else { return };
                 cx.update(|cx| {
-                    if went_back
-                        && host.trouble.get() == Some(trouble)
-                        && let Some(bridge) = host.page_callback(cx)
-                    {
+                    if host.trouble.get() != Some(trouble) {
+                        return;
+                    }
+                    if went_back && let Some(bridge) = host.page_callback(cx) {
                         bridge.tries_page(&host, cx);
+                    } else {
+                        host.answered(Err(Failure::new("failed", "the page did not open")));
                     }
                 });
             }).detach();
+        } else {
+            host.answered(Err(Failure::new("failed", "the page did not open")));
         }
     }
 
@@ -79,11 +83,14 @@ impl Bridge {
         self.tries_page(host, cx);
     }
 
-    pub(super) fn tries_page(&self, host: &Rc<Inside>, cx: &mut App) {
+    pub(in super::super) fn tries_page(&self, host: &Rc<Inside>, cx: &mut App) {
         match self.declared_point(&host.at).and_then(|point| self.page_file(&host.at, &point)) {
             Ok(Some(page)) => self.turns_to_page(host, page, cx),
             Ok(None) => self.draws_itself(host, None, cx),
-            Err(why) => log::info!("plugins: the window of {} stays as it was drawn: {why}", host.at.plugin),
+            Err(why) => {
+                log::info!("plugins: the window of {} stays as it was drawn: {why}", host.at.plugin);
+                host.answered(Err(why));
+            }
         }
     }
 

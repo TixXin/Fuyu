@@ -2,7 +2,9 @@ use std::{collections::BTreeSet, sync::{Arc, Mutex}, time::Instant};
 
 use app_kernel::{Kernel, Patience};
 use app_kit::{Spec, install};
+use app_shell_settings::NodeFailure;
 use app_system_base::flow::{Heard, begin};
+use futures::channel::oneshot;
 use fuyu_api::{Inbound, PAGE_NSH, PageMisfit, Point};
 use fuyu_contracts_island::{OpenInstance, WindowInfo};
 use gpui::TestAppContext;
@@ -523,5 +525,103 @@ fn send_to_page_before_sync_does_not_reach_an_obsolete_package_page(cx: &mut Tes
     }
     assert!(!saw_data);
     old_page.exit();
+    close(&runtime, &world.kernel);
+}
+
+#[gpui::test]
+fn open_window_and_send_to_page_distinguish_download_cancel_failure_and_ready(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    ensure_page_folder(&world, ID);
+    let temp = tempfile::tempdir().unwrap();
+    let fake = process::fake::FakeProgram::new(temp.path().join("fuyu-page"));
+    let (program, download) = Controlled::new(fake.path(), runtime.handle());
+    bridge.runs_native_pages_with(Arc::new(program.into()));
+
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let (send, mut first) = oneshot::channel();
+    let host = cx.update(|cx| {
+        let host = bridge.show_window(ID, request.clone(), true, cx).unwrap();
+        host.answer_when_shown(send);
+        host
+    });
+    drive(&runtime, cx);
+    assert!(first.try_recv().unwrap().is_none());
+    let msg = PageMessage::new("board".into(), json!({ "a": 1 }));
+    assert!(cx.update(|cx| bridge.tell_page(ID, &msg, cx)).unwrap_err().is(Failure::NOT_READY));
+
+    cx.update(|cx| bridge.stops_getting(&host, cx));
+    drive(&runtime, cx);
+    assert!(first.try_recv().unwrap().unwrap().unwrap_err().is(Failure::CANCELLED));
+
+    let (send, mut second) = oneshot::channel();
+    cx.update(|cx| {
+        let host = bridge.show_window(ID, request.clone(), true, cx).unwrap();
+        host.answer_when_shown(send);
+    });
+    drive(&runtime, cx);
+    assert!(second.try_recv().unwrap().is_none());
+    download.finish(Err(NodeFailure::Network));
+    drive(&runtime, cx);
+    assert!(second.try_recv().unwrap().unwrap().unwrap_err().is(Failure::NOT_READY));
+
+    download.reset();
+    let (send, mut third) = oneshot::channel();
+    cx.update(|cx| {
+        let host = bridge.show_window(ID, request, true, cx).unwrap();
+        host.answer_when_shown(send);
+    });
+    drive(&runtime, cx);
+    assert!(third.try_recv().unwrap().is_none());
+    download.finish(Ok(()));
+    drive(&runtime, cx);
+    let spawned = fake.next();
+    spawned.say(&json!({ "ready": null }));
+    wait_until(cx, || host.info.borrow().visible && host.trouble.get().is_none());
+    assert!(third.try_recv().unwrap().unwrap().is_ok());
+
+    spawned.exit();
+    cx.update(|cx| bridge.close_popup(ID, "board", cx));
+    cx.run_until_parked();
+    close(&runtime, &world.kernel);
+}
+
+#[gpui::test]
+fn open_window_and_send_to_page_report_start_failure_and_version_misfit(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    let program = PageProgram::given(std::env::temp_dir().join("no-such-page-program"));
+    bridge.runs_native_pages_with(Arc::new(program.into()));
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let (send, mut failed) = oneshot::channel();
+    let host = cx.update(|cx| {
+        let host = bridge.show_window(ID, request.clone(), true, cx).unwrap();
+        host.answer_when_shown(send);
+        host
+    });
+    wait_until(cx, || host.trouble.get().is_some());
+    let mut start_result = None;
+    wait_until(cx, || {
+        if let Ok(Some(result)) = failed.try_recv() {
+            start_result = Some(result);
+        }
+        start_result.is_some()
+    });
+    assert!(start_result.unwrap().unwrap_err().is("failed"));
+    let msg = PageMessage::new("board".into(), json!({ "a": 1 }));
+    assert!(cx.update(|cx| bridge.tell_page(ID, &msg, cx)).unwrap_err().is("failed"));
+    cx.update(|cx| bridge.close_popup(ID, "board", cx));
+    close(&runtime, &world.kernel);
+
+    let (runtime, world, bridge) = setup_with("99.0.0", cx);
+    bridge.runs_native_pages_with(Arc::new(PageProgram::given(std::env::temp_dir().join("no-such-page-program")).into()));
+    let (send, mut misfit) = oneshot::channel();
+    cx.update(|cx| {
+        let host = bridge.show_window(ID, request, true, cx).unwrap();
+        host.answer_when_shown(send);
+    });
+    assert!(misfit.try_recv().unwrap().unwrap().unwrap_err().is(Failure::UNSUPPORTED));
+    assert!(cx.update(|cx| bridge.tell_page(ID, &msg, cx)).unwrap_err().is(Failure::UNSUPPORTED));
+    cx.update(|cx| bridge.close_popup(ID, "board", cx));
     close(&runtime, &world.kernel);
 }

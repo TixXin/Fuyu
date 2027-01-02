@@ -509,7 +509,11 @@ impl Bridge {
             return page.tell(&message.data);
         }
         if host.page.borrow().is_none() {
-            return Err(unsupported());
+            return Err(match host.trouble.get() {
+                Some(super::native::Trouble::NoProgram) => Failure::new(Failure::NOT_READY, "the page program is not ready"),
+                Some(super::native::Trouble::Fell { .. }) => Failure::new("failed", "the page is not running"),
+                Some(super::native::Trouble::Misfit(_)) | None => unsupported(),
+            });
         }
         let pane = host.pane.borrow().clone().ok_or_else(|| Failure::new(Failure::NOT_READY, "the page is not shown"))?;
         let taken = pane.update(cx, |pane, _| pane.tell(&message.data));

@@ -381,6 +381,18 @@ impl Bridge {
                 });
                 if !popup.read(cx).is_open() {
                     self.remove_window(&at, cx);
+                } else {
+                    match host.trouble.get() {
+                        Some(native::Trouble::NoProgram)
+                            if matches!(&*host.getting.borrow(), Some(native::Getting::Stopped | native::Getting::Failed(_)) | None) =>
+                        {
+                            self.gets_program(&host, cx);
+                        }
+                        Some(native::Trouble::Fell { can_retry: true, .. }) => {
+                            self.tries_page(&host, cx);
+                        }
+                        _ => {}
+                    }
                 }
             }
             Native::Page(page) => {

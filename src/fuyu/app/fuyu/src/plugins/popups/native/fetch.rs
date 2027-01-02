@@ -9,6 +9,7 @@ use app_kit::{
     text::Text,
 };
 use app_shell_settings::NodeFailure;
+use fuyu_api::Failure;
 use gpui::{AnyElement, App, IntoElement, ParentElement, Styled, Task, div, px};
 
 use super::{Bridge, Inside, Trouble};
@@ -30,7 +31,7 @@ impl Bridge {
         self.draws_itself(host, Some(Trouble::NoProgram), cx);
     }
 
-    fn gets_program(&self, host: &Rc<Inside>, cx: &mut App) {
+    pub(in super::super) fn gets_program(&self, host: &Rc<Inside>, cx: &mut App) {
         if matches!(&*host.getting.borrow(), Some(Getting::Now { .. })) {
             return;
         }
@@ -64,9 +65,11 @@ impl Bridge {
                 Self::refresh_waiting(host, cx);
             }
             Fetched::Done(result) => {
-                let was = host.getting.replace(Some(result.err().map_or(Getting::Opening, Getting::Failed)));
+                let failed = result.err();
+                let was = host.getting.replace(Some(failed.map_or(Getting::Opening, Getting::Failed)));
                 cx.defer(move |_| drop(was));
-                if result.is_err() {
+                if let Some(why) = failed {
+                    host.answered(Err(Failure::new(Failure::NOT_READY, format!("the page program download failed: {why:?}"))));
                     return Self::refresh_waiting(host, cx);
                 }
                 self.tries_page(host, cx);
@@ -91,6 +94,7 @@ impl Bridge {
         let _ = self;
         let was = host.getting.replace(Some(Getting::Stopped));
         cx.defer(move |_| drop(was));
+        host.answered(Err(Failure::new(Failure::CANCELLED, "the page program download was cancelled")));
         Self::refresh_waiting(host, cx);
     }
 }
