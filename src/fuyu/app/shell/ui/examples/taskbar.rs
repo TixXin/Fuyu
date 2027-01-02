@@ -5,7 +5,7 @@ use std::{
 };
 
 use app_kit::{Assets, Lang, Spec, Theme, install};
-use app_shell_core::taskbar::State;
+use app_shell_core::taskbar::{State, Target};
 use app_shell_ui::taskbar::{Strip, StripHost, StripSpec};
 use gpui::{
     AnyElement, App, AppContext, Application, FontWeight, IntoElement, ParentElement, Styled,
@@ -82,7 +82,7 @@ fn main() {
             let spec = StripSpec {
                 name: "歌词".into(),
                 width: WIDTH,
-                screen: None,
+                target: Target::Primary,
             };
             let strip = cx.new(|cx| Strip::new(spec, host, cx));
             cx.spawn(async move |cx| {
