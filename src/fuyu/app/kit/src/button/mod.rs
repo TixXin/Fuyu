@@ -223,7 +223,7 @@ impl Button {
         self
     }
 
-    pub(crate) fn track_focus(mut self, focus: gpui::FocusHandle) -> Self {
+    pub fn track_focus(mut self, focus: gpui::FocusHandle) -> Self {
         self.focus = Some(focus);
         self
     }

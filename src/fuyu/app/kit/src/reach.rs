@@ -1,8 +1,56 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::Cell,
+    collections::HashMap,
+    rc::{Rc, Weak},
+};
 
-use gpui::{App, ClickEvent, InteractiveElement, Modifiers, MouseButton, MouseClickEvent, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, StatefulInteractiveElement, Styled, Window, accesskit, canvas};
+use gpui::{App, ClickEvent, Global, InteractiveElement, Modifiers, MouseButton, MouseClickEvent, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, StatefulInteractiveElement, Styled, Window, accesskit, canvas};
 
 use crate::control::Press;
+
+type Read = dyn Fn(&mut Window, &mut App);
+
+const MOST_READERS: usize = 4096;
+
+#[derive(Default)]
+struct Readers(HashMap<(i32, i32), Weak<Read>>);
+
+impl Global for Readers {}
+
+impl Readers {
+    fn key(at: Point<Pixels>) -> (i32, i32) {
+        (f32::from(at.x).round() as i32, f32::from(at.y).round() as i32)
+    }
+
+    fn note(at: Point<Pixels>, read: &Press, cx: &mut App) {
+        if !cx.has_global::<Self>() {
+            return;
+        }
+        let held = &mut cx.global_mut::<Self>().0;
+        if held.len() >= MOST_READERS {
+            held.clear();
+        }
+        held.insert(Self::key(at), Rc::downgrade(read));
+    }
+
+    fn at(at: Point<Pixels>, cx: &App) -> Option<Press> {
+        let (x, y) = Self::key(at);
+        let held = cx.try_global::<Self>()?;
+        (-1..=1)
+            .flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy)))
+            .find_map(|near| held.0.get(&near).and_then(Weak::upgrade))
+    }
+}
+
+#[doc(hidden)]
+pub fn track_reader_presses(cx: &mut App) {
+    cx.set_global(Readers::default());
+}
+
+#[doc(hidden)]
+pub fn trigger_reader_press(at: Point<Pixels>, cx: &App) -> Option<Press> {
+    Readers::at(at, cx)
+}
 
 pub trait Reached: StatefulInteractiveElement + ParentElement + Sized {
     fn on_activate(self, listener: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -23,14 +71,12 @@ pub trait Reached: StatefulInteractiveElement + ParentElement + Sized {
             Some((middle, false)) => unseen(middle, window, cx),
             None => {}
         });
-        #[cfg(test)]
         let noted = Rc::clone(&read);
         let watch = canvas(
-            move |bounds, window, _cx| {
+            move |bounds, window, cx| {
                 let middle = bounds.center();
                 spot.set(Some((middle, !bounds.is_empty() && window.content_mask().bounds.contains(&middle))));
-                #[cfg(test)]
-                crate::testing::Readers::note(middle, Rc::clone(&noted), _cx);
+                Readers::note(middle, &noted, cx);
             },
             |_, (), _, _| {},
         );

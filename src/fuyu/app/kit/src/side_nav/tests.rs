@@ -263,3 +263,23 @@ fn the_picked_row_action_button_is_reached_by_keyboard_and_screen_reader(cx: &mu
     cx.reader_press(Role::Button, "恢复 项 7");
     assert_eq!(actions.take(), ["row-7"]);
 }
+
+#[gpui::test]
+fn the_first_row_action_button_is_reachable_when_no_row_is_picked(cx: &mut TestAppContext) {
+    let (state, _) = listen("", cx);
+    let actions = Log::default();
+    let heard = actions.clone();
+    let cx = show(cx, move |_, _| {
+        let heard = heard.clone();
+        let rows = [
+            NavItem::new("plain", "无按钮"),
+            NavItem::new("first-act", "甲").act("rotate-ccw", "恢复 甲"),
+            NavItem::new("second-act", "乙").act("rotate-ccw", "恢复 乙"),
+        ];
+        SideNav::new("nav", &state)
+            .section(NavSection::new(rows))
+            .on_act(move |id, _, _| heard.add(id.to_string()))
+    });
+    cx.keys("tab tab enter");
+    assert_eq!(actions.take(), ["first-act"]);
+}

@@ -480,8 +480,9 @@ impl Panels {
                         let repeated = repeated.clone();
                         let bar = bar.clone();
                         list = list.on_act(move |id, window, cx| {
+                            let from_keyboard = window.last_input_was_keyboard();
                             let before = pressed.take().unwrap_or(revision);
-                            if repeated.take() && !window.last_input_was_keyboard() && (id == bar_restore::ID || general_restore::target(&id).is_some() || look_restore::field(&id)) {
+                            if repeated.take() && !from_keyboard && (id == bar_restore::ID || general_restore::target(&id).is_some() || look_restore::field(&id)) {
                                 return;
                             }
                             if pages::Index::on_page_only(&id) { return; }
@@ -489,6 +490,9 @@ impl Panels {
                                 if id == bar_restore::ID {
                                     this.ask_bar(&bar, before, on_right, window, cx);
                                 } else if !this.panels.bar.busy() {
+                                    if from_keyboard {
+                                        this.panels.changed.update(cx, |list, cx| list.focus(window, cx));
+                                    }
                                     if let Some(row) = docks.get(&id) {
                                         this.restore_dock(row.clone(), window, cx);
                                     } else {

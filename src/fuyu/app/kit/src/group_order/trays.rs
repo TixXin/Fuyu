@@ -1,13 +1,14 @@
 use std::rc::Rc;
 
-use gpui::{AnyElement, AppContext, BorderStyle, Bounds, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, quad, transparent_black};
+use gpui::{AnyElement, AppContext, BorderStyle, Bounds, Context, Div, FontWeight, InteractiveElement, IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, quad, transparent_black};
 
 use crate::{reach::Reached, 
     Draw, Lang, Opt, Radius, Size, Theme, Tone,
-    control::{Cut, FADED, Lettered, Ring, Tip, by_keyboard, frame},
+    control::{Cut, FADED, Lettered, Ring, Tip, by_keyboard, frame, plain_key},
     icon::Icon,
     list::{Row, carry::Carried},
     popup::watch_bounds,
+    theme::lively,
     unit,
 };
 
@@ -280,6 +281,9 @@ impl GroupOrder {
             .id("fold")
             .role(Role::Button)
             .aria_label(label.clone())
+            .focusable()
+            .tab_stop(lively(cx))
+            .ring(theme)
             .h(theme.control_height(Size::L))
             .px(theme.space(Size::L))
             .flex()
@@ -289,6 +293,12 @@ impl GroupOrder {
             .sized(theme, Size::S)
             .text_color(colors.dim)
             .hover(move |style| style.bg(colors.hover).text_color(colors.text))
+            .capture_key_down(|event: &KeyDownEvent, window, cx| {
+                if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            })
             .on_activate(cx.listener(|this, _, _, cx| {
                 this.unfolded = !this.unfolded;
                 cx.notify();

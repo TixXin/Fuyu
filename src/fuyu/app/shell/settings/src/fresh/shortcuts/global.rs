@@ -7,13 +7,13 @@ use app_kit::{
     button::{Button, ButtonStyle},
     form::{Value, naming},
     icon::{Icon, IconSource},
-    lively,
+    lively, plain_key,
     text::Text,
     unit,
 };
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
+    AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Role,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
 
 use super::{Filter, ListenMode, copy, drawn, matches_text, section_head};
@@ -499,7 +499,6 @@ impl FreshSettings {
         let off = blocked.is_some();
         let listening = self.shortcuts.listening.as_ref().filter(|one| one.mode == ListenMode::Record(key.clone()));
         let on = listening.is_some();
-        let focus = listening.map(|one| one.focus.clone());
 
         let trouble: SharedString = if let Some(word) = listening.and_then(|one| one.trouble) {
             naming(word.text(lang))
@@ -580,15 +579,27 @@ impl FreshSettings {
             })
             .when(off, |made| made.opacity(0.45))
             .when(!off, |made| {
-                made.map(|made| match focus {
-                    Some(focus) => made.track_focus(&focus),
-                    None => made.focusable().tab_stop(lively(cx)),
-                })
-                .cursor_pointer()
-                .hover(move |style| style.border_color(hover_border))
-                .on_activate(move |_, window, cx| {
-                    let _ = this.update(cx, |this, cx| this.listen_shortcut(ListenMode::Record(record_key.clone()), window, cx));
-                })
+                let slot_focus = self.shortcuts.slot_focus(key, cx);
+                let listen_focus = slot_focus.clone();
+                made.track_focus(&slot_focus.tab_stop(lively(cx)))
+                    .cursor_pointer()
+                    .hover(move |style| style.border_color(hover_border))
+                    .capture_key_down(|event: &KeyDownEvent, window, cx| {
+                        if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }
+                    })
+                    .on_activate(move |_, window, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            this.listen_shortcut(
+                                ListenMode::Record(record_key.clone()),
+                                listen_focus.clone(),
+                                window,
+                                cx,
+                            );
+                        });
+                    })
             });
 
         div()

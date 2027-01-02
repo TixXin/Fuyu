@@ -24,17 +24,21 @@ impl FreshSettings {
         let colors = theme.colors;
         let probing = self.shortcuts.listening.as_ref().filter(|one| one.mode == ListenMode::Probe);
         let is_probing = probing.is_some();
-        let probe_focus = probing.map(|one| one.focus.clone());
         let probe_trouble = probing.and_then(|one| one.trouble).map(|word| naming(word.text(lang)));
 
         let this = cx.weak_entity();
+        let probe_focus = self.shortcuts.probe_focus.clone();
+        let listen_focus = probe_focus.clone();
         let mut probe_btn = Button::new(
             "probe-key",
             if is_probing { copy::shared(copy::PROBE_LISTENING, lang) } else { copy::shared(copy::PROBE, lang) },
         )
         .icon("scan-search")
+        .track_focus(probe_focus.tab_stop(lively(cx)))
         .on_press(move |window, cx| {
-            let _ = this.update(cx, |this, cx| this.listen_shortcut(ListenMode::Probe, window, cx));
+            let _ = this.update(cx, |this, cx| {
+                this.listen_shortcut(ListenMode::Probe, listen_focus.clone(), window, cx);
+            });
         });
         if is_probing {
             probe_btn = probe_btn.tone(Tone::Accent);
@@ -42,7 +46,6 @@ impl FreshSettings {
         let probe_wrap = div()
             .id("probe-wrap")
             .flex_none()
-            .when_some(probe_focus, |made, focus| made.track_focus(&focus))
             .child(probe_btn);
 
         let filter_chip = |id: &'static str, kind: Filter, label: SharedString, dot: bool| {
