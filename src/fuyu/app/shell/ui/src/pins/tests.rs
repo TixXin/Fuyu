@@ -527,3 +527,64 @@ fn the_menu_names_the_keys_that_choose_an_entry(cx: &mut TestAppContext) {
     let wanted = if cfg!(target_os = "macos") { "⌘C" } else { "Ctrl+C" };
     assert_eq!(drawn.as_deref(), Some(wanted));
 }
+
+#[gpui::test]
+fn screen_changes_reframe_open_bar_or_menu_and_unfolding_with_zoom_stays_centred(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = open(|spec| spec.at = Some(Point { x: 2100, y: 200 }), cx);
+    let side = Screen {
+        id: "two".to_owned(),
+        area: Pixels::new(1920, 0, 1920, 1080),
+        work: Pixels::new(1920, 0, 1920, 1080),
+        primary: false,
+        ..screen(1920, 1080)
+    };
+    bench.screens.borrow_mut().push(side.clone());
+    bench.does(|pin, window, cx| {
+        pin.origin = Point { x: 2100, y: 200 };
+        pin.annotate(window, cx);
+    });
+    assert!(bench.read(Pin::annotating));
+    assert!(bench.read(Pin::frame).left >= 1920);
+    bench.screens.borrow_mut().pop();
+    bench.does(|pin, window, cx| pin.hear(Moment::ScreensChanged, window, cx));
+    let on_main = bench.read(Pin::frame);
+    assert!(on_main.left < 1920 && on_main.right <= 1940, "{on_main:?}");
+
+    bench.does(|pin, window, cx| pin.leave(window, cx));
+    bench.screens.borrow_mut().push(side);
+    bench.does(|pin, window, cx| {
+        pin.origin = Point { x: 2100, y: 200 };
+        pin.apply(window, cx);
+    });
+    bench.cursor.set(Point { x: 2200, y: 250 });
+    let here = bench.inside();
+    bench.cx.simulate_mouse_down(here, MouseButton::Right, Modifiers::default());
+    bench.cx.run_until_parked();
+    assert!(bench.read(Pin::frame).right > 1920);
+    bench.screens.borrow_mut().pop();
+    bench.does(|pin, window, cx| pin.hear(Moment::ScreensChanged, window, cx));
+    let after_menu = bench.read(Pin::frame);
+    assert!(after_menu.right <= 1940, "{after_menu:?}");
+
+    let mut folded = open(
+        |spec| {
+            spec.at = Some(Point { x: 600, y: 400 });
+            spec.folded = true;
+        },
+        cx,
+    );
+    folded.does(|pin, window, cx| {
+        pin.set(
+            PinChange {
+                zoom: Some(2.0),
+                folded: Some(false),
+                ..PinChange::default()
+            },
+            window,
+            cx,
+        )
+    });
+    assert_eq!(folded.read(Pin::shown), Pixels::new(256, 156, 800, 600));
+}

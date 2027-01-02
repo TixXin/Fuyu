@@ -269,13 +269,15 @@ impl Pin {
         if change.zoom.is_some() || change.folded.is_some() {
             self.leave(window, cx);
         }
+        let before = self.shown();
         if let Some(zoom) = change.zoom {
-            let before = self.shown();
             self.zoom = rules::zoom(zoom);
-            self.origin = rules::centred(before, self.size());
         }
         if let Some(folded) = change.folded {
             self.folded = folded;
+        }
+        if change.zoom.is_some() {
+            self.origin = rules::centred(before, self.size());
         }
         if let Some(opacity) = change.opacity {
             self.opacity = rules::opacity(opacity);
@@ -394,8 +396,13 @@ impl Pin {
             _ => return,
         };
         self.drag = None;
+        self.shut_menu(window, cx);
+        if matches!(self.room, Some(Room::Menu(_))) {
+            self.room = None;
+        }
         let resized = self.bound();
         let moved = self.reach() || resized;
+        self.reframe_ink(window, cx);
         self.apply(window, cx);
         if moved {
             self.settle(window, cx);
