@@ -62,7 +62,11 @@ impl Desk for System {
 
     fn front(&self) -> Option<Window> {
         let window = unsafe { GetForegroundWindow() };
-        if window.is_invalid() || DESKTOP_CLASSES.contains(&class(window).as_str()) {
+        if window.is_invalid() {
+            return None;
+        }
+        let ex_style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
+        if is_front_skipped(&class(window), ex_style, cloaked(window)) {
             return None;
         }
         Some(describe(window, title(window)))
@@ -157,6 +161,13 @@ fn title(window: HWND) -> String {
     let mut text = [0u16; TITLE_UNITS];
     let length = unsafe { GetWindowTextW(window, &mut text) };
     String::from_utf16_lossy(&text[..usize::try_from(length).unwrap_or(0)])
+}
+
+fn is_front_skipped(class_name: &str, ex_style: u32, is_cloaked: bool) -> bool {
+    is_cloaked
+        || ex_style & WS_EX_TOOLWINDOW.0 != 0
+        || DESKTOP_CLASSES.contains(&class_name)
+        || SHELL_PARTS.contains(&class_name)
 }
 
 fn listed(window: HWND) -> Option<Window> {

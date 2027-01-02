@@ -243,3 +243,13 @@ fn a_window_that_is_not_there_is_gone() {
         assert_eq!(error.code, app_system_base::Code::Gone);
     }
 }
+
+#[test]
+fn front_ignores_shell_overlays_cloaked_and_tool_windows() {
+    for class_name in DESKTOP_CLASSES.into_iter().chain(SHELL_PARTS) {
+        assert!(is_front_skipped(class_name, 0, false), "{class_name}");
+    }
+    assert!(is_front_skipped("ApplicationFrameWindow", 0, true));
+    assert!(is_front_skipped("Notepad", WS_EX_TOOLWINDOW.0, false));
+    assert!(!is_front_skipped("Notepad", 0, false));
+}
