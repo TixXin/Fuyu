@@ -230,10 +230,21 @@ impl Relay {
     }
 
     pub fn number(&self, caller: &Caller, shown: Shown) -> Result<u64, Failure> {
+        self.0.phones.check_number_caller(caller)?;
         let id = shown.id.clone();
-        let number = self.0.phones.number(caller, &shown)?;
         if self.state().waiting(&id, &shown.digest).is_none() {
-            self.0.phones.over(&id);
+            return Err(Failure::new(code::UNKNOWN, "nothing of this id is waiting"));
+        }
+        let number = self.0.phones.number(caller, &shown)?;
+        let state = self.state();
+        if state.waiting(&id, &shown.digest).is_none() {
+            let gone = !state.has_id(&id);
+            drop(state);
+            if gone {
+                self.0.phones.over(&id);
+            } else {
+                self.0.phones.drop_shown(&shown);
+            }
             return Err(Failure::new(code::UNKNOWN, "nothing of this id is waiting"));
         }
         Ok(number)

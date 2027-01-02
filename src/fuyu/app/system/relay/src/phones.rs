@@ -239,10 +239,15 @@ impl Phones {
         if now == before && !self.book().unsaved { Ok(()) } else { self.keep(&now).map_err(failed) }
     }
 
-    pub fn number(&self, caller: &Caller, shown: &Shown) -> Result<u64, Failure> {
+    pub(crate) fn check_number_caller(&self, caller: &Caller) -> Result<(), Failure> {
         if caller.plugin() != Some(self.remote()) || !self.is_shipped(self.remote()) {
             return Err(not_allowed("只有通过市场验签的手机插件能获取编号 / Only the verified phone plugin can get numbers"));
         }
+        Ok(())
+    }
+
+    pub fn number(&self, caller: &Caller, shown: &Shown) -> Result<u64, Failure> {
+        self.check_number_caller(caller)?;
         let mut book = self.book();
         if let Some((number, _)) = book.numbers.iter().find(|(_, known)| *known == shown) {
             return Ok(*number);
@@ -342,6 +347,19 @@ impl Phones {
     pub(crate) fn over(&self, id: &str) {
         self.moved(id);
         self.book().numbers.retain(|_, shown| shown.id != id);
+    }
+
+    pub(crate) fn drop_shown(&self, shown: &Shown) {
+        let mut book = self.book();
+        let numbers: Vec<u64> = book
+            .numbers
+            .iter()
+            .filter(|(_, known)| *known == shown)
+            .map(|(number, _)| *number)
+            .collect();
+        book.taps.retain(|tap| !numbers.contains(&tap.number));
+        book.passes.retain(|pass| pass.shown != *shown);
+        book.numbers.retain(|_, known| known != shown);
     }
 
     fn load(&self) -> Result<Vec<Paired>, String> {

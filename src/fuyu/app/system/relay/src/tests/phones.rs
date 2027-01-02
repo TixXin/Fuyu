@@ -484,3 +484,17 @@ fn a_name_that_turns_the_text_around_is_shown_without_that() {
     let names: Vec<String> = bench.phones.list().unwrap().into_iter().map(|phone| phone.name).collect();
     assert_eq!(names, ["Pocket one"]);
 }
+
+#[test]
+fn a_stale_digest_query_does_not_wipe_an_approved_phone_pass() {
+    let bench = Bench::new();
+    let waits = bench.waits("one");
+    bench.taps(1, &allows(waits.number));
+    bench.passes(&waits.shown).unwrap();
+    let stale = waits.shown.clone().with_digest("stale".to_owned());
+    assert_eq!(bench.relay.number(&through(&[REMOTE]), stale).unwrap_err().code, code::UNKNOWN);
+    assert_eq!(bench.relay.number(&through(&[REMOTE]), waits.shown.clone()).unwrap(), waits.number);
+    bench.gives(&waits.shown, Reply::Allow).unwrap();
+    let Outcome::Answer(answer) = waits.sent.join().unwrap() else { panic!("no answer") };
+    assert!(String::from_utf8(answer).unwrap().contains(r#""behavior":"allow""#));
+}

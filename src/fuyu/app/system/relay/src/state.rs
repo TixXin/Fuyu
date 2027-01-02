@@ -134,6 +134,10 @@ impl State {
         self.held.get(id).filter(|held| held.owner.is_some() && held.asked.digest == digest).map(|held| &held.asked)
     }
 
+    pub fn has_id(&self, id: &str) -> bool {
+        self.held.contains_key(id)
+    }
+
     pub fn remove(&mut self, id: &str) -> Option<Held> {
         self.held.remove(id)
     }
