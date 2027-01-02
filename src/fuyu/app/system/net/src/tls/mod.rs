@@ -134,7 +134,7 @@ impl Tls {
         let (net, who, start) = (self.inner.net.clone(), owner.to_owned(), request.start);
         let work = async move {
             let connecting = async {
-                let reached = reach_out(net, who, &target, choice, Arc::clone(&config));
+                let reached = reach_out(net, who, "https", &target, choice, Arc::clone(&config));
                 let (mut plain, proxied) = reached.await?;
                 switch::encrypted_next(&mut plain, start).await?;
                 Ok((shake(plain, &target, config).await?, proxied))
@@ -163,7 +163,8 @@ impl Tls {
         let target = Target::of(host, port)?;
         let config = self.config()?;
         let (net, who) = (self.inner.net.clone(), owner.to_owned());
-        let reached = reach_out(net, who, &target, choice, Arc::clone(&config));
+        let scheme = if encrypted { "wss" } else { "ws" };
+        let reached = reach_out(net, who, scheme, &target, choice, Arc::clone(&config));
         let (plain, _) = reached.await?;
         if !encrypted {
             return Ok(plain);
@@ -337,13 +338,15 @@ impl Tls {
 async fn reach_out(
     net: Net,
     owner: String,
+    scheme: &'static str,
     target: &Target,
     choice: ProxyChoice,
     config: Arc<ClientConfig>,
 ) -> Result<(Plain, bool)> {
     let asked = target.clone();
-    let way =
-        tokio::task::spawn_blocking(move || net.way_to(&owner, &asked.host, asked.port, &choice));
+    let way = tokio::task::spawn_blocking(move || {
+        net.way_to(&owner, scheme, &asked.host, asked.port, &choice)
+    });
     let via = way
         .await
         .map_err(|error| Error::failed(error.to_string()))?;

@@ -268,11 +268,12 @@ impl Net {
     pub(crate) fn way_to(
         &self,
         owner: &str,
+        scheme: &str,
         host: &str,
         port: u16,
         choice: &ProxyChoice,
     ) -> Option<String> {
-        self.inner.way_to(owner, "https", host, port, choice)
+        self.inner.way_to(owner, scheme, host, port, choice)
     }
 
     pub(crate) fn note(&self, owner: &str, place: String) {

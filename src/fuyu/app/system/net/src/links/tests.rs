@@ -797,3 +797,94 @@ async fn empty_text_messages_are_delivered_and_pings_do_not_spend_stranger_pace(
     assert_eq!(bench.next().await, Happened::message(link, "after".into()));
     assert!(started.elapsed() < Duration::from_secs(2));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plain_ws_dial_uses_http_proxy_instead_of_https_proxy() {
+    struct SplitProxy {
+        http: String,
+        https: String,
+    }
+
+    impl SystemSource for SplitProxy {
+        fn environment(&self, name: &str) -> Option<String> {
+            match name {
+                "HTTP_PROXY" => Some(self.http.clone()),
+                "HTTPS_PROXY" => Some(self.https.clone()),
+                _ => None,
+            }
+        }
+
+        fn detect(&self) -> OsProxy {
+            OsProxy::default()
+        }
+
+        fn evaluate(&self, _source: &PacSource, _url: &str) -> Option<String> {
+            None
+        }
+    }
+
+    let ws_server = TcpListener::bind((HERE, 0)).await.unwrap();
+    let ws_port = ws_server.local_addr().unwrap().port();
+    let dead = TcpListener::bind((HERE, 0)).await.unwrap();
+    let bad_port = dead.local_addr().unwrap().port();
+    drop(dead);
+
+    let http_proxy = TcpListener::bind((HERE, 0)).await.unwrap();
+    let http_port = http_proxy.local_addr().unwrap().port();
+    let proxy_task = tokio::spawn(async move {
+        let (mut client, _) = http_proxy.accept().await.unwrap();
+        let mut buf = Vec::new();
+        while !buf.ends_with(b"\r\n\r\n") {
+            buf.push(client.read_u8().await.unwrap());
+        }
+        client
+            .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+            .await
+            .unwrap();
+        let mut upstream = TcpStream::connect((HERE, ws_port)).await.unwrap();
+        let _ = tokio::io::copy_bidirectional(&mut client, &mut upstream).await;
+    });
+
+    let net = Net::with_system(
+        "test",
+        Arc::new(unused()),
+        unseen(),
+        Arc::new(SplitProxy {
+            http: format!("http://127.0.0.1:{http_port}"),
+            https: format!("http://127.0.0.1:{bad_port}"),
+        }),
+    );
+    let links = Links::new(net.clone(), Tls::new(net, None), HERE);
+    let service = Arc::new(LinksService(links.clone()));
+    let heard = Heard::default();
+    let caller = Caller::of(&Arc::from(OTHER));
+    let flow = service.happened(&caller, heard.out());
+    let listening = tokio::spawn(async move { drop(flow.await) });
+    sleep(Duration::from_millis(30)).await;
+
+    let dial = Dial::new()
+        .with_name("plain".into())
+        .with_url(format!("ws://device.home.arpa:{ws_port}/ws"));
+    links.dial(OTHER, dial).unwrap();
+
+    let (stream, _) = timeout(LONG, ws_server.accept()).await.unwrap().unwrap();
+    let _peer = accept_async(stream).await.unwrap();
+    let until = Instant::now() + LONG;
+    let mut dialed = false;
+    while !dialed {
+        for raw in heard.take() {
+            let ev: Happened = from_value(raw).unwrap();
+            assert!(!matches!(ev, Happened::Failed { .. }), "ws dial hit wrong proxy: {ev:?}");
+            if matches!(ev, Happened::Dialed { .. }) {
+                dialed = true;
+            }
+        }
+        if !dialed {
+            assert!(Instant::now() < until, "timed out waiting for ws dial");
+            sleep(Duration::from_millis(10)).await;
+        }
+    }
+    links.hang_up(OTHER, &HangUp::new("plain".into()));
+    listening.abort();
+    proxy_task.abort();
+}
