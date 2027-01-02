@@ -38,6 +38,10 @@ function reasons(identity) {
       `${en} connects to another device on this network only when an address you set leads there, such as that of a proxy or an AI service.`,
       `只有你填的地址在这个网络里（比如代理或 AI 服务的地址），${zh}才会连接那台设备。`,
     ],
+    NSMicrophoneUsageDescription: [
+      `${en} records from the microphone only when you start a recording in one of its plugins.`,
+      `只有你在插件里开始录音时，${zh}才会使用麦克风。`,
+    ],
     NSDesktopFolderUsageDescription: folder("on your desktop", "桌面上"),
     NSDocumentsFolderUsageDescription: folder("in your Documents folder", "“文稿”文件夹里"),
     NSDownloadsFolderUsageDescription: folder("in your Downloads folder", "“下载”文件夹里"),
@@ -104,7 +108,7 @@ export function texts(identity) {
 }
 
 export function entitlements() {
-  return { "com.apple.security.automation.apple-events": true };
+  return { "com.apple.security.automation.apple-events": true, "com.apple.security.device.audio-input": true };
 }
 
 const escaped = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");

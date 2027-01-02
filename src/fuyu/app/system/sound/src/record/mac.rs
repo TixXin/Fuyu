@@ -118,6 +118,19 @@ fn default_input_device() -> Option<AudioObjectID> {
     (ok == 0 && stream_size > 0).then_some(id)
 }
 
+fn says_why_it_records() -> bool {
+    let Some(bundle) = AnyClass::get(c"NSBundle") else {
+        return false;
+    };
+    let main: Option<Retained<AnyObject>> = unsafe { msg_send![bundle, mainBundle] };
+    let key = NSString::from_str("NSMicrophoneUsageDescription");
+    main.is_some_and(|main| {
+        let words: Option<Retained<AnyObject>> =
+            unsafe { msg_send![&*main, objectForInfoDictionaryKey: &*key] };
+        words.is_some()
+    })
+}
+
 fn ensure_permission() -> Result<()> {
     autoreleasepool(|_| {
         let Some(cls) = AnyClass::get(c"AVAudioApplication") else {
@@ -145,6 +158,11 @@ fn ensure_permission() -> Result<()> {
         }
         if default_input_device().is_none() {
             return Err(Error::not_found("no microphone is available"));
+        }
+        if !says_why_it_records() {
+            return Err(Error::unsupported(
+                "this build of Fuyu cannot ask for the microphone",
+            ));
         }
         let (tx, rx) = mpsc::sync_channel(1);
         let answer = RcBlock::new(move |granted: Bool| {

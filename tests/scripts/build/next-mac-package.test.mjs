@@ -22,6 +22,7 @@ const REASONS = [
   "NSDocumentsFolderUsageDescription",
   "NSDownloadsFolderUsageDescription",
   "NSLocalNetworkUsageDescription",
+  "NSMicrophoneUsageDescription",
 ];
 
 const COMMON = [
@@ -93,8 +94,8 @@ test("both apps stay out of the Dock, ask for macOS 15 and carry their version",
   }
 });
 
-test("the only thing asked for when signing is to talk to other apps", () => {
-  assert.deepEqual(entitlements(), { "com.apple.security.automation.apple-events": true });
+test("signing asks for nothing but talking to other apps and the microphone", () => {
+  assert.deepEqual(entitlements(), { "com.apple.security.automation.apple-events": true, "com.apple.security.device.audio-input": true });
 });
 
 test("every name and every reason is there in English and in Chinese", () => {
