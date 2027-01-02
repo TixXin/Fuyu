@@ -36,6 +36,7 @@ pub use app_system_input::drag::Carry;
 pub use app_system_input::paste::Leave;
 pub use app_system_relay::{Paired, Phones, Relay, Roles, Setup as RelaySetup};
 pub use app_system_sound::audio::Audio;
+pub use app_system_sound::record::Recorder;
 pub use archive::archive;
 pub use blob::blob;
 pub use clipboard::clipboard;
@@ -70,7 +71,7 @@ pub use app_system_capture::screen::Picture as Grab;
 pub use screen::{screen, screen_keeping};
 pub use screen_pick::screen_pick;
 pub use secrets::secrets;
-pub use sound::{sound, sound_in};
+pub use sound::{record, sound, sound_in};
 pub use text::text;
 pub use timer::timer;
 

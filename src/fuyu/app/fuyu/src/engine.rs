@@ -388,6 +388,9 @@ impl Engine {
             audio.set_library(move |name: &str| library.resolve(name));
             setup.chime.plays_on(audio);
         }
+        if let Some(blobs) = &blobs {
+            usable("microphone recording", system::record(&kernel, blobs.clone()));
+        }
         let screens = usable("screens", system::screen_keeping(&kernel, blobs.clone(), &levels));
         usable("pasting", system::paste(&kernel, leaves(setup.events.clone()), clipboard.clone()));
         usable("dragging", system::drag(&kernel, drags(setup.events.clone())));

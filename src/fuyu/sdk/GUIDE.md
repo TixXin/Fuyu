@@ -2172,6 +2172,7 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 找文件、读大日志 | `data`（`scan`） | `ScanV1` | `FakeScan`：`answer_tree`、`answer_lines`、`answer_stream_lines`、`asked_stream_lines()` |
 | 打开网址和文件、登记打开方式 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()`、`registered()` |
 | 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`set_outputs(Vec<Output>)`、`for_clicks()`、`default_output()`、`playing()` |
+| 录麦克风声音 | `sound`（`record`） | `AudioRecordV1` | `FakeAudioRecord`：`set_unsupported`、`set_permission_denied`、`set_recorded`、`finish`、`active()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)`、`set_peripherals(Vec<Peripheral>)` |
 | 运行程序、常驻程序 | `machine`（`process`） | `ProcessV1` | `FakeProcess`：`answer(…)`、`ran()`、`keeps()`、`let_go_of()`、`end_kept(名字, 码)` |
@@ -2747,6 +2748,46 @@ cx.send(async move {
 ```
 
 要放插件自己的音频文件，插件读不到自己包里的 `assets/` 路径：用 `include_bytes!` 编进来，写进数据目录，再传 `format!("{}/ding.wav", cx.data_dir())`。
+
+### 录麦克风声音 `AudioRecordV1`
+
+从系统默认麦克风录一段 16 kHz 单声道 16 位 PCM WAV，音频数据全程流式写到主程序临时文件并通过 `blob/v1` 返回句柄，不进插件内存。默认最长 5 分钟（`DEFAULT_MAX_SECONDS = 300`），可设 1 到 `MAX_SECONDS`（1800 秒）；每个插件同时最多录 1 路（`MAX_RECORDINGS = 1`）。Windows 走 WASAPI，macOS 走 `AVAudioEngine`（macOS 15.0+）。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `start` | `Start::new()`（可选 `.with_max_seconds(Some(60))`） | `Started { id: u64, sample_rate: u32, channels: u16, max_seconds: u32 }` |
+| `stop` | `Stop::new(id)` | `Recorded { id, blob, size, duration_ms, sample_rate, channels, reason }` |
+| `cancel` | `Cancel::new(id)`：停录并丢弃临时音频，不生成 blob | `bool`（是否存在对应会话） |
+
+订阅 `level()` 持续收 `Option<Level>`（`level` 和 `peak` 范围 0 到 1，`elapsed_ms` 为已录毫秒数；未录音或结束后回 `None`）；订阅 `ended()` 收自动收尾通知 `Ended { id, reason, recorded, error }`（达到最长时长 `MaxDuration`、电脑睡眠 `Sleep`、默认麦克风断开无法重连 `DeviceLost` 或采集失败 `Failed` 时触发）。录音中途换默认麦克风会尝试切到新设备继续录，切不过去或电脑睡眠时自动把已录内容封好 WAV；插件停用时立刻关麦、停线程并丢弃临时音频，没人录音时不留后台线程。
+
+常见错误码：系统没给麦克风权限回 `os-permission`（`failure.permission.as_deref() == Some("microphone")`），无可用麦克风回 `not-found`，已在录音回 `busy`，时长越界回 `bad-params`，当前平台不支持回 `unsupported`。拿到 `recorded.blob` 后用 `BlobV1` 读取、另存或转借，用完记得 `release`。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::blob::{BlobV1, Id};
+use fuyu_system_sound::record::{AudioRecordV1, Start, Stop};
+
+let _levels = cx.watch(AudioRecordV1::level(), (), Act::Level);
+let _ended = cx.watch(AudioRecordV1::ended(), (), Act::Ended);
+
+let record = cx.service::<AudioRecordV1>();
+cx.run(async move {
+    record.start(Caller::default(), Start::new()).await
+}, Act::Started);
+
+let record = cx.service::<AudioRecordV1>();
+cx.run(async move {
+    record.stop(Caller::default(), Stop::new(session_id)).await
+}, Act::Stopped);
+
+let blobs = cx.service::<BlobV1>();
+cx.send(async move {
+    let _ = blobs.release(Caller::default(), Id::new(recorded.blob)).await;
+});
+```
+
+测试里用 `FakeAudioRecord`：`set_unsupported(true)` 测不支持，`set_permission_denied(true)` 测无权限，`set_recorded(blob, size, duration_ms)` 预设返回值，`finish(id, StopReason::Sleep)` 生成 `Ended` 配 `fake.emit(AudioRecordV1::ended(), &ended)`。
 
 ### 显示器、亮度、截图 `ScreenV1`
 

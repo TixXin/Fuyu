@@ -1292,6 +1292,50 @@ export default definePlugin<{ outputs: Output[]; problem: string }, Act>({
 - **平台支持与错误码**。Windows 和 macOS 都支持列举、监听插拔与外部切换及改默认输出；系统不允许切换时回 `unsupported`，设备已断开或 `id` 不存在回 `not-found`，空 `id` 回 `bad-params`。其他平台没有桌面宿主实现，调用回 `unsupported`。
 - **假主程序测试**。用 `host.serve(AudioV1, { outputs: () => list, set_output: ({ id }) => { … } })` 接管调用，用 `host.emit(AudioV1.states.outputs, list)` 推送插拔或外部切换后的新列表。
 
+### 录麦克风声音
+
+从 `@fuyu-app/plugin` 导入 `AudioRecordV1` 和 `BlobV1`，在 `fuyu.uses` 写入 `audio-record/v1`、`blob/v1`。录出来的是 16 kHz 单声道 16 位 PCM WAV，音频数据留在主程序临时文件里，停录后只返回 `blob` 句柄（默认最长 5 分钟，可在 `start({ maxSeconds })` 设 1 到 1800 秒，每插件同时最多 1 路）。
+
+```ts
+import { AudioRecordV1, BlobV1, definePlugin, view, type System } from '@fuyu-app/plugin'
+
+type Act =
+  | { started: bigint }
+  | { level: System.SoundRecordLevel | null }
+  | { ended: System.SoundRecordEnded }
+  | { saved: bigint }
+  | { toggle: true }
+  | { failed: string }
+
+export default definePlugin<{ id: bigint | null; level: number; blob: bigint | null; problem: string }, Act>({
+  initial: () => ({ id: null, level: 0, blob: null, problem: '' }),
+  start(_, cx) {
+    cx.onDispose(cx.watch(AudioRecordV1.states.level, null, level => ({ level })))
+    cx.onDispose(cx.watch(AudioRecordV1.events.ended, null, ended => ({ ended })))
+  },
+  view: s => view.button(s.id !== null ? `停止 (${Math.round(s.level * 100)}%)` : '开始录音', { toggle: true }),
+  act(s, act, cx) {
+    if ('level' in act) { s.level = act.level?.level ?? 0; return }
+    if ('started' in act) { s.id = act.started; s.problem = ''; return }
+    if ('ended' in act) { s.id = null; s.blob = act.ended.recorded?.blob ?? null; return }
+    if ('saved' in act) {
+      s.id = null; s.blob = act.saved
+      cx.run(cx.service(BlobV1).release({ id: act.saved }), () => undefined)
+      return
+    }
+    if ('failed' in act) { s.problem = act.failed; return }
+    const rec = cx.service(AudioRecordV1)
+    const err = (e: unknown) => ({ failed: e instanceof Error && 'code' in e ? String(e.code) : 'failed' })
+    if (s.id === null) cx.run(rec.start({}), r => ({ started: r.id }), err)
+    else cx.run(rec.stop({ id: s.id }), r => ({ saved: r.blob }), err)
+  }
+})
+```
+
+- **取消与收尾**。放弃当前录音调 `rec.cancel({ id })`（不建 blob，返回是否命中）。达到时长上限（`'max-duration'`）、电脑睡眠（`'sleep'`）或默认麦克风断开无法重连（`'device-lost'`）时主程序自动把已录内容封成 WAV，通过 `AudioRecordV1.events.ended` 推送；中途停用插件会立即停止采集并释放临时音频。
+- **权限与错误码**。系统未授麦克风权限时失败对象满足 `err.code === 'os-permission'` 且 `err.permission === 'microphone'`；无麦克风回 `not-found`，已在录音回 `busy`，时长越界回 `bad-params`，不支持回 `unsupported`。
+- **假主程序测试**。用 `host.serve(AudioRecordV1, { start: …, stop: …, cancel: … })` 接管调用，用 `host.emit(AudioRecordV1.states.level, { id: 1n, level: 0.4, peak: 0.7, elapsedMs: 500n })` 和 `host.emit(AudioRecordV1.events.ended, …)` 模拟音量和自动收尾。
+
 ### 单个窗口截图和识别语言
 
 `fuyu.uses` 按需写 `screen/v1`、`screen-pick/v1`、`ocr/v1`。
