@@ -734,5 +734,55 @@ async fn atomic_cleanup_keeps_unrelated_files_and_two_programs_do_not_collide() 
     assert!(!home.join(".fuyu-page-stage").exists());
 }
 
+#[tokio::test]
+async fn cancelled_update_on_lock_keeps_active_program_and_cancelled_prepare_allows_remove() {
+    let setup = Setup::new();
+    let (old, old_bytes) = sample("1.0.0");
+    let (new, new_bytes) = sample("2.0.0");
+    let server = Server::new([Reply::body(&new_bytes)]);
+    let previous = setup.at(&old, &server).import(&setup.local(&old_bytes)).await.unwrap();
+    setup.usage.lock().unwrap().installed = 1;
+    let runtime = setup.runtime(vec![new, old.clone()], net(None), vec![server.url()]);
+    runtime.refresh().await.unwrap();
+    assert_eq!(runtime.active(), Some(previous.clone()));
+
+    let lock_path = setup.data.path().join("runtime/.fuyu-node.lock");
+    let held_lock = fs::File::options().read(true).write(true).create(true).truncate(false).open(&lock_path).unwrap();
+    crate::held::hold(&held_lock).unwrap();
+    let mut state = runtime.subscribe();
+    let mut prefetch = Box::pin(runtime.prefetch());
+    assert!(futures::poll!(&mut prefetch).is_pending());
+    timeout(Duration::from_secs(5), async {
+        while !matches!(*state.borrow_and_update(), State::Downloading(_)) {
+            state.changed().await.unwrap();
+        }
+    }).await.unwrap();
+    drop(prefetch);
+    timeout(Duration::from_secs(5), async {
+        while matches!(*state.borrow_and_update(), State::Downloading(_)) {
+            state.changed().await.unwrap();
+        }
+    }).await.unwrap();
+    drop(held_lock);
+    assert_eq!(runtime.active(), Some(previous.clone()));
+    assert_eq!(runtime.status(), State::Ready(previous));
+
+    let fresh_setup = Setup::new();
+    let (response, _resume) = Reply::paused(&old_bytes);
+    let paused_server = Server::new([response]);
+    let fresh = fresh_setup.at(&old, &paused_server);
+    let mut fresh_state = fresh.subscribe();
+    let mut install = Box::pin(fresh.prepare());
+    assert!(futures::poll!(&mut install).is_pending());
+    received(&mut fresh_state).await;
+    drop(install);
+    timeout(Duration::from_secs(5), async {
+        while !matches!(*fresh_state.borrow_and_update(), State::Missing) {
+            fresh_state.changed().await.unwrap();
+        }
+    }).await.unwrap();
+    fresh.remove().await.unwrap();
+}
+
 #[cfg(target_os = "macos")]
 mod mac;

@@ -209,21 +209,24 @@ impl Inner {
         Ok(())
     }
 
-    pub(super) fn install(&self, action: Action, report: &Reporter) -> Answer {
+    pub(super) fn install(&self, action: Action, report: &Reporter) -> Result<(Answer, Answer), Failure> {
         report.tell(Phase::Waiting, 0);
-        let _lock = self.exclusive(Some(report))?;
-        clear_stage(self.kind, &self.home)?;
-        let result = self.prepare(&action, report);
-        if let Err(why) = clear_stage(self.kind, &self.home) {
-            log::warn!("could not remove temporary files of {}: {why}", self.kind.name);
-        }
-        if action == Action::Prepare && result.is_ok() {
-            self.show(&result);
+        let result = (|| {
+            let _lock = self.exclusive(Some(report))?;
+            clear_stage(self.kind, &self.home)?;
+            let result = self.prepare(&action, report);
+            if let Err(why) = clear_stage(self.kind, &self.home) {
+                log::warn!("could not remove temporary files of {}: {why}", self.kind.name);
+            }
+            result
+        })();
+        let shown = if action == Action::Prepare && result.is_ok() {
+            result.clone()
         } else {
             let current = self.current();
-            self.show(if current.is_ok() || result.is_ok() { &current } else { &result });
-        }
-        result
+            if current.is_ok() || result.is_ok() { current } else { result.clone() }
+        };
+        Ok((result, shown))
     }
 
     fn prepare(&self, action: &Action, report: &Reporter) -> Answer {
