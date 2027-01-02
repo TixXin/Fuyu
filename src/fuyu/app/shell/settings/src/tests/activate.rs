@@ -114,7 +114,7 @@ fn no_compiled_settings_file_uses_bare_on_click() {
     let mut bare = Vec::new();
     for path in files {
         let rel = path.strip_prefix(&root).expect("under src").to_string_lossy().replace('\\', "/");
-        if rel == "fresh/market/goods.rs" || rel.starts_with("tests/") || rel.ends_with("tests.rs") {
+        if rel.starts_with("tests/") || rel.ends_with("tests.rs") {
             continue;
         }
         let clicks = fs::read_to_string(&path).unwrap_or_default().matches(".on_click(").count();

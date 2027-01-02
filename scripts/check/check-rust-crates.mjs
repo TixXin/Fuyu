@@ -14,7 +14,7 @@ const UNSAFE = /\bunsafe\s*(?:\{|(?:fn|impl|extern|trait)\b)/;
 const UNSAFE_ALLOWED = /\/(?:win|mac|tests)(?:\.rs$|\/)/;
 const UNSAFE_LEFT = ["app/fuyu/src/goodbye.rs", "app/system/input/src/wheel.rs", "app/system/net/src/sockets.rs"];
 const ON_CLICK = /\.on_click\s*\(/g;
-const ON_CLICK_SKIPPED = /\/tests(?:\.rs$|\/)|^app\/(?:kit\/|shell\/settings\/src\/fresh\/market\/goods\.rs$)/;
+const ON_CLICK_SKIPPED = /\/tests(?:\.rs$|\/)|^app\/kit\//;
 export const ON_CLICK_ALLOWED = {
   "app/shell/ui/src/banner.rs": 5,
   "app/shell/ui/src/banner/receipt.rs": 1,

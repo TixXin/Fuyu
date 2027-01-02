@@ -76,7 +76,7 @@ test("new code does not reach into the old tree, name a plugin in the app, or us
   assert.match(check("src/fuyu/app/render/src/lib.rs", "let c = rgb(0xff0000);")[0], /颜色/);
 });
 
-test("direct on_click outside app/kit is refused except for the allowlist, tests, and uncompiled goods.rs", () => {
+test("direct on_click outside app/kit is refused except for the allowlist and tests", () => {
   const options = { packageDir: "src/fuyu/app/shell/ui", plugins: [] };
   const check = (file, text) => sourceProblems(file, text, options);
   assert.match(check("src/fuyu/app/shell/ui/src/tabs.rs", "div().on_click(|_, _, _| {})")[0], /on_activate/);
@@ -86,7 +86,6 @@ test("direct on_click outside app/kit is refused except for the allowlist, tests
   assert.deepEqual(check("src/fuyu/app/shell/ui/src/board/tests/mod.rs", "div().on_click(|_, _, _| {})"), []);
   assert.deepEqual(check("src/fuyu/app/shell/ui/src/tabs.rs", "fn a() {}\n#[cfg(test)]\nmod tests { fn b() { div().on_click(|_, _, _| {}); } }"), []);
   assert.match(check("src/fuyu/app/shell/ui/src/tabs.rs", "fn a() {\n  #[cfg(test)]\n  count();\n  div().on_click(|_, _, _| {});\n}")[0], /on_activate/);
-  assert.deepEqual(check("src/fuyu/app/shell/settings/src/fresh/market/goods.rs", "div().on_click(|_, _, _| {})"), []);
   const one = "div().on_click(|_, _, _| {})";
   assert.equal(ON_CLICK_ALLOWED["app/shell/ui/src/panel.rs"], 1);
   assert.deepEqual(check("src/fuyu/app/shell/ui/src/panel.rs", one), []);
