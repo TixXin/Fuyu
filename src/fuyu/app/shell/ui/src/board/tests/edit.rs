@@ -846,3 +846,18 @@ fn add_button_tracks_its_real_bounds_and_only_marks_expanded_for_add_menu(
     bench.press("Undo");
     assert!(!bench.shows("The a"));
 }
+
+#[gpui::test]
+fn hole_filled_card_disables_move_later_button_when_nudge_cannot_move_it(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(cx, &[("a", "m"), ("b", "l"), ("c", "m")]);
+    bench.ask(|board, cx| board.set_room(size(524.0, 250.0), cx));
+    bench.edit();
+    let later = bench
+        .nodes()
+        .into_iter()
+        .find(|node| node.role() == Role::Button && node.label() == Some("Move later: The b"))
+        .unwrap();
+    assert!(later.is_disabled());
+}

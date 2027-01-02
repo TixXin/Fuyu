@@ -10,7 +10,10 @@ use app_kit::{
     text::Text,
     unit,
 };
-use app_shell_core::board::size::{PADDING_X, PADDING_Y, WidgetSize};
+use app_shell_core::board::{
+    size::{PADDING_X, PADDING_Y, WidgetSize},
+    target::nudged,
+};
 use gpui::{
     AnyElement, App, Bounds, Context, Div, InteractiveElement, IntoElement, MouseButton,
     MouseDownEvent, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window,
@@ -126,7 +129,7 @@ impl Board {
             .when(strips, |made| {
                 let buttons = release::Buttons::new(self, id, window, cx);
                 made.child(self.top_strip(id, &name, theme, &buttons, cx))
-                    .child(self.low_strip(id, drawn, scene, theme, &buttons, cx))
+                    .child(self.low_strip(id, theme, &buttons, cx))
             })
             .when(is_here && is_walked, |made| {
                 let ring = div()
@@ -400,8 +403,6 @@ impl Board {
     fn low_strip(
         &self,
         id: &str,
-        drawn: &Drawn,
-        scene: &Scene,
         theme: &Theme,
         buttons: &Rc<release::Buttons>,
         cx: &mut Context<Self>,
@@ -415,20 +416,17 @@ impl Board {
             .unwrap_or_default();
         let can_resize = size.next(&self.sizes_of(id)).is_some();
         let label = size_words((size.columns(), size.rows()));
+        let grid = self.grid();
         let step = |forward: bool| {
-            let (key, icon, word, is_last) = if forward {
-                (
-                    "later",
-                    "chevron-right",
-                    Word::Later,
-                    drawn.index + 1 == scene.layout.items.len(),
-                )
+            let (key, icon, word) = if forward {
+                ("later", "chevron-right", Word::Later)
             } else {
-                ("earlier", "chevron-left", Word::Earlier, drawn.index == 0)
+                ("earlier", "chevron-left", Word::Earlier)
             };
+            let disabled = nudged(&self.layout, id, forward, grid).is_none();
             Button::icon_only(key, icon, about(word, &name, lang))
                 .size(Size::Xs)
-                .disabled(is_last)
+                .disabled(disabled)
                 .on_press(Self::act(buttons, move |board, id, cx| board.nudge(id, forward, cx)))
         };
         let resize = Button::new("size", label)
