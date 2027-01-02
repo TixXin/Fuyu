@@ -515,3 +515,127 @@ fn sleep_detector_spots_gap_between_steady_and_awake_clocks() {
     assert!(!detector.slept_at(13_500, Duration::from_millis(7_000)));
     assert!(detector.slept_at(15_000, Duration::from_millis(7_000)));
 }
+
+#[test]
+fn next_start_keeps_blob_delivered_via_ended_event_and_reclaims_unclaimed_orphan() {
+    let harness = Harness::new("record-blob-ownership");
+    let backend = Arc::new(CountingBackend::new());
+    let recorder = Recorder::new(Arc::clone(&backend) as _, harness.blobs.clone());
+
+    let orphan_session = recorder
+        .start("@test/unclaimed", Start::new().with_max_seconds(Some(1)))
+        .unwrap();
+    backend.inner.push(
+        0,
+        CaptureEvent::Samples {
+            rate: 16_000.0,
+            channels: 1,
+            samples: vec![0.3; 18_000],
+        },
+    );
+    wait_until(|| recorder.active_count() == 0);
+    assert!(harness.blobs.bytes("@test/unclaimed", 1).is_ok());
+    let next_unclaimed = recorder.start("@test/unclaimed", Start::new()).unwrap();
+    assert_eq!(
+        harness
+            .blobs
+            .bytes("@test/unclaimed", 1)
+            .unwrap_err()
+            .code,
+        Code::NotFound
+    );
+    assert!(
+        recorder
+            .cancel("@test/unclaimed", Cancel::new(next_unclaimed.id))
+            .unwrap()
+    );
+    let _ = orphan_session;
+
+    let heard_ended = Heard::default();
+    let mut ended_flow = recorder.watch_ended("@test/watched", heard_ended.out());
+    assert!(begin(&mut ended_flow).is_pending());
+
+    let first = recorder
+        .start("@test/watched", Start::new().with_max_seconds(Some(1)))
+        .unwrap();
+    backend.inner.push(
+        2,
+        CaptureEvent::Samples {
+            rate: 16_000.0,
+            channels: 1,
+            samples: vec![0.35; 18_000],
+        },
+    );
+    let mut events = Vec::new();
+    wait_until(|| {
+        events.extend(heard_ended.take());
+        !events.is_empty()
+    });
+    let ended: Ended = serde_json::from_value(events.remove(0)).unwrap();
+    assert_eq!(ended.id, first.id);
+    let delivered_blob = ended.recorded.unwrap().blob;
+    assert!(harness.blobs.bytes("@test/watched", delivered_blob).is_ok());
+
+    let second = recorder.start("@test/watched", Start::new()).unwrap();
+    let kept = harness
+        .blobs
+        .bytes("@test/watched", delivered_blob)
+        .expect("blob delivered via ended event must stay alive across next start");
+    let (channels, rate, bits, data_bytes) = parse_wav_header(&kept);
+    assert_eq!((channels, rate, bits, data_bytes), (CHANNELS, SAMPLE_RATE, BITS_PER_SAMPLE, 32_000));
+    assert!(recorder.cancel("@test/watched", Cancel::new(second.id)).unwrap());
+}
+
+#[test]
+fn synchronous_samples_during_open_are_not_overwritten_by_initial_zero_level() {
+    struct EagerBackend {
+        samples: Vec<f32>,
+    }
+
+    impl Backend for EagerBackend {
+        fn open(&self, mut sink: SampleSink) -> Result<Subscription> {
+            let _ = sink(CaptureEvent::Samples {
+                rate: 16_000.0,
+                channels: 1,
+                samples: self.samples.clone(),
+            });
+            Ok(Subscription::new(|| {}))
+        }
+    }
+
+    let harness = Harness::new("record-eager-open");
+    let eager = Arc::new(EagerBackend {
+        samples: vec![0.5; 2_000],
+    });
+    let recorder = Recorder::new(eager, harness.blobs.clone());
+    let heard = Heard::default();
+    let mut level_flow = recorder.watch_level("@test/mic", heard.out());
+    assert!(begin(&mut level_flow).is_pending());
+    let _ = heard.take();
+
+    let started = recorder.start("@test/mic", Start::new()).unwrap();
+    let readings: Vec<Option<Level>> = heard
+        .take()
+        .into_iter()
+        .map(|v| serde_json::from_value(v).unwrap())
+        .collect();
+    assert!(!readings.is_empty());
+    let last = readings.last().unwrap().expect("active level");
+    assert_eq!(last.id, started.id);
+    assert!(last.level > 0.4, "got {}", last.level);
+    assert!(last.elapsed_ms >= 100, "got {}", last.elapsed_ms);
+
+    let full = Arc::new(EagerBackend {
+        samples: vec![0.4; 18_000],
+    });
+    let fast_recorder = Recorder::new(full, harness.blobs.clone());
+    let fast = fast_recorder
+        .start("@test/fast", Start::new().with_max_seconds(Some(1)))
+        .expect("start succeeds even when max_seconds finishes during open");
+    wait_until(|| fast_recorder.active_count() == 0);
+    let finalized = fast_recorder
+        .stop("@test/fast", Stop::new(fast.id))
+        .expect("stop claims auto-finished recording");
+    assert_eq!(finalized.reason, StopReason::MaxDuration);
+    assert_eq!(finalized.duration_ms, 1_000);
+}

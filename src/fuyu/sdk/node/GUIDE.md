@@ -1302,32 +1302,39 @@ import { AudioRecordV1, BlobV1, definePlugin, view, type System } from '@fuyu-ap
 type Act =
   | { started: bigint }
   | { level: System.SoundRecordLevel | null }
-  | { ended: System.SoundRecordEnded }
-  | { saved: bigint }
+  | { done: System.SoundRecordRecorded | null }
+  | { saved: string }
   | { toggle: true }
   | { failed: string }
 
-export default definePlugin<{ id: bigint | null; level: number; blob: bigint | null; problem: string }, Act>({
-  initial: () => ({ id: null, level: 0, blob: null, problem: '' }),
+export default definePlugin<{ id: bigint | null; doneId: bigint | null; level: number; path: string; problem: string }, Act>({
+  initial: () => ({ id: null, doneId: null, level: 0, path: '', problem: '' }),
   start(_, cx) {
     cx.onDispose(cx.watch(AudioRecordV1.states.level, null, level => ({ level })))
-    cx.onDispose(cx.watch(AudioRecordV1.events.ended, null, ended => ({ ended })))
+    cx.onDispose(cx.watch(AudioRecordV1.events.ended, null, ended => ({ done: ended.recorded ?? null })))
   },
   view: s => view.button(s.id !== null ? `停止 (${Math.round(s.level * 100)}%)` : '开始录音', { toggle: true }),
   act(s, act, cx) {
     if ('level' in act) { s.level = act.level?.level ?? 0; return }
     if ('started' in act) { s.id = act.started; s.problem = ''; return }
-    if ('ended' in act) { s.id = null; s.blob = act.ended.recorded?.blob ?? null; return }
-    if ('saved' in act) {
-      s.id = null; s.blob = act.saved
-      cx.run(cx.service(BlobV1).release({ id: act.saved }), () => undefined)
+    if ('saved' in act) { s.path = act.saved; return }
+    if ('failed' in act) { s.problem = act.failed; return }
+    const err = (e: unknown) => ({ failed: e instanceof Error && 'code' in e ? String(e.code) : 'failed' })
+    if ('done' in act) {
+      s.id = null
+      const rec = act.done
+      if (!rec || s.doneId === rec.id) return
+      s.doneId = rec.id
+      cx.run(
+        cx.blobs.withOwned([rec.blob], () => cx.service(BlobV1).save({ id: rec.blob, path: 'clip.wav' })),
+        saved => ({ saved: saved.path }),
+        err
+      )
       return
     }
-    if ('failed' in act) { s.problem = act.failed; return }
     const rec = cx.service(AudioRecordV1)
-    const err = (e: unknown) => ({ failed: e instanceof Error && 'code' in e ? String(e.code) : 'failed' })
     if (s.id === null) cx.run(rec.start({}), r => ({ started: r.id }), err)
-    else cx.run(rec.stop({ id: s.id }), r => ({ saved: r.blob }), err)
+    else cx.run(rec.stop({ id: s.id }), r => ({ done: r }), err)
   }
 })
 ```

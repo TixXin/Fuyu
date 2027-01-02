@@ -29,6 +29,7 @@ fn ability(service: &str) -> Option<Word> {
         "windows" | "apps" => Word::CanWindows,
         "secrets" => Word::CanSecrets,
         "audio" | "media" | "media-session" => Word::CanSound,
+        "audio-record" => Word::CanMicrophone,
         "power" | "keep-awake" => Word::CanStayAwake,
         "sysinfo" | "device" => Word::CanDevice,
         "shell-integration" | "links" => Word::CanOpen,
@@ -106,5 +107,7 @@ mod tests {
         assert_eq!(named("holidays/v1", Lang::En).as_deref(), Some("Holidays"));
         assert_eq!(named("made.up/v1", Lang::Zh), None);
         assert_eq!(partner_name("made.up/v1", Some("Calendar".into()), Lang::En).as_deref(), Some("Calendar"));
+        assert_eq!(ability("audio-record/v1").map(|w| w.text(Lang::Zh)), Some("录制麦克风声音"));
+        assert_eq!(ability("audio-record/v1").map(|w| w.text(Lang::En)), Some("Record from the microphone"));
     }
 }

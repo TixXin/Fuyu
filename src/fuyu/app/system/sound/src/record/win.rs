@@ -132,6 +132,15 @@ fn parse_wave_format(raw: *const WAVEFORMATEX) -> Option<StreamFormat> {
         return None;
     }
     let bits = header.wBitsPerSample;
+    let bytes_per_sample = match bits {
+        16 => 2usize,
+        24 => 3usize,
+        32 => 4usize,
+        _ => return None,
+    };
+    if usize::from(header.nBlockAlign) != channels.checked_mul(bytes_per_sample)? {
+        return None;
+    }
     let encoding = match header.wFormatTag {
         WAVE_FORMAT_IEEE_FLOAT_TAG if bits == 32 => SampleEncoding::Float32,
         WAVE_FORMAT_PCM_TAG if bits == 16 => SampleEncoding::Pcm16,
@@ -461,6 +470,7 @@ impl Drop for NotificationGuard {
 fn reopen(
     devices: &IMMDeviceEnumerator,
     wake: &EventHandle,
+    changed: &AtomicBool,
     stop: &AtomicBool,
     sleep: &SleepDetector,
 ) -> Option<CaptureStream> {
@@ -469,6 +479,7 @@ fn reopen(
         if sleep.slept() {
             return None;
         }
+        changed.store(false, Ordering::SeqCst);
         if let Ok(stream) = CaptureStream::open(devices, wake) {
             return Some(stream);
         }
@@ -553,9 +564,8 @@ fn capture_loop(
                 });
                 break;
             }
-            match reopen(&devices, &wake, &stop, &sleep) {
+            match reopen(&devices, &wake, &changed, &stop, &sleep) {
                 Some(next) => {
-                    changed.store(false, Ordering::SeqCst);
                     stream = next;
                 }
                 None => {

@@ -143,6 +143,9 @@ fn ensure_permission() -> Result<()> {
                 "microphone permission is unavailable",
             ));
         }
+        if default_input_device().is_none() {
+            return Err(Error::not_found("no microphone is available"));
+        }
         let (tx, rx) = mpsc::sync_channel(1);
         let answer = RcBlock::new(move |granted: Bool| {
             let _ = tx.try_send(granted.as_bool());
@@ -185,37 +188,43 @@ fn read_pcm_mono(buffer: *mut AnyObject) -> Option<TapChunk> {
         return None;
     }
     let mut mono = Vec::with_capacity(frames);
-    if !interleaved && stride <= 1 {
+    if !interleaved {
+        let step = stride.max(1);
+        let plane_len = frames.checked_mul(step)?;
         let mut planes = Vec::with_capacity(channels);
         for channel in 0..channels {
             let plane = unsafe { *data.add(channel) };
             if !plane.is_null() {
-                planes.push(unsafe { std::slice::from_raw_parts(plane, frames) });
+                planes.push(unsafe { std::slice::from_raw_parts(plane, plane_len) });
             }
         }
         if planes.is_empty() {
             return None;
         }
-        if planes.len() == 1 {
+        if planes.len() == 1 && step == 1 {
             mono.extend_from_slice(planes[0]);
         } else {
             let scale = 1.0 / planes.len() as f32;
             for frame in 0..frames {
-                let sum: f32 = planes.iter().map(|plane| plane[frame]).sum();
+                let offset = frame * step;
+                let sum: f32 = planes.iter().map(|plane| plane[offset]).sum();
                 mono.push(sum * scale);
             }
         }
     } else {
+        if stride != 0 && stride < channels {
+            return None;
+        }
         let step = stride.max(channels);
+        let total = frames.checked_mul(step)?;
         let base = unsafe { *data };
         if base.is_null() {
             return None;
         }
-        let slice = unsafe { std::slice::from_raw_parts(base, frames * step) };
-        let used = channels.min(step);
-        let scale = 1.0 / used as f32;
+        let slice = unsafe { std::slice::from_raw_parts(base, total) };
+        let scale = 1.0 / channels as f32;
         for frame in slice.chunks_exact(step) {
-            let sum: f32 = frame[..used].iter().copied().sum();
+            let sum: f32 = frame[..channels].iter().copied().sum();
             mono.push(sum * scale);
         }
     }
@@ -388,8 +397,10 @@ impl EngineSession {
                 let err_ref = unsafe { &*err };
                 let desc: Option<Retained<NSString>> =
                     unsafe { msg_send![err_ref, localizedDescription] };
-                desc.map(|text| text.to_string())
-                    .unwrap_or_else(|| "cannot start AVAudioEngine".to_owned())
+                desc.map_or_else(
+                    || "cannot start AVAudioEngine".to_owned(),
+                    |text| text.to_string(),
+                )
             } else {
                 "cannot start AVAudioEngine".to_owned()
             };
@@ -427,6 +438,7 @@ fn reopen(
         if sleep.slept() {
             return None;
         }
+        changed.store(false, Ordering::SeqCst);
         if let Ok(session) = EngineSession::open(tx, Arc::clone(changed)) {
             return Some(session);
         }
@@ -503,7 +515,6 @@ fn capture_loop(
             }
             match reopen(&tx, &changed, &stop, &sleep) {
                 Some(next) => {
-                    changed.store(false, Ordering::SeqCst);
                     session = next;
                 }
                 None => {

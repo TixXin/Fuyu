@@ -1,4 +1,6 @@
 mod service;
+mod sleep;
+mod state;
 pub(crate) mod wav;
 
 #[cfg(windows)]
@@ -22,19 +24,16 @@ impl Backend for System {
 }
 
 use std::{
-    collections::HashMap,
     sync::{
-        Arc, Condvar, Mutex, MutexGuard, PoisonError,
+        Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread,
-    time::Duration,
 };
 
 use app_system_base::{
     Error, Result,
     blob::Blobs,
-    clock::{Clock, SystemClock, awake},
     contract::Out,
     flow::{Flow, PerPlugin},
     subscription::Subscription,
@@ -44,12 +43,14 @@ use fuyu_system_sound::record::{
     SAMPLE_RATE, Start, Started, Stop, StopReason,
 };
 
+use state::{ActiveSession, FinishedEntry, Finishing, Found, Handout, State};
 use wav::SessionWriter;
 
 pub use service::RecordService;
+pub(crate) use sleep::SleepDetector;
+pub use sleep::{SleepCallback, SleepWatch};
 
 const MAX_GLOBAL_RECORDINGS: usize = 4;
-pub(crate) const SLEEP_JUMP_MS: i64 = 2_000;
 
 pub enum CaptureEvent {
     Samples {
@@ -64,98 +65,9 @@ pub enum CaptureEvent {
 }
 
 pub type SampleSink = Box<dyn FnMut(CaptureEvent) -> bool + Send>;
-pub type SleepCallback = Box<dyn Fn() + Send + Sync>;
 
 pub trait Backend: Send + Sync {
     fn open(&self, sink: SampleSink) -> Result<Subscription>;
-}
-
-pub trait SleepWatch: Send + Sync {
-    fn watch(&self, on_sleep: SleepCallback) -> Result<Subscription>;
-}
-
-impl<F> SleepWatch for F
-where
-    F: Fn(SleepCallback) -> Result<Subscription> + Send + Sync,
-{
-    fn watch(&self, on_sleep: SleepCallback) -> Result<Subscription> {
-        self(on_sleep)
-    }
-}
-
-pub(crate) struct SleepDetector {
-    baseline_gap_ms: i64,
-}
-
-impl SleepDetector {
-    pub(crate) fn now() -> Self {
-        Self::from_readings(SystemClock.steady_ms(), awake())
-    }
-
-    pub(crate) fn from_readings(steady_ms: i64, awake_time: Duration) -> Self {
-        let awake_ms = i64::try_from(awake_time.as_millis()).unwrap_or(i64::MAX);
-        Self {
-            baseline_gap_ms: steady_ms.saturating_sub(awake_ms),
-        }
-    }
-
-    pub(crate) fn slept(&self) -> bool {
-        self.slept_at(SystemClock.steady_ms(), awake())
-    }
-
-    pub(crate) fn slept_at(&self, steady_ms: i64, awake_time: Duration) -> bool {
-        let awake_ms = i64::try_from(awake_time.as_millis()).unwrap_or(i64::MAX);
-        let gap = steady_ms.saturating_sub(awake_ms);
-        gap.saturating_sub(self.baseline_gap_ms) >= SLEEP_JUMP_MS
-    }
-}
-
-struct ActiveSession {
-    id: u64,
-    cancelled: Arc<AtomicBool>,
-    writer: Arc<Mutex<Option<SessionWriter>>>,
-    last_level: Arc<Mutex<Option<Level>>>,
-    subscription: Option<Subscription>,
-}
-
-struct Finishing {
-    cancelled: Arc<AtomicBool>,
-    done: Mutex<Option<Result<Recorded>>>,
-    ready: Condvar,
-}
-
-impl Finishing {
-    fn new(cancelled: Arc<AtomicBool>) -> Arc<Self> {
-        Arc::new(Self {
-            cancelled,
-            done: Mutex::new(None),
-            ready: Condvar::new(),
-        })
-    }
-
-    fn complete(&self, result: Result<Recorded>) {
-        let mut guard = self.done.lock().unwrap_or_else(PoisonError::into_inner);
-        *guard = Some(result);
-        self.ready.notify_all();
-    }
-
-    fn wait(&self) -> Result<Recorded> {
-        let mut guard = self.done.lock().unwrap_or_else(PoisonError::into_inner);
-        while guard.is_none() {
-            guard = self.ready.wait(guard).unwrap_or_else(PoisonError::into_inner);
-        }
-        guard
-            .clone()
-            .unwrap_or_else(|| Err(Error::failed("recording finalization did not complete")))
-    }
-}
-
-#[derive(Default)]
-struct State {
-    active: HashMap<String, ActiveSession>,
-    finishing: HashMap<(String, u64), Arc<Finishing>>,
-    finished: HashMap<String, Recorded>,
-    sleep_guard: Option<Subscription>,
 }
 
 struct Inner {
@@ -221,7 +133,7 @@ impl Recorder {
         let last_level = Arc::new(Mutex::new(None));
         let cancelled = Arc::new(AtomicBool::new(false));
         let id = self.inner.next_id.fetch_add(1, Ordering::SeqCst) + 1;
-        let replaced_finished = {
+        let replaced_blob = {
             let mut state = self.lock();
             if usize::from(state.active.contains_key(owner)) >= MAX_RECORDINGS {
                 return Err(Error::busy("a recording is already in progress"));
@@ -229,11 +141,12 @@ impl Recorder {
             if state.active.len() >= MAX_GLOBAL_RECORDINGS {
                 return Err(Error::busy("too many recordings are in progress"));
             }
-            let replaced = state.finished.remove(owner);
+            let replaced = state.replace_finished(owner);
             state.active.insert(
                 owner.to_owned(),
                 ActiveSession {
                     id,
+                    opened: false,
                     cancelled: Arc::clone(&cancelled),
                     writer: Arc::clone(&writer),
                     last_level: Arc::clone(&last_level),
@@ -242,8 +155,8 @@ impl Recorder {
             );
             replaced
         };
-        if let Some(stale) = replaced_finished {
-            self.inner.blobs.remove(owner, stale.blob);
+        if let Some(blob) = replaced_blob {
+            self.inner.blobs.remove(owner, blob);
         }
 
         let sink = self.build_sink(
@@ -255,28 +168,49 @@ impl Recorder {
         );
         match self.inner.backend.open(sink) {
             Ok(subscription) => {
+                if cancelled.load(Ordering::Acquire) {
+                    let sleep_guard = {
+                        let mut state = self.lock();
+                        if state.active.get(owner).is_some_and(|entry| entry.id == id) {
+                            state.active.remove(owner);
+                        }
+                        state.take_sleep_if_idle()
+                    };
+                    drop(sleep_guard);
+                    drop(subscription);
+                    return Err(Error::gone("recording was stopped before starting"));
+                }
                 let mut need_sleep_watch = false;
-                let keep = {
+                let mut leftover = Some(subscription);
+                let still_active = {
                     let mut state = self.lock();
                     if let Some(entry) = state.active.get_mut(owner)
                         && entry.id == id
                     {
-                        entry.subscription = Some(subscription);
+                        entry.subscription = leftover.take();
+                        entry.opened = true;
                         need_sleep_watch = state.sleep_guard.is_none();
                         true
                     } else {
                         false
                     }
                 };
-                if !keep {
+                drop(leftover);
+                if cancelled.load(Ordering::Acquire) {
                     return Err(Error::gone("recording was stopped before starting"));
                 }
-                if need_sleep_watch {
-                    self.ensure_sleep_watch();
+                if still_active {
+                    if need_sleep_watch {
+                        self.ensure_sleep_watch();
+                    }
+                    let mut guard = last_level.lock().unwrap_or_else(PoisonError::into_inner);
+                    if guard.is_none() {
+                        let initial = Level::new(id, 0.0, 0.0, 0);
+                        *guard = Some(initial);
+                        drop(guard);
+                        self.inner.levels.send(owner, &Some(initial));
+                    }
                 }
-                let initial = Level::new(id, 0.0, 0.0, 0);
-                *last_level.lock().unwrap_or_else(PoisonError::into_inner) = Some(initial);
-                self.inner.levels.send(owner, &Some(initial));
                 Ok(Started::new(id, SAMPLE_RATE, CHANNELS, max_seconds))
             }
             Err(error) => {
@@ -285,11 +219,7 @@ impl Recorder {
                     if state.active.get(owner).is_some_and(|entry| entry.id == id) {
                         state.active.remove(owner);
                     }
-                    if state.active.is_empty() {
-                        state.sleep_guard.take()
-                    } else {
-                        None
-                    }
+                    state.take_sleep_if_idle()
                 };
                 drop(sleep_guard);
                 Err(error)
@@ -298,40 +228,7 @@ impl Recorder {
     }
 
     pub fn stop(&self, owner: &str, request: Stop) -> Result<Recorded> {
-        enum Found {
-            Active(ActiveSession, Option<Subscription>),
-            Finishing(Arc<Finishing>),
-            Finished(Recorded),
-            Missing,
-        }
-
-        let found = {
-            let mut state = self.lock();
-            if state
-                .active
-                .get(owner)
-                .is_some_and(|entry| entry.id == request.id)
-            {
-                let session = state.active.remove(owner).unwrap();
-                let sleep_guard = state
-                    .active
-                    .is_empty()
-                    .then(|| state.sleep_guard.take())
-                    .flatten();
-                Found::Active(session, sleep_guard)
-            } else if let Some(finishing) = state.finishing.get(&(owner.to_owned(), request.id)) {
-                Found::Finishing(Arc::clone(finishing))
-            } else if state
-                .finished
-                .get(owner)
-                .is_some_and(|item| item.id == request.id)
-            {
-                Found::Finished(state.finished.remove(owner).unwrap())
-            } else {
-                Found::Missing
-            }
-        };
-
+        let found = self.lock().find_for_stop(owner, request.id);
         match found {
             Found::Active(mut session, sleep_guard) => {
                 drop(sleep_guard);
@@ -361,7 +258,7 @@ impl Recorder {
                     if state
                         .finished
                         .get(owner)
-                        .is_some_and(|item| item.id == recorded.id)
+                        .is_some_and(|item| item.recorded.id == recorded.id)
                     {
                         state.finished.remove(owner);
                     }
@@ -374,42 +271,7 @@ impl Recorder {
     }
 
     pub fn cancel(&self, owner: &str, request: Cancel) -> Result<bool> {
-        enum Found {
-            Active(ActiveSession, Option<Subscription>),
-            Finishing(Arc<Finishing>),
-            Finished(Recorded),
-            Missing,
-        }
-
-        let found = {
-            let mut state = self.lock();
-            if state
-                .active
-                .get(owner)
-                .is_some_and(|entry| entry.id == request.id)
-            {
-                let session = state.active.remove(owner).unwrap();
-                session.cancelled.store(true, Ordering::SeqCst);
-                let sleep_guard = state
-                    .active
-                    .is_empty()
-                    .then(|| state.sleep_guard.take())
-                    .flatten();
-                Found::Active(session, sleep_guard)
-            } else if let Some(finishing) = state.finishing.get(&(owner.to_owned(), request.id)) {
-                finishing.cancelled.store(true, Ordering::SeqCst);
-                Found::Finishing(Arc::clone(finishing))
-            } else if state
-                .finished
-                .get(owner)
-                .is_some_and(|item| item.id == request.id)
-            {
-                Found::Finished(state.finished.remove(owner).unwrap())
-            } else {
-                Found::Missing
-            }
-        };
-
+        let found = self.lock().find_for_cancel(owner, request.id);
         match found {
             Found::Active(mut session, sleep_guard) => {
                 drop(sleep_guard);
@@ -429,15 +291,17 @@ impl Recorder {
                 if let Ok(recorded) = result {
                     self.inner.blobs.remove(owner, recorded.blob);
                 }
-                let mut state = self.lock();
-                if state
-                    .finished
-                    .get(owner)
-                    .is_some_and(|item| item.id == request.id)
-                {
-                    let stale = state.finished.remove(owner).unwrap();
-                    drop(state);
-                    self.inner.blobs.remove(owner, stale.blob);
+                let stale = {
+                    let mut state = self.lock();
+                    state.superseded.remove(&(owner.to_owned(), request.id));
+                    state
+                        .finished
+                        .get(owner)
+                        .is_some_and(|item| item.recorded.id == request.id)
+                        .then(|| state.finished.remove(owner).unwrap().recorded.blob)
+                };
+                if let Some(blob) = stale {
+                    self.inner.blobs.remove(owner, blob);
                 }
                 Ok(true)
             }
@@ -450,17 +314,14 @@ impl Recorder {
     }
 
     pub fn release(&self, owner: &str) {
-        let (session, sleep_guard, finishing, finished) = {
+        let mut extra_blobs = Vec::new();
+        let (session, sleep_guard, finishing) = {
             let mut state = self.lock();
             let session = state.active.remove(owner);
             if let Some(active) = &session {
                 active.cancelled.store(true, Ordering::SeqCst);
             }
-            let sleep_guard = state
-                .active
-                .is_empty()
-                .then(|| state.sleep_guard.take())
-                .flatten();
+            let sleep_guard = state.take_sleep_if_idle();
             let finishing: Vec<Arc<Finishing>> = state
                 .finishing
                 .iter()
@@ -470,8 +331,8 @@ impl Recorder {
                     Arc::clone(entry)
                 })
                 .collect();
-            let finished = state.finished.remove(owner);
-            (session, sleep_guard, finishing, finished)
+            state.drain_late_blobs(owner, &mut extra_blobs);
+            (session, sleep_guard, finishing)
         };
         drop(sleep_guard);
         if let Some(mut session) = session {
@@ -489,11 +350,9 @@ impl Recorder {
                 self.inner.blobs.remove(owner, recorded.blob);
             }
         }
-        if let Some(recorded) = finished {
-            self.inner.blobs.remove(owner, recorded.blob);
-        }
-        if let Some(late) = self.lock().finished.remove(owner) {
-            self.inner.blobs.remove(owner, late.blob);
+        self.lock().drain_late_blobs(owner, &mut extra_blobs);
+        for blob in extra_blobs {
+            self.inner.blobs.remove(owner, blob);
         }
         self.inner.levels.send(owner, &None);
     }
@@ -503,6 +362,7 @@ impl Recorder {
             .lock()
             .active
             .iter()
+            .filter(|(_, session)| session.opened)
             .map(|(owner, session)| (owner.clone(), session.id))
             .collect();
         for (owner, id) in targets {
@@ -637,11 +497,7 @@ impl Recorder {
                 return;
             }
             let session = state.active.remove(owner).unwrap();
-            let sleep_guard = state
-                .active
-                .is_empty()
-                .then(|| state.sleep_guard.take())
-                .flatten();
+            let sleep_guard = state.take_sleep_if_idle();
             let finishing = Finishing::new(Arc::clone(&session.cancelled));
             state
                 .finishing
@@ -708,12 +564,33 @@ impl Recorder {
                     if session.cancelled.load(Ordering::Acquire) {
                         Some(recorded.blob)
                     } else {
-                        let old = state.finished.insert(owner.to_owned(), *recorded);
-                        old.map(|item| item.blob)
+                        let replaced = state.replace_finished(owner);
+                        state.finished.insert(
+                            owner.to_owned(),
+                            FinishedEntry {
+                                recorded: *recorded,
+                                handout: Handout::Delivering,
+                            },
+                        );
+                        replaced
                     }
                 };
                 if session.cancelled.load(Ordering::Acquire) {
-                    if let Some(blob) = stale {
+                    let mut extra = stale.into_iter().collect::<Vec<_>>();
+                    {
+                        let mut state = self.lock();
+                        if state
+                            .finished
+                            .get(owner)
+                            .is_some_and(|item| item.recorded.id == id)
+                        {
+                            extra.push(state.finished.remove(owner).unwrap().recorded.blob);
+                        }
+                        if let Some(superseded) = state.superseded.remove(&(owner.to_owned(), id)) {
+                            extra.push(superseded);
+                        }
+                    }
+                    for blob in extra {
                         self.inner.blobs.remove(owner, blob);
                     }
                     finishing.complete(Err(Error::gone("recording cancelled")));
@@ -741,7 +618,26 @@ impl Recorder {
         let event = Ended::new(id, ended_reason)
             .with_recorded(recorded)
             .with_error(event_error);
-        self.inner.ended.send(owner, &event);
+        let delivered = self.inner.ended.send(owner, &event);
+        if recorded.is_some() {
+            let orphan = {
+                let mut state = self.lock();
+                let displaced = state.superseded.remove(&(owner.to_owned(), id));
+                if let Some(entry) = state.finished.get_mut(owner)
+                    && entry.recorded.id == id
+                {
+                    entry.handout = if delivered {
+                        Handout::Delivered
+                    } else {
+                        Handout::Unclaimed
+                    };
+                }
+                (!delivered).then_some(displaced).flatten()
+            };
+            if let Some(blob) = orphan {
+                self.inner.blobs.remove(owner, blob);
+            }
+        }
     }
 
     fn complete_finishing(

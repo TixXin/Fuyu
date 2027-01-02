@@ -55,11 +55,13 @@ fn register_record(
 ) -> Result<Recorder, String> {
     let recorder = Recorder::new(backend, blobs).with_sleep_watch(sleep_watch(kernel));
     let released = recorder.clone();
+    let run_ended = recorder.clone();
     let served = recorder.clone();
     kernel.system(
         "audio-record",
         move |plugin| released.release(plugin),
         move |ctx| {
+            ctx.run_ended(move |plugin| run_ended.release(plugin));
             let levels = served.clone();
             let ended = served.clone();
             ctx.provide::<AudioRecordV1>(Arc::new(RecordService(served)))
@@ -101,18 +103,24 @@ fn register(kernel: &Kernel, levels: &Levels, audio: Audio) -> Result<Arc<Audio>
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{
-        Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+    use std::{
+        sync::{
+            Mutex,
+            atomic::{AtomicBool, AtomicUsize, Ordering},
+        },
+        time::{Duration, Instant},
     };
 
-    use app_system_base::{Result as SysResult, test_dir::TestDir};
+    use app_system_base::{Code, Result as SysResult, test_dir::TestDir};
     use app_system_sound::record::{CaptureEvent, SampleSink};
     use fuyu_system_base::{Caller, blob::BlobV1, blob::Id};
     use fuyu_system_sound::record::{Start, Stop, StopReason};
 
     use super::*;
-    use crate::{base_tests::kernel, blob};
+    use crate::{
+        base_tests::{QuietRunner, install_quiet, kernel, kernel_with},
+        blob,
+    };
 
     struct MockMic {
         unsupported: AtomicBool,
@@ -200,5 +208,47 @@ mod tests {
             .block_on(service.start(caller, Start::new()))
             .expect_err("unsupported");
         assert_eq!(unsupported.code, "unsupported");
+    }
+
+    #[test]
+    fn active_recording_is_released_when_a_plugin_run_ends() {
+        let dir = TestDir::new("system-all-record-run-ended");
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_time()
+            .build()
+            .expect("a runtime");
+        let runner = Arc::new(QuietRunner::default());
+        let kernel = Arc::new(kernel_with(&dir, &runtime, runner.clone()));
+        let root = dir.path().join("data");
+        let folder = root.clone();
+        let data_dir: DataDir = Arc::new(move |plugin: &str| folder.join(plugin));
+        let blobs = blob(&kernel, root.join("blobs"), data_dir).expect("blobs");
+        let mic = Arc::new(MockMic::new(false));
+        let recorder = register_record(&kernel, blobs, Arc::clone(&mic) as _).expect("record");
+        install_quiet(&dir, &runtime, &kernel, "@a/voice");
+
+        recorder.start("@a/voice", Start::new()).expect("start");
+        assert_eq!(mic.streams.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            recorder.start("@a/voice", Start::new()).unwrap_err().code,
+            Code::Busy
+        );
+
+        runner.lose_process();
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            if mic.streams.load(Ordering::SeqCst) == 0
+                && recorder.start("@a/voice", Start::new()).is_ok()
+            {
+                break;
+            }
+            assert!(
+                Instant::now() < until,
+                "microphone recording was not released on run_ended"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        recorder.release("@a/voice");
     }
 }
