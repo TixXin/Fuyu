@@ -14,8 +14,15 @@ pub(crate) struct FormKey {
     pub ordinal: usize,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct PathField {
+    title: SharedString,
+    folder: bool,
+}
+
 pub(crate) struct FormKept {
     entity: Entity<Form>,
+    name: SharedString,
     on: view::Action,
     at: At,
     drives: HashMap<SharedString, SharedString>,
@@ -23,7 +30,9 @@ pub(crate) struct FormKept {
     hearing: Option<SharedString>,
     days: HashSet<SharedString>,
     disabled: HashSet<SharedString>,
-    browsing: Option<Task<()>>,
+    paths: HashMap<SharedString, PathField>,
+    browse_seq: u64,
+    browsing: HashMap<SharedString, (u64, Task<()>)>,
     _heard: [Subscription; 5],
 }
 
@@ -99,6 +108,21 @@ fn disabled(made: &view::Form) -> HashSet<SharedString> {
     fields.filter(|field| !field.disabled.is_empty()).map(|field| field_key(&field.key)).collect()
 }
 
+fn form_name(made: &view::Form) -> SharedString {
+    made.sections.first().map_or_else(SharedString::default, |section| section.title.clone().into())
+}
+
+fn paths(made: &view::Form) -> HashMap<SharedString, PathField> {
+    let fields = made.sections.iter().flat_map(|section| &section.rows);
+    fields.filter_map(|field| {
+        if !field.disabled.is_empty() {
+            return None;
+        }
+        let view::Control::Path { folder, .. } = field.control else { return None };
+        Some((field_key(&field.key), PathField { title: field.title.clone().into(), folder }))
+    }).collect()
+}
+
 fn weekdays(mut days: Vec<u64>) -> Vec<SharedString> {
     days.retain(|day| (1..=7).contains(day));
     days.sort_unstable();
@@ -168,7 +192,7 @@ fn spec(made: &view::Form, at: &At, lives: &Lives, lang: Lang) -> FormSpec {
         hint: section.hint.clone().into(),
         fields: section.rows.iter().filter(|row| !matches!(row.control, view::Control::Unknown(_))).map(|row| field(row, at, lives, lang)).collect(),
     });
-    let name = made.sections.first().map_or_else(SharedString::default, |section| section.title.clone().into());
+    let name = form_name(made);
     FormSpec { name, sections: sections.collect(), search: false }
 }
 
@@ -187,12 +211,21 @@ impl Page {
         if let Some(kept) = self.kept.forms.get_mut(&key) {
             if new || kept.drives != drives {
                 let spec = spec(made, at, &self.kept.lives, Theme::of(cx).lang);
+                let name = form_name(made);
+                let next_paths = paths(made);
+                if kept.on != made.on || kept.name != name {
+                    kept.browsing.clear();
+                } else {
+                    kept.browsing.retain(|field, _| kept.paths.get(field) == next_paths.get(field));
+                }
                 kept.entity.update(cx, |form, cx| form.respec(spec, window, cx));
+                kept.name = name;
                 kept.on = made.on.clone();
                 kept.drives = drives;
                 kept.listening = made.listening.clone();
                 kept.days = days(made);
                 kept.disabled = disabled(made);
+                kept.paths = next_paths;
             }
             return kept.entity.clone();
         }
@@ -218,7 +251,7 @@ impl Page {
             let key = key.clone();
             cx.subscribe(&entity, move |page, _, event: &FormBrowse, cx| page.browse(&key, event, cx))
         };
-        let kept = FormKept { entity: entity.clone(), on: made.on.clone(), at: at.clone(), drives, listening: made.listening.clone(), hearing: None, days: days(made), disabled: disabled(made), browsing: None, _heard: [heard, moved, listened, typed, browsed] };
+        let kept = FormKept { entity: entity.clone(), name: form_name(made), on: made.on.clone(), at: at.clone(), drives, listening: made.listening.clone(), hearing: None, days: days(made), disabled: disabled(made), paths: paths(made), browse_seq: 0, browsing: HashMap::new(), _heard: [heard, moved, listened, typed, browsed] };
         self.kept.forms.insert(key, kept);
         entity
     }
@@ -228,17 +261,32 @@ impl Page {
         if kept.at.still {
             return;
         }
+        let Some(expected) = kept.paths.get(&event.key).filter(|path| path.folder == event.folder).cloned() else {
+            return;
+        };
+        kept.browse_seq += 1;
+        let ticket = kept.browse_seq;
+        let (on, name) = (kept.on.clone(), kept.name.clone());
         let chosen = cx.prompt_for_paths(PathPromptOptions { files: !event.folder, directories: event.folder, multiple: false, prompt: None });
         let (key, field) = (key.clone(), event.key.clone());
-        kept.browsing = Some(cx.spawn(async move |page, cx| {
-            let Ok(Ok(Some(paths))) = chosen.await else { return };
-            let Some(path) = paths.first().map(|path| path.to_string_lossy().into_owned()) else { return };
+        let task = cx.spawn(async move |page, cx| {
+            let path = chosen.await.ok().and_then(Result::ok).flatten().and_then(|paths| paths.first().map(|path| path.to_string_lossy().into_owned()));
             let _ = page.update(cx, |page, _| {
-                if let Some(kept) = page.kept.forms.get(&key) {
+                let Some(kept) = page.kept.forms.get_mut(&key) else { return };
+                if kept.browsing.get(&field).is_none_or(|(current, _)| *current != ticket) {
+                    return;
+                }
+                kept.browsing.remove(&field);
+                if let Some(path) = path
+                    && kept.on == on
+                    && kept.name == name
+                    && kept.paths.get(&field) == Some(&expected)
+                {
                     kept.tell(&kept.on, &field, Some(Json::String(path)));
                 }
             });
-        }));
+        });
+        kept.browsing.insert(event.key.clone(), (ticket, task));
     }
 
     fn note_typed(&mut self, key: &FormKey, event: &FormTyped, cx: &Context<Self>) {
@@ -317,5 +365,66 @@ impl Page {
             FormEvent::Press(key) => (key, Some(Json::Null)),
         };
         kept.tell(&kept.on, row, value);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::Cell, rc::Rc, time::Duration};
+
+    use fuyu_view::{Control, Field, Section, form};
+    use gpui::TestAppContext;
+
+    use super::*;
+
+    struct Guard(Rc<Cell<bool>>);
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            self.0.set(true);
+        }
+    }
+
+    #[gpui::test]
+    fn browsing_tasks_are_kept_per_field_and_pruned_on_field_or_tab_change(cx: &mut TestAppContext) {
+        cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+        let (_, cx) = cx.add_window_view(|_, _| Page::new(|_| {}));
+        let (dropped_a, dropped_b) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
+        let (a_flag, b_flag) = (Rc::clone(&dropped_a), Rc::clone(&dropped_b));
+        let two = || {
+            let rows = vec![
+                Field::new("a", "路径甲", Control::path(String::new(), false)),
+                Field::new("b", "路径乙", Control::path(String::new(), true)),
+            ];
+            form([Section::new(rows).with_title("页甲".into())]).on("set")
+        };
+        let page = cx.update(|window, cx| {
+            let page = cx.new(|_| Page::new(|_| {}));
+            page.update(cx, |page, cx| {
+                page.set(two().into(), window, cx);
+                let kept = page.kept.forms.values_mut().next().expect("form kept");
+                let hold = |flag: Rc<Cell<bool>>, cx: &mut Context<Page>| {
+                    let guard = Guard(flag);
+                    cx.spawn(async move |_, cx| {
+                        let _guard = guard;
+                        cx.background_executor().timer(Duration::from_secs(60)).await;
+                    })
+                };
+                kept.browsing.insert("a".into(), (1, hold(a_flag, cx)));
+                kept.browsing.insert("b".into(), (2, hold(b_flag, cx)));
+            });
+            page
+        });
+        assert!(!dropped_a.get() && !dropped_b.get());
+        cx.update(|window, cx| {
+            let only_b = form([Section::new(vec![Field::new("b", "路径乙", Control::path(String::new(), true))]).with_title("页甲".into())]).on("set");
+            page.update(cx, |page, cx| page.set(only_b.into(), window, cx));
+        });
+        assert!(dropped_a.get() && !dropped_b.get());
+        cx.update(|window, cx| {
+            let switched = form([Section::new(vec![Field::new("b", "路径乙", Control::path(String::new(), true))]).with_title("页乙".into())]).on("set");
+            page.update(cx, |page, cx| page.set(switched.into(), window, cx));
+        });
+        assert!(dropped_b.get());
     }
 }
