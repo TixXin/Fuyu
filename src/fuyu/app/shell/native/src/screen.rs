@@ -50,12 +50,21 @@ impl Pixels {
 
     #[must_use]
     pub(crate) fn middle(&self) -> Point {
-        Point { x: self.left + self.width() / 2, y: self.top + self.height() / 2 }
+        let half = |start: i32, end: i32| {
+            let span = i64::from(end) - i64::from(start);
+            (i64::from(start) + span / 2).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+        };
+        Point { x: half(self.left, self.right), y: half(self.top, self.bottom) }
     }
 
-    pub(crate) fn distance(&self, at: Point) -> i64 {
-        let across = i64::from((self.left - at.x).max(at.x - self.right + 1).max(0));
-        let down = i64::from((self.top - at.y).max(at.y - self.bottom + 1).max(0));
+    pub(crate) fn distance(&self, at: Point) -> u128 {
+        let gap = |start: i32, end: i32, at: i32| {
+            let before = i64::from(start) - i64::from(at);
+            let after = i64::from(at) - i64::from(end) + 1;
+            before.max(after).max(0) as u128
+        };
+        let across = gap(self.left, self.right, at.x);
+        let down = gap(self.top, self.bottom, at.y);
         across * across + down * down
     }
 }
@@ -115,5 +124,20 @@ mod tests {
         assert_eq!(pick(Pixels::new(1700, 0, 300, 100)), Some("a"));
         assert_eq!(pick(Pixels::new(1850, 0, 300, 100)), Some("b"));
         assert_eq!(pick(Pixels::new(-500, 0, 100, 100)), Some("a"));
+    }
+
+    #[test]
+    fn extreme_coordinates_do_not_overflow_or_pick_the_wrong_screen() {
+        let screens = [screen("a", 0, 1920, 1080), screen("b", 1920, 2560, 1440)];
+        let pick = |spot| nearest(&screens, spot).map(|screen| screen.id.as_str());
+        assert_eq!(pick(Spot::At(Point { x: i32::MIN, y: i32::MIN })), Some("a"));
+        assert_eq!(pick(Spot::At(Point { x: i32::MAX, y: i32::MAX })), Some("b"));
+        assert!(screens[0].area.distance(Point { x: i32::MIN, y: i32::MIN }) > 0);
+        assert!(screens[0].area.distance(Point { x: i32::MAX, y: i32::MAX }) > screens[1].area.distance(Point { x: i32::MAX, y: i32::MAX }));
+        let far_left = Pixels { left: i32::MIN, top: i32::MIN, right: i32::MIN + 100, bottom: i32::MIN + 100 };
+        let far_right = Pixels { left: i32::MAX - 100, top: i32::MAX - 100, right: i32::MAX, bottom: i32::MAX };
+        assert_eq!(pick(Spot::Over(far_left)), Some("a"));
+        assert_eq!(pick(Spot::Over(far_right)), Some("b"));
+        assert_eq!(Pixels { left: i32::MIN, top: 0, right: i32::MAX, bottom: 10 }.middle(), Point { x: -1, y: 5 });
     }
 }
