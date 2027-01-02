@@ -330,3 +330,28 @@ fn clicking_another_widget_to_dismiss_a_menu_does_not_resize_it(cx: &mut TestApp
     bench.up(to);
     assert!(bench.saved().is_empty());
 }
+
+#[gpui::test]
+fn deactivating_or_hiding_during_a_hold_cancels_entering_edit_mode(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    let from = cell(&mut bench, 0.0, 0.0);
+    bench.cx.update(|window, _| window.activate_window());
+    bench.down(from);
+    bench.wait(200);
+    bench.cx.deactivate_window();
+    bench.redraw();
+    bench.wait(500);
+    assert!(!bench.ask(|board, _| board.is_editing()));
+    assert!(bench.ask(|board, _| board.hand.carried().is_none()));
+
+    bench.cx.update(|window, _| window.activate_window());
+    bench.down(from);
+    bench.wait(200);
+    bench.ask(|board, cx| {
+        board.set_shown(false, cx);
+        board.set_shown(true, cx);
+    });
+    bench.wait(500);
+    assert!(!bench.ask(|board, _| board.is_editing()));
+    assert!(bench.ask(|board, _| board.hand.carried().is_none()));
+}

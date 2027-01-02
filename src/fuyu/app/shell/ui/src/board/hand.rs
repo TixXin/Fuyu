@@ -12,7 +12,7 @@ use app_shell_core::{
 };
 use gpui::{Context, MouseButton, MouseMoveEvent, Pixels, Point, Task, Window};
 
-use super::{Board, Spot};
+use super::{Board, Mode, Spot};
 use crate::island::now;
 
 const REACH: f64 = 48.0;
@@ -22,6 +22,7 @@ struct Press {
     at: (f64, f64),
     grip: (f64, f64),
     menu: MenuSample,
+    was_active: bool,
     hold: Option<Task<()>>,
 }
 
@@ -107,10 +108,10 @@ impl Board {
         };
         let grip = (at.0 - spot.left, at.1 - spot.top);
         let hold = (!self.is_editing).then(|| {
-            cx.spawn(async move |board, cx| {
+            cx.spawn_in(window, async move |board, cx| {
                 let wait = Duration::from_secs_f64(HOLD_MS / 1000.0);
                 cx.background_executor().timer(wait).await;
-                drop(board.update(cx, |board, cx| board.held(cx)));
+                drop(board.update_in(cx, |board, window, cx| board.held(window, cx)));
             })
         });
         if self.is_editing {
@@ -123,14 +124,23 @@ impl Board {
             at,
             grip,
             menu,
+            was_active: window.is_window_active(),
             hold,
         });
     }
 
-    fn held(&mut self, cx: &mut Context<Self>) {
+    fn held(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(press) = self.hand.press.take() else {
             return;
         };
+        if !matches!(&self.mode, Mode::Island { bound, .. } if *bound == window.window_handle())
+            || (press.was_active && !window.is_window_active())
+            || !self.focus.is_rendered(window)
+            || self.menu().is_some_and(|menu| menu.read(cx).is_open())
+            || press.menu.check(window, cx) != MenuActivity::Idle
+        {
+            return;
+        }
         self.edit(true, cx);
         if self.is_editing {
             self.pick_up(press.id, press.grip, press.at, press.at, cx);

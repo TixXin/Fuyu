@@ -391,6 +391,9 @@ impl Board {
     }
 
     pub fn edit(&mut self, editing: bool, cx: &mut Context<Self>) {
+        if !editing {
+            self.hand.cancel_press();
+        }
         if self.is_picture() || editing == self.is_editing || editing && !self.is_shown {
             return;
         }
