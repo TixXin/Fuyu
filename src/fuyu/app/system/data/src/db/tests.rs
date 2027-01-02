@@ -740,3 +740,32 @@ fn read_only_missing_db_is_not_found_and_plugins_do_not_share_connections() {
     .unwrap();
     assert_eq!(*fk.lock().unwrap(), vec![vec![Value::Integer(1)]]);
 }
+
+#[test]
+fn service_open_and_close_do_not_block_the_caller_thread() {
+    use fuyu_system_base::Caller;
+    use fuyu_system_data::db::{Close, Db as Contract};
+
+    let locked = locked("db-service-async");
+    let service = DbService(locked.db.clone());
+    let caller = Caller::of(&Arc::from("slow"));
+    let mut opening = service.open(caller.clone(), Open::new(locked.path.clone()));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    let started = Instant::now();
+    assert!(std::future::Future::poll(opening.as_mut(), &mut context).is_pending());
+    assert!(started.elapsed() < Duration::from_secs(1));
+    locked.holder.execute_batch("COMMIT").unwrap();
+    let opened = wait(opening).unwrap();
+
+    let endless =
+        "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c";
+    let mut running = Box::pin(locked.db.execute("slow", opened.db, statement(endless, vec![])));
+    assert!(std::future::Future::poll(running.as_mut(), &mut context).is_pending());
+    thread::sleep(Duration::from_millis(50));
+    let mut closing = service.close(caller, Close::new(opened.db));
+    let close_started = Instant::now();
+    assert!(std::future::Future::poll(closing.as_mut(), &mut context).is_pending());
+    assert!(close_started.elapsed() < Duration::from_secs(1));
+    drop(running);
+    wait(closing).unwrap();
+}

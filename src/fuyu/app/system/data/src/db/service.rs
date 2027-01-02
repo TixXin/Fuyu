@@ -1,4 +1,4 @@
-use app_system_base::flow::Flow;
+use app_system_base::{flow::Flow, reply::in_background};
 use fuyu_system_base::{BoxFuture, Caller, Failure, Out};
 use fuyu_system_data::db::{
     Changed, Changes, Close, Db as Contract, Execute, Open, Opened, Page, Query, Transaction, Watch,
@@ -22,7 +22,8 @@ fn owner(caller: &Caller) -> String {
 
 impl Contract for DbService {
     fn open(&self, caller: Caller, request: Open) -> Answer<'_, Opened> {
-        Box::pin(async move { Ok(self.0.open(&owner(&caller), &request)?) })
+        let (db, who) = (self.0.clone(), owner(&caller));
+        in_background(move || db.open(&who, &request))
     }
 
     fn execute(&self, caller: Caller, request: Execute) -> Answer<'_, Changes> {
@@ -44,7 +45,8 @@ impl Contract for DbService {
     }
 
     fn close(&self, caller: Caller, request: Close) -> Answer<'_, ()> {
-        Box::pin(async move { Ok(self.0.close(&owner(&caller), request.db)?) })
+        let (db, who) = (self.0.clone(), owner(&caller));
+        in_background(move || db.close(&who, request.db))
     }
 
     fn query(&self, caller: Caller, request: Query, out: Out<Page>) -> Answer<'_, ()> {
