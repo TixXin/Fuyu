@@ -156,6 +156,7 @@ fn user_placed_items_beside_a_notch_go_to_more_instead_of_crossing_sides() {
     assert_eq!(fixed.more, vec![2]);
 
     let auto = plan_around(&items, &[], RULES, (NOTCH, 160.0), None);
-    assert_eq!(auto.right, vec![3, 4, 2]);
+    assert_eq!(auto.left, vec![0, 1]);
+    assert_eq!(auto.right, vec![2, 3, 4]);
     assert!(auto.more.is_empty());
 }
