@@ -250,7 +250,7 @@ impl Front {
         self.dialogs.disconnect();
         self.slips.stop();
         drop(self.island().update(cx, |island, window, cx| island.close_up(window, cx)));
-        let flush = cx.update(|cx| self.settings.flush_for_quit(cx));
+        let flush = cx.update(|cx| leaving::join(self.settings.flush_for_quit(cx), self.plugins.flush_for_quit(cx), cx));
         leaving::leave(flush, Arc::clone(&self.goodbye), Arc::clone(&self.restart), cx);
     }
 

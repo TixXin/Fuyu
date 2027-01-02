@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, sync::Arc, time::Instant};
+use std::{collections::BTreeSet, sync::{Arc, Mutex}, time::Instant};
 
 use app_kernel::{Kernel, Patience};
 use app_kit::{Spec, install};
@@ -12,7 +12,7 @@ use super::*;
 use crate::{
     offer::fake::{World, plain},
     page_program::{Controlled, PageProgram},
-    plugins::bridge::At,
+    plugins::{bridge::At, popups::Put},
 };
 
 const ID: &str = "@a/board";
@@ -396,5 +396,64 @@ fn switching_or_closing_right_after_an_edit_still_delivers_the_last_message(cx: 
         tail.extend(said_heard.take());
     }
     assert_eq!(tail[0]["data"], json!({ "edit": 3 }));
+    close(&runtime, &world.kernel);
+}
+
+#[gpui::test]
+fn quitting_with_an_open_page_stops_a_stalled_process_and_saves_where_it_was_moved(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    ensure_page_folder(&world, ID);
+
+    let home = tempfile::tempdir().unwrap();
+    let noted: Arc<Mutex<Put>> = Arc::default();
+    let flushed: Arc<Mutex<Option<Put>>> = Arc::default();
+    let notes = Arc::clone(&noted);
+    bridge.keeps_windows(Put::default(), move |put, _| *notes.lock().unwrap() = put);
+    let (reads, writes) = (Arc::clone(&noted), Arc::clone(&flushed));
+    bridge.flushes_windows(move || *writes.lock().unwrap() = Some(reads.lock().unwrap().clone()));
+    let fake = process::fake::FakeProgram::new(home.path().join("fuyu-page"));
+    bridge.runs_native_pages_with(Arc::new(PageProgram::given(fake.path()).into()));
+
+    let said_heard = Heard::default();
+    let mut said_flow = bridge.places.said.listen(ID, said_heard.out());
+    assert!(begin(&mut said_flow).is_pending());
+
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let host = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
+    let page = fake.next();
+    page.say(&json!({ "ready": null }));
+    page.say(&json!({ "frame": [210, 340, 760, 540] }));
+    let start = Instant::now();
+    while host.info.borrow().bounds.x != 210 {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
+
+    page.say(&json!({ "send": { "final": true } }));
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let finished = Arc::clone(&done);
+    cx.update(|cx| {
+        let flush = bridge.flush_for_quit(cx).expect("flush work for open native page");
+        cx.spawn(async move |_| {
+            flush.await;
+            finished.store(true, std::sync::atomic::Ordering::Release);
+        }).detach();
+    });
+
+    let start = Instant::now();
+    while !done.load(std::sync::atomic::Ordering::Acquire) {
+        assert!(start.elapsed() < Duration::from_secs(5), "quit flush timed out");
+        std::thread::sleep(Duration::from_millis(10));
+        cx.run_until_parked();
+    }
+
+    assert!(page.was_killed());
+    let events = said_heard.take();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["data"], json!({ "final": true }));
+    let saved = flushed.lock().unwrap().clone().unwrap();
+    assert_eq!(saved.get("@a/board#board"), Some(&(210, 340)));
     close(&runtime, &world.kernel);
 }

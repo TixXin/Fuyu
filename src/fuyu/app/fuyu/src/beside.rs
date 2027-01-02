@@ -164,6 +164,8 @@ pub fn windows(bridge: &Bridge, tastes: &Tastes, settings: &app_shell_settings::
     settings.native_pages_ready(Arc::new(ForSettings(Arc::clone(&pages))));
     bridge.runs_native_pages_with(Arc::clone(&pages));
     let windows = tastes.windows();
+    let flush = windows.clone();
+    bridge.flushes_windows(move || flush.save());
     bridge.keeps_windows(windows.read().unwrap_or_default(), move |put, cx| {
         let windows = windows.clone();
         windows.note(put);

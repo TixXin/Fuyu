@@ -97,6 +97,10 @@ impl Settings {
         self.plugins.get_or_init(|| Rc::downgrade(plugins));
     }
 
+    pub fn plugins(&self) -> Option<Rc<Bridge>> {
+        self.plugins.get().and_then(Weak::upgrade)
+    }
+
     pub fn use_island(&self, island: Option<IslandRoute>) {
         if let Some(island) = island {
             self.island.get_or_init(|| island);

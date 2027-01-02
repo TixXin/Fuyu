@@ -45,6 +45,7 @@ const AROUND_LIST: f32 = 140.0;
 const KEPT: Duration = Duration::from_secs(60);
 
 type Keep = Rc<dyn Fn(Put, &mut App)>;
+type FlushPut = Arc<dyn Fn() + Send + Sync>;
 pub type Put = BTreeMap<String, (i32, i32)>;
 pub(super) type Answer<T> = oneshot::Sender<Result<T, Failure>>;
 type Order = Box<dyn FnOnce(&Bridge, &mut App) + Send>;
@@ -53,6 +54,7 @@ type Order = Box<dyn FnOnce(&Bridge, &mut App) + Send>;
 pub(super) struct Places {
     put: RefCell<Put>,
     keep: RefCell<Option<Keep>>,
+    flush_put: RefCell<Option<FlushPut>>,
     leaving_seq: Cell<u64>,
     leaving: RefCell<Option<Shared<Task<()>>>>,
     taskbar: RefCell<TaskbarSettings>,
@@ -422,6 +424,10 @@ impl Bridge {
         *self.places.keep.borrow_mut() = Some(Rc::new(keep));
     }
 
+    pub fn flushes_windows(&self, flush: impl Fn() + Send + Sync + 'static) {
+        *self.places.flush_put.borrow_mut() = Some(Arc::new(flush));
+    }
+
     pub(super) fn note_leaving_page(&self, task: Task<()>, cx: &mut App) {
         let seq = self.places.leaving_seq.get().wrapping_add(1);
         self.places.leaving_seq.set(seq);
@@ -442,6 +448,24 @@ impl Bridge {
                 bridge.places.leaving.take();
             }
         }).detach();
+    }
+
+    pub fn flush_for_quit(&self, cx: &mut App) -> Option<Shared<Task<()>>> {
+        let open: Vec<_> = self.popups.borrow().keys().cloned().collect();
+        let had_open = !open.is_empty();
+        for at in open {
+            self.remove_window(&at, cx);
+        }
+        let leaving = self.places.leaving.borrow().clone();
+        let flush_put = self.places.flush_put.borrow().clone().filter(|_| had_open || !self.places.put.borrow().is_empty());
+        let saving = flush_put.map(|flush| cx.background_executor().spawn(async move { flush() }).shared());
+        match (leaving, saving) {
+            (None, None) => None,
+            (Some(task), None) | (None, Some(task)) => Some(task),
+            (Some(leaving), Some(saving)) => Some(cx.spawn(async move |_| {
+                futures::future::join(leaving, saving).await;
+            }).shared()),
+        }
     }
 
     fn put_down(&self, at: &At, place: Option<(i32, i32)>, cx: &mut App) {
