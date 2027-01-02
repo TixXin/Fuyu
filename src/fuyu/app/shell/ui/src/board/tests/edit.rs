@@ -751,3 +751,33 @@ fn the_menu_and_the_help_name_the_keys_of_this_system(cx: &mut TestAppContext) {
     assert!(told(app_kit::Lang::En).contains(if mac { "⌘ with Z" } else { "Ctrl with Z" }));
     assert!(told(app_kit::Lang::Zh).contains(if mac { "⌥ 加方向键" } else { "Alt 加方向键" }));
 }
+
+#[gpui::test]
+fn deferred_change_keeps_same_turn_settings_and_drops_replaced_layout(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    bench.deeds();
+    let board = bench.board.clone();
+    let mut expected = None;
+    bench.cx.update(|_, cx| {
+        board.update(cx, |board, cx| {
+            board.next_size("1", cx);
+            let mut updated = board.layout().clone();
+            city(&mut updated, "1", "Paris", 1);
+            expected = Some(updated.clone());
+            board.set_layout(updated, cx);
+        });
+    });
+    bench.redraw();
+    assert_eq!(bench.saved(), [expected.unwrap()]);
+
+    bench.cx.update(|_, cx| {
+        board.update(cx, |board, cx| {
+            board.next_size("1", cx);
+            board.set_layout(layout(&[("b", "s")]), cx);
+        });
+    });
+    bench.redraw();
+    assert!(bench.saved().is_empty());
+    assert_eq!(bench.order(), "b");
+}

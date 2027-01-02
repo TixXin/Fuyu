@@ -77,6 +77,7 @@ pub struct Board {
     restoration: Option<welcome::Restoration>,
     host: Rc<dyn BoardHost>,
     layout: Layout,
+    layout_generation: u64,
     kinds: Vec<WidgetKind>,
     absent: Absent,
     menu_sources: menu_source::Sources,
@@ -139,6 +140,7 @@ impl Board {
             restoration: None,
             host,
             layout,
+            layout_generation: 0,
             kinds: Vec::new(),
             absent: Absent::default(),
             menu_sources: menu_source::Sources::default(),
@@ -327,6 +329,7 @@ impl Board {
             self.layout.items = layout.cleaned().items;
             self.hand.refresh(&self.layout);
         } else {
+            self.layout_generation = self.layout_generation.wrapping_add(1);
             self.hand = Hand::default();
             self.past.clear();
             self.said = SharedString::default();
@@ -424,6 +427,25 @@ impl Board {
         }
         let host = Rc::clone(&self.host);
         cx.defer(move |cx| host.told(deed, cx));
+    }
+
+    pub(super) fn tell_change(&self, mut layout: Layout, cx: &mut Context<Self>) {
+        if self.is_picture() {
+            return;
+        }
+        let host = Rc::clone(&self.host);
+        let board = cx.weak_entity();
+        let generation = self.layout_generation;
+        cx.defer(move |cx| {
+            if let Some(board) = board.upgrade() {
+                let current = board.read(cx);
+                if current.layout_generation != generation {
+                    return;
+                }
+                history::keep_latest(&current.layout, &mut layout);
+            }
+            host.told(BoardDeed::Changed(layout), cx);
+        });
     }
 
     pub fn for_glance(&mut self) {
