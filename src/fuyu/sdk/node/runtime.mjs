@@ -1,6 +1,7 @@
 import { createAnswers } from './answer.mjs'
 import { decode, encode, error, failure, frames, json, messageLimit, parseWire, size, stringifyWire } from './codec.mjs'
 import { points, protocol } from './generated/services.mjs'
+import { createOutbox } from './outbox.mjs'
 import { Services, blobs, settingsWriter } from './service.mjs'
 import { checkRows, checkView, surface } from './view.mjs'
 import { keyOf, Surfaces } from './widgets.mjs'
@@ -28,8 +29,7 @@ export function createRuntime(plugin, options = {}) {
   const life = new AbortController()
   let state, saved, kept, memory, started = false, stopped = false
   let dirty = false, retrySave = false, queued = false, busy = false, out = []
-  const pending = []
-  let retry, pendingBytes = 0, features = []
+  let features = []
   const env = {
     settings: {}, locale: '', system: '', dataDir: '', frame: { width: 0, height: 0, dark: false },
     utcOffsetMinutes: 0,
@@ -59,39 +59,15 @@ export function createRuntime(plugin, options = {}) {
     }
   })
 
-  function tryPush(frame) {
-    try { push(frame) }
-    catch (e) {
-      if (e?.code === 'busy') return false
-      diagnostic(failure(e))
+  const outbox = createOutbox({
+    push,
+    diagnostic,
+    live: () => !stopped,
+    onDrained() {
+      if (started && !stopped) { dirty = true; schedule() }
     }
-    return true
-  }
+  })
 
-  function flush() {
-    while (pending.length && !stopped) {
-      const { frame, cost } = pending[0]
-      if (!tryPush(frame)) {
-        retry = setTimeout(flush, 20)
-        return
-      }
-      pending.shift()
-      pendingBytes -= cost
-    }
-    retry = undefined
-  }
-
-  function deliver(frame) {
-    if (!pending.length && tryPush(frame)) return
-    const cost = size(stringifyWire(frame)) + 1024
-    if (pendingBytes + cost > 2 * (messageLimit + 1024)) {
-      diagnostic(failure('Pending Node messages exceed 8 MiB', 'busy'))
-      return
-    }
-    pending.push({ frame, cost })
-    pendingBytes += cost
-    retry ??= setTimeout(flush, 20)
-  }
   function schedule() {
     if (!busy && !queued && !stopped && push) {
       queued = true
@@ -99,8 +75,18 @@ export function createRuntime(plugin, options = {}) {
         queued = false
         if (stopped || (!out.length && !posted.length && !dirty)) return
         const batch = turn([])
-        if (batch.length) {
-          for (const frame of frames(batch)) deliver(frame)
+        for (const frame of frames(batch)) {
+          if (!frame.length || outbox.deliver(frame)) continue
+          if (frame.some(m => m.state)) {
+            saved = undefined
+            outbox.markMissed()
+            try { synced(plugin.stateSaved?.(state, false, context())) }
+            catch (problem) { diagnostic(failure(problem)) }
+          }
+          if (frame.some(m => m.memory)) {
+            kept = undefined
+            outbox.markMissed()
+          }
         }
       })
     }
@@ -233,9 +219,7 @@ export function createRuntime(plugin, options = {}) {
   function dispose() {
     if (stopped) return
     stopped = true
-    clearTimeout(retry)
-    pending.length = 0
-    pendingBytes = 0
+    outbox.clear()
     surfaces.clear()
     life.abort()
     answers.clear()
@@ -339,13 +323,7 @@ export function createRuntime(plugin, options = {}) {
     if (busy) throw error('busy', 'Recursive turn')
     busy = true
     try {
-      if (pending.length && Array.isArray(batch) && batch.length) {
-        clearTimeout(retry)
-        retry = undefined
-        out = pending.flatMap(item => item.frame).concat(out)
-        pending.length = 0
-        pendingBytes = 0
-      }
+      const incoming = Array.isArray(batch) && batch.length > 0
       if (!Array.isArray(batch)) diagnostic(failure('Expected array', 'unsupported'))
       else for (const item of batch) receive(item)
       for (let round = 0; round < 32 && posted.length && !stopped; round++) {
@@ -357,6 +335,7 @@ export function createRuntime(plugin, options = {}) {
       if (started && !stopped && dirty) save()
       const result = out
       out = []
+      if (incoming && result.length) outbox.dropStale(result)
       return result
     } finally { busy = false }
   }

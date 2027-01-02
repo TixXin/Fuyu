@@ -53,7 +53,58 @@ test('异步消息遇到 busy 后按序补送，不重复已发出的消息', as
     post('add')
     await Promise.resolve()
     const next = app.turn([{ act: { surface: page(), act: { action: action('add') } } }])
-    assert.deepEqual(next.map(m => m.state.body.count), [3, 4])
+    assert.deepEqual(next.map(m => m.state.body.count), [4])
+    blocked = false
+    await new Promise(resolve => setTimeout(resolve, 40))
+    assert.deepEqual(sent, [1, 2])
+  } finally { app.dispose() }
+})
+
+test('异步队列满 8 MiB 丢帧时不标已保存并在排空后补存，turn 不把 pending 拼进同步回包', async () => {
+  const pushed = [], savedNotices = [], problems = []
+  let post, blocked = true, delivered = Promise.withResolvers()
+  const app = definePlugin({
+    initial: () => ({ tag: '' }),
+    view: state => view.text(state.tag),
+    start(_, cx) { post = cx.post },
+    act(state, act, cx) {
+      if (act.kind === 'fill') {
+        cx.trail(act.id, { name: 'fill', text: 'x'.repeat(act.size) })
+      } else if (act.kind === 'save') {
+        state.tag = act.tag
+        cx.remember({ tag: act.tag })
+      }
+    },
+    stateSaved(_, ok) { savedNotices.push(ok) }
+  }).createRuntime({
+    diagnostic: problem => problems.push(problem),
+    push(frame) {
+      if (blocked) throw Object.assign(Error('busy'), { code: 'busy' })
+      pushed.push(frame)
+      if (frame.some(m => m.state?.body?.tag === 'kept')) delivered.resolve()
+    }
+  })
+  try {
+    app.turn([start])
+    const chunk = 3 * (1 << 20)
+    post({ kind: 'fill', id: 'a', size: chunk })
+    await Promise.resolve()
+    post({ kind: 'fill', id: 'b', size: chunk })
+    await Promise.resolve()
+    const syncReply = app.turn([{ render: { id: 2n, surface: page(), frame: { width: 200, height: 100, dark: false } } }])
+    assert.equal(syncReply.length, 1)
+    assert.equal(syncReply[0].done.id, 2n)
+    post({ kind: 'fill', id: 'c', size: chunk })
+    post({ kind: 'save', tag: 'kept' })
+    await Promise.resolve()
+    assert.ok(problems.some(p => p.code === 'busy'))
+    assert.deepEqual(savedNotices, [false])
+    blocked = false
+    await delivered.promise
+    assert.ok(pushed.some(frame => frame.some(m => m.put?.surface?.id === 'a')))
+    assert.ok(pushed.some(frame => frame.some(m => m.put?.surface?.id === 'b')))
+    assert.ok(pushed.some(frame => frame.some(m => m.state?.body?.tag === 'kept')))
+    assert.ok(pushed.some(frame => frame.some(m => m.memory?.body?.tag === 'kept')))
   } finally { app.dispose() }
 })
 
