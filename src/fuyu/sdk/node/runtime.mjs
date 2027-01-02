@@ -201,20 +201,31 @@ export function createRuntime(plugin, options = {}) {
       kept = next.text
     }
   }
+  function saveState() {
+    const next = snapshot(state)
+    if (next.text !== saved) {
+      send({ state: { body: next.body } })
+      saved = next.text
+      retrySave = false
+    }
+  }
   function save() {
     dirty = false
     try {
-      const next = snapshot(state)
-      if (next.text !== saved && !retrySave) {
-        send({ state: { body: next.body } })
-        saved = next.text
-      }
-      saveMemory()
+      saveState()
     } catch (e) {
       diagnostic(failure(e))
-      try { synced(plugin.stateSaved?.(state, false, context())) }
-      catch (problem) { diagnostic(failure(problem)) }
+      if (plugin.stateSaved) {
+        try {
+          synced(plugin.stateSaved(state, false, context()))
+          if (!stopped) drainPosted()
+          dirty = false
+          try { saveState() } catch {}
+        } catch (problem) { diagnostic(failure(problem)) }
+      }
     }
+    try { saveMemory() }
+    catch (e) { diagnostic(failure(e)) }
   }
   function drainPosted(redraw = true) {
     for (let round = 0; round < 32 && posted.length && !stopped; round++) {

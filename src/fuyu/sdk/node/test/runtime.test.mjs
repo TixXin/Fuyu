@@ -300,3 +300,45 @@ test('同批消息中 posted 立即生效，stop 前跑完 posted 且 onDispose 
     assert.deepEqual(problems, [])
   } finally { app.dispose() }
 })
+
+test('写盘失败或超 1 MiB 后在 stateSaved(false) 里瘦身的新状态立即保存且不跳过 memory', () => {
+  const plugin = definePlugin({
+    initial: () => ({ text: 'init' }),
+    view: state => view.text(state.text),
+    act(state, act, cx) {
+      if (act === 'grow') state.text = 'medium'
+      if (act === 'huge') {
+        state.text = 'x'.repeat(1 << 20)
+        cx.remember({ kept: 1 })
+      }
+    },
+    stateSaved(state, ok) {
+      if (!ok) state.text = 'trimmed'
+    }
+  })
+  const host = fake(plugin).start()
+  host.act(page(), { action: action('grow') })
+  assert.deepEqual(host.saved(), { text: 'medium' })
+  const retried = host.send({ saved: { saved: false } })
+  assert.deepEqual(retried, [{ state: { body: { text: 'trimmed' } } }])
+  assert.deepEqual(host.saved(), { text: 'trimmed' })
+  host.act(page(), { action: action('huge') })
+  assert.deepEqual(host.saved(), { text: 'trimmed' })
+  assert.deepEqual(host.memory, { kept: 1 })
+  const host2 = fake(definePlugin({
+    initial: () => ({ text: 'init' }),
+    view: state => view.text(state.text),
+    act(state, act, cx) {
+      if (act === 'huge') {
+        state.text = 'x'.repeat(1 << 20)
+        cx.remember({ kept: 2 })
+      }
+    },
+    stateSaved(state, ok) {
+      if (!ok) state.text = 'slim'
+    }
+  })).start()
+  host2.act(page(), { action: action('huge') })
+  assert.deepEqual(host2.saved(), { text: 'slim' })
+  assert.deepEqual(host2.memory, { kept: 2 })
+})
