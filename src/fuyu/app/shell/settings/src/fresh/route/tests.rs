@@ -22,6 +22,8 @@ fn an_old_page_is_turned_into_the_page_that_took_it_over() {
     assert_eq!(stop(&Target::Overview).page, pages::ENTRY);
     assert_eq!(stop(&Target::Page(LOOK)).page, LOOK);
     assert_eq!(stop(&Target::Page("theme")).page, LOOK);
+    assert_eq!(stop(&Target::Page(pages::MATERIAL)).page, pages::MATERIAL);
+    assert_eq!(stop(&Target::Page(crate::fresh::backup::PAGE)).page, crate::fresh::backup::PAGE);
     assert_eq!(stop(&Target::Page("no such page")).page, pages::ENTRY);
     assert_eq!(stop(&Target::Plugin("a/b".into())).page, pages::plugin_page("a/b"));
     assert_eq!(stop(&Target::Plugin(deputy::KEY.into())).page, PROVIDERS);

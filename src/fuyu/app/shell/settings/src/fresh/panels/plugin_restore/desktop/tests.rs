@@ -235,14 +235,15 @@ fn failed_undo_does_not_claim_to_have_relocked(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn undo_shortcut_while_sidebar_undo_is_busy_does_not_fall_through_to_body(cx: &mut TestAppContext) {
-    use app_kit::form::{FormEvent, Value as FormValue};
+    use app_kit::form::FormReset;
     use futures::{FutureExt, channel::oneshot};
 
     let source = Mixed::new(PluginRuntime::Rust);
     source.desk.kept.set("look", &json!({"island_opacity": 0.7})).unwrap();
     let (view, cx) = open_on(cx, source.clone(), Target::Page(crate::fresh::pages::MATERIAL), 1080.);
     view.update_in(cx, |view, window, cx| {
-        view.body_event(&FormEvent::Change { key: "look/island_opacity".into(), value: FormValue::Number(100.0) }, window, cx);
+        let form = view.form.clone();
+        view.look_reset(&form, &FormReset { key: "look/island_opacity".into() }, window, cx);
     });
     wait(cx);
     assert_eq!(source.read_look().unwrap().settings().island_opacity, 1.0);
