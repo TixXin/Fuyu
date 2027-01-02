@@ -30,7 +30,7 @@ use crate::{
         focus::{Borrowed, Reason},
         front::FrontApp,
         fullscreen::{Fullscreen, SceneSample},
-        mac::{Catch, LeftButton, Sight, back_over_its_screen, plan_topmost},
+        mac::{Catch, LeftButton, Sight, back_over_its_screen, plan_topmost, wants_pointer_ears},
         topmost::Note,
     },
     screen::{Pixels, Point},
@@ -101,7 +101,8 @@ impl Inner {
     }
 
     fn ensure_pointer_ears(&self) {
-        if !self.alive.get() || self.ears.borrow().is_some() {
+        let has_outlines = self.outlines.borrow().is_some();
+        if !wants_pointer_ears(self.alive.get(), self.window.isVisible(), has_outlines) || self.ears.borrow().is_some() {
             return;
         }
         let weak = self.me.clone();
@@ -121,7 +122,8 @@ impl Inner {
     }
 
     fn follow_pointer_with(&self, left_down: bool) {
-        if !self.alive.get() {
+        if !self.alive.get() || !self.window.isVisible() {
+            self.on_brink.set(false);
             return;
         }
         let outlines = self.outlines.borrow();
@@ -325,8 +327,11 @@ impl Panel {
             self.0.inner.catch_afresh();
             self.0.inner.window.orderFrontRegardless();
             self.0.inner.pin_to_top_space();
+            self.0.inner.ensure_pointer_ears();
             self.0.inner.follow_pointer();
         } else {
+            self.0.inner.ears.replace(None);
+            self.0.inner.on_brink.set(false);
             self.0.inner.keyboard.passing_it_on(|| self.0.inner.window.orderOut(None));
             self.0.inner.catch_afresh();
             self.give_back_canvases();

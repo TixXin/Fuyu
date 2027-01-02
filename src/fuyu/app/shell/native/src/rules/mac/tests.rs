@@ -54,6 +54,14 @@ fn notch_is_measured_from_auxiliary_top_areas_and_clears_half_points() {
 }
 
 #[test]
+fn pointer_ears_only_run_for_visible_shaped_panels() {
+    assert!(wants_pointer_ears(true, true, true));
+    assert!(!wants_pointer_ears(true, false, true));
+    assert!(!wants_pointer_ears(false, true, true));
+    assert!(!wants_pointer_ears(true, true, false));
+}
+
+#[test]
 fn pointer_passthrough_follows_the_rounded_shape_and_shoulders_not_the_bounding_box() {
     let frame = Pixels::new(100, 0, 1200, 760);
     let shape = Outline { left: 400.0, top: 0.0, width: 400.0, height: 40.0, radii: [0.0, 0.0, 20.0, 20.0], flush: true, shoulder: 10.0, exponent: 2.0 };

@@ -91,6 +91,10 @@ pub(crate) fn notch_from_areas(
     (right > left && height > 0).then(|| Pixels::new(left, area_top, right - left, height))
 }
 
+pub(crate) fn wants_pointer_ears(alive: bool, visible: bool, has_outlines: bool) -> bool {
+    alive && visible && has_outlines
+}
+
 pub(crate) fn should_ignore_pointer(
     visible: bool,
     through: bool,
