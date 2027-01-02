@@ -385,3 +385,48 @@ fn pressing_again_while_making_beside_a_flyout_still_closes_when_the_flyout_leav
     bench.cx.run_until_parked();
     assert!(!bench.open());
 }
+
+#[gpui::test]
+fn show_managed_respects_cancellation_without_owner_and_uses_resizable_edge_owner(
+    cx: &mut TestAppContext,
+) {
+    use app_shell_core::{
+        place::Edge,
+        popup::{EdgeBar, EdgeOwner, WindowStyle},
+    };
+
+    let owner = Rc::new(Cell::new(EdgeOwner::Active));
+    let check = Rc::clone(&owner);
+    let heard = Rc::new(Heard {
+        list: cx.update(|cx| cx.focus_handle()),
+        deeds: RefCell::default(),
+        menu: RefCell::default(),
+        takes_escape: Cell::default(),
+        escapes: Cell::default(),
+    });
+    let popup = cx.update(|cx| {
+        install(Theme::new(&Spec::default()), cx);
+        let spec = PopupSpec {
+            name: "bar".into(),
+            size: size(40.0, 200.0),
+            anchor: Anchor::Center,
+            pinned: None,
+            keep: None,
+            stays: Stays::UntilClosed,
+        };
+        let bar = EdgeBar { side: Edge::Right, thickness: 40, length: Some(200) };
+        cx.new(|cx| {
+            Popup::seeing(Rc::new(Looked::default), spec, Rc::new(heard), cx)
+                .managed(WindowStyle::default(), false)
+                .on_edge(bar, false)
+                .resizable_edge(move |_| check.get())
+        })
+    });
+    cx.update(|cx| {
+        let edge_owner = popup.read(cx).edge_owner().expect("resizable edge owner");
+        assert!(!Popup::show_skipped(false, Some(&*edge_owner)));
+        assert!(Popup::show_skipped(true, None));
+        owner.set(EdgeOwner::Replaced);
+        assert!(Popup::show_skipped(false, Some(&*edge_owner)));
+    });
+}

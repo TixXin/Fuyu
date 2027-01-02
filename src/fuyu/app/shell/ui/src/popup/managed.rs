@@ -147,6 +147,13 @@ impl Popup {
         self.style.is_some_and(|style| style.click_through)
     }
 
+    pub(crate) fn show_skipped(
+        canceled: bool,
+        owner: Option<&dyn Fn(bool) -> EdgeOwner>,
+    ) -> bool {
+        canceled || owner.is_some_and(|owner| owner(true) == EdgeOwner::Replaced)
+    }
+
     pub(super) fn show_managed(&mut self, style: WindowStyle, cx: &mut Context<Self>) {
         let Some(panel) = &self.panel else {
             self.shown(cx);
@@ -156,7 +163,7 @@ impl Popup {
         let owner = self.edge_owner();
         let private = self.private;
         panel.soon(move |panel| {
-            if owner.is_some_and(|owner| send.is_canceled() || owner(true) == EdgeOwner::Replaced) {
+            if Self::show_skipped(send.is_canceled(), owner.as_deref()) {
                 return;
             }
             let supported = panel.topmost(style.topmost) && (!private || panel.keep_out_of_pictures(true));
