@@ -1,7 +1,11 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
+    fs,
+    io::Write,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
+    thread,
+    time::Duration,
 };
 
 use app_system_base::{
@@ -62,6 +66,7 @@ impl Index {
             all.insert(plugin.to_owned(), names.into_iter().collect());
         }
         store::save(&self.0, &all)?;
+        sync_backup(&self.0, &all);
         Ok(true)
     }
 
@@ -71,15 +76,75 @@ impl Index {
 
     fn all(&self) -> Result<All> {
         match store::load(&self.0) {
+            Loaded::Missing if has_damaged_copy(&self.0) => Err(self.damaged()),
             Loaded::Missing => Ok(All::new()),
             Loaded::Ready(all) | Loaded::Restored(all) => Ok(all),
-            Loaded::Damaged => Err(Error::damaged(format!(
-                "a list of secret names was damaged and has been set aside: {}",
-                self.0.file_name().unwrap_or_default().to_string_lossy()
-            ))),
+            Loaded::Damaged => Err(self.damaged()),
             Loaded::Unreadable(error) => Err(Error::new(Code::Failed, error.message)),
         }
     }
+
+    fn damaged(&self) -> Error {
+        Error::damaged(format!(
+            "a list of secret names was damaged and has been set aside: {}",
+            self.0.file_name().unwrap_or_default().to_string_lossy()
+        ))
+    }
+}
+
+fn sync_backup(path: &Path, all: &All) {
+    let Ok(bytes) = serde_json::to_vec_pretty(all) else {
+        return;
+    };
+    let bak = with_suffix(path, "bak");
+    let tmp = with_suffix(path, "bak.tmp");
+    let _ = fs::remove_file(&tmp);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let Ok(mut file) = options.open(&tmp) else {
+        return;
+    };
+    let written = file.write_all(&bytes).and_then(|()| file.sync_all());
+    drop(file);
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+        return;
+    }
+    for _ in 0..10 {
+        match fs::rename(&tmp, &bak) {
+            Ok(()) => return,
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => break,
+        }
+    }
+    let _ = fs::remove_file(&tmp);
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(".");
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+fn has_damaged_copy(path: &Path) -> bool {
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    let Some(file) = path.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    let prefix = format!("{file}.bad-");
+    let Ok(entries) = fs::read_dir(parent) else {
+        return false;
+    };
+    entries
+        .flatten()
+        .any(|entry| entry.file_name().to_str().is_some_and(|name| name.starts_with(&prefix)))
 }
 
 fn listed(all: &All, plugin: &str) -> BTreeSet<String> {

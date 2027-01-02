@@ -91,7 +91,11 @@ impl Secrets {
         let value = {
             let turn = self.inner.turns.of(target);
             let _turn = turn.take();
-            self.whole(&service, name)?
+            let value = self.whole(&service, name)?;
+            if value.is_some() {
+                let _ = self.inner.index.add(target, name);
+            }
+            value
         };
         let value = value.ok_or_else(|| Error::not_found("no secret of that name"))?;
         let other = target != caller;

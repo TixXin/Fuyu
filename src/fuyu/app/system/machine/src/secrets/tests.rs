@@ -410,6 +410,37 @@ fn a_damaged_list_of_names_does_not_hide_secrets_the_store_can_list() {
 }
 
 #[test]
+fn a_damaged_index_without_listing_restores_from_backup_or_refuses_silent_purge() {
+    let bench = bench_with(2560, false);
+    let secrets = &bench.secrets;
+    secrets.set(MAIL, "first", "1").unwrap();
+    fs::write(bench.folder.join("plugin-secrets.json"), "{half").unwrap();
+    assert_eq!(secrets.list(MAIL, None).unwrap(), ["first"]);
+    secrets.purge(MAIL).unwrap();
+    assert!(bench.vault.accounts_held().is_empty());
+
+    let bench = bench_with(2560, false);
+    let secrets = &bench.secrets;
+    secrets.set(MAIL, "token", "secret").unwrap();
+    fs::write(bench.folder.join("plugin-secrets.json"), "{half").unwrap();
+    fs::remove_file(bench.folder.join("plugin-secrets.json.bak")).unwrap();
+    assert_eq!(code(secrets.list(MAIL, None)), Code::Damaged);
+    assert_eq!(code(secrets.purge(MAIL)), Code::Damaged);
+    assert_eq!(bench.vault.accounts_held(), ["token"]);
+}
+
+#[test]
+fn reading_an_unindexed_secret_heals_the_index() {
+    let bench = bench_with(2560, false);
+    bench.vault.put("orphan", "val");
+    assert!(bench.secrets.list(MAIL, None).unwrap().is_empty());
+    assert_eq!(bench.secrets.get(MAIL, None, "orphan").unwrap(), "val");
+    assert_eq!(bench.secrets.list(MAIL, None).unwrap(), ["orphan"]);
+    bench.secrets.purge(MAIL).unwrap();
+    assert!(bench.vault.accounts_held().is_empty());
+}
+
+#[test]
 fn the_contract_answers_each_method_and_keeps_the_error_codes() {
     let bench = bench();
     let service = SecretsService(bench.secrets.clone());
