@@ -277,7 +277,14 @@ impl Board {
             self.rests_until = time + REST_MS;
             return;
         }
-        if self.pages() < 2 {
+        let pages = match &self.hand.carry {
+            Some(carry) => carry.lifted.pages(self.grid()) + 1,
+            None => self.pages(),
+        };
+        if pages < 2 {
+            if self.is_editing {
+                cx.stop_propagation();
+            }
             return;
         }
         cx.stop_propagation();

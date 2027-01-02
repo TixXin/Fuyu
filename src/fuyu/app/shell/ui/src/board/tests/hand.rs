@@ -376,3 +376,38 @@ fn holding_a_widget_focuses_the_board_for_drag_keys_and_undo(cx: &mut TestAppCon
     bench.keys("secondary-z");
     assert_eq!(bench.sizes(), "sss");
 }
+
+#[gpui::test]
+fn editing_wheel_creates_a_second_page_while_dragging_and_stops_horizontal_swipes(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    let from = cell(&mut bench, 0.0, 0.0);
+    let away = from + point(px(200.0), px(0.0));
+    bench.down(from);
+    bench.drag_to(away);
+    bench.wheel(120.0);
+    assert_eq!(bench.page(), 1);
+    bench.up(away);
+    assert_eq!((bench.page(), bench.order()), (1, "bca".into()));
+    assert_eq!(bench.ask(|board, _| board.pages()), 2);
+
+    bench.keys("secondary-z");
+    assert_eq!(bench.ask(|board, _| board.pages()), 1);
+    let swipe = |bench: &mut Bench| {
+        let event = gpui::ScrollEvent {
+            position: point(px(300.0), px(100.0)),
+            delta: gpui::ScrollDelta::Pixels(point(px(-120.0), px(0.0))),
+            ..gpui::ScrollEvent::default()
+        };
+        bench.cx.update(|window, cx| {
+            window
+                .dispatch_event(gpui::PlatformInput::ScrollWheel(event), cx)
+                .propagate
+        })
+    };
+    assert!(!swipe(&mut bench));
+    bench.keys("escape");
+    assert!(swipe(&mut bench));
+}
