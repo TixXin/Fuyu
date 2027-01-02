@@ -617,7 +617,11 @@ impl Popup {
         if self.needs_panel && (self.panel.is_none() || unplaced) {
             self.failed(cx);
         } else if self.is_open() {
-            self.appear(cx);
+            if self.fitted.is_some() {
+                Self::draw_first(made.window, cx);
+            } else {
+                self.appear(cx);
+            }
         } else {
             self.leave_later(cx);
         }

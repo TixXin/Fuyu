@@ -167,3 +167,19 @@ fn a_command_runs_after_the_card_is_gone(cx: &mut TestAppContext) {
     };
     assert_eq!(bench.deeds(), [ran]);
 }
+
+#[gpui::test]
+fn first_open_measures_height_before_appearing(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.state(|state| {
+        state.commands.clear();
+        state.pages.clear();
+        state.switches.clear();
+    });
+    bench.click();
+    let initial = bench.cx.read(|cx| bench.card.read(cx).size(cx).height);
+    bench.nodes();
+    let drawn = bench.cx.read(|cx| bench.card.read(cx).size(cx).height);
+    assert!((initial - drawn).abs() < 1.5, "{initial} {drawn}");
+    assert!((initial - 480.0).abs() > 10.0, "{initial}");
+}
