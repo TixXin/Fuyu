@@ -4,7 +4,7 @@ use app_kernel::Preferences;
 use app_kit::icon::IconSource;
 use app_shell_core::{board::layout::Layout, open::session::OpenedBy};
 use app_shell_ui::{
-    Island, PageEntry, Standing,
+    Island, PageEntry, RetryOffer, Standing,
     board::{Board, BoardDeed, BoardHost, EDIT_TOOLS, Piece, WidgetKind},
 };
 use gpui::{AnyElement, App, AppContext, Context, Entity, EntityId, IntoElement, ParentElement, Pixels, SharedString, Size, Styled, Window, div, px, size};
@@ -34,6 +34,10 @@ impl BoardHost for Shelf {
 
     fn face_drawn(&self, piece: &Piece, _: &App) -> bool {
         self.0.upgrade().is_some_and(|bridge| bridge.face_drawn(&in_glance(&piece.id)))
+    }
+
+    fn widget_retry(&self, kind: &WidgetKind, _: &App) -> RetryOffer {
+        self.0.upgrade().map_or(RetryOffer::Unavailable, |bridge| bridge.retry_offer(&kind.plugin))
     }
 
     fn told(&self, deed: BoardDeed, cx: &mut App) {

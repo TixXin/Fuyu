@@ -1,5 +1,7 @@
 mod retry;
 
+pub(super) use retry::{Retries, RetryNotice};
+
 use app_kernel::OpenTarget;
 use app_shell_core::{arbiter::attention::Cause, open::session::OpenedBy, pages::layout::Dock};
 use app_shell_ui::Island;
@@ -112,8 +114,15 @@ impl Bridge {
     }
 
     pub(super) fn retry(&self, plugin: String, cx: &mut App) {
+        let Some(kernel) = self.kernel() else { return };
         let Some(request) = self.prepare_retry(&plugin) else { return };
-        Self::submit_retry(plugin, request, cx);
+        let name = self.retries.borrow().title(&plugin);
+        let origin = retry::RetryOrigin {
+            plugin,
+            name,
+            window: None,
+        };
+        self.submit_retry_for(kernel, origin, request, cx);
     }
 
     pub(super) fn submit_retry(
@@ -122,7 +131,8 @@ impl Bridge {
         cx: &mut App,
     ) {
         cx.background_executor().spawn(async move {
-            retry::report(&plugin, request.await);
+            let result = request.await;
+            retry::report(&plugin, &result);
         })
         .detach();
     }

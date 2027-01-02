@@ -22,7 +22,10 @@ use super::{
     view::{Drawn, Scene},
     words::{Word, about, place, size as size_words},
 };
-use crate::{host::Standing, words::Word as Shared};
+use crate::{
+    host::{RetryOffer, Standing},
+    words::Word as Shared,
+};
 
 pub(super) fn placed(drawn: &Drawn) -> Div {
     div()
@@ -241,16 +244,36 @@ impl Board {
         let is_starting = standing == Some(Standing::Starting);
         let retry = kind
             .filter(|kind| !self.is_editing && kind.standing == Standing::Stuck)
-            .map(|kind| {
-                let (board, plugin) = (cx.entity().downgrade(), kind.plugin.clone());
-                Button::new("retry", Shared::Retry.text(theme.lang))
-                    .size(Size::Xs)
-                    .on_press(move |_, cx| {
-                        let deed = BoardDeed::Retry {
-                            plugin: plugin.clone(),
-                        };
-                        drop(board.update(cx, |board, cx| board.tell(deed, cx)));
-                    })
+            .and_then(|kind| match self.host.widget_retry(kind, cx) {
+                RetryOffer::Legacy => {
+                    let (board, plugin) = (cx.entity().downgrade(), kind.plugin.clone());
+                    Some(
+                        Button::new("retry", Shared::Retry.text(theme.lang))
+                            .size(Size::Xs)
+                            .on_press(move |_, cx| {
+                                let deed = BoardDeed::Retry {
+                                    plugin: plugin.clone(),
+                                };
+                                drop(board.update(cx, |board, cx| board.tell(deed, cx)));
+                            }),
+                    )
+                }
+                RetryOffer::Ready(action) => {
+                    let board = cx.entity().downgrade();
+                    Some(
+                        Button::new(("retry", action.id()), Shared::Retry.text(theme.lang))
+                            .size(Size::Xs)
+                            .on_press(move |window, cx| {
+                                let live = board
+                                    .read_with(cx, |board, _| !board.is_picture() && board.is_shown)
+                                    .unwrap_or(false);
+                                if live {
+                                    action.run(window, cx);
+                                }
+                            }),
+                    )
+                }
+                RetryOffer::Unavailable => None,
             });
         let name = if !strips && (self.is_ready || self.is_editing) {
             self.name_of(&drawn.id)

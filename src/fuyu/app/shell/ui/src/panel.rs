@@ -20,7 +20,7 @@ use gpui::{
 
 use crate::{
     banner::Card,
-    host::{Deed, Host, PageEntry, Standing},
+    host::{Deed, Host, PageEntry, RetryOffer, Standing},
     island::{Island, UpdateCue},
     letters::lettered,
     tabs::tabs,
@@ -410,21 +410,32 @@ impl Panel<'_> {
             ))
             .into_any_element(),
             Standing::Stuck => {
-                let (island, plugin) = (cx.entity().downgrade(), page.plugin.clone());
-                let retry = Button::new("retry", Word::Retry.text(theme.lang))
-                    .style(ButtonStyle::Primary)
-                    .on_press(move |_, cx| {
-                        let deed = Deed::Retry {
-                            plugin: plugin.clone(),
-                        };
-                        drop(island.update(cx, |island, cx| island.tell(deed, cx)));
-                    });
-                centered(
-                    Empty::new("stuck", EmptyKind::Failed, Word::Stuck.text(theme.lang))
-                        .hint(Word::StuckHint.text(theme.lang))
-                        .action(retry),
-                )
-                .into_any_element()
+                let retry = match host.page_retry(page, cx) {
+                    RetryOffer::Legacy => {
+                        let (island, plugin) = (cx.entity().downgrade(), page.plugin.clone());
+                        Some(
+                            Button::new("retry", Word::Retry.text(theme.lang))
+                                .style(ButtonStyle::Primary)
+                                .on_press(move |_, cx| {
+                                    let deed = Deed::Retry {
+                                        plugin: plugin.clone(),
+                                    };
+                                    drop(island.update(cx, |island, cx| island.tell(deed, cx)));
+                                }),
+                        )
+                    }
+                    RetryOffer::Ready(action) => Some(
+                        Button::new(("retry", action.id()), Word::Retry.text(theme.lang))
+                            .style(ButtonStyle::Primary)
+                            .on_press(move |window, cx| action.run(window, cx)),
+                    ),
+                    RetryOffer::Unavailable => None,
+                };
+                let mut empty = Empty::new("stuck", EmptyKind::Failed, Word::Stuck.text(theme.lang));
+                if let Some(retry) = retry {
+                    empty = empty.hint(Word::StuckHint.text(theme.lang)).action(retry);
+                }
+                centered(empty).into_any_element()
             }
         };
         let page_id = SharedString::from(format!("page-{}", page.key));

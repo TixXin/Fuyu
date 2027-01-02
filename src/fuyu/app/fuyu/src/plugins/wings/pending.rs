@@ -178,6 +178,10 @@ impl WingHost for Attached {
         self.host.page(page, size, window, cx)
     }
 
+    fn page_retry(&self, page: &PageEntry, cx: &App) -> app_shell_ui::RetryOffer {
+        self.host.page_retry(page, cx)
+    }
+
     fn escape(&self, page: &SharedString, cx: &mut App) -> bool {
         self.accepts_input(page) && self.host.escape(page, cx)
     }

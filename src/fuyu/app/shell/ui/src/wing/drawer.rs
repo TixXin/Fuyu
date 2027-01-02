@@ -21,15 +21,15 @@ use app_shell_core::{
     wing::{HeaderLook, View, WingSettings},
 };
 use gpui::{
-    AnimationExt, AnyElement, Context, Div, Entity, InteractiveElement, IntoElement,
+    AnimationExt, AnyElement, App, Context, Div, Entity, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, Role, ScrollDelta, ScrollEvent, SharedString,
     StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px, size,
 };
 
-use super::{SideWing, WingDeed, strip::strip, words::wing_name};
+use super::{SideWing, WingDeed, WingHost, strip::strip, words::wing_name};
 use super::source::Source;
 use crate::{
-    host::{PageEntry, Standing},
+    host::{PageEntry, RetryOffer, Standing},
     letters::lettered,
     window::closes_a_window,
     words::{Word, turn_to},
@@ -256,23 +256,49 @@ impl Drawer {
         )
     }
 
-    fn not_ready(&self, page: &PageEntry, theme: &Theme) -> AnyElement {
+    fn not_ready(&self, page: &PageEntry, host: &dyn WingHost, theme: &Theme, cx: &App) -> AnyElement {
         if page.standing == Standing::Starting {
             let words = Word::Starting.text(theme.lang);
             return centered(Empty::new("starting", EmptyKind::Loading, words));
         }
-        let (wing, plugin) = (self.wing.clone(), page.plugin.clone());
-        let retry = Button::new("retry", Word::Retry.text(theme.lang))
-            .style(ButtonStyle::Primary)
-            .on_press(move |_, cx| {
-                let deed = WingDeed::Retry(plugin.clone());
-                drop(wing.update(cx, |wing, cx| wing.tell(deed, cx)));
-            });
-        centered(
-            Empty::new("stuck", EmptyKind::Failed, Word::Stuck.text(theme.lang))
-                .hint(Word::StuckHint.text(theme.lang))
-                .action(retry),
-        )
+        let retry = match host.page_retry(page, cx) {
+            RetryOffer::Legacy => {
+                let (wing, plugin) = (self.wing.clone(), page.plugin.clone());
+                Some(
+                    Button::new("retry", Word::Retry.text(theme.lang))
+                        .style(ButtonStyle::Primary)
+                        .on_press(move |_, cx| {
+                            let deed = WingDeed::Retry(plugin.clone());
+                            drop(wing.update(cx, |wing, cx| wing.tell(deed, cx)));
+                        }),
+                )
+            }
+            RetryOffer::Ready(action) => {
+                let wing = self.wing.clone();
+                Some(
+                    Button::new(("retry", action.id()), Word::Retry.text(theme.lang))
+                        .style(ButtonStyle::Primary)
+                        .on_press(move |window, cx| {
+                            let visible = wing
+                                .read_with(cx, |wing, _| {
+                                    wing.visible()
+                                        && wing.drawer.visible()
+                                        && wing.drawer.window() == Some(window.window_handle())
+                                })
+                                .unwrap_or(false);
+                            if visible {
+                                action.run(window, cx);
+                            }
+                        }),
+                )
+            }
+            RetryOffer::Unavailable => None,
+        };
+        let mut empty = Empty::new("stuck", EmptyKind::Failed, Word::Stuck.text(theme.lang));
+        if let Some(retry) = retry {
+            empty = empty.hint(Word::StuckHint.text(theme.lang)).action(retry);
+        }
+        centered(empty)
     }
 }
 
@@ -314,7 +340,9 @@ impl Render for Drawer {
             let room = page_size(at);
             let inside = match &page {
                 None => self.nothing(&theme),
-                Some(page) if page.standing != Standing::Ready => self.not_ready(page, &theme),
+                Some(page) if page.standing != Standing::Ready => {
+                    self.not_ready(page, &*host, &theme, cx)
+                }
                 Some(_) if waiting => div().into_any_element(),
                 Some(page) => host.page(page, room, window, cx),
             };

@@ -12,7 +12,7 @@ use app_shell_core::arbiter::banner::Closed as BannerClosed;
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_settings::widget_target::Selection;
 use app_shell_ui::{AnswerCard, AnswerReceipt, AnswerReply, AnswerRequest};
-use app_shell_ui::{CenterEntry, Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailSubmission, TrailTarget, tray::TrayCard};
+use app_shell_ui::{CenterEntry, Deed, HeaderEntry, Host, IslandRoute, PageEntry, RetryOffer, TrailReply, TrailSubmission, TrailTarget, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_contracts_island::WindowHost;
@@ -52,6 +52,7 @@ pub(super) enum Msg {
     TrayCards,
     Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
     Recovery(super::recovery::Reply),
+    RetryFailed(super::asked::RetryNotice),
     RetryView(At),
     Rows { load: Arc<Load>, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
@@ -133,6 +134,7 @@ pub struct Bridge {
     rejected_page: RefCell<Option<SharedString>>,
     pub(super) rooms: RefCell<HashMap<At, (u32, u32)>>,
     pub(super) refresh: RefCell<Refresh>,
+    pub(super) retries: RefCell<super::asked::Retries>,
     pub(super) recovery: super::recovery::Recovery,
     pub(super) svgs: assets::Svgs,
     pub(super) pictures: pictures::Registry,
@@ -196,6 +198,7 @@ impl Bridge {
             rejected_page: RefCell::default(),
             rooms: RefCell::default(),
             refresh: RefCell::default(),
+            retries: RefCell::default(),
             recovery: super::recovery::Recovery::default(),
             svgs: assets::Svgs::default(),
             pictures: pictures::Registry::default(),
@@ -526,6 +529,10 @@ impl Host for Bridge {
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.preview(page, size, window, cx)
+    }
+
+    fn page_retry(&self, page: &PageEntry, _: &App) -> RetryOffer {
+        self.retry_offer(&page.plugin)
     }
 
     fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {

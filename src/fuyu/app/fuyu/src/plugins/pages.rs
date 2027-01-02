@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use app_kernel::{Kernel, News, Plugin, Status};
+use app_kernel::{Kernel, News, Plugin, Status, SwitchReason, SwitchSnapshot};
 use app_kit::{Look, Theme, icon::IconSource};
 use app_render::Event;
 use app_shell_ui::{Island, PageEntry, Standing};
@@ -24,6 +24,18 @@ pub(super) fn standing(status: &Status) -> Option<Standing> {
         Status::Starting | Status::Updating | Status::Waiting { .. } => Some(Standing::Starting),
         Status::Broken { .. } => Some(Standing::Stuck),
     }
+}
+
+pub(super) fn standing_for(status: &Status, target: &SwitchSnapshot) -> Option<Standing> {
+    if matches!(status, Status::Broken { .. })
+        && matches!(
+            target.off(),
+            Some(SwitchReason::User | SwitchReason::Paused | SwitchReason::Revoked)
+        )
+    {
+        return None;
+    }
+    standing(status)
 }
 
 pub(super) fn first_page(kernel: &Kernel, plugin: &str) -> Option<SharedString> {
@@ -97,6 +109,7 @@ impl Bridge {
                 }
             }
             Msg::ToastOpened { plugin } => self.toast_opened(&plugin, island, window, cx),
+            Msg::RetryFailed(notice) => self.show_retry_notice(notice, island, window, cx),
             Msg::RetryView(at) => {
                 if at.surface.point != Point::Banner {
                     self.retry_view(at, island, window, cx);
@@ -374,7 +387,15 @@ impl Bridge {
     }
 
     pub(super) fn entries(&self, _kernel: &Kernel, plugin: &Plugin) -> Vec<PageEntry> {
-        let (Some(standing), Some(manifest)) = (standing(&plugin.status), &plugin.manifest) else { return Vec::new() };
+        self.entries_with_standing(plugin, standing(&plugin.status))
+    }
+
+    pub(super) fn entries_for(&self, plugin: &Plugin, target: &SwitchSnapshot) -> Vec<PageEntry> {
+        self.entries_with_standing(plugin, standing_for(&plugin.status, target))
+    }
+
+    fn entries_with_standing(&self, plugin: &Plugin, standing: Option<Standing>) -> Vec<PageEntry> {
+        let (Some(standing), Some(manifest)) = (standing, &plugin.manifest) else { return Vec::new() };
         let locale = self.locale();
         let assets = self.svgs.of(plugin);
         let replaced = matches!(plugin.status, Status::Updating | Status::Starting);
@@ -403,10 +424,15 @@ impl Bridge {
 
     pub(super) fn book(&self, island: &mut Island, cx: &mut Context<Island>) {
         let Some(kernel) = self.kernel() else { return };
-        let plugins = kernel.plugins();
-        let mut pages = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        let paired = kernel.plugins_with_switches();
+        self.retries.borrow_mut().sync(&paired, self.locale());
+        let plugins: Vec<_> = paired.iter().map(|(plugin, _)| plugin.clone()).collect();
+        let mut pages = paired
+            .iter()
+            .flat_map(|(plugin, target)| self.entries_for(plugin, target))
+            .collect();
         let mut headers = headers::entries(&plugins);
-        self.furnish(&kernel, &plugins, &mut pages, &mut headers, cx);
+        self.furnish_with(&kernel, &paired, &plugins, &mut pages, &mut headers, cx);
         island.set_pages(pages, cx);
         island.set_headers(headers, cx);
         island.set_center(centers::entry(&plugins), cx);

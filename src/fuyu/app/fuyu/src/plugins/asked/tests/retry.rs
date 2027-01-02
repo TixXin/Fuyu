@@ -25,6 +25,7 @@ use tokio::runtime::Builder;
 use super::{Bridge, World};
 use crate::offer::fake::{lock, plain};
 
+mod surfaces;
 mod tray;
 mod view;
 

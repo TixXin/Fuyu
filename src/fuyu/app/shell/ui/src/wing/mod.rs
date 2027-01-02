@@ -61,6 +61,7 @@ pub trait WingHost {
 
     fn seen(&self, page: &SharedString, size: Option<Size<Pixels>>, window: &mut Window, cx: &mut App);
 
+    fn page_retry(&self, _page: &PageEntry, _cx: &App) -> crate::RetryOffer { crate::RetryOffer::Legacy }
     fn window_lost(&self, _page: &SharedString, _window: AnyWindowHandle, _cx: &mut App) {}
 
     fn page_editing(&self, _page: &SharedString, _window: AnyWindowHandle, _cx: &App) -> bool {

@@ -15,7 +15,7 @@ use app_shell_core::{
     wing::{WingEdge, WingSettings},
 };
 use app_shell_ui::{
-    Host, PageEntry,
+    Host, PageEntry, RetryOffer,
     wing::{SideWing, WingButton, WingDeed, WingHost},
 };
 use fuyu_api::{Point, WingAction};
@@ -135,6 +135,10 @@ impl WingHost for Beside {
     fn page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         let Some(bridge) = self.0.upgrade() else { return div().into_any_element() };
         bridge.beside_page(page, size, window, cx)
+    }
+
+    fn page_retry(&self, page: &PageEntry, _: &App) -> RetryOffer {
+        self.0.upgrade().map_or(RetryOffer::Unavailable, |bridge| bridge.retry_offer(&page.plugin))
     }
 
     fn seen(&self, page: &SharedString, size: Option<Size<Pixels>>, window: &mut Window, cx: &mut App) {
@@ -289,8 +293,13 @@ impl Bridge {
     pub(super) fn sync_wings(&self, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         let (settings, sides) = (self.wings.settings.borrow().clone(), self.wings.sides_on());
-        let plugins = kernel.plugins();
-        let mut entries: Vec<PageEntry> = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        let paired = kernel.plugins_with_switches();
+        self.retries.borrow_mut().sync(&paired, self.locale());
+        let plugins: Vec<_> = paired.iter().map(|(plugin, _)| plugin.clone()).collect();
+        let mut entries: Vec<PageEntry> = paired
+            .iter()
+            .flat_map(|(plugin, target)| self.entries_for(plugin, target))
+            .collect();
         if self.board().is_some() {
             entries.insert(0, self.home_entry());
         }
