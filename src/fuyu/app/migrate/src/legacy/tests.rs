@@ -672,6 +672,28 @@ async fn names_the_old_index_held_are_known_where_the_store_cannot_list_them() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn purging_a_plugin_does_not_revive_ghost_secret_names_after_restart() {
+    let computer = Computer::new();
+    let same = "@fuyu/image-host";
+    let vault = Arc::new(MemoryVault::new(2560, false));
+    vault.write("test.new.plugin.@fuyu/image-host", "token", "t").unwrap();
+    computer.write("me/.fuyu/home-migration.json", "{}");
+    computer.write("me/.fuyu/plugin-secrets.json", r#"{ "@fuyu/image-host": ["token"] }"#);
+    let start = || {
+        let new = Secrets::new(vault.clone(), &computer.at("new/secrets"), "test.new.", Arc::new(|_| {}));
+        let keys = Keys { old: Arc::new(MemoryVault::default()), new: new.clone(), space: SPACE.into() };
+        let kernel = computer.kernel();
+        provide(&kernel, computer.install(), Some(keys)).unwrap();
+        (kernel, new)
+    };
+    let (_first, new) = start();
+    assert_eq!(new.list(same, None).unwrap(), ["token"]);
+    new.purge(same).unwrap();
+    let (_second, new) = start();
+    assert!(new.list(same, None).unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_damaged_list_is_said_where_the_store_cannot_name_what_it_holds() {
     let computer = Computer::new();
     computer.write("me/.fuyu/home-migration.json", "{}");

@@ -159,8 +159,16 @@ fn inherit(install: &Install, keys: &Keys) {
             continue;
         }
         for name in names {
-            if let Err(error) = keys.new.inherit(&plugin, &name) {
-                eprintln!("the old secret names of {plugin} were not kept: {}", error.message);
+            match exists_in_new(keys, &plugin, &name) {
+                Ok(true) => {
+                    if let Err(error) = keys.new.inherit(&plugin, &name) {
+                        eprintln!("the old secret names of {plugin} were not kept: {}", error.message);
+                    }
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    eprintln!("the old secret {name} of {plugin} was not checked: {}", error.message);
+                }
             }
         }
     }
