@@ -131,6 +131,24 @@ impl Inside {
         })
     }
 
+    pub(super) fn regular_view_button(&self, lang: Lang) -> Option<Button> {
+        self.bridge()?.has_regular_view(&self.at).then(|| {
+            let word = if lang == Lang::Zh { "改用普通界面" } else { "Use regular view" };
+            let me = self.me.clone();
+            Button::new("regular-view", word).style(ButtonStyle::Plain).on_press(move |_, cx| {
+                let me = me.clone();
+                cx.defer(move |cx| {
+                    let Some(host) = me.upgrade() else { return };
+                    if host.trouble.get().is_some()
+                        && let Some(bridge) = host.page_callback(cx)
+                    {
+                        bridge.use_regular_view(&host, cx);
+                    }
+                });
+            })
+        })
+    }
+
     pub(super) fn tells_of_program(&self, cx: &App) -> AnyElement {
         let theme = Theme::of(cx);
         let say = |zh: &'static str, en: &'static str| if theme.lang == Lang::Zh { zh } else { en };
@@ -158,15 +176,25 @@ impl Inside {
             Some(Getting::Opening) => Empty::new("page", EmptyKind::Loading, say("正在打开页面", "Opening the page"))
                 .hint(say("第一次打开要多等几秒", "The first time takes a few seconds"))
                 .into_any_element(),
-            Some(Getting::Failed(why)) => Empty::new("page", EmptyKind::Failed, say("没下载成", "The download did not finish"))
-                .hint(why_not(*why, theme.lang))
-                .action(self.program_button("again", say("再试一次", "Try again"), ButtonStyle::Primary, Bridge::gets_program))
-                .into_any_element(),
-            Some(Getting::Stopped) | None => Empty::new("page", EmptyKind::Nothing, say("还差一个小程序", "One small program is missing"))
-                .icon("download")
-                .hint(once)
-                .action(self.program_button("get", say("下载", "Download"), ButtonStyle::Primary, Bridge::gets_program))
-                .into_any_element(),
+            Some(Getting::Failed(why)) => {
+                let empty = Empty::new("page", EmptyKind::Failed, say("没下载成", "The download did not finish"))
+                    .hint(why_not(*why, theme.lang))
+                    .action(self.program_button("again", say("再试一次", "Try again"), ButtonStyle::Primary, Bridge::gets_program));
+                match self.regular_view_button(theme.lang) {
+                    Some(fallback) => Stack::new("getting-failed").gap(Size::S).align(Align::Center).child(empty).child(fallback).into_any_element(),
+                    None => empty.into_any_element(),
+                }
+            }
+            Some(Getting::Stopped) | None => {
+                let empty = Empty::new("page", EmptyKind::Nothing, say("还差一个小程序", "One small program is missing"))
+                    .icon("download")
+                    .hint(once)
+                    .action(self.program_button("get", say("下载", "Download"), ButtonStyle::Primary, Bridge::gets_program));
+                match self.regular_view_button(theme.lang) {
+                    Some(fallback) => Stack::new("getting-stopped").gap(Size::S).align(Align::Center).child(empty).child(fallback).into_any_element(),
+                    None => empty.into_any_element(),
+                }
+            }
         };
         div().size_full().flex().items_center().justify_center().bg(theme.colors.base).child(inside).into_any_element()
     }

@@ -625,3 +625,56 @@ fn open_window_and_send_to_page_report_start_failure_and_version_misfit(cx: &mut
     cx.update(|cx| bridge.close_popup(ID, "board", cx));
     close(&runtime, &world.kernel);
 }
+
+#[gpui::test]
+fn dual_view_native_page_can_fall_back_to_regular_view_when_download_fails(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    let optional = world.package(ID, "2.0.0", "views", &OPTIONAL_POINTS.replace("NSH", PAGE_NSH));
+    std::fs::create_dir_all(optional.join("assets").join("board")).unwrap();
+    std::fs::write(optional.join("assets").join("board").join("main.js"), "").unwrap();
+    runtime.block_on(world.kernel.install(optional, false, Patience::User)).unwrap();
+    runtime.block_on(async {
+        world.install(OTHER, "views", &POINTS.replace("NSH", PAGE_NSH)).await;
+        world.up(OTHER).await;
+    });
+    ensure_page_folder(&world, OTHER);
+
+    let temp = tempfile::tempdir().unwrap();
+    let fake = process::fake::FakeProgram::new(temp.path().join("fuyu-page"));
+    let (program, download) = Controlled::new(fake.path(), runtime.handle());
+    bridge.runs_native_pages_with(Arc::new(program.into()));
+    cx.update(|cx| bridge.set_paged(BTreeSet::from([ID.to_owned()]), cx));
+
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let dual = cx.update(|cx| bridge.show_window(ID, request.clone(), true, cx)).unwrap();
+    let native_only = cx.update(|cx| bridge.show_window(OTHER, request, true, cx)).unwrap();
+    drive(&runtime, cx);
+    download.finish(Err(NodeFailure::Network));
+    drive(&runtime, cx);
+
+    let dual_at = At::new(ID, Point::Window, "board");
+    let only_at = At::new(OTHER, Point::Window, "board");
+    assert!(bridge.has_regular_view(&dual_at));
+    assert!(!bridge.has_regular_view(&only_at));
+
+    cx.update(|cx| {
+        bridge.use_regular_view(&dual, cx);
+        bridge.use_regular_view(&native_only, cx);
+    });
+    drive(&runtime, cx);
+
+    assert!(dual.trouble.get().is_none() && dual.getting.borrow().is_none() && dual.page.borrow().is_none());
+    assert!(bridge.popup(&dual_at).is_some());
+    let msg = PageMessage::new("board".into(), json!({ "a": 1 }));
+    assert!(cx.update(|cx| bridge.tell_page(ID, &msg, cx)).unwrap_err().is(Failure::UNSUPPORTED));
+
+    assert_eq!(native_only.trouble.get(), Some(Trouble::NoProgram));
+    assert!(cx.update(|cx| bridge.tell_page(OTHER, &msg, cx)).unwrap_err().is(Failure::NOT_READY));
+
+    cx.update(|cx| {
+        bridge.close_popup(ID, "board", cx);
+        bridge.close_popup(OTHER, "board", cx);
+    });
+    close(&runtime, &world.kernel);
+}

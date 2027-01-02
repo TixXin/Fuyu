@@ -1,6 +1,6 @@
 use std::{rc::Rc, time::{Duration, Instant}};
 
-use app_kit::{Lang, Theme, button::{Button, ButtonStyle}, empty::{Empty, EmptyKind}};
+use app_kit::{Lang, Size, Theme, button::{Button, ButtonStyle}, empty::{Empty, EmptyKind}, stack::{Align, Stack}};
 use app_shell_core::popup::Anchor;
 use app_shell_ui::Popup;
 use fuyu_api::{Failure, PageMisfit, PointEntry};
@@ -21,7 +21,7 @@ pub(in super::super) enum Trouble {
     Misfit(PageMisfit),
 }
 
-fn centred(notice: Empty, theme: &Theme) -> AnyElement {
+fn centred(notice: impl IntoElement, theme: &Theme) -> AnyElement {
     div().size_full().flex().items_center().justify_center().bg(theme.colors.base).child(notice).into_any_element()
 }
 
@@ -91,6 +91,20 @@ impl Bridge {
                 log::info!("plugins: the window of {} stays as it was drawn: {why}", host.at.plugin);
                 host.answered(Err(why));
             }
+        }
+    }
+
+    pub(in super::super) fn has_regular_view(&self, at: &At) -> bool {
+        self.declared_point(at).is_ok_and(|point| point.page_by_choice())
+    }
+
+    pub(in super::super) fn use_regular_view(&self, host: &Rc<Inside>, cx: &mut App) {
+        if !self.has_regular_view(&host.at) {
+            return;
+        }
+        self.draws_itself(host, None, cx);
+        if host.info.borrow().visible {
+            host.answered(Ok(()));
         }
     }
 
@@ -203,6 +217,9 @@ impl Inside {
                     }
                 });
             }));
+        }
+        if let Some(fallback) = self.regular_view_button(theme.lang) {
+            return centred(Stack::new("page-fell").gap(Size::S).align(Align::Center).child(empty).child(fallback), &theme);
         }
         centred(empty, &theme)
     }
