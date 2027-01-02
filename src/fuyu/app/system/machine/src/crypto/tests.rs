@@ -245,7 +245,20 @@ fn keys_the_old_app_kept_are_copied_to_a_place_no_plugin_reads_and_stay_for_the_
 
 #[test]
 fn a_private_key_is_read_by_no_other_plugin_and_by_its_own_only_until_it_is_taken_over() {
-    let (bench, sample) = (bench(), sample());
+    let folder = TestDir::new("crypto-trace");
+    let vault = Arc::new(MemoryVault::default());
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let heard = Arc::clone(&seen);
+    let trace: Tracer = Arc::new(move |entry| heard.lock().unwrap().push(entry));
+    let secrets = Secrets::new(vault.clone(), folder.path(), RELEASE_SPACE, trace);
+    let crypto = Crypto::new(secrets.clone());
+    let bench = Bench {
+        vault,
+        secrets,
+        crypto,
+        _folder: folder,
+    };
+    let sample = sample();
     let text = sample["room"]["secret"].as_str().unwrap();
     bench.secrets.set(PHONE, "identity", text).unwrap();
     bench.secrets.set(PHONE, "token", "not a key").unwrap();
@@ -255,12 +268,15 @@ fn a_private_key_is_read_by_no_other_plugin_and_by_its_own_only_until_it_is_take
         oneshot::wait(service.get(Caller::of(&Arc::from(caller)), get)).map(|secret| secret.value)
     };
     assert_eq!(code(get(SPY, Some(PHONE), "identity")), "protected");
+    assert!(seen.lock().unwrap().is_empty());
     assert_eq!(get(SPY, Some(PHONE), "token").unwrap(), "not a key");
+    assert_eq!(seen.lock().unwrap().len(), 1);
     assert_eq!(get(PHONE, None, "identity").unwrap(), text);
     bench.load("identity", false).unwrap().unwrap();
     for (caller, named) in [(PHONE, None), (PHONE, Some(PHONE)), (SPY, Some(PHONE))] {
         assert_eq!(code(get(caller, named, "identity")), "protected");
     }
+    assert_eq!(seen.lock().unwrap().len(), 1);
     assert_eq!(bench.secrets.get(PHONE, None, "identity").unwrap(), text);
 }
 

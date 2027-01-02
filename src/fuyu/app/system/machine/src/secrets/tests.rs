@@ -159,7 +159,7 @@ fn another_plugin_is_reached_by_its_full_id_and_noted_without_the_value() {
         Code::NotFound
     );
     assert_eq!(
-        secrets.list(SPY, Some("no.secrets")).unwrap(),
+        secrets.list(SPY, Some("@test/empty")).unwrap(),
         Vec::<String>::new()
     );
     assert!(bench.seen.lock().unwrap().is_empty());
@@ -174,6 +174,21 @@ fn another_plugin_is_reached_by_its_full_id_and_noted_without_the_value() {
         *bench.seen.lock().unwrap(),
         [note("@test/mail/token"), note("@test/mail")]
     );
+}
+
+#[test]
+fn host_rooms_and_uppercase_plugin_ids_are_not_reachable_by_other_plugins() {
+    let bench = bench();
+    let secrets = &bench.secrets;
+    secrets.set("fuyu", "proxy", "host-secret").unwrap();
+    secrets.set(MAIL, "token", "hunter2").unwrap();
+    assert_eq!(secrets.get("fuyu", None, "proxy").unwrap(), "host-secret");
+    for target in ["fuyu", "fuyu/phones/allowed", "@TEST/MAIL", "@test/Mail", "@test/mail/keys"] {
+        assert_eq!(code(secrets.get(SPY, Some(target), "proxy")), Code::Protected, "{target}");
+        assert_eq!(code(secrets.get(SPY, Some(target), "token")), Code::Protected, "{target}");
+        assert_eq!(code(secrets.list(SPY, Some(target))), Code::Protected, "{target}");
+    }
+    assert!(bench.seen.lock().unwrap().is_empty());
 }
 
 #[test]
