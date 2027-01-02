@@ -470,3 +470,63 @@ async fn announcer_sends_one_complete_initial_announcement_without_racing() {
         matches!(r.data, IncomingData::Addr(std::net::IpAddr::V4(ip)) if ip == addr)
     }));
 }
+
+#[test]
+fn windows_virtual_adapters_are_excluded_and_each_interface_announces_its_own_address() {
+    let cards = [
+        card("VMware Network Adapter VMnet8", "192.168.233.1"),
+        card("VirtualBox Host-Only Network", "192.168.56.1"),
+        card("vEthernet (WSL (Hyper-V firewall))", "172.24.16.1"),
+        card("Wi-Fi", "192.168.1.5"),
+        card("Ethernet", "10.0.0.7"),
+    ];
+    let told = cards::told_on(&cards);
+    assert_eq!(
+        told,
+        vec![Ipv4Addr::new(192, 168, 1, 5), Ipv4Addr::new(10, 0, 0, 7)]
+    );
+
+    let service = Service {
+        kind: "_fuyu-remote._tcp".into(),
+        instance: "desk".into(),
+        host: "desk.local".into(),
+        port: 9000,
+        txt: vec!["v=1".into()],
+    };
+    let each = announce::per_card_whole(&service, &told, None);
+    assert_eq!(each.len(), 2);
+    for (addr, reply) in each {
+        let records = read_response(&reply.bytes(None)).unwrap();
+        let ips: Vec<_> = records
+            .iter()
+            .filter_map(|r| match r.data {
+                IncomingData::Addr(std::net::IpAddr::V4(ip)) => Some(ip),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ips, vec![addr]);
+    }
+
+    let questions = vec![Question {
+        name: "_fuyu-remote._tcp.local".into(),
+        kind: PTR,
+    }];
+    let replies = announce::per_card_replies(&service, &questions, &told);
+    assert_eq!(replies.len(), 2);
+    for (addr, reply) in replies {
+        let records = read_response(&reply.bytes(None)).unwrap();
+        let ips: Vec<_> = records
+            .iter()
+            .filter_map(|r| match r.data {
+                IncomingData::Addr(std::net::IpAddr::V4(ip)) => Some(ip),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ips, vec![addr]);
+    }
+
+    assert_eq!(
+        announce::reply_for(std::net::IpAddr::V4(Ipv4Addr::new(192, 168, 1, 99)), &told),
+        &[Ipv4Addr::new(192, 168, 1, 5)]
+    );
+}

@@ -13,7 +13,7 @@ use tokio::{
     time::{Instant, sleep_until, timeout},
 };
 
-use super::dns::{GROUP, PORT, Reply, Service, read_query};
+use super::dns::{GROUP, PORT, Question, Reply, Service, read_query};
 
 const LEGACY_TTL: u32 = 10;
 const AGAIN: Duration = Duration::from_secs(30);
@@ -87,12 +87,12 @@ impl Announcer {
                     look = Instant::now() + AGAIN;
                     let now = self.now().await;
                     if self.join(&mut joined, now) {
-                        self.tell(&joined, &self.service.whole(&joined)).await;
+                        self.tell_whole(&joined, None).await;
                     }
                 }
                 () = sleep_until(tell_at), if left > 0 => {
                     left -= 1;
-                    self.tell(&joined, &self.service.whole(&joined)).await;
+                    self.tell_whole(&joined, None).await;
                 }
                 got = self.socket.recv_from(&mut packet) => {
                     let Ok((length, from)) = got else {
@@ -103,8 +103,7 @@ impl Announcer {
                 }
             }
         }
-        let bye = self.service.whole(&joined).with_ttl(0);
-        let _ = timeout(GOODBYE, self.tell(&joined, &bye)).await;
+        let _ = timeout(GOODBYE, self.tell_whole(&joined, Some(0))).await;
     }
 
     async fn now(&self) -> Vec<Ipv4Addr> {
@@ -129,23 +128,33 @@ impl Announcer {
         true
     }
 
-    async fn tell(&self, joined: &[Ipv4Addr], reply: &Reply) {
-        let bytes = reply.bytes(None);
+    async fn send_local(&self, bytes: &[u8]) {
+        for port in (self.local_listeners)() {
+            let _ = self
+                .socket
+                .send_to(bytes, (Ipv4Addr::LOCALHOST, port))
+                .await;
+        }
+    }
+
+    async fn tell_whole(&self, joined: &[Ipv4Addr], ttl: Option<u32>) {
         if self.reach == Reach::ThisComputer {
-            for port in (self.local_listeners)() {
-                let _ = self
-                    .socket
-                    .send_to(&bytes, (Ipv4Addr::LOCALHOST, port))
-                    .await;
+            let mut reply = self.service.whole(joined);
+            if let Some(ttl) = ttl {
+                reply = reply.with_ttl(ttl);
             }
+            self.send_local(&reply.bytes(None)).await;
             return;
         }
-        for address in joined {
+        for (address, reply) in per_card_whole(&self.service, joined, ttl) {
             if SockRef::from(&self.socket)
-                .set_multicast_if_v4(address)
+                .set_multicast_if_v4(&address)
                 .is_ok()
             {
-                let _ = self.socket.send_to(&bytes, (GROUP, PORT)).await;
+                let _ = self
+                    .socket
+                    .send_to(&reply.bytes(None), (GROUP, PORT))
+                    .await;
             }
         }
     }
@@ -173,12 +182,78 @@ impl Announcer {
         let browsing_here = self.reach == Reach::ThisComputer
             && (self.local_listeners)().contains(&from.port());
         if from.port() == PORT || browsing_here {
-            self.tell(joined, &reply).await;
+            if self.reach == Reach::ThisComputer {
+                self.send_local(&reply.bytes(None)).await;
+            } else {
+                for (address, card_reply) in
+                    per_card_replies(&self.service, &query.questions, joined)
+                {
+                    if SockRef::from(&self.socket)
+                        .set_multicast_if_v4(&address)
+                        .is_ok()
+                    {
+                        let _ = self
+                            .socket
+                            .send_to(&card_reply.bytes(None), (GROUP, PORT))
+                            .await;
+                    }
+                }
+            }
         } else {
+            let chosen = reply_for(from.ip(), joined);
+            let reply = self
+                .service
+                .reply(&query.questions, chosen)
+                .unwrap_or(reply);
             let bytes = reply.with_ttl(LEGACY_TTL).bytes(Some(&query));
             let _ = self.socket.send_to(&bytes, from).await;
         }
     }
+}
+
+pub(super) fn per_card_whole(
+    service: &Service,
+    joined: &[Ipv4Addr],
+    ttl: Option<u32>,
+) -> Vec<(Ipv4Addr, Reply)> {
+    joined
+        .iter()
+        .copied()
+        .map(|address| {
+            let mut reply = service.whole(&[address]);
+            if let Some(ttl) = ttl {
+                reply = reply.with_ttl(ttl);
+            }
+            (address, reply)
+        })
+        .collect()
+}
+
+pub(super) fn per_card_replies(
+    service: &Service,
+    questions: &[Question],
+    joined: &[Ipv4Addr],
+) -> Vec<(Ipv4Addr, Reply)> {
+    joined
+        .iter()
+        .copied()
+        .filter_map(|address| {
+            let reply = service.reply(questions, &[address])?;
+            Some((address, reply))
+        })
+        .collect()
+}
+
+pub(super) fn reply_for(from: IpAddr, joined: &[Ipv4Addr]) -> &[Ipv4Addr] {
+    if let IpAddr::V4(peer) = from
+        && !peer.is_loopback()
+        && let Some(found) = joined
+            .iter()
+            .find(|card| card.octets()[..3] == peer.octets()[..3])
+    {
+        return std::slice::from_ref(found);
+    }
+    joined
 }
 
 pub(super) fn is_near(from: IpAddr) -> bool {

@@ -5,7 +5,26 @@ use fuyu_system_net::lan::Card;
 const SKIPPED: [&str; 11] = [
     "lo", "docker", "br-", "veth", "vmnet", "vboxnet", "utun", "awdl", "llw", "bridge", "virbr",
 ];
+const VIRTUAL: [&str; 12] = [
+    "vmware",
+    "virtualbox",
+    "vbox",
+    "vethernet",
+    "hyper-v",
+    "wsl",
+    "docker",
+    "tailscale",
+    "zerotier",
+    "wireguard",
+    "wintun",
+    "tap-windows",
+];
 const MOST: usize = 4;
+
+pub fn is_virtual(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    VIRTUAL.iter().any(|word| lower.contains(word))
+}
 
 pub struct Found {
     pub name: String,
@@ -29,7 +48,7 @@ pub fn told_on(cards: &[Card]) -> Vec<Ipv4Addr> {
     let mut found = Vec::new();
     for card in cards.iter().filter(|card| !card.internal) {
         let name = card.name.to_ascii_lowercase();
-        let skipped = SKIPPED.iter().any(|skipped| name.starts_with(skipped));
+        let skipped = SKIPPED.iter().any(|skipped| name.starts_with(skipped)) || is_virtual(&name);
         let address = card.address.parse().ok().filter(Ipv4Addr::is_private);
         let Some(address) = address.filter(|_| !skipped) else {
             continue;
