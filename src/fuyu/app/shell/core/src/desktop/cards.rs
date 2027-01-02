@@ -3,9 +3,10 @@ mod number;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{MOST, frame::Frame, ground::Home};
-use crate::board::layout::{Maybe, Settings, zero};
+use crate::board::layout::{Maybe, Setting, Settings, zero};
 
 pub(super) const MAX_NUMBER: u64 = u64::MAX / 2;
+const SETTINGS_MOST: usize = 64;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Card {
@@ -49,7 +50,7 @@ fn read_click_through<'de, Source: Deserializer<'de>>(source: Source) -> Result<
 impl Cards {
     pub fn cleaned(mut self) -> Self {
         self.items
-            .retain(|card| !card.plugin.is_empty() && !card.widget.is_empty());
+            .retain(|card| !card.plugin.trim().is_empty() && !card.widget.trim().is_empty());
         self.items.truncate(MOST);
         self.repair_numbers();
         for card in &mut self.items {
@@ -58,6 +59,14 @@ impl Cards {
             } else {
                 Frame::default()
             };
+            card.settings = std::mem::take(&mut card.settings)
+                .into_iter()
+                .filter(|(name, value)| {
+                    let is_broken = matches!(value, Setting::Number(number) if !number.is_finite());
+                    !name.is_empty() && !is_broken
+                })
+                .take(SETTINGS_MOST)
+                .collect();
         }
         self
     }
@@ -76,7 +85,7 @@ impl Cards {
     }
 
     pub fn add(&mut self, plugin: &str, widget: &str, home: Home, frame: Frame) -> Option<String> {
-        if plugin.is_empty() || widget.is_empty() {
+        if plugin.trim().is_empty() || widget.trim().is_empty() {
             return None;
         }
         self.made = self.next_number()?;

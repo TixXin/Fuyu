@@ -1,6 +1,10 @@
 use super::{Frame, frame};
-use crate::desktop::{
-    settings::Saved,MOST, cards::Cards, ground::Home, settings::DesktopSettings};
+use crate::{
+    board::layout::Setting,
+    desktop::{
+        MOST, cards::Cards, edit::merge, ground::Home, settings::{DesktopSettings, Saved},
+    },
+};
 
 #[test]
 fn cards_come_back_from_the_file_as_they_were() {
@@ -65,4 +69,37 @@ fn switches_and_cards_are_kept_together() {
     assert!(!saved.is_untouched() && Saved::default().is_untouched());
     let again = serde_json::to_string(&saved).unwrap();
     assert_eq!(serde_json::from_str::<Saved>(&again).unwrap(), saved);
+}
+
+#[test]
+fn dirty_settings_and_blank_identities_are_cleaned_so_edits_can_still_merge() {
+    let mut saved = serde_json::from_str::<Saved>(
+        r#"{"on":true,"items":[
+            {"id":"1","plugin":" ","widget":"w"},
+            {"id":"2","plugin":"p","widget":" "},
+            {"id":"3","plugin":"p","widget":"w","settings":{"":"bad","ok":1}}
+        ]}"#,
+    )
+    .unwrap();
+    let settings = &mut saved.cards.items[2].settings;
+    settings.insert("nan".into(), Setting::Number(f64::NAN));
+    for n in 0..70 {
+        settings.insert(format!("k{n:02}"), Setting::Number(f64::from(n)));
+    }
+    let cleaned = saved.cleaned();
+    assert_eq!(cleaned.cards.items.len(), 1);
+    let card = &cleaned.cards.items[0];
+    assert_eq!(card.id, "3");
+    assert_eq!(card.settings.len(), 64);
+    assert!(!card.settings.contains_key(""));
+    assert!(!card.settings.contains_key("nan"));
+    let mut proposed = cleaned.clone();
+    proposed.settings.locked = true;
+    let merged = merge(&cleaned, &cleaned, &proposed).expect("cleaned snapshot merges");
+    assert!(merged.desktop.settings.locked && !merged.conflict);
+
+    let mut cards = Cards::default();
+    let spot = frame(16.0, 16.0, 208.0, 144.0);
+    assert_eq!(cards.add(" ", "w", Home::default(), spot), None);
+    assert_eq!(cards.add("p", "  ", Home::default(), spot), None);
 }
