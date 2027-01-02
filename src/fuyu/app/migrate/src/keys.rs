@@ -1,4 +1,4 @@
-pub const BACKUP_KEYS: [&str; 43] = [
+pub const BACKUP_KEYS: [&str; 44] = [
     "fuyu-actions",
     "fuyu-agent-approval",
     "fuyu-agent-push",
@@ -11,6 +11,7 @@ pub const BACKUP_KEYS: [&str; 43] = [
     "fuyu-collapsed-items",
     "fuyu-collapsed-text",
     "fuyu-custom-panels",
+    "fuyu-daily-widgets",
     "fuyu-desktop-widgets",
     "fuyu-island-pages",
     "fuyu-locale",

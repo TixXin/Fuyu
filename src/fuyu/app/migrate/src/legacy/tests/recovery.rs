@@ -31,20 +31,22 @@ fn install_snapshot(computer: &Computer, pairs: &[(&str, &str)]) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_snapshot_of_settings_alone_does_not_pass_for_everything() {
     let computer = Computer::new();
-    computer.settings("me/.fuyu", &[("fuyu-locale", "en")]);
+    computer.settings("me/.fuyu", &[("fuyu-locale", "en"), ("fuyu-daily-widgets", "{}")]);
     let kernel = computer.kernel();
     provide(&kernel, computer.install(), None).unwrap();
     let legacy = kernel.service::<LegacyV1>();
-    install_snapshot(&computer, &[("fuyu-locale", "en")]);
-    let missing = legacy.settings(caller("@a/one"), wanted(&["fuyu-daily-widgets"])).await.unwrap();
+    install_snapshot(&computer, &[("fuyu-locale", "en"), ("fuyu-daily-widgets", "{}")]);
+    let missing = legacy.settings(caller("@a/one"), wanted(&["fuyu-quick-launch"])).await.unwrap();
     assert!(!missing.complete && missing.values.is_empty());
     computer.write("webview/Default/LocalStorage", "not a database");
     let part = legacy.settings(caller("@a/one"), Wanted::default()).await.unwrap();
-    assert!(!part.complete && part.values.len() == 1, "{part:?}");
+    assert!(!part.complete && part.values.len() == 2, "{part:?}");
+    let host = crate::legacy::host_settings(&computer.install(), &["fuyu-daily-widgets"]).unwrap().unwrap();
+    assert_eq!(host.get("fuyu-daily-widgets").map(String::as_str), Some("{}"));
     fs::remove_dir_all(computer.at("me/.fuyu/backups")).unwrap();
-    install_snapshot(&computer, &[("fuyu-locale", "en"), ("fuyu-daily-widgets", "{}")]);
+    install_snapshot(&computer, &[("fuyu-locale", "en"), ("fuyu-daily-widgets", "{}"), ("fuyu-quick-launch", "[]")]);
     let whole = legacy.settings(caller("@a/one"), Wanted::default()).await.unwrap();
-    assert!(whole.complete && whole.values.len() == 2, "{whole:?}");
+    assert!(whole.complete && whole.values.len() == 3, "{whole:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
