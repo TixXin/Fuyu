@@ -551,7 +551,13 @@ fn screen_changes_reframe_open_bar_or_menu_and_unfolding_with_zoom_stays_centred
     bench.does(|pin, window, cx| pin.hear(Moment::ScreensChanged, window, cx));
     let on_main = bench.read(Pin::frame);
     assert!(on_main.left < 1920 && on_main.right <= 1940, "{on_main:?}");
+    bench.screens.borrow_mut()[0] = screen(1200, 900);
+    bench.cx.executor().advance_clock(Duration::from_secs(1));
+    bench.cx.run_until_parked();
+    let settled = bench.read(Pin::frame);
+    assert!(settled.right <= 1220, "{settled:?}");
 
+    bench.screens.borrow_mut()[0] = screen(1920, 1080);
     bench.does(|pin, window, cx| pin.leave(window, cx));
     bench.screens.borrow_mut().push(side);
     bench.does(|pin, window, cx| {
@@ -567,6 +573,23 @@ fn screen_changes_reframe_open_bar_or_menu_and_unfolding_with_zoom_stays_centred
     bench.does(|pin, window, cx| pin.hear(Moment::ScreensChanged, window, cx));
     let after_menu = bench.read(Pin::frame);
     assert!(after_menu.right <= 1940, "{after_menu:?}");
+
+    bench.cursor.set(Point { x: 1850, y: 250 });
+    let edge_spot = bench.inside();
+    bench.cx.simulate_mouse_down(edge_spot, MouseButton::Right, Modifiers::default());
+    bench.cx.run_until_parked();
+    let with_menu = bench.read(Pin::frame);
+    bench.does(|pin, window, cx| {
+        pin.set(
+            PinChange {
+                folded: Some(true),
+                ..PinChange::default()
+            },
+            window,
+            cx,
+        );
+    });
+    assert!(bench.read(Pin::frame).width() < with_menu.width());
 
     let mut folded = open(
         |spec| {

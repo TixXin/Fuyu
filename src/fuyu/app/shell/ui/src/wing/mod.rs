@@ -499,7 +499,7 @@ impl SideWing {
     }
 
     fn over_item(&mut self, page: Option<&SharedString>, cx: &mut Context<Self>) {
-        if self.editing(cx) {
+        if self.editing(cx) || self.is_busy(cx) {
             return;
         }
         let page = page.map(SharedString::as_str);
@@ -539,7 +539,7 @@ impl SideWing {
         let busy = editing || self.is_busy(cx);
         let now = crate::island::now(cx);
         let page = self.view.tick(now, busy, &self.rules());
-        if editing {
+        if !closed && busy {
             if page.is_some() {
                 self.view.settle(now, &self.rules());
             }

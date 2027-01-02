@@ -64,9 +64,7 @@ impl Popup {
             let target = self.at.map_or(origin, |at| (at.left, at.top));
             if self.spec.pinned != Some(target) {
                 self.spec.pinned = Some(target);
-                if self.is_open() {
-                    self.tell(PopupDeed::Pinned(Some(target)), cx);
-                }
+                self.tell(PopupDeed::Pinned(Some(target)), cx);
             }
         }
         if self.is_open() {

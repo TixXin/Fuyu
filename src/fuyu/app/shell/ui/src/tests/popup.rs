@@ -360,6 +360,21 @@ fn move_resize_detaches_side_preview_and_updates_pinned_origin_immediately(cx: &
     pinned.cx.run_until_parked();
     let deeds = pinned.deeds();
     assert!(deeds.iter().any(|deed| matches!(deed, PopupDeed::Pinned(Some(at)) if *at != (40, 60))));
+    let first_move = pinned.cx.read(|cx| pinned.popup.read(cx).pinned_at()).unwrap();
+
+    pinned.ask(Popup::open);
+    pinned.deeds();
+    pinned.cx.update(|cx| {
+        pinned.popup.update(cx, |popup, cx| {
+            popup.close(cx);
+            popup.move_resize(app_shell_core::place::Rect::new(310, 260, 400, 320), cx);
+        });
+    });
+    pinned.cx.run_until_parked();
+    let deeds = pinned.deeds();
+    assert!(deeds.iter().any(|deed| {
+        matches!(deed, PopupDeed::Pinned(Some(at)) if *at != (40, 60) && *at != first_move)
+    }));
 }
 
 #[gpui::test]

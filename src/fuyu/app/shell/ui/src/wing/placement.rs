@@ -6,7 +6,7 @@ use app_shell_core::{
     place::Rect,
     wing::{View, handle_size, pieces, seat},
 };
-use app_shell_native::{Fullscreen, Outline, Panel, Reason, left_button_down};
+use app_shell_native::{Fullscreen, Outline, Panel, Reason};
 use gpui::{AnyWindowHandle, App, Context};
 
 use super::{Ground, Loan, Pane, SideWing, Which, window::pixels};
@@ -102,7 +102,11 @@ impl SideWing {
     }
 
     pub(super) fn is_busy(&self, cx: &mut App) -> bool {
-        if self.layers.is_open() || cx.has_active_drag() || DragOut::is_on(cx) || left_button_down() {
+        if self.layers.is_open()
+            || cx.has_active_drag()
+            || DragOut::is_on(cx)
+            || self.eyes.button_down()
+        {
             return true;
         }
         let Some(made) = self.drawer.made.as_ref().filter(|_| self.drawer.visible()) else {

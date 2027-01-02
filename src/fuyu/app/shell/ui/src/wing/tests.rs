@@ -1001,9 +1001,22 @@ fn hover_drawer_stays_open_while_a_popup_or_drag_is_active(cx: &mut TestAppConte
         }
     }
     assert!(bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    bench.ask(|wing, cx| {
+        let mut hover_item = wing.settings.clone();
+        hover_item.reveals = app_shell_core::wing::Reveals::HoverItem;
+        wing.set_settings(hover_item, true, cx);
+        wing.set_pages(vec![page("first"), page("second")], Vec::new(), cx);
+    });
+    bench.draw();
+    assert!(bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    bench.ask(|wing, cx| wing.over_item(Some(&"second".into()), cx));
     bench.point(MIDDLE);
     bench.after(2_000);
     assert!(bench.open());
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("first".to_owned())
+    );
     bench.key("escape");
     bench.draw();
     assert!(!bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
