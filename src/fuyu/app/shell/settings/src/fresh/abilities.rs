@@ -16,6 +16,7 @@ fn ability(service: &str) -> Option<Word> {
         "clipboard-history" => Word::CanClipboardHistory,
         "net" | "sockets" | "tcp" | "tls" | "relay" => Word::CanNet,
         "lan" | "http-server" => Word::CanServe,
+        "ipc" => Word::CanIpc,
         "notify" | "notifications" => Word::CanNotify,
         "fs" | "archive" | "scan" | "volumes" | "file-shelf" => Word::CanFiles,
         "dialog" => Word::CanPickFiles,
@@ -111,5 +112,9 @@ mod tests {
         assert_eq!(ability("audio-record/v1").map(|w| w.text(Lang::En)), Some("Record from the microphone"));
         assert_eq!(ability("screen-record/v1").map(|w| w.text(Lang::Zh)), Some("截取和读取屏幕内容"));
         assert_eq!(ability("screen-record/v1").map(|w| w.text(Lang::En)), Some("Capture and read the screen"));
+        assert_eq!(ability("ipc/v1").map(|w| w.text(Lang::Zh)), Some("和这台电脑上的其他程序通信"));
+        assert_eq!(ability("ipc/v1").map(|w| w.text(Lang::En)), Some("Talk to other programs on this computer"));
+        assert_eq!(ability("@someone/custom/v1").map(|w| w.text(Lang::Zh)), Some("和别的插件打交道"));
+        assert_eq!(ability("@someone/custom/v1").map(|w| w.text(Lang::En)), Some("Work with other plugins"));
     }
 }
