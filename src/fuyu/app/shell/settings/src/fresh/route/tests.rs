@@ -314,8 +314,7 @@ fn attached_action_ranks_ahead_of_shortcuts_merges_result_and_matches_host_terms
     use app_kit::Lang;
     use crate::{SettingsLayout, fresh::{known::Known, pages::Index}};
 
-    let mut known = Known::default();
-    known.facts = Arc::new(cross_plugin_facts(true, true));
+    let known = Known { facts: Arc::new(cross_plugin_facts(true, true)), ..Known::default() };
     for (lang, exact, host_query, runtime_query) in [
         (Lang::Zh, "某动作", "@b/yi 某动作", "Node 某动作"),
         (Lang::En, "Run act", "@b/yi Run act", "Node Run act"),
@@ -336,8 +335,7 @@ fn attached_action_ranks_ahead_of_shortcuts_merges_result_and_matches_host_terms
         }
     }
 
-    let mut hidden = Known::default();
-    hidden.facts = Arc::new(cross_plugin_facts(false, true));
+    let hidden = Known { facts: Arc::new(cross_plugin_facts(false, true)), ..Known::default() };
     let (mut index, _) = Index::read(&hidden, Lang::En, &SettingsLayout::default(), &Default::default());
     let results = index.search("Run act");
     let gated = results.iter().flat_map(|s| &s.items)
