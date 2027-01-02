@@ -204,6 +204,17 @@ fn a_card_drops_topmost_even_when_no_other_program_is_open() {
 }
 
 #[test]
+fn own_windows_do_not_cover_the_desktop() {
+    let base = Look { process: 42, class: "FuyuWindow".to_owned(), ..Look::default() };
+    assert!(covers_desk(&base));
+    assert!(!covers_desk(&Look { own: true, ..base.clone() }));
+    assert!(!covers_desk(&Look { owned: true, ..base.clone() }));
+    assert!(!covers_desk(&Look { overlay: true, ..base.clone() }));
+    assert!(!covers_desk(&Look { class: "WorkerW".to_owned(), ..base.clone() }));
+    assert!(!covers_desk(&Look { class: "Shell_TrayWnd".to_owned(), ..base }));
+}
+
+#[test]
 fn every_screen_has_a_desk() {
     assert_eq!(desks().len(), screens().len());
 }
