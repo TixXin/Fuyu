@@ -310,6 +310,34 @@ fn a_run_that_cannot_start_says_why() {
     assert_eq!(code_of(answer(&processes, acting("speak"))), "busy");
 }
 
+#[test]
+fn concurrent_starts_never_exceed_the_per_plugin_limit() {
+    use std::sync::Barrier;
+
+    let (processes, _, _) = processes();
+    let total = RUNS_AT_ONCE * 2;
+    let gate = Arc::new(Barrier::new(total));
+    let handles: Vec<_> = (0..total)
+        .map(|index| {
+            let going = Arc::clone(&processes.going);
+            let gate = Arc::clone(&gate);
+            thread::spawn(move || {
+                gate.wait();
+                going
+                    .try_start("a", index.to_string(), Arc::new(AtomicBool::new(false)))
+                    .is_ok()
+            })
+        })
+        .collect();
+    let accepted = handles
+        .into_iter()
+        .map(|handle| handle.join().unwrap())
+        .filter(|ok| *ok)
+        .count();
+    assert_eq!(accepted, RUNS_AT_ONCE);
+    assert_eq!(processes.going.count("a"), RUNS_AT_ONCE);
+}
+
 #[cfg(windows)]
 #[test]
 fn a_batch_program_is_found_by_its_bare_name_and_its_arguments_stay_arguments() {
