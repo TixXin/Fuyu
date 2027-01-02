@@ -191,8 +191,6 @@ unsafe impl Send for FragmentedWriter {}
 
 impl Drop for FragmentedWriter {
     fn drop(&mut self) {
-        let set_del: unsafe extern "C-unwind" fn(Id, Id, Id) = unsafe { msg_send_fn() };
-        unsafe { set_del(self.writer.0, sel(c"setDelegate:"), null_mut()) };
         self.sink_slot.clear();
     }
 }
