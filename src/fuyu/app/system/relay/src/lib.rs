@@ -370,10 +370,15 @@ impl Relay {
     }
 
     pub(crate) fn flush(&self, owner: &str) {
+        let _choosing = self.choosing();
         let reports = self.state().reports_for(owner);
-        for report in reports {
+        let mut iter = reports.into_iter();
+        while let Some(report) = iter.next() {
             if !self.emit(owner, event::TOLD, &report) {
-                self.state().keep_report(report);
+                let mut kept = vec![report];
+                kept.extend(iter);
+                self.state().keep_reports_front(kept);
+                break;
             }
         }
     }
