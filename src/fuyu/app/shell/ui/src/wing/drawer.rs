@@ -139,19 +139,19 @@ impl Drawer {
         }
         if modifiers.secondary(cx) && pressed.key == "," && !event.is_held {
             cx.stop_propagation();
-            wing.update(cx, |wing, cx| wing.tell(WingDeed::SettingsWanted, cx));
+            wing.update(cx, |wing, cx| source.settings(wing, window, cx));
             return;
         }
         if let Some(digit) = pressed_digit(&pressed.key, held, event.is_held, DIGITS) {
             cx.stop_propagation();
-            wing.update(cx, |wing, cx| wing.go_to(digit, cx));
+            wing.update(cx, |wing, cx| source.turn_to(digit, wing, window, cx));
             return;
         }
         if pressed.key != "tab"
             && let Some(KeyAction::Turn(step)) = action(&press, true, focus)
         {
             cx.stop_propagation();
-            wing.update(cx, |wing, cx| wing.step(step, cx));
+            wing.update(cx, |wing, cx| source.step(step, wing, window, cx));
         }
     }
 

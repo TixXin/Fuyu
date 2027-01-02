@@ -1,9 +1,9 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
-use app_shell_core::wing::View;
+use app_shell_core::{pages::layout::Step, wing::View};
 use gpui::{AnyWindowHandle, Context, Window};
 
-use super::{SideWing, Target};
+use super::{SideWing, Target, WingDeed};
 use crate::Standing;
 
 #[derive(PartialEq)]
@@ -13,6 +13,7 @@ pub(super) struct Source {
     visit: u64,
     view: View,
     page: Option<(Target, Standing)>,
+    pages: Rc<[Target]>,
 }
 
 impl Source {
@@ -23,13 +24,29 @@ impl Source {
             visit: wing.file_visit,
             view: wing.view.view(),
             page: wing.active().map(|page| (Target::of(page), page.standing)),
+            pages: wing.pages.iter().map(Target::of).collect(),
         }
     }
 
+    fn same_drawer(&self, wing: &SideWing, window: &Window) -> bool {
+        wing.visible()
+            && wing.drawer.visible()
+            && wing.drawer.window() == Some(self.window)
+            && window.window_handle() == self.window
+            && wing.openings == self.opening
+    }
+
+    fn same_pages(&self, wing: &SideWing) -> bool {
+        self.pages.len() == wing.pages.len()
+            && self
+                .pages
+                .iter()
+                .zip(&wing.pages)
+                .all(|(before, now)| *before == Target::of(now))
+    }
+
     pub(super) fn escape(&self, wing: &mut SideWing, window: &Window, cx: &mut Context<SideWing>) {
-        if !wing.visible() || !wing.drawer.visible() || wing.drawer.window() != Some(self.window)
-            || *self != Self::new(wing, window)
-        {
+        if !self.same_drawer(wing, window) || *self != Self::new(wing, window) {
             return;
         }
         if self.view == View::Drawer
@@ -42,6 +59,24 @@ impl Source {
             return;
         }
         wing.close(cx);
+    }
+
+    pub(super) fn settings(&self, wing: &mut SideWing, window: &Window, cx: &mut Context<SideWing>) {
+        if self.same_drawer(wing, window) {
+            wing.tell(WingDeed::SettingsWanted, cx);
+        }
+    }
+
+    pub(super) fn turn_to(&self, digit: usize, wing: &mut SideWing, window: &Window, cx: &mut Context<SideWing>) {
+        if self.same_drawer(wing, window) && self.same_pages(wing) && !wing.has_tray_arrival() {
+            wing.go_to(digit, cx);
+        }
+    }
+
+    pub(super) fn step(&self, step: Step, wing: &mut SideWing, window: &Window, cx: &mut Context<SideWing>) {
+        if self.same_drawer(wing, window) && self.same_pages(wing) && !wing.has_tray_arrival() {
+            wing.step(step, cx);
+        }
     }
 }
 

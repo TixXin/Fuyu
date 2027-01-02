@@ -791,3 +791,129 @@ fn a_page_that_is_not_ready_takes_the_keyboard_when_asked_and_not_again_later(cx
         assert!(bench.cx.read(|cx| !bench.wing.read(cx).wants_keyboard), "{standing:?}");
     }
 }
+
+#[gpui::test]
+fn consecutive_arrows_and_digits_turn_across_pages_before_repaint(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| {
+        wing.set_pages(vec![page("first"), page("second"), page("third")], Vec::new(), cx);
+        wing.open_page(&"first".into(), true, cx);
+    });
+    bench.draw();
+    bench.heard.deeds.take();
+    let window = bench.drawer().expect("no drawer");
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("right");
+        there.simulate_keystrokes("right");
+        there.run_until_parked();
+    }
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("third".into())
+    );
+    assert_eq!(
+        bench.kept().and_then(|kept| kept.right.last_page).as_deref(),
+        Some("third")
+    );
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("alt-1");
+        there.simulate_keystrokes("alt-2");
+        there.run_until_parked();
+    }
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("second".into())
+    );
+    assert_eq!(
+        bench.kept().and_then(|kept| kept.right.last_page).as_deref(),
+        Some("second")
+    );
+}
+
+#[gpui::test]
+fn stale_page_order_reopening_and_pending_tray_reject_turn_keys(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| {
+        wing.set_pages(vec![page("first"), page("second"), page("third")], Vec::new(), cx);
+        wing.open_page(&"first".into(), true, cx);
+    });
+    bench.draw();
+    bench.heard.deeds.take();
+    bench.cx.update(|cx| {
+        bench.wing.update(cx, |wing, cx| {
+            wing.set_pages(vec![page("first"), page("third"), page("second")], Vec::new(), cx);
+        });
+    });
+    let window = bench.drawer().expect("no drawer");
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("alt-2");
+        there.simulate_keystrokes("right");
+        there.run_until_parked();
+    }
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("first".into())
+    );
+    assert!(bench.kept().is_none());
+
+    bench.draw();
+    bench.key("alt-2");
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("third".into())
+    );
+    assert_eq!(
+        bench.kept().and_then(|kept| kept.right.last_page).as_deref(),
+        Some("third")
+    );
+
+    bench.draw();
+    bench.heard.deeds.take();
+    bench.cx.update(|cx| {
+        bench.wing.update(cx, |wing, cx| {
+            wing.close(cx);
+            wing.open_page(&"second".into(), true, cx);
+        });
+    });
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("alt-1");
+        there.simulate_keystrokes("right");
+        there.run_until_parked();
+    }
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("second".into())
+    );
+    assert_eq!(
+        bench.kept().and_then(|kept| kept.right.last_page).as_deref(),
+        Some("second")
+    );
+
+    let pending = PageEntry { standing: Standing::Starting, ..page("third") };
+    bench.ask(|wing, cx| {
+        wing.set_pages(vec![page("first"), page("second"), pending.clone()], Vec::new(), cx);
+        assert!(wing.open_tray_page(&pending, None, Rc::new(()), cx));
+    });
+    assert!(bench.cx.read(|cx| {
+        let wing = bench.wing.read(cx);
+        wing.has_tray_arrival() && wing.wants_keyboard == !cfg!(target_os = "macos")
+    }));
+    bench.draw();
+    bench.heard.deeds.take();
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("alt-1");
+        there.simulate_keystrokes("right");
+        there.run_until_parked();
+    }
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("third".into())
+    );
+    assert!(bench.cx.read(|cx| bench.wing.read(cx).has_tray_arrival()));
+    assert!(bench.kept().is_none());
+}
