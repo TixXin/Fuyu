@@ -369,6 +369,7 @@ mod tests {
 
     const WM_CHILD_MOUNT: u32 = WM_APP + 2;
 
+    static SERIAL: Mutex<()> = Mutex::new(());
     static TEST_CHILD: AtomicIsize = AtomicIsize::new(0);
     static READY_COUNT: AtomicUsize = AtomicUsize::new(0);
     static CHILD_MOUNTED: AtomicBool = AtomicBool::new(false);
@@ -423,6 +424,7 @@ mod tests {
 
     #[test]
     fn reveal_paints_the_child_before_signalling_ready() {
+        let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
         CHILD_PAINTS.store(0, Ordering::Release);
         CHILD_MOUNTED.store(true, Ordering::Release);
         PAINTED_AFTER_MOUNT.store(false, Ordering::Release);
@@ -451,6 +453,7 @@ mod tests {
 
     #[test]
     fn show_order_waits_behind_earlier_child_mount_and_respects_close() {
+        let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
         ORDERS.lock().unwrap_or_else(PoisonError::into_inner).clear();
         CLOSING.store(false, Ordering::Release);
         READY_COUNT.store(0, Ordering::Release);
