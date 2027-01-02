@@ -1,7 +1,7 @@
 use std::{fs, sync::Arc, time::Duration};
 
 use app_kernel::{Hears, Launch, Launching, Limits, News, Options, Patience, Runner, Running, Why};
-use app_system_base::{flow::begin, test_dir::TestDir};
+use app_system_base::{flow::{PerPlugin, begin}, test_dir::TestDir};
 use fuyu_contracts_island::{FakeIsland, OpenInstance, UpdateWindow, WindowBounds, WindowInfo};
 use fuyu_system_base::Out;
 use serde_json::{Value, json};
