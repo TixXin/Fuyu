@@ -384,3 +384,31 @@ fn busy_plugins_are_remembered_without_a_time_limit_through_quiet_and_until_they
     desk.plugin_stopped("todo", 600_200.0);
     assert!(!desk.is_busy());
 }
+
+#[test]
+fn rekeying_a_banner_keeps_its_place_and_does_not_spend_more_quota() {
+    let mut desk = desk();
+    for index in 0..PER_WINDOW - 1 {
+        let id = format!("used-{index}");
+        assert_eq!(send(&mut desk, banner("a", &id)), Reply::Shown);
+        desk.withdraw("a", &id, 0.0);
+    }
+    assert_eq!(send(&mut desk, banner("a", "first")), Reply::Shown);
+    assert_eq!(send(&mut desk, banner("b", "other")), Reply::Queued { ahead: 1 });
+    let closed = desk.rekey_banner("a", "first", "second").expect("first is in the queue");
+    assert_eq!(said(&closed), ["withdrawn first"]);
+    let (reply, shown) = desk.banner(banner("a", "second"), 10.0);
+    assert_eq!(reply, Reply::Shown);
+    assert_eq!(said(&shown), ["shown second"]);
+    assert_eq!(desk.banners().shown().map(|b| b.id.as_str()), Some("second"));
+}
+
+#[test]
+fn switching_off_a_request_source_hands_the_request_back() {
+    let mut desk = desk();
+    assert_eq!(send(&mut desk, request("a", "ask")), Reply::Shown);
+    let mut wishes = Wishes::default();
+    wishes.sources_off.insert(("a".to_owned(), "ask".to_owned()));
+    assert_eq!(said(&desk.apply_wishes(wishes, 5.0)), ["handedback ask"]);
+    assert!(desk.banners().shown().is_none());
+}

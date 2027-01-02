@@ -94,7 +94,11 @@ impl Island {
             self.look_where(cx);
         }
         let wishes = self.reminders.settings.wishes.clone();
-        let told = self.desk.apply_wishes(wishes, now(cx));
+        self.desk.set_wishes(wishes);
+        self.prune_bundles(window, cx);
+        self.prune_waiting(cx);
+        self.prune_pointed(cx);
+        let told = self.desk.enforce_wishes(now(cx));
         self.hear(told, cx);
         self.changed(window, cx);
     }
@@ -105,6 +109,9 @@ impl Island {
             && self.reminders.pending.insert(plugin.to_owned())
         {
             self.host.demoted(plugin.to_owned(), demotion, cx);
+            self.drop_forbidden_bundles(cx);
+            self.prune_waiting(cx);
+            self.prune_pointed(cx);
             let told = self.desk.enforce_wishes(now(cx));
             self.hear(told, cx);
         }

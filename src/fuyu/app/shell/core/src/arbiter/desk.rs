@@ -108,11 +108,7 @@ impl Desk {
         let wishes = &self.wishes;
         let attention = &self.attention;
         let told = self.banners.take_all(Closed::Withdrawn, &wishes.order, now, |banner| {
-            !wishes.switches.get(&banner.plugin).copied().unwrap_or_default().interrupts
-                || wishes.sources_off.contains(&(banner.plugin.clone(), banner.id.clone()))
-                || matches!(&banner.cause, Cause::Source(source) if wishes.sources_off.contains(&(banner.plugin.clone(), source.clone())))
-                || (!banner.cause.must_reach_user()
-                    && attention.get(&banner.plugin).and_then(Attention::demotion).is_some())
+            is_forbidden(wishes, attention, &banner.plugin, &banner.id, &banner.cause)
         });
         let told: Vec<_> = told.into_iter().map(|item| match item {
             Told::Closed(banner, _) if banner.is_request() => Told::Closed(banner, Closed::HandedBack),
@@ -120,6 +116,14 @@ impl Desk {
         }).collect();
         self.outlet.heard(&told);
         told
+    }
+
+    pub fn forbids(&self, banner: &Banner) -> bool {
+        self.forbids_source(&banner.plugin, &banner.id, &banner.cause)
+    }
+
+    pub fn forbids_source(&self, plugin: &str, id: &str, cause: &Cause) -> bool {
+        is_forbidden(&self.wishes, &self.attention, plugin, id, cause)
     }
 
     pub fn set_room(&mut self, room: Room, now: f64) -> Vec<Told> {
@@ -360,6 +364,13 @@ impl Desk {
         self.wishes.sources_off.contains(&(plugin.to_owned(), id.to_owned()))
     }
 
+    pub fn rekey_banner(&mut self, plugin: &str, old_id: &str, new_id: &str) -> Option<Vec<Told>> {
+        let old = self.banners.rekey(plugin, old_id, new_id)?;
+        let told = vec![Told::Closed(old, Closed::Withdrawn)];
+        self.outlet.heard(&told);
+        Some(told)
+    }
+
     pub fn withdraw(&mut self, plugin: &str, id: &str, now: f64) -> Vec<Told> {
         self.take(plugin, id, Closed::Withdrawn, now)
     }
@@ -522,4 +533,17 @@ impl Desk {
         self.outlet.prune(&self.banners, now);
         told
     }
+}
+
+fn is_forbidden(
+    wishes: &Wishes,
+    attention: &BTreeMap<String, Attention>,
+    plugin: &str,
+    id: &str,
+    cause: &Cause,
+) -> bool {
+    !wishes.switches.get(plugin).copied().unwrap_or_default().interrupts
+        || wishes.sources_off.contains(&(plugin.to_owned(), id.to_owned()))
+        || matches!(cause, Cause::Source(source) if wishes.sources_off.contains(&(plugin.to_owned(), source.clone())))
+        || (!cause.must_reach_user() && attention.get(plugin).and_then(Attention::demotion).is_some())
 }

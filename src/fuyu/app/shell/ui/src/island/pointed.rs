@@ -2,6 +2,7 @@ use std::{cell::{Cell, RefCell}, rc::Rc};
 
 use app_kit::{Size, Theme, icon::Icon, unit};
 use app_shell_core::arbiter::{
+    attention::Cause,
     banner::Closed,
     desk::Reply,
     form::{POINTER_MOST_MS, POINTER_MS, just_acted},
@@ -25,6 +26,7 @@ const EDGE: f32 = 4.0;
 struct Said {
     plugin: String,
     id: String,
+    cause: Cause,
     until: f64,
     window: Option<WindowHandle<Bubble>>,
     _opening: Task<()>,
@@ -151,8 +153,7 @@ impl Island {
     pub(super) fn say_at_pointer(&mut self, notice: &Notice, cx: &mut Context<Self>) -> Option<Reply> {
         let banner = &notice.banner;
         if self.picture.is_some() || self.is_hidden() || self.desk.is_quiet()
-            || !self.desk.switches(&banner.plugin).interrupts
-            || self.desk.wishes_off(&banner.plugin, &banner.id)
+            || self.desk.forbids(banner)
             || self.desk.banners().position(&banner.plugin, &banner.id).is_some()
             || self.mode_of(banner) != Mode::Pointer
         {
@@ -169,6 +170,7 @@ impl Island {
         self.pointed.0 = Some(Said {
             plugin: plugin.clone(),
             id: id.clone(),
+            cause: banner.cause.clone(),
             until,
             window: None,
             _opening: Self::open_bubble(notice.clone(), berth, cx),
@@ -241,6 +243,14 @@ impl Island {
     pub(super) fn end_pointed_in_time(&mut self, at: f64, cx: &mut Context<Self>) {
         if self.pointed.due_at().is_some_and(|due| at >= due) {
             self.end_pointed(Closed::Expired, cx);
+        }
+    }
+
+    pub(super) fn prune_pointed(&mut self, cx: &mut Context<Self>) {
+        if self.pointed.0.as_ref().is_some_and(|said| {
+            self.desk.forbids_source(&said.plugin, &said.id, &said.cause)
+        }) {
+            self.end_pointed(Closed::Withdrawn, cx);
         }
     }
 
