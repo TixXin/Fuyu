@@ -109,9 +109,15 @@ fn visible_part(window: HWND, whole: Rect) -> Rect {
 impl Camera for System {
     fn region(&self, area: Rect) -> Result<Picture> {
         let _physical = gdi::Physical::enter();
-        hdr::compose(area, &color::displays(), gdi::grab, |part, white| {
-            composed(part, Some(white))
-        })
+        let displays = color::displays();
+        let exclusive = exclusive_fullscreen();
+        let allow_black = area.width > 1 || area.height > 1;
+        hdr::pick_region(
+            exclusive,
+            allow_black,
+            || hdr::compose(area, &displays, gdi::grab, |part, white| composed(part, Some(white))),
+            || hdr::compose_from(area, &displays, composed),
+        )
     }
 
     fn display(&self, display: &Display) -> Result<Picture> {

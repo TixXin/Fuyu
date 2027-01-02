@@ -4,9 +4,9 @@ use app_system_base::{Error, Result};
 use fuyu_system_capture::screen::Rect;
 use windows::Win32::{
     Graphics::Gdi::{
-        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleBitmap,
-        CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, HBITMAP, HDC,
-        HGDIOBJ, ReleaseDC, SRCCOPY, SelectObject,
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLACKNESS, BitBlt, CAPTUREBLT,
+        CreateCompatibleBitmap, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC,
+        GetDIBits, HBITMAP, HDC, HGDIOBJ, PatBlt, ReleaseDC, SRCCOPY, SelectObject,
     },
     UI::HiDpi::{
         DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
@@ -79,6 +79,7 @@ pub fn grab(area: Rect) -> Result<Picture> {
     }
     let copied = unsafe {
         let before = SelectObject(memory.0, HGDIOBJ(bitmap.0.0));
+        let _ = PatBlt(memory.0, 0, 0, area.width, area.height, BLACKNESS);
         let copied = BitBlt(
             memory.0,
             0,

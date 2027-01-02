@@ -186,14 +186,54 @@ pub fn pick(
     plain: impl FnOnce() -> Result<Picture>,
     composed: impl FnOnce() -> Option<Picture>,
 ) -> Result<Picture> {
+    pick_region(exclusive, true, plain, composed)
+}
+
+pub fn pick_region(
+    exclusive: bool,
+    allow_black_fallback: bool,
+    plain: impl FnOnce() -> Result<Picture>,
+    composed: impl FnOnce() -> Option<Picture>,
+) -> Result<Picture> {
     if exclusive {
         return composed().map_or_else(plain, Ok);
     }
     let shot = plain();
-    if shot.as_ref().is_ok_and(|picture| !black(picture)) {
+    if !allow_black_fallback || shot.as_ref().is_ok_and(|picture| !black(picture)) {
         return shot;
     }
     composed().map_or(shot, Ok)
+}
+
+pub fn compose_from(
+    area: Rect,
+    displays: &[Slice],
+    mut read: impl FnMut(Rect, Option<f32>) -> Option<Picture>,
+) -> Option<Picture> {
+    let parts: Vec<(Rect, Option<f32>)> = displays
+        .iter()
+        .filter_map(|one| Some((overlap(area, one.area)?, one.white)))
+        .collect();
+    if let [(part, white)] = parts[..]
+        && part == area
+    {
+        return read(area, white);
+    }
+    let width = u32::try_from(area.width).ok().filter(|&w| w > 0)?;
+    let height = u32::try_from(area.height).ok().filter(|&h| h > 0)?;
+    let dots = (width as usize).checked_mul(height as usize)?;
+    let mut canvas = Picture {
+        width,
+        height,
+        rgba: [0u8, 0, 0, 255].repeat(dots).into(),
+    };
+    let mut patched = false;
+    for (part, white) in parts {
+        if let Some(patch) = read(part, white) {
+            patched |= paste(&mut canvas, (part.x - area.x, part.y - area.y), &patch);
+        }
+    }
+    patched.then_some(canvas)
 }
 
 #[cfg(test)]
