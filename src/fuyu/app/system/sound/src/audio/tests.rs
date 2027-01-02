@@ -470,6 +470,67 @@ fn volume_and_stop_calls_run_off_the_calling_thread() {
     assert!(threads.iter().all(|id| *id != here), "{threads:?}");
 }
 
+#[test]
+fn play_resolves_plugin_relative_paths_and_traces_outside_files() {
+    use app_system_base::{
+        path::to_slash,
+        place::{DataDir, Places},
+        test_dir::TestDir,
+        trace::{Trace, Tracer, What},
+    };
+
+    let dir = TestDir::new("audio-places");
+    let data = dir.join("data");
+    let own_dir = data.join("@a/b").join("sounds");
+    std::fs::create_dir_all(&own_dir).unwrap();
+    let own_file = own_dir.join("ring.wav");
+    std::fs::write(&own_file, b"wav").unwrap();
+    let outside = dir.join("outside.wav");
+    std::fs::write(&outside, b"wav").unwrap();
+
+    let traces = Arc::new(Mutex::new(Vec::<Trace>::new()));
+    let heard = Arc::clone(&traces);
+    let tracer: Tracer = Arc::new(move |trace| heard.lock().unwrap().push(trace));
+    let root = data.clone();
+    let data_dir: DataDir = Arc::new(move |plugin: &str| root.join(plugin));
+    let places = Places::new(data_dir, tracer);
+
+    let fake = Fake::heard(0.5, false);
+    let audio = Audio::new(Arc::new(fake.clone())).with_places(places);
+
+    audio
+        .play("@a/b", Play::new("in".into(), "sounds/ring.wav".into()))
+        .unwrap();
+    assert_eq!(fake.state().played.len(), 1);
+    assert!(fake.state().played[0].ends_with(Path::new("sounds").join("ring.wav")));
+    assert!(traces.lock().unwrap().is_empty());
+
+    audio
+        .play("@a/b", Play::new("out".into(), to_slash(&outside)))
+        .unwrap();
+    assert_eq!(fake.state().played.len(), 2);
+    let seen = traces.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert_eq!((seen[0].plugin.as_str(), seen[0].what), ("@a/b", What::OutsideFile));
+    drop(seen);
+
+    assert_eq!(
+        audio
+            .play("@a/b", Play::new("dir".into(), "sounds".into()))
+            .unwrap_err()
+            .code,
+        Code::NotFound
+    );
+    assert_eq!(
+        audio
+            .play("@a/b", Play::new("gone".into(), "sounds/none.wav".into()))
+            .unwrap_err()
+            .code,
+        Code::NotFound
+    );
+    assert_eq!(fake.state().played.len(), 2);
+}
+
 #[cfg(windows)]
 #[test]
 fn the_real_output_can_be_read_and_watched_and_plays_silence() {

@@ -70,7 +70,7 @@ pub use app_system_capture::screen::Picture as Grab;
 pub use screen::{screen, screen_keeping};
 pub use screen_pick::screen_pick;
 pub use secrets::secrets;
-pub use sound::sound;
+pub use sound::{sound, sound_in};
 pub use text::text;
 pub use timer::timer;
 

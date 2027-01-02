@@ -373,7 +373,7 @@ impl Engine {
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe, phones.clone()).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
         usable("commands", system::plugins_with_windows(&kernel, blobs.clone(), setup.teller.windows.get().cloned()));
-        let net = usable("the network", system::net(&kernel, AGENT, folder, blobs.clone(), secrets.clone()));
+        let net = usable("the network", system::net(&kernel, AGENT, folder.clone(), blobs.clone(), secrets.clone()));
         if let Some(net) = &net {
             usable("links to phones", system::links(&kernel, net, places::phones()));
             net.set_proxy(proxy::route(
@@ -383,7 +383,7 @@ impl Engine {
         }
         usable("the machine", system::machine(&kernel));
         let levels = system::Levels::default();
-        if let Some(audio) = usable("sound", system::sound(&kernel, &levels)) {
+        if let Some(audio) = usable("sound", system::sound_in(&kernel, &levels, folder)) {
             let library = setup.chime.library();
             audio.set_library(move |name: &str| library.resolve(name));
             setup.chime.plays_on(audio);

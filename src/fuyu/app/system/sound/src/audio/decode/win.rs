@@ -79,10 +79,12 @@ impl Drop for Media {
 }
 
 pub fn decode(path: &Path) -> Result<Pcm> {
-    let size = fs::metadata(path)
-        .map_err(|error| Error::not_found(format!("cannot read the sound file: {error}")))?
-        .len();
-    if size > MAX_SOUND_BYTES as u64 {
+    let meta = fs::metadata(path)
+        .map_err(|error| Error::not_found(format!("cannot read the sound file: {error}")))?;
+    if !meta.is_file() {
+        return Err(Error::not_found("cannot read the sound file"));
+    }
+    if meta.len() > MAX_SOUND_BYTES as u64 {
         return Err(too_large());
     }
     let bytes = fs::read(path)
