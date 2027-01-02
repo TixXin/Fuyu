@@ -140,6 +140,9 @@ impl Camera for System {
         let area = shown::frame(window)
             .and_then(shown::rect)
             .ok_or_else(|| Error::gone("the window is closed"))?;
+        if !wgc::valid_size(area.width, area.height) {
+            return Err(Error::invalid("the window is too large"));
+        }
         let white = color::of(unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) });
         let part = |whole| visible_part(window, whole);
         let picture = white
