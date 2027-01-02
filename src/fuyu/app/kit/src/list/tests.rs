@@ -758,8 +758,11 @@ fn external_drag_payload_uses_preprobed_entries_without_touching_disk() {
     use gpui::ExternalDragPayload;
 
     assert!(super::outside(Vec::new()).is_none());
-    let file = PathBuf::from(r"\\offline-share\docs\report.pdf");
-    let folder = PathBuf::from(r"\\offline-share\docs\archive");
+    let (file, folder) = if cfg!(windows) {
+        (PathBuf::from(r"\\offline-share\docs\report.pdf"), PathBuf::from(r"\\offline-share\docs\archive"))
+    } else {
+        (PathBuf::from("/offline-share/docs/report.pdf"), PathBuf::from("/offline-share/docs/archive"))
+    };
     let Some(ExternalDragPayload::Files(paths)) =
         super::outside(vec![(file.clone(), false), (folder.clone(), true)])
     else {
