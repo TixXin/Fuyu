@@ -460,3 +460,52 @@ fn what_old_plugins_send_and_keep_still_reads() {
     let open: Open = serde_json::from_value(json!({ "windowsOnly": true })).expect("an old request");
     assert_eq!(open, quiet());
 }
+
+#[test]
+fn an_undelivered_pick_closes_the_cover_and_drops_its_blob() {
+    let mut rig = rig();
+    rig._flow = Box::pin(std::future::pending());
+    let (session, _) = rig.open(quiet());
+    rig.pick(session, None);
+    assert!(matches!(rig.order(), Order::Close { session: closed } if closed == session));
+    assert!(rig.blobs.size("@a/b", 1).is_err());
+    assert!(rig.picks.open("@c/d", quiet()).is_ok());
+
+    let mut rig = rig();
+    rig._flow = Box::pin(std::future::pending());
+    let session = started(&rig);
+    rig.picks.heard(session, Heard::Steer(Steer::Copy));
+    assert!(matches!(rig.order(), Order::Close { session: closed } if closed == session));
+    assert!(matches!(rig.order(), Order::Close { session: closed } if closed == session));
+    assert!(rig.blobs.size("@a/b", 1).is_err());
+}
+
+#[test]
+fn a_late_patch_or_redact_is_refused_once_done_is_delivered() {
+    let rig = rig();
+    let (session, _) = rig.open(quiet());
+    rig.pick(session, Some("translate"));
+    rig.event();
+    rig.picks
+        .finish("@a/b", Finish::new(session, Then::GoOn { notice: String::new() }))
+        .unwrap();
+    assert!(matches!(rig.order(), Order::GoOn { .. }));
+    rig.pick(session, None);
+    assert!(rig.event()["what"]["done"].is_object());
+    let patch = Patch::new(rect(0, 0, 2, 2), "译".to_owned(), 12);
+    assert_eq!(
+        rig.picks
+            .patch("@a/b", Patching::new(session, vec![patch], String::new()))
+            .unwrap_err()
+            .code,
+        Code::Invalid
+    );
+    assert_eq!(
+        rig.picks
+            .redact("@a/b", Redact::new(session, vec![rect(0, 0, 2, 2)]))
+            .unwrap_err()
+            .code,
+        Code::Invalid
+    );
+    assert!(rig.orders.try_recv().is_err());
+}
