@@ -30,6 +30,7 @@ fn window_examples_distinguish_rust_requests_from_node_calls() {
         "cx.service::<IslandV1>()",
         "OpenWindow::new(",
         "CloseWindow::new(",
+        "PageMessage::new(",
         "IslandV1::window_changed()",
         "cx.service(IslandV1)",
         "IslandV1.events.window_changed",

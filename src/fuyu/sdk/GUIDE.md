@@ -214,6 +214,20 @@ Rust 插件从 `fuyu_plugin::view` 引入节点。Node 插件用 `@fuyu-app/plug
 
 **`column` 和 `row` 里放不同种类的节点时**，第一个写 `Node::from(…)`，后面的写 `.into()`，否则编不过。同一种的直接放。
 
+### 画界面的四种办法
+
+插件界面按**谁来画**分四种，拿不准就用组件：
+
+| 办法 | 给什么 | 谁来画 | 能放哪 | 开着多占内存 | 怎么写 |
+|---|---|---|---|---|---|
+| 填内容 | 文字、图标、按钮、设置项 | 浮屿 | 收起条、浮条、悬停卡、横幅、侧边翼、菜单、设置页 | 几乎没有 | `cx.trail` / `cx.banner` / `cx.hover` / `cx.put_line` / `cx.wing_action`、清单 `commands` / `settings`（见第 5、7 节） |
+| 组件 | 一棵组件树（含自定义配色、动效和画布） | 浮屿 | 岛页、页头按钮、收起条正中、首页和桌面组件、托盘卡、引导步骤、所有窗口、自画设置块 | 几乎没有 | `Plugin::view` + `fuyu_plugin::view::*`（本节） |
+| 原生页面（试用） | TSX 页面（`nsh` / `nsh/base`） | 单独小程序，系统控件 | 只有普通窗口 | Mac 约 27 MB，Windows 约 69 MB | 清单 `native_page`（见[用原生页面画窗口](#用原生页面画窗口)） |
+| 网页窗口 | HTML、CSS、JS | 系统网页控件 | 只有普通窗口 | Mac 约 52 MB，Windows 约 165 MB | 清单 `page`（见[用自己的网页画窗口](#用自己的网页画窗口)） |
+
+- 原生页面目前在试用：仅官方插件和开发者模式（`FUYU plugin dev`）可用，且仅支持 Windows x64 和 Apple 芯片 Mac，其余情况退回画 `view`。
+- 网页和原生页面都支持加 `page_by_choice = true` 与 `view` 并存，由用户在插件设置里切换。
+
 ### 排版
 
 ```rust
@@ -878,6 +892,7 @@ points = [
 | 接入点 | 怎么放 | 每个插件最多 |
 |---|---|---|
 | `island.page/v2` | `view` 返回内容。`height` 是默认高度 | 2 页 |
+| `island.header/v2` | `view` 返回页头按钮；`pages` 指定出现在哪几页，省略则不限页 | 1 个 |
 | `island.collapsed/v2` | `cx.trail(id, &trail)` | 2 项 |
 | `island.banner/v2` | `cx.banner(id, &banner)` | 声明数不限，同时最多保留 50 个不同的 id |
 | `widget/v2` | `view` 返回内容，见「首页组件」 | 8 个 |
@@ -1320,7 +1335,7 @@ cx.watch(IslandV1::page_message(), (), Act::Page);
 
 let island = cx.service::<IslandV1>();
 cx.send(async move {
-    island.send_to_page(Caller::default(), PageMessage { window: said.window, data }).await
+    island.send_to_page(Caller::default(), PageMessage::new(said.window, data)).await
 });
 ```
 
@@ -1344,7 +1359,7 @@ cx.send(async move {
 | 联网 | 外网的请求、图片、脚本都会被拦，也不能用 `eval`。要联网让插件去取，库打包进文件夹 |
 | 设备 | 摄像头、麦克风、定位和下载一律拒绝。外部链接交给系统浏览器 |
 | 存数据 | 关掉、隐藏窗口或停用插件，页面立刻销毁，`localStorage` 也不留 |
-| 文件 | 单个不超过 64 MB，文件名用字母、数字、`-`、`_`、`.` |
+| 文件 | 单个不超过 64 MB，支持中文等 UTF-8 文件名，不要含 `?`、`#`、`%`、`:`、`\` |
 
 写错 `FUYU plugin check` 会报。Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
 
@@ -1354,7 +1369,7 @@ A normal window can show an HTML page from your package. Set `page` on the point
 
 要自己的布局和交互，又不想为一个浏览器付内存，就用原生页面：用 TSX 写，由 [NSH](https://nsh.dev) 换成系统控件画。普通的列表页开着时，Mac 约多占 27 MB，Windows 约 69 MB，是网页窗口的一半左右。**用得上现成网页库就选网页，其余选原生页面。**
 
-**还在试用**：只有官方插件和用开发者模式加载的插件能用，从市场或文件装的照旧画 `view`，所以两套界面都要给。Fuyu Next 0.1.5 起支持：在「设置 → 更多 → 开发者」打开「开发者模式」，再用 `FUYU plugin dev` 加载插件就能看到。用户第一次打开页面时，浮屿会下载一个小程序，Mac 约 8 MB，Windows 约 13 MB，只下这一次。
+**还在试用**：只有官方插件和用开发者模式加载的插件能用，且目前只支持 Windows x64 和 Apple 芯片 Mac；从市场或本地 `.fuyu` 文件装的第三方插件，以及其他系统，都会退回画 `view`，所以窗口的 `view` 也要写好。Fuyu Next 0.1.5 起支持：在「设置 → 更多 → 开发者」打开「开发者模式」，再用 `FUYU plugin dev` 加载插件就能看到。用户第一次打开页面时，浮屿会下载一个小程序，Mac 约 8 MB，Windows 约 13 MB，只下这一次；带 `page_by_choice = true` 的窗口在离线下载失败、取消或打开失败时，用户可在窗口里直接点「改用普通界面」切回 `view`。
 
 ##### 准备
 
@@ -1437,7 +1452,9 @@ fuyu.send({ hello: true })
 | `fuyu.look`、`fuyu.onLook(外观 => {})` | 深浅、对比度、语言、颜色、字体。`look` 会变，要在界面里直接读 |
 | `fuyu.close()` | 关掉这扇窗口 |
 
-插件那头和网页窗口一模一样：`page_message` 收，`send_to_page` 回，见[用自己的网页画窗口](#用自己的网页画窗口)。
+插件那头和网页窗口一模一样：`page_message` 收，`send_to_page` 回，见[用自己的网页画窗口](#用自己的网页画窗口)。页面脚本按普通 JSON 解析数字，超过 `2^53 - 1` 的整数请转成十进制字符串再发。
+
+- `open_window` 与 `send_to_page` 会区分常见故障：用户取消下载报 `cancelled`，下载失败或程序尚未就绪报 `not-ready`，页面启动失败或意外关闭报 `failed`，版本不合或当前退回普通界面报 `unsupported`。提示窗未关时再次调 `open_window` 会重新尝试下载或打开。
 
 ##### 颜色、图片和输入
 

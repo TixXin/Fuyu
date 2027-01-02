@@ -40,13 +40,13 @@ const shared = [
   { slug: "project", group: "start", title: "项目和清单", summary: "文件夹里有什么，清单要填哪些字段，怎么选模板。", parts: { rust: [...rust("文件夹里有什么"), { from: RUST, at: "选一个起点", heading: true, drop: ["要写 Node 插件"] }, ...rust("清单")], node: [{ from: NODE, at: "声明入口" }] } },
   { slug: "cli", group: "start", title: "命令行", summary: "新建、检查、边改边看、打包、签名，一共就这几条命令。", parts: { rust: own("cli.md"), node: own("cli.md") } },
 
-  { slug: "model", group: "basics", title: "状态、界面和动作", summary: "插件怎么运转：状态变了就重画，用户点一下就是一个动作。", parts: { rust: [{ from: RUST, at: "模型：状态 → 界面 → 动作" }], node: [{ from: NODE, at: "写状态和界面" }, ...node("双击一行")] } },
+  { slug: "model", group: "basics", title: "状态、界面和动作", summary: "插件怎么运转：状态变了就重画，用户点一下就是一个动作。", parts: { rust: [{ from: RUST, at: "模型：状态 → 界面 → 动作" }], node: [{ from: NODE, at: "写状态和界面", without: ["画界面的四种办法"] }, ...node("双击一行")] } },
   { slug: "services", group: "basics", rename: { "两种插件能用什么": "怎么调用" }, title: "调用服务", summary: "读文件、联网、发通知都是调服务。也讲怎么订阅变化，怎么给别的插件提供服务。", parts: { rust: [{ text: DEPENDENCIES }, { from: RUST, at: "系统服务和插件间调用", drop: ["下表按当前源码核对", "| 服务 | Rust 插件", "| `pointer-monitor/v1` | 支持", "Node 用 `cx.service(CommandsV1)"] }], node: [{ from: NODE, at: "调用和订阅" }] } },
   { slug: "text", group: "basics", title: "中英文文案", summary: "界面上的字放哪、怎么取、数字怎么填进去。", parts: { rust: [{ from: RUST, at: "文案" }], node: own("text-node.md") } },
 
   { slug: "ui-ways", group: "ui", title: "画界面的四种办法", summary: "填内容、组件、原生页面、网页窗口：各自谁来画、能放哪、占多少内存，怎么选。", parts: { rust: own("drawing.md"), node: own("drawing.md") } },
   { slug: "places", group: "ui", title: "把内容放在哪", summary: "岛页、收起条、横幅、浮条、托盘、侧边翼：每个位置能放什么、最多几个。", parts: { rust: [{ from: RUST, at: "放在哪：页、收起条、横幅、首页组件" }], node: [...own("places-node.md"), ...node("投递和回执", "侧翼快捷按钮", "收起条正中和引导步骤")] } },
-  { slug: "view", group: "ui", title: "排版、文字和按钮", summary: "最常用的组件：横竖排、文字、图标、按钮、菜单和弹层。", parts: { rust: [{ from: RUST, at: "界面节点" }], node: own("view-node.md") } },
+  { slug: "view", group: "ui", title: "排版、文字和按钮", summary: "最常用的组件：横竖排、文字、图标、按钮、菜单和弹层。", parts: { rust: [{ from: RUST, at: "界面节点", without: ["画界面的四种办法"] }], node: own("view-node.md") } },
   { slug: "view-input", group: "ui", title: "输入、表单和列表", summary: "输入框、开关、下拉、表单、长列表、表格、时间线和月历。", parts: { rust: rust("输入和选择", "表单", "列表", "表格", "时间线", "月历"), node: own("view-input-node.md") } },
   { slug: "view-media", group: "ui", title: "图片、图表和画布", summary: "图片、二维码、代码、Markdown、对话、图表、歌词，还有按坐标画的画布。", parts: { rust: rust("图片", "网址图片和二维码", "雪碧图", "看图框", "代码、改动、Markdown", "对话", "画布", "图表", "波形", "带时间的文字", "缩小预览"), node: own("view-media-node.md") } },
   { slug: "style", group: "ui", title: "自己的颜色和动效", summary: "换颜色、铺渐变底、整页配色，进场、离场和呼吸。", parts: { rust: rust("自己的颜色", "整块的底和整页配色", "进场、离场和呼吸"), node: own("style-node.md") } },

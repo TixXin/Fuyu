@@ -141,8 +141,8 @@ mount(() => (
 ))
 ```
 
-- **还在试用。** 只有官方插件和用开发者模式加载的插件能用，别的照旧画 `view`。
-- 用户第一次打开时，浮屿会下一个约 10 MB 的小程序，只下这一次。
+- **还在试用。** 只有官方插件和用开发者模式加载的插件能用，且目前支持 Windows x64 和 Apple 芯片 Mac；从市场或 `.fuyu` 文件安装的第三方插件以及其他系统，都会退回画 `view`。
+- 用户第一次打开时，浮屿会下载一个小程序（Mac 约 8 MB，Windows 约 13 MB），只下这一次。带 `page_by_choice` 的窗口离线下载失败时，可在窗内直接点「改用普通界面」退回 `view`。
 - 用不了现成的网页库，也没有富文本编辑器。
 
 写法见[用原生页面画窗口](https://fuyu.tix.xin/zh/docs/next/rust/native-page/)。
@@ -171,7 +171,7 @@ mount(() => (
 
 | 办法 | 清单里写 | 代码里用 | 完整说明 |
 |---|---|---|---|
-| 填内容 | `points` 里的那个位置 | `cx.trail`、`cx.banner`、`cx.hover`、`cx.put_line` | [把内容放在哪](https://fuyu.tix.xin/zh/docs/next/rust/places/) |
+| 填内容 | `points` 里的那个位置、`commands`（菜单项）或 `settings`（设置项） | `cx.trail`、`cx.banner`、`cx.hover`、`cx.put_line`、`cx.wing_action` | [把内容放在哪](https://fuyu.tix.xin/zh/docs/next/rust/places/) |
 | 组件 | `points` 里的那个位置 | `Plugin::view`，`fuyu_plugin::view` 里的组件 | [界面组件](https://fuyu.tix.xin/zh/docs/next/rust/ref-view/) |
 | 原生页面 | 窗口上写 `native_page` | 页面里的 `fuyu`，插件里的 `IslandV1` | [用原生页面画窗口](https://fuyu.tix.xin/zh/docs/next/rust/native-page/) |
 | 网页窗口 | 窗口上写 `page` | 页面里的 `window.fuyu`，插件里的 `IslandV1` | [用网页画窗口](https://fuyu.tix.xin/zh/docs/next/rust/web-page/) |
@@ -182,7 +182,7 @@ mount(() => (
 
 | 办法 | 清单里写 | 代码里用 | 完整说明 |
 |---|---|---|---|
-| 填内容 | `points` 里的那个位置 | `cx.trail`、`cx.banner`、`cx.hover`、`cx.line` | [把内容放在哪](https://fuyu.tix.xin/zh/docs/next/rust/places/) |
+| 填内容 | `points` 里的那个位置、`commands`（菜单项）或 `settings`（设置项） | `cx.trail`、`cx.banner`、`cx.hover`、`cx.line`、`cx.wingAction` | [把内容放在哪](https://fuyu.tix.xin/zh/docs/next/rust/places/) |
 | 组件 | `points` 里的那个位置 | 插件的 `view`，开发包的 `view.*` | [界面组件](https://fuyu.tix.xin/zh/docs/next/rust/ref-view/) |
 | 原生页面 | 窗口上写 `native_page` | 页面里的 `fuyu`，插件里的 `IslandV1` | [用原生页面画窗口](https://fuyu.tix.xin/zh/docs/next/rust/native-page/) |
 | 网页窗口 | 窗口上写 `page` | 页面里的 `window.fuyu`，插件里的 `IslandV1` | [用网页画窗口](https://fuyu.tix.xin/zh/docs/next/rust/web-page/) |
