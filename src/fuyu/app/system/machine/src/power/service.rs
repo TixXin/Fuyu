@@ -19,15 +19,18 @@ fn require_user(caller: &Caller) -> Result<(), Error> {
 
 impl Contract for PowerService {
     fn is_locked(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Locked, Failure>> {
-        reply(self.0.is_locked())
+        let events = Arc::clone(&self.0);
+        in_background(move || events.is_locked())
     }
 
     fn idle(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Idle, Failure>> {
-        reply(self.0.idle())
+        let events = Arc::clone(&self.0);
+        in_background(move || events.idle())
     }
 
     fn source(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Source, Failure>> {
-        reply(self.0.source())
+        let events = Arc::clone(&self.0);
+        in_background(move || events.source())
     }
 
     fn lock_screen(&self, caller: Caller, _: ()) -> BoxFuture<'_, Result<(), Failure>> {

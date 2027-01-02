@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Duration};
 
 use app_system_base::contract::{BoxFuture, Caller, Failure};
-use app_system_base::reply::{reply, within_time};
+use app_system_base::reply::{in_background, reply, within_time};
 use fuyu_system_machine::device::{Device as Contract, InUse, LockState, Peripheral, SetLock};
 
 use super::Devices;
@@ -17,7 +17,8 @@ impl Contract for DeviceService {
     }
 
     fn in_use(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<InUse, Failure>> {
-        reply(self.0.in_use())
+        let devices = Arc::clone(&self.0);
+        in_background(move || devices.in_use())
     }
 
     fn caps_lock(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<LockState, Failure>> {
@@ -29,6 +30,7 @@ impl Contract for DeviceService {
     }
 
     fn set_caps_lock(&self, _: Caller, request: SetLock) -> BoxFuture<'_, Result<(), Failure>> {
-        reply(self.0.set_caps_lock(request))
+        let devices = Arc::clone(&self.0);
+        in_background(move || devices.set_caps_lock(request))
     }
 }
