@@ -132,10 +132,22 @@ fn value(row: &IWbemClassObject, name: PCWSTR) -> Option<VARIANT> {
     Some(value)
 }
 
-pub(super) fn warmest_zone() -> Option<f64> {
-    let counters = Counters::open(&[ZONES]).ok()?;
-    counters.collect().ok()?;
-    warmest(&counters.values(0))
+#[derive(Default)]
+pub(super) struct Zones {
+    tried: bool,
+    counters: Option<Counters>,
+}
+
+impl Zones {
+    pub(super) fn read(&mut self) -> Option<f64> {
+        if !self.tried {
+            self.tried = true;
+            self.counters = Counters::open(&[ZONES]).ok();
+        }
+        let counters = self.counters.as_ref()?;
+        counters.collect().ok()?;
+        warmest(&counters.values(0))
+    }
 }
 
 pub(super) fn warmest(zones: &[(String, f64)]) -> Option<f64> {

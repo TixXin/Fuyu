@@ -61,6 +61,7 @@ struct Kept {
     used: Option<Instant>,
     graphics: Option<graphics::Graphics>,
     sensor: sensor::Sensor,
+    zones: sensor::Zones,
 }
 
 pub struct System {
@@ -155,13 +156,18 @@ impl Meter for System {
     }
 
     fn cpu_temperature(&self) -> CpuTemperature {
-        let sensor_c = self.with_kept(|kept| kept.sensor.read());
-        let zone_c = if sensor_c.is_none() {
-            sensor::warmest_zone()
-        } else {
-            None
-        };
-        CpuTemperature::new().with_sensor_c(sensor_c).with_zone_c(zone_c)
+        let (sensor_c, zone_c) = self.with_kept(|kept| {
+            let sensor_c = kept.sensor.read();
+            let zone_c = if sensor_c.is_none() {
+                kept.zones.read()
+            } else {
+                None
+            };
+            (sensor_c, zone_c)
+        });
+        CpuTemperature::new()
+            .with_sensor_c(sensor_c)
+            .with_zone_c(zone_c)
     }
 
     fn gpu(&self, request: GpuRequest) -> Result<GpuSource> {

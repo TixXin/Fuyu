@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use app_system_base::{
     contract::{BoxFuture, Caller, Failure},
-    reply::within_time,
+    reply::owner,
 };
 use fuyu_system_machine::sysinfo::{
     BaseReading, BaseRequest, BatteryInfo, DiskInfo, GpuRequest, GpuSource, ProgramUse,
@@ -18,28 +18,42 @@ type Answer<'a, T> = BoxFuture<'a, Result<T, Failure>>;
 pub struct SysinfoService(pub Arc<Sysinfo>);
 
 impl Contract for SysinfoService {
-    fn base(&self, _: Caller, request: BaseRequest) -> Answer<'_, BaseReading> {
+    fn base(&self, caller: Caller, request: BaseRequest) -> Answer<'_, BaseReading> {
         let sysinfo = Arc::clone(&self.0);
-        within_time(PATIENCE, move || sysinfo.base(request))
+        self.0
+            .calls()
+            .run(owner(&caller), PATIENCE, move |_| sysinfo.base(request))
     }
 
-    fn gpu(&self, _: Caller, request: GpuRequest) -> Answer<'_, GpuSource> {
+    fn gpu(&self, caller: Caller, request: GpuRequest) -> Answer<'_, GpuSource> {
         let sysinfo = Arc::clone(&self.0);
-        within_time(PATIENCE, move || sysinfo.gpu(request))
+        self.0
+            .calls()
+            .run(owner(&caller), PATIENCE, move |_| sysinfo.gpu(request))
     }
 
-    fn top_programs(&self, _: Caller, request: TopProgramsRequest) -> Answer<'_, Vec<ProgramUse>> {
+    fn top_programs(
+        &self,
+        caller: Caller,
+        request: TopProgramsRequest,
+    ) -> Answer<'_, Vec<ProgramUse>> {
         let sysinfo = Arc::clone(&self.0);
-        within_time(PATIENCE, move || sysinfo.top_programs(request.limit))
+        self.0.calls().run(owner(&caller), PATIENCE, move |_| {
+            sysinfo.top_programs(request.limit)
+        })
     }
 
-    fn disk(&self, _: Caller, _: ()) -> Answer<'_, Option<DiskInfo>> {
+    fn disk(&self, caller: Caller, _: ()) -> Answer<'_, Option<DiskInfo>> {
         let sysinfo = Arc::clone(&self.0);
-        within_time(PATIENCE, move || sysinfo.disk())
+        self.0
+            .calls()
+            .run(owner(&caller), PATIENCE, move |_| sysinfo.disk())
     }
 
-    fn battery(&self, _: Caller, _: ()) -> Answer<'_, Option<BatteryInfo>> {
+    fn battery(&self, caller: Caller, _: ()) -> Answer<'_, Option<BatteryInfo>> {
         let sysinfo = Arc::clone(&self.0);
-        within_time(PATIENCE, move || sysinfo.battery())
+        self.0
+            .calls()
+            .run(owner(&caller), PATIENCE, move |_| sysinfo.battery())
     }
 }

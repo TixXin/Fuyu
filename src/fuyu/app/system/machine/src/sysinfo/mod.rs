@@ -22,6 +22,7 @@ use app_system_base::{
     Result,
     contract::Out,
     flow::{Flow, Latest, hold},
+    reply::Calls,
     subscription::Subscription,
 };
 use fuyu_system_machine::sysinfo::{
@@ -36,6 +37,7 @@ pub use service::SysinfoService;
 const FRESH: Duration = Duration::from_millis(400);
 const STALE: Duration = Duration::from_secs(60);
 const SHORT_SAMPLE: Duration = Duration::from_millis(200);
+const MAX_CALLS: usize = 8;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Core {
@@ -139,6 +141,7 @@ impl<T, R: Clone> Gauge<T, R> {
 
 pub struct Sysinfo {
     meter: Arc<dyn Meter>,
+    calls: Calls,
     about: OnceLock<About>,
     cores: Gauge<Vec<Core>, Vec<f64>>,
     cards: Gauge<Vec<Card>, NetworkRate>,
@@ -150,12 +153,17 @@ impl Sysinfo {
     pub fn new(meter: Arc<dyn Meter>) -> Self {
         Self {
             meter,
+            calls: Calls::new(MAX_CALLS),
             about: OnceLock::new(),
             cores: Gauge::default(),
             cards: Gauge::default(),
             tasks: Gauge::default(),
             count: OnceLock::new(),
         }
+    }
+
+    pub(super) fn calls(&self) -> &Calls {
+        &self.calls
     }
 
     pub fn base(&self, request: BaseRequest) -> Result<BaseReading> {
