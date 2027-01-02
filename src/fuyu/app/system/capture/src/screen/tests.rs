@@ -177,6 +177,64 @@ fn a_plugin_asking_for_the_displays_is_not_held_up_by_reading_them() {
     assert!(asked_from.is_some_and(|thread| thread != thread::current().id()));
 }
 
+    #[test]
+    fn setting_brightness_marks_writes_so_throttled_readers_refresh_immediately() {
+        struct Throttled {
+            hardware: Arc<Mutex<f32>>,
+        }
+
+        impl Monitors for Throttled {
+            fn displays(&self) -> Result<Vec<Display>> {
+                Ok(Vec::new())
+            }
+
+            fn open_reader(&self) -> Reader {
+                self.open_reader_with(Arc::new(AtomicU64::new(0)))
+            }
+
+            fn open_reader_with(&self, writes: Arc<AtomicU64>) -> Reader {
+                let hardware = Arc::clone(&self.hardware);
+                let mut cached: Option<(u64, f32)> = None;
+                Box::new(move || {
+                    let before = writes.load(Ordering::Acquire);
+                    if before & 1 == 0
+                        && let Some((seen, level)) = cached
+                        && seen == before
+                    {
+                        return Ok(Brightness::new(level, true));
+                    }
+                    let level = *hardware.lock().unwrap();
+                    let after = writes.load(Ordering::Acquire);
+                    cached = (before & 1 == 0 && after == before).then_some((before, level));
+                    Ok(Brightness::new(level, true))
+                })
+            }
+
+            fn set_brightness(&self, level: f32) -> Result<()> {
+                *self.hardware.lock().unwrap() = level;
+                Ok(())
+            }
+
+            fn watch_displays(&self, _: Changed) -> Result<Subscription> {
+                Ok(Subscription::new(|| {}))
+            }
+        }
+
+        let monitors = Arc::new(Throttled {
+            hardware: Arc::new(Mutex::new(0.4)),
+        });
+        let camera = shot::tests::FakeCamera::default();
+        let screens = Screens::new(monitors, Arc::new(camera));
+        let heard = Heard::default();
+        let mut flow = screens.watch_brightness(heard.out());
+        assert!(begin(&mut flow).is_pending());
+        let reading =
+            |level: f64| json!({"now": {"level": level, "settable": true}, "problem": null});
+        assert_eq!(wait_for(&heard), [reading(0.4)]);
+        screens.set_brightness(SetBrightness::new(0.85)).unwrap();
+        assert_eq!(wait_for(&heard), [reading(0.85)]);
+    }
+
 #[cfg(windows)]
 #[test]
 fn the_real_displays_and_brightness_can_be_read() {

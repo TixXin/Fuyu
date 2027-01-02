@@ -43,6 +43,7 @@ pub use mac::System;
 use std::{
     sync::{
         Arc, Mutex, PoisonError,
+        atomic::{AtomicU64, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError},
     },
     thread,
@@ -71,6 +72,10 @@ pub type Changed = Box<dyn Fn() + Send + Sync>;
 pub trait Monitors: Send + Sync {
     fn displays(&self) -> Result<Vec<Display>>;
     fn open_reader(&self) -> Reader;
+    fn open_reader_with(&self, writes: Arc<AtomicU64>) -> Reader {
+        let _ = writes;
+        self.open_reader()
+    }
     fn set_brightness(&self, level: f32) -> Result<()>;
     fn watch_displays(&self, changed: Changed) -> Result<Subscription>;
 }
@@ -79,6 +84,7 @@ pub struct Screens {
     monitors: Arc<dyn Monitors>,
     camera: Arc<dyn Camera>,
     setting: Mutex<()>,
+    brightness_writes: Arc<AtomicU64>,
     blobs: Option<Blobs>,
     trace: Tracer,
     calls: Calls,
@@ -90,6 +96,7 @@ impl Screens {
             monitors,
             camera,
             setting: Mutex::new(()),
+            brightness_writes: Arc::new(AtomicU64::new(0)),
             blobs: None,
             trace: silent(),
             calls: Calls::new(4),
@@ -124,6 +131,14 @@ impl Screens {
             return Err(Error::invalid("the brightness is not a number"));
         }
         let _one_at_a_time = self.setting.lock().unwrap_or_else(PoisonError::into_inner);
+        struct Writing<'a>(&'a AtomicU64);
+        impl Drop for Writing<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_add(1, Ordering::AcqRel);
+            }
+        }
+        self.brightness_writes.fetch_add(1, Ordering::AcqRel);
+        let _writing = Writing(&self.brightness_writes);
         self.monitors.set_brightness(request.level.clamp(0.0, 1.0))
     }
 
@@ -143,12 +158,13 @@ impl Screens {
 
     pub fn watch_brightness(&self, out: Out<BrightnessState>) -> Flow {
         let monitors = Arc::clone(&self.monitors);
+        let writes = Arc::clone(&self.brightness_writes);
         hold(move || {
             let (stop, stopped) = mpsc::channel::<()>();
             let latest = Latest::new(out);
             thread::Builder::new()
                 .name("fuyu-brightness".into())
-                .spawn(move || follow(monitors.as_ref(), &stopped, &latest))
+                .spawn(move || follow(monitors.as_ref(), &writes, &stopped, &latest))
                 .map_err(|error| Error::failed(error.to_string()))?;
             Ok(Subscription::new(move || drop(stop)))
         })
@@ -160,8 +176,13 @@ fn read_displays(monitors: &dyn Monitors) -> Option<Displays> {
     Some(Displays::new(displays))
 }
 
-fn follow(monitors: &dyn Monitors, stopped: &Receiver<()>, latest: &Latest<BrightnessState>) {
-    let mut reader = monitors.open_reader();
+fn follow(
+    monitors: &dyn Monitors,
+    writes: &Arc<AtomicU64>,
+    stopped: &Receiver<()>,
+    latest: &Latest<BrightnessState>,
+) {
+    let mut reader = monitors.open_reader_with(Arc::clone(writes));
     let mut last = None;
     let mut unchanged_since = Instant::now();
     loop {
@@ -180,7 +201,7 @@ fn follow(monitors: &dyn Monitors, stopped: &Receiver<()>, latest: &Latest<Brigh
             break;
         }
         if reading.is_err() {
-            reader = monitors.open_reader();
+            reader = monitors.open_reader_with(Arc::clone(writes));
         }
     }
 }

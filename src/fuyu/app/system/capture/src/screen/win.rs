@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, atomic::AtomicU64};
 
 use app_system_base::{Error, Result, subscription::Subscription, window::Messages};
 use fuyu_system_capture::screen::{Brightness, Display, Rect};
@@ -31,7 +31,11 @@ impl Monitors for System {
     }
 
     fn open_reader(&self) -> Reader {
-        let mut panel = Panel::open();
+        self.open_reader_with(Arc::new(AtomicU64::new(0)))
+    }
+
+    fn open_reader_with(&self, writes: Arc<AtomicU64>) -> Reader {
+        let mut panel = Panel::open_with(writes);
         Box::new(move || {
             let (percent, can_set) = panel
                 .read()

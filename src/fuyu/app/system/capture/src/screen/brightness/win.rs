@@ -1,4 +1,10 @@
-use std::time::{Duration, Instant};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant},
+};
 
 use windows::{
     Win32::{
@@ -207,15 +213,17 @@ fn set_first_external<H: Copy>(
 }
 
 struct ExternalCache {
-    reading: Option<(Instant, u32)>,
+    reading: Option<(Instant, u64, u32)>,
     interval: Duration,
+    writes: Arc<AtomicU64>,
 }
 
 impl ExternalCache {
-    fn new(interval: Duration) -> Self {
+    fn new(interval: Duration, writes: Arc<AtomicU64>) -> Self {
         Self {
             reading: None,
             interval,
+            writes,
         }
     }
 
@@ -224,13 +232,21 @@ impl ExternalCache {
     }
 
     fn read(&mut self, now: Instant, fetch: impl FnOnce() -> Option<u32>) -> Option<u32> {
-        if let Some((at, percent)) = self.reading
+        let before = self.writes.load(Ordering::Acquire);
+        if before & 1 == 0
+            && let Some((at, seen, percent)) = self.reading
+            && seen == before
             && now.saturating_duration_since(at) < self.interval
         {
             return Some(percent);
         }
         let percent = fetch();
-        self.reading = percent.map(|value| (now, value));
+        let after = self.writes.load(Ordering::Acquire);
+        self.reading = if before & 1 == 0 && after == before {
+            percent.map(|value| (now, before, value))
+        } else {
+            None
+        };
         percent
     }
 }
@@ -257,10 +273,14 @@ fn read_external_now(slot: &mut Option<External>) -> Option<u32> {
 
 impl Panel {
     pub fn open() -> Self {
+        Self::open_with(Arc::new(AtomicU64::new(0)))
+    }
+
+    pub fn open_with(writes: Arc<AtomicU64>) -> Self {
         Self {
             internal: Internal::open().ok(),
             external: None,
-            cached_external: ExternalCache::new(EXTERNAL_POLL),
+            cached_external: ExternalCache::new(EXTERNAL_POLL, writes),
         }
     }
 
@@ -321,8 +341,9 @@ mod tests {
     }
 
     #[test]
-    fn external_cache_reuses_reading_until_interval_elapses() {
-        let mut cache = ExternalCache::new(Duration::from_secs(5));
+    fn external_cache_reuses_reading_until_interval_elapses_or_brightness_is_written() {
+        let writes = Arc::new(AtomicU64::new(0));
+        let mut cache = ExternalCache::new(Duration::from_secs(5), Arc::clone(&writes));
         let start = Instant::now();
         let mut calls = 0;
         let first = cache.read(start, || {
@@ -338,11 +359,27 @@ mod tests {
             Some(80)
         });
         assert_eq!((first, cached, refreshed, calls), (Some(40), Some(40), Some(80), 2));
-        cache.clear();
-        let after_clear = cache.read(start + Duration::from_secs(6), || {
+        writes.store(2, Ordering::Release);
+        let after_write = cache.read(start + Duration::from_secs(6), || {
+            calls += 1;
+            Some(65)
+        });
+        assert_eq!((after_write, calls), (Some(65), 3));
+        let during_write = cache.read(start + Duration::from_secs(7), || {
+            calls += 1;
+            writes.store(4, Ordering::Release);
+            Some(55)
+        });
+        let after_race = cache.read(start + Duration::from_secs(7), || {
             calls += 1;
             Some(90)
         });
-        assert_eq!((after_clear, calls), (Some(90), 3));
+        assert_eq!((during_write, after_race, calls), (Some(55), Some(90), 5));
+        cache.clear();
+        let after_clear = cache.read(start + Duration::from_secs(8), || {
+            calls += 1;
+            Some(95)
+        });
+        assert_eq!((after_clear, calls), (Some(95), 6));
     }
 }
