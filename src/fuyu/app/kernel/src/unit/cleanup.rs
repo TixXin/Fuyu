@@ -134,7 +134,10 @@ impl Unit {
                     self.shared.hunt_released(&self.id, &self.tx);
                 }
             }
-            Err(error) => self.show(Status::Broken { why: error.clone() }),
+            Err(error) => {
+                lock(&self.shared.book).roster.suspended.remove(&*self.id);
+                self.show(Status::Broken { why: error.clone() });
+            }
         }
         lock(&self.shared.book).expire_key_edits(self.package.as_ref(), &self.tx, &self.status);
         result

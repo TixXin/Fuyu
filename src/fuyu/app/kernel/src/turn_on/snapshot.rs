@@ -36,6 +36,7 @@ struct Snapshot {
     hunted: bool,
     updating: bool,
     runtime_blocked: bool,
+    suspended: bool,
     failed: bool,
     incident: Option<Stamp>,
 }
@@ -143,6 +144,7 @@ impl PartialEq for SwitchSnapshot {
                 && self.hunted() == other.hunted()
                 && self.update_pending() == other.update_pending()
                 && self.runtime_blocked() == other.runtime_blocked()
+                && self.suspended() == other.suspended()
                 && self.0.failed == other.0.failed
                 && self.0.incident == other.0.incident)
     }
@@ -152,6 +154,9 @@ impl SwitchSnapshot {
     pub(super) fn capture(book: &Book, id: &Arc<str>, status: &Status) -> Self {
         let entry = &book.roster.plugins[&**id];
         let runtime_blocked = book.roster.missing_runtime.contains(&**id);
+        let suspended = runtime_blocked
+            && book.roster.suspended.contains(&**id)
+            && matches!(status, Status::Broken { why } if why != Status::NODE_UNAVAILABLE);
         let failed = failed(status, runtime_blocked);
         Self(Arc::new(Snapshot {
             installation: Installation::capture(book, id, entry),
@@ -160,6 +165,7 @@ impl SwitchSnapshot {
             hunted: hunted(book, id),
             updating: entry.updating.is_some() || matches!(status, Status::Updating),
             runtime_blocked,
+            suspended,
             failed,
             incident: book.units.get(id).filter(|_| failed).map(|unit| unit.gate.incident.stamp()),
         }))
@@ -204,6 +210,10 @@ impl SwitchSnapshot {
 
     pub fn runtime_blocked(&self) -> bool {
         self.0.runtime_blocked
+    }
+
+    pub fn suspended(&self) -> bool {
+        self.0.suspended
     }
 
     pub fn can_retry(&self) -> bool {
@@ -287,6 +297,7 @@ impl SwitchSnapshot {
         self.check_package_status(status)?;
         if action == SwitchAction::Retry
             && (self.runtime_blocked() != book.roster.missing_runtime.contains(self.id())
+                || self.suspended() != book.roster.suspended.contains(self.id())
                 || self.0.failed != failed(status, self.runtime_blocked())
                 || (self.0.failed && !self.same_incident(&book.units[self.id()])))
         {

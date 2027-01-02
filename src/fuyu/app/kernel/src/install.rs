@@ -599,6 +599,7 @@ impl Shared {
             }
         });
         written.map_err(described)?;
+        book.roster.suspended.remove(&**id);
         if target.package.code.is_none() || self.runner.available(target.package.manifest.runtime) {
             book.roster.missing_runtime.remove(&**id);
         }

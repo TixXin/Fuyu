@@ -227,14 +227,14 @@ impl Unit {
                     let _ = tx.send(Msg::Room { run });
                 });
             }
-            Err(Refusal::MissingRuntime) => self.unavailable(Status::NODE_UNAVAILABLE.into()).await,
+            Err(Refusal::MissingRuntime) => self.unavailable(Status::NODE_UNAVAILABLE.into(), false).await,
             Err(Refusal::Suspended(why)) => {
                 let why = if why.trim().is_empty() {
                     "已暂停，请稍后重试 / Paused. Try again later.".into()
                 } else {
                     why
                 };
-                self.unavailable(why).await;
+                self.unavailable(why, true).await;
             }
             Err(Refusal::Failed(why)) => {
                 if self.give_up_trial(InstallError::Failed(why.clone())).await {
@@ -245,11 +245,19 @@ impl Unit {
         }
     }
 
-    async fn unavailable(&mut self, why: String) {
+    async fn unavailable(&mut self, why: String, suspended: bool) {
         if self.give_up_trial(InstallError::Failed(why.clone())).await {
             return;
         }
-        lock(&self.shared.book).roster.missing_runtime.insert(self.id.to_string());
+        {
+            let mut book = lock(&self.shared.book);
+            book.roster.missing_runtime.insert(self.id.to_string());
+            if suspended {
+                book.roster.suspended.insert(self.id.to_string());
+            } else {
+                book.roster.suspended.remove(&*self.id);
+            }
+        }
         self.end_run(false).await;
         let _ = self.off(None).await;
         self.show(Status::Broken { why });

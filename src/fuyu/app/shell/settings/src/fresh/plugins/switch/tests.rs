@@ -206,11 +206,26 @@ summary = {{ zh = "", en = "" }}
         runtime: runtime.handle().clone(),
     }));
     runtime.block_on(kernel.install_local(folder, Source::File, Patience::User, false)).unwrap();
+    let part = home.path().join("part");
+    fs::create_dir(&part).unwrap();
+    fs::write(part.join("plugin.mjs"), "").unwrap();
+    fs::write(part.join("plugin.toml"), format!(r#"
+id = "@two/part"
+part_of = "{ID}"
+runtime = "node"
+version = "1.0.0"
+license = "MIT"
+icon = "clock"
+title = {{ zh = "秒针", en = "Second hand" }}
+summary = {{ zh = "", en = "" }}
+"#)).unwrap();
+    runtime.block_on(kernel.install_local(part, Source::File, Patience::User, false)).unwrap();
     let start = Instant::now();
-    while !matches!(kernel.status(ID), Some(app_kernel::Status::Broken { .. })) {
+    while [ID, "@two/part"].iter().any(|id| !matches!(kernel.status(id), Some(app_kernel::Status::Broken { .. }))) {
         assert!(start.elapsed() < Duration::from_secs(5), "未等到插件暂停");
         std::thread::yield_now();
     }
+    assert!(kernel.plugins_with_switches().iter().all(|(_, switch)| switch.suspended()));
     let desk = Arc::new(Desk::new(Preferences::open(home.path().join("prefs.json")).0));
     desk.ready(kernel.clone());
     let (_, cx) = open_on(cx, desk, Target::Plugin(ID.into()), 980.0);
@@ -220,8 +235,10 @@ summary = {{ zh = "", en = "" }}
         .filter_map(|node| node.label().map(str::to_owned))
         .collect();
     assert!(labels.iter().any(|s| s.contains("Paused")), "{labels:?}");
+    assert!(labels.iter().any(|s| s.contains("Second hand") && s.contains("Paused")), "{labels:?}");
     assert!(labels.iter().any(|s| s.contains("Node stopped repeatedly. Enable again later.")), "{labels:?}");
     assert!(!labels.iter().any(|s| s.contains("Download Node to run this plugin")), "{labels:?}");
     assert!(!labels.iter().any(|s| s.contains("Needs Node")), "{labels:?}");
+    assert!(!labels.iter().any(|s| s.contains("Not working")), "{labels:?}");
     runtime.block_on(kernel.close());
 }

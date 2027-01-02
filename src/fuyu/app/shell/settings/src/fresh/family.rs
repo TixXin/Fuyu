@@ -20,7 +20,11 @@ impl FreshSettings {
 
     fn part_row(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
-        let (word, tone, why) = state(card);
+        let switch = Switch::new(self, card, lang);
+        let (mut word, mut tone, why) = state(card);
+        if switch.status == Word::StatePaused {
+            (word, tone) = (Word::StatePaused, switch.tone);
+        }
         let quiet = matches!(word, Word::StateRunning | Word::StateIdle | Word::StateOff);
         let note = why.filter(|why| !why.is_empty()).map_or_else(|| said(&card.summary, lang), |why| why.to_owned().into());
         let mut entry = Entry::new(SharedString::from(format!("part-{}", card.plugin)), said(&card.title, lang))
@@ -34,7 +38,7 @@ impl FreshSettings {
         if !quiet {
             entry = entry.badge(word.shared(lang), tone);
         }
-        entry.after(Switch::new(self, card, lang).toggle(&cx.weak_entity())).into_any_element()
+        entry.after(switch.toggle(&cx.weak_entity())).into_any_element()
     }
 
     fn more_row(&self, good: &Good, theme: &Theme, cx: &Context<Self>) -> AnyElement {

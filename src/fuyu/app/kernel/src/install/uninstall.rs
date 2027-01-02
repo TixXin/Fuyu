@@ -101,6 +101,7 @@ impl Shared {
             });
             written.map_err(|error| RemovalError::Save(error.to_string()))?;
             book.roster.missing_runtime.remove(&**id);
+            book.roster.suspended.remove(&**id);
             let _ = unit.tx.send(Msg::Quit);
             book.packages.remove(id)
         };
