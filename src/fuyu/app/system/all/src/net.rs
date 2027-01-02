@@ -32,6 +32,7 @@ pub fn net(
     let tcp = Arc::new(TcpService::new(net.clone()));
     let tcp_release = Arc::clone(&tcp);
     let tls = Tls::new(net.clone(), blobs);
+    let tls_ended = tls.clone();
     let lines = Arc::new(TlsService(tls.clone()));
     kernel.system(
         "net",
@@ -45,7 +46,10 @@ pub fn net(
                 .state(NetV1::status(), |_, (), out| app_system_net::watch_status(out));
             ctx.provide::<TlsV1>(lines);
             ctx.provide::<TcpV1>(tcp.clone());
-            ctx.run_ended(move |plugin| tcp.release(plugin));
+            ctx.run_ended(move |plugin| {
+                tcp.release(plugin);
+                tls_ended.release(plugin);
+            });
             ctx.provide::<CharsetV1>(Arc::new(CharsetService));
             ctx.provide::<SocketsV1>(Arc::new(SocketsService));
             Ok(())
@@ -78,5 +82,58 @@ mod tests {
         let tcp = kernel.service::<TcpV1>();
         let read = tcp.read(Caller::of(&Arc::from("a")), Read::new(1, 1, 1000));
         assert!(runtime.block_on(read).unwrap_err().is("gone"));
+    }
+
+    #[test]
+    fn tls_connections_are_released_when_a_plugin_run_ends() {
+        use std::net::TcpListener;
+        use std::sync::mpsc;
+
+        use fuyu_system_net::tls::Connect;
+
+        use crate::base_tests::{QuietRunner, install_quiet, kernel_with};
+
+        let dir = TestDir::new("system-all-tls-run-ended");
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_time()
+            .build()
+            .unwrap();
+        let runner = Arc::new(QuietRunner::default());
+        let kernel = kernel_with(&dir, &runtime, runner.clone());
+        let folder = dir.path().join("data");
+        let data_dir: DataDir = Arc::new(move |owner| folder.join(owner));
+        net(&kernel, "test", data_dir, None, None).unwrap();
+        install_quiet(&dir, &runtime, &kernel, "@a/mail");
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (seen, waited) = mpsc::channel();
+        let (done, keep) = mpsc::channel::<()>();
+        let accept = std::thread::spawn(move || {
+            let (_stream, _) = listener.accept().unwrap();
+            let _ = seen.send(());
+            let _ = keep.recv_timeout(Duration::from_secs(10));
+        });
+
+        let tls = kernel.service::<TlsV1>();
+        let connect = Connect::new()
+            .with_host("127.0.0.1".into())
+            .with_port(port)
+            .with_timeout_ms(30_000);
+        let task = runtime.spawn(async move {
+            tls.connect(Caller::of(&Arc::from("@a/mail")), connect).await
+        });
+        waited.recv_timeout(Duration::from_secs(5)).unwrap();
+
+        runner.lose_process();
+        let failure = runtime
+            .block_on(tokio::time::timeout(Duration::from_secs(5), task))
+            .expect("tls connect was not cancelled on run_ended")
+            .unwrap()
+            .unwrap_err();
+        assert!(failure.is("gone"), "{failure:?}");
+        let _ = done.send(());
+        let _ = accept.join();
     }
 }
