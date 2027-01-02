@@ -103,6 +103,10 @@ impl RenderOnce for Empty {
                 let control = div().flex_none().w(unit(44.0)).h(unit(22.0)).rounded(theme.radius(Radius::Small)).bg(theme.colors.hover);
                 div().w_full().flex().items_center().gap(theme.space(Size::L)).p(theme.space(Size::L)).rounded(theme.radius(Radius::Large)).bg(theme.colors.card).child(lines).child(control)
             }));
+            let still = cx.reduce_motion() || !crate::theme::lively(cx);
+            if still {
+                return whole.when(!carded, |made| made.p(theme.space(Size::M))).child(bones.opacity(0.75));
+            }
             let breathing = bones.with_animation("bones", theme.motion.pulse(), |made, at| made.opacity(0.45 + 0.55 * at));
             let late = div().w_full().child(breathing).with_animation("late", theme.motion.late(), |made, at| made.opacity(at));
             return whole.when(!carded, |made| made.p(theme.space(Size::M))).child(late);

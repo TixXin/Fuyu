@@ -136,9 +136,10 @@ impl Icon {
     fn drawing(&self, theme: &Theme, window: &mut Window, cx: &mut App) -> gpui::AnyElement {
         let size = theme.icon_size(self.size);
         let color = self.paint.map_or_else(|| window.text_style().color, |paint| theme.paint(paint));
+        let spin = self.spin && !cx.reduce_motion() && crate::theme::lively(cx);
         let line = |shape: gpui::Svg| {
             let shape = shape.size(size).flex_none().text_color(color);
-            if self.spin {
+            if spin {
                 shape.with_timed_transformation(TimedTransformation::rotation(theme.motion.spin, Transformation::default()).with_max_fps(SPIN_FPS)).into_any_element()
             } else if (self.scale - 1.0).abs() > f32::EPSILON || self.turn.abs() > f32::EPSILON {
                 let made = Transformation::scale(gpui::size(self.scale, self.scale)).with_rotation(gpui::percentage(self.turn.rem_euclid(1.0)));

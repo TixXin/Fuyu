@@ -36,3 +36,18 @@ fn a_registered_shortcut_is_drawn_with_the_keys_that_are_registered() {
         assert_eq!(key_text("Shift+Ctrl+Up"), ["Shift", "Ctrl", "↑"]);
     }
 }
+
+#[gpui::test]
+fn a_blinking_badge_stands_still_in_a_still_preview(cx: &mut gpui::TestAppContext) {
+    use crate::testing::Seen;
+    let draws = std::rc::Rc::new(std::cell::Cell::new(0_usize));
+    let count = std::rc::Rc::clone(&draws);
+    let cx = crate::testing::show(cx, move |_, cx| {
+        count.set(count.get() + 1);
+        crate::theme::scope(Theme::of(cx), Badge::new(BadgeKind::Dot).blink(true)).still()
+    });
+    cx.redraw();
+    let settled = draws.get();
+    cx.wait(500);
+    assert_eq!(draws.get(), settled);
+}

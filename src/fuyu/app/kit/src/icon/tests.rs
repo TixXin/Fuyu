@@ -84,3 +84,17 @@ fn a_key_is_told_apart_and_not_written_out() {
     assert!(key("a") == key("a") && key("a") != key("b") && key("a") != IconSource::Name("a".into()));
     assert_eq!(format!("{:?}", key("C:/Users/me/a.png")), "Key");
 }
+
+#[gpui::test]
+fn a_spinning_icon_stands_still_in_a_still_preview(cx: &mut TestAppContext) {
+    let draws = std::rc::Rc::new(std::cell::Cell::new(0_usize));
+    let count = std::rc::Rc::clone(&draws);
+    let cx = show(cx, move |_, cx| {
+        count.set(count.get() + 1);
+        crate::theme::scope(Theme::of(cx), Icon::new("loader-circle").spin(true).name("加载")).still()
+    });
+    cx.redraw();
+    let settled = draws.get();
+    cx.wait(500);
+    assert_eq!(draws.get(), settled);
+}
