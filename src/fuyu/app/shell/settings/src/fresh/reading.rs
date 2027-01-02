@@ -133,6 +133,9 @@ impl FreshSettings {
         }
         self.restore_scroll(cx);
         self.arrive_at_target(window, cx);
+        if self.options {
+            self.read_page_files(cx);
+        }
         self.read_permissions(request, window, cx);
     }
 

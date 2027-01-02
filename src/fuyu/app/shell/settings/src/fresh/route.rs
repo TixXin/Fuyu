@@ -175,6 +175,9 @@ impl FreshSettings {
         }
         if key == super::market::BY_ITSELF {
             self.options = true;
+            self.clear_page_failure();
+            self.read_node_cache(cx);
+            self.read_page_files(cx);
             cx.notify();
             return;
         }

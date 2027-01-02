@@ -272,6 +272,9 @@ impl FreshSettings {
                     this.turn_stage(window, cx);
                     return;
                 }
+                if this.loaded && this.options {
+                    this.read_page_files(cx);
+                }
                 if this.loaded
                     && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | crate::pages::PERMISSIONS | pages::SOURCES | crate::pages::LAYOUT))
                 {
