@@ -207,6 +207,12 @@ impl Island {
         }
     }
 
+    pub(crate) fn pull_tag_from_reader(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
+        if self.hangs_things() && !self.popups.is_open() && !self.resize.menu {
+            self.pull_tag(key, window, cx);
+        }
+    }
+
     pub(super) fn pull_tag(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_hidden() || !self.desk.banners().parked().any(|banner| banner.is(&key.0, &key.1)) {
             return;
@@ -312,7 +318,8 @@ impl Island {
         let colors = &theme.colors;
         let (focus, over) = (colors.focus, colors.edge_over);
         let string = div().flex_none().w(px(2.0)).h(px(STRING)).bg(theme.tone(Tone::Warn));
-        let (press, let_go, clicked, typed) = (key.clone(), key.clone(), key.clone(), key.clone());
+        let (press, let_go, clicked, accessible, typed) = (key.clone(), key.clone(), key.clone(), key.clone(), key.clone());
+        let reader_island = cx.weak_entity();
         let body = div()
             .id(SharedString::from(format!("tag {}#{}", key.0, key.1)))
             .role(Role::Button)
@@ -349,6 +356,14 @@ impl Island {
                     island.pull_tag(clicked.clone(), window, cx);
                 }
             }))
+            .on_a11y_action(
+                gpui::accesskit::Action::Click,
+                move |_, window, cx| {
+                    drop(reader_island.update(cx, |island, cx| {
+                        island.pull_tag_from_reader(accessible.clone(), window, cx);
+                    }));
+                },
+            )
             .on_key_down(cx.listener(move |island, event: &gpui::KeyDownEvent, window, cx| {
                 let stroke = &event.keystroke;
                 if !stroke.modifiers.modified() && matches!(stroke.key.as_str(), "up" | "delete" | "backspace") {

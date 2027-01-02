@@ -272,6 +272,28 @@ impl Island {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn banner_serial(&self) -> u64 {
+        self.shown.scroll.serial
+    }
+
+    pub(crate) fn open_banner_from_reader(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        revision: u64,
+        serial: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.popups.is_open()
+            && !self.resize.menu
+            && self.matches_banner(plugin, id, revision, serial)
+        {
+            self.open_banner(plugin, id, window, cx);
+        }
+    }
+
     pub fn open_banner(
         &mut self,
         plugin: &str,

@@ -568,6 +568,7 @@ impl Card<'_> {
                     |_, _| CardPress::default(),
                 );
                 let (down, moving, up) = (press.clone(), press.clone(), press.clone());
+                let (a11y_island, a11y_plugin, a11y_id) = (cx.weak_entity(), plugin.clone(), id.clone());
                 made.tab_index(0)
                     .rounded(theme.radius(Radius::Large))
                     .focus_visible(move |style| style.shadow(edged(focus)))
@@ -607,6 +608,21 @@ impl Card<'_> {
                             island.open_banner(&plugin, &id, window, cx);
                         }
                     }))
+                    .on_a11y_action(
+                        gpui::accesskit::Action::Click,
+                        move |_, window, cx| {
+                            drop(a11y_island.update(cx, |island, cx| {
+                                island.open_banner_from_reader(
+                                    &a11y_plugin,
+                                    &a11y_id,
+                                    revision,
+                                    serial,
+                                    window,
+                                    cx,
+                                );
+                            }));
+                        },
+                    )
             })
             .child(content)
             .child(measure)

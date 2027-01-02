@@ -205,6 +205,16 @@ impl Island {
         (frame, card, more)
     }
 
+    pub(crate) fn open_from_reader(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.face, Face::Bar | Face::Strip | Face::Peek)
+            && self.picture.is_none()
+            && !self.popups.is_open()
+            && !self.resize.menu
+        {
+            self.bar_clicked(window, cx);
+        }
+    }
+
     pub(super) fn place_outline(&mut self, frame: Frame, more: Option<&More>, window: &Window) -> Outline {
         if self.picture.is_none() {
             let stage = window.viewport_size();
@@ -377,6 +387,7 @@ impl Render for Island {
                     } else {
                         px(shape.height)
                     };
+                    let reader_open = cx.weak_entity();
                     div()
                         .id("open")
                         .role(Role::Button)
@@ -401,6 +412,14 @@ impl Render for Island {
                                 island.island_clicked(click, window, cx);
                             }
                         }))
+                        .on_a11y_action(
+                            gpui::accesskit::Action::Click,
+                            move |_, window, cx| {
+                                drop(reader_open.update(cx, |island, cx| {
+                                    island.open_from_reader(window, cx);
+                                }));
+                            },
+                        )
                         .on_aux_click(cx.listener(Self::island_aux_clicked))
                 })
             })
