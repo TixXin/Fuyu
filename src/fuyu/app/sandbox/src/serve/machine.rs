@@ -49,6 +49,20 @@ pub struct Gone {
     pub detail: String,
 }
 
+pub struct Fell {
+    pub pieces: Vec<Vec<u8>>,
+    pub gone: Gone,
+}
+
+impl From<Gone> for Fell {
+    fn from(gone: Gone) -> Self {
+        Self {
+            pieces: Vec::new(),
+            gone,
+        }
+    }
+}
+
 impl Gone {
     pub fn new(why: Why, detail: impl Into<String>) -> Self {
         Self {
@@ -276,27 +290,41 @@ impl Machine {
         Ok(())
     }
 
-    pub fn turn(&mut self, messages: u32, input: &[u8]) -> Result<Vec<Vec<u8>>, Gone> {
+    pub fn turn(&mut self, messages: u32, input: &[u8]) -> Result<Vec<Vec<u8>>, Fell> {
         self.tape().turn(messages, input);
         self.store.data_mut().wasi.new_turn();
         let batch: Vec<&RawValue> = serde_json::from_slice(input)
             .map_err(|error| Gone::new(Why::Code, format!("bad batch: {error}")))?;
         if batch.len() <= 1 {
-            return self.run(input, 1).and_then(cut);
+            return self.run(input, 1).and_then(cut).map_err(Fell::from);
         }
         let mut pieces = Pieces::default();
         let mut size = 0;
+        let partial = |pieces: Pieces, gone: Gone| Fell {
+            pieces: if pieces.done.is_empty() {
+                Vec::new()
+            } else {
+                finish(pieces)
+            },
+            gone,
+        };
         for (index, message) in batch.iter().enumerate() {
             if self.store.data().wasi.stop.leaving() {
-                return Err(Gone::new(Why::Code, "stopped"));
+                return Err(partial(pieces, Gone::new(Why::Code, "stopped")));
             }
             let single = format!("[{}]", message.get());
-            let answer = self.run(single.as_bytes(), index + 1)?;
+            let answer = match self.run(single.as_bytes(), index + 1) {
+                Ok(answer) => answer,
+                Err(gone) => return Err(partial(pieces, gone)),
+            };
             size += answer.len();
             if size > TURN_LIMIT {
-                return Err(Gone::new(Why::Oversize, "the combined answer is too large"));
+                let gone = Gone::new(Why::Oversize, "the combined answer is too large");
+                return Err(partial(pieces, gone));
             }
-            append(&mut pieces, &answer)?;
+            if let Err(gone) = append(&mut pieces, &answer) {
+                return Err(partial(pieces, gone));
+            }
         }
         Ok(finish(pieces))
     }

@@ -65,3 +65,26 @@ async fn random_bytes_a_multi_piece_answer_and_a_bad_wasm_all_replay() {
     assert_eq!(items.len(), 6);
     assert_eq!(replayed.was, replayed.now);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn completed_messages_in_a_failing_batch_are_flushed_before_fault() {
+    let bench = Bench::new();
+    let saved = r#"[{"state":{"body":{"saved":1}}}]"#;
+    let escaped = saved.replace('"', r#"\""#);
+    let len = saved.len();
+    let code = format!(
+        r#"(module
+      (memory (export "memory") 2)
+      (global $calls (mut i32) (i32.const 0))
+      (data (i32.const 32) "{escaped}")
+      (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+      (func (export "fuyu_turn") (param i32) (result i64)
+        (if (global.get $calls) (then unreachable))
+        (global.set $calls (i32.const 1))
+        (i64.or (i64.shl (i64.const 32) (i64.const 32)) (i64.const {len}))))"#
+    );
+    let mut one = bench.run("@t/partial", &code).await;
+    one.copy.turn(2, b"[1,2]".to_vec());
+    assert_eq!(one.next().await, Heard::Answer(saved.as_bytes().to_vec(), false));
+    assert_eq!(fault(&one.next().await), Some(Fault::Code));
+}

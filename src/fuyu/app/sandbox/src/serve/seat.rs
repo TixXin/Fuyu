@@ -6,7 +6,7 @@ use std::{
 use tokio::{sync::mpsc, task::JoinHandle};
 
 use super::{
-    machine::{Gone, Load, Machine, Why},
+    machine::{Fell, Gone, Load, Machine, Why},
     stop::{Running, Stop},
     tape::Tape,
     wasi::{self, LINE_LIMIT, Tell, Waiting},
@@ -120,7 +120,7 @@ fn step(
     load: &Load,
     machine: &mut Option<Machine>,
     turn: &Turn,
-) -> Result<Vec<Vec<u8>>, Gone> {
+) -> Result<Vec<Vec<u8>>, Fell> {
     if machine.is_none() {
         let tape = load.tape.as_deref().map(|path| Tape::record(path, load));
         let mut tape = tape
@@ -137,14 +137,14 @@ fn step(
             }
             Err(gone) => {
                 tape.gone(&gone);
-                return Err(gone);
+                return Err(gone.into());
             }
         };
         machine.insert(made).begin()?;
     }
     match machine {
         Some(machine) if !seat.stop.leaving() => machine.turn(turn.messages, &turn.batch),
-        _ => Err(Gone::new(Why::Code, "stopped")),
+        _ => Err(Gone::new(Why::Code, "stopped").into()),
     }
 }
 
@@ -186,7 +186,10 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
         }
         match out {
             Ok(pieces) => seat.give(pieces),
-            Err(gone) => {
+            Err(Fell { pieces, gone }) => {
+                for piece in pieces {
+                    seat.send(PIECE, piece);
+                }
                 if let Some(machine) = &mut machine {
                     machine.tape().gone(&gone);
                 }
