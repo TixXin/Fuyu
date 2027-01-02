@@ -3323,7 +3323,7 @@ Act::Got(got) => {
 
 ### 只许公网地址
 
-替用户抓取外部网页（如取网页标题）时，在 `Request` 上打开 `.with_public_only(true)`（默认关）。主程序会拒绝回环、内网、链路本地、保留段及本地域名（回 `protected`），初始地址和重定向的每一跳、DNS 解析出的每个地址都会查（只要有一个不是公网就整次拒绝），并直接连接查过的地址防止 DNS 重绑定。开启后自动跳过用户和系统代理以保证本机校验生效，同时传入 `ProxyChoice::Url` 回 `bad-params`。Windows 和 macOS 都支持；旧主程序会忽略未知字段，依赖此保护的插件应在清单里写明 `min_fuyu`。测试用 `FakeNet::asked()` 检查 `public_only`。
+替用户抓取外部网页（如取网页标题）时，在 `Request` 上打开 `.with_public_only(true)`（默认关）。主程序会拒绝回环、内网、链路本地、保留段及本地域名（回 `protected`），初始地址和重定向的每一跳、DNS 解析出的每个地址都会查（只要有一个不是公网就整次拒绝），并直接连接查过的地址防止 DNS 重绑定。开启后自动跳过用户和系统代理以保证本机校验生效，同时传入 `ProxyChoice::Url` 回 `bad-params`。用户的代理软件把域名解析成假地址（`198.18.0.0/15`）时，只有 443 端口的 `https` 能通，靠证书认站点。Windows 和 macOS 都支持；旧主程序会忽略未知字段，依赖此保护的插件应在清单里写明 `min_fuyu`。测试用 `FakeNet::asked()` 检查 `public_only`。
 
 ```rust
 use fuyu_plugin::{Failure, api::Caller, collect};

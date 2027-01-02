@@ -1096,7 +1096,7 @@ cx.run(links.dial({
 
 ### 只许公网地址的网页请求
 
-从 `@fuyu-app/plugin` 导入 `NetV1`，在 `fuyu.uses` 写入 `net/v1`。发请求时传 `publicOnly: true`（默认关闭），主程序会拒绝回环、内网、链路本地、保留段及本地域名（报 `protected`），初始地址、重定向每一跳及 DNS 解析出的每个地址都会检查，并直接连查过的地址。开启后跳过用户和系统代理；同时传 `{ type: 'url', url }` 代理报 `bad-params`。Windows 和 macOS 都支持；依赖此保护的插件应在 `fuyu.min_fuyu` 写明最低主程序版本。测试用 `host.serve(NetV1, { request: ... })`。
+从 `@fuyu-app/plugin` 导入 `NetV1`，在 `fuyu.uses` 写入 `net/v1`。发请求时传 `publicOnly: true`（默认关闭），主程序会拒绝回环、内网、链路本地、保留段及本地域名（报 `protected`），初始地址、重定向每一跳及 DNS 解析出的每个地址都会检查，并直接连查过的地址。开启后跳过用户和系统代理；同时传 `{ type: 'url', url }` 代理报 `bad-params`。用户的代理软件把域名解析成假地址（`198.18.0.0/15`）时，只有 443 端口的 `https` 能通，靠证书认站点。Windows 和 macOS 都支持；依赖此保护的插件应在 `fuyu.min_fuyu` 写明最低主程序版本。测试用 `host.serve(NetV1, { request: ... })`。
 
 ```ts
 import { NetV1 } from '@fuyu-app/plugin'

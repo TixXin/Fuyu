@@ -19,7 +19,19 @@ const NOT_PUBLIC: &str = "only public addresses are allowed";
 pub enum Scope {
     Any,
     Elsewhere,
-    PublicOnly,
+    PublicOnly { behind_a_tunnel: bool },
+}
+
+impl Scope {
+    pub fn public_only(url: &Url) -> Self {
+        Self::PublicOnly {
+            behind_a_tunnel: url.scheme() == "https" && url.port_or_known_default() == Some(443),
+        }
+    }
+
+    pub fn is_public_only(self) -> bool {
+        matches!(self, Self::PublicOnly { .. })
+    }
 }
 
 #[derive(Debug)]
@@ -110,6 +122,25 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
     global_unicast && !special
 }
 
+fn stands_for_a_name(address: IpAddr) -> bool {
+    matches!(address.to_canonical(), IpAddr::V4(ip) if ip.octets()[0] == 198 && matches!(ip.octets()[1], 18 | 19))
+}
+
+fn keep_reachable(
+    found: &mut Vec<SocketAddr>,
+    behind_a_tunnel: bool,
+    public: impl Fn(IpAddr) -> bool,
+) -> bool {
+    let tunnelled = behind_a_tunnel && found.iter().any(|one| stands_for_a_name(one.ip()));
+    let beside = |address: IpAddr| matches!(address.to_canonical(), IpAddr::V6(ip) if ip.is_unique_local());
+    let allowed = |address: IpAddr| public(address) || tunnelled && stands_for_a_name(address);
+    if found.iter().any(|one| !allowed(one.ip()) && !(tunnelled && beside(one.ip()))) {
+        return false;
+    }
+    found.retain(|one| allowed(one.ip()));
+    !found.is_empty()
+}
+
 pub fn is_here(url: &Url, connected: Option<SocketAddr>) -> bool {
     is_named_here(url) || connected.is_some_and(|address| is_this_machine(address.ip()))
 }
@@ -140,7 +171,7 @@ impl Resolve for Names {
                         }
                     }
                 }
-                Scope::PublicOnly => {
+                Scope::PublicOnly { behind_a_tunnel } => {
                     if found.is_empty() {
                         return Err(std::io::Error::new(
                             std::io::ErrorKind::NotFound,
@@ -149,14 +180,13 @@ impl Resolve for Names {
                         .into());
                     }
                     #[cfg(test)]
-                    let blocked = found.iter().any(|address| {
-                        !simulated_public
-                            .is_some_and(|ok| address.ip().to_canonical() == ok.to_canonical())
-                            && !is_public_ip(address.ip())
-                    });
+                    let public = |address: IpAddr| {
+                        simulated_public.is_some_and(|ok| address.to_canonical() == ok.to_canonical())
+                            || is_public_ip(address)
+                    };
                     #[cfg(not(test))]
-                    let blocked = found.iter().any(|address| !is_public_ip(address.ip()));
-                    if blocked {
+                    let public = is_public_ip;
+                    if !keep_reachable(&mut found, behind_a_tunnel, public) {
                         return Err(NonPublic.into());
                     }
                 }
@@ -232,6 +262,29 @@ mod tests {
             assert!(allowed(here, outside, false), "{here}");
             assert!(allowed(here, "https://localhost:2/", true), "{here}");
         }
+    }
+
+    #[test]
+    fn names_answered_by_a_tunnel_open_only_for_https() {
+        let at = |list: &[&str]| -> Vec<SocketAddr> {
+            list.iter().map(|one| SocketAddr::new(one.parse().unwrap(), 0)).collect()
+        };
+        let scope = |url: &str| Scope::public_only(&Url::parse(url).unwrap());
+        assert_eq!(scope("https://a.example/x"), Scope::PublicOnly { behind_a_tunnel: true });
+        for plain in ["http://a.example/", "https://a.example:8443/"] {
+            assert_eq!(scope(plain), Scope::PublicOnly { behind_a_tunnel: false }, "{plain}");
+        }
+        let keeps = |list: &[&str], tunnel: bool| {
+            let mut found = at(list);
+            keep_reachable(&mut found, tunnel, is_public_ip).then_some(found)
+        };
+        assert_eq!(keeps(&["198.18.0.9"], true), Some(at(&["198.18.0.9"])));
+        assert_eq!(keeps(&["198.18.0.9", "fdfe:dcba::9"], true), Some(at(&["198.18.0.9"])));
+        assert_eq!(keeps(&["198.18.0.9"], false), None);
+        assert_eq!(keeps(&["198.18.0.9", "192.168.1.1"], true), None);
+        assert_eq!(keeps(&["fdfe:dcba::9"], true), None);
+        assert_eq!(keeps(&["93.184.216.34"], false), Some(at(&["93.184.216.34"])));
+        assert!(check_public_url(&Url::parse("https://198.18.0.9/").unwrap()).is_err());
     }
 
     #[test]

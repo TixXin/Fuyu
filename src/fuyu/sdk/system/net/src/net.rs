@@ -61,8 +61,10 @@ pub struct Request {
     /// non-public addresses are refused with `protected` on the initial URL and every redirect
     /// hop; every resolved IP is checked and the connection uses only checked addresses. When set,
     /// user and system proxies are bypassed so local resolution and pinning hold, and a named
-    /// [`ProxyChoice::Url`] is rejected with `bad-params`. Defaults to `false`. Older hosts ignore
-    /// this field, so plugins that rely on it should set `min_fuyu`.
+    /// [`ProxyChoice::Url`] is rejected with `bad-params`. When a proxy on this computer answers
+    /// names with stand-in addresses (198.18.0.0/15), only `https` on port 443 gets through, as its
+    /// certificate proves which site answered. Defaults to `false`. Older hosts ignore this field,
+    /// so plugins that rely on it should set `min_fuyu`.
     pub public_only: bool,
 }
 

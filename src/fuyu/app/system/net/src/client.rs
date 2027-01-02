@@ -356,7 +356,7 @@ impl Inner {
         scope: redirects::Scope,
     ) -> Result<(reqwest::Client, bool)> {
         let target = url.host_str().zip(url.port_or_known_default());
-        let via = if scope == redirects::Scope::PublicOnly {
+        let via = if scope.is_public_only() {
             if let Some((host, port)) = target {
                 record(&self.trace, owner, What::Domain, format!("{host}:{port}"));
             }
@@ -419,7 +419,7 @@ impl Inner {
                 simulated_public: self.simulated_public,
             }))
             .redirect(redirect::Policy::none());
-        let builder = if scope == redirects::Scope::PublicOnly {
+        let builder = if scope.is_public_only() {
             builder.pool_max_idle_per_host(0)
         } else {
             builder
@@ -587,7 +587,7 @@ async fn send_http(
     let mut hops = 0;
     let mut scope = if policy.public_only {
         redirects::check_public_url(&outgoing.url)?;
-        redirects::Scope::PublicOnly
+        redirects::Scope::public_only(&outgoing.url)
     } else {
         redirects::Scope::Any
     };
@@ -628,7 +628,7 @@ async fn send_http(
         let starts_here = !policy.public_only && redirects::is_here(&outgoing.url, connected);
         outgoing.follow(response.status().as_u16(), to, starts_here)?;
         scope = if policy.public_only {
-            redirects::Scope::PublicOnly
+            redirects::Scope::public_only(&outgoing.url)
         } else if !starts_here {
             redirects::Scope::Elsewhere
         } else {
