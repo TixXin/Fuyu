@@ -73,20 +73,20 @@ fn what_the_old_app_wrapped_and_sealed_opens_without_the_key_leaving() {
         .with_aad(format!("fuyu-sync:v1:1:{}", text(&sample["path"])))
         .with_data(bytes(&envelope["ciphertext"]))
         .with_job(0);
-    assert_eq!(crypto.xopen(SYNC, open.clone()).unwrap().data.0, text(&sample["plain"]).as_bytes());
-    assert!(crypto.xopen(SPY, open.clone()).is_err());
+    assert_eq!(crypto.xopen(SYNC, run, open.clone()).unwrap().data.0, text(&sample["plain"]).as_bytes());
+    assert!(crypto.xopen(SPY, crypto.run(SPY), open.clone()).is_err());
     let mut tampered = open.clone();
     tampered.data.0[0] ^= 1;
-    assert!(crypto.xopen(SYNC, tampered).is_err());
+    assert!(crypto.xopen(SYNC, run, tampered).is_err());
     let moved = open.with_aad("fuyu-sync:v1:1:devices/other/todos.json".into());
-    assert!(crypto.xopen(SYNC, moved).is_err());
+    assert!(crypto.xopen(SYNC, run, moved).is_err());
 
     let other = old.with_passphrase("wrong-passphrase-here".into());
     let wrong = crypto.derive_passphrase(SYNC, run, other).unwrap();
     assert!(crypto.unwrap(SYNC, &unwrap.clone().with_with(wrong)).is_err());
     let as_data =
         XOpen::new().with_key(with).with_nonce(unwrap.nonce).with_aad(unwrap.aad).with_data(unwrap.data).with_job(0);
-    assert!(crypto.xopen(SYNC, as_data).is_err(), "a wrapper must not open");
+    assert!(crypto.xopen(SYNC, run, as_data).is_err(), "a wrapper must not open");
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn a_sample_for_the_old_app() {
     let plain = r#"{"hello":"from the new app"}"#;
     let aad = format!("fuyu-sync:v1:1:{path}");
     let seal = XSeal::new().with_key(key).with_aad(aad).with_data(Bytes(plain.as_bytes().to_vec())).with_job(0);
-    let sealed = crypto.xseal(SYNC, seal).unwrap();
+    let sealed = crypto.xseal(SYNC, run, seal).unwrap();
     let asked = Check::new().with_key(key).with_domain("fuyu-sync-key-check-v1:".into());
     let check: String = crypto
         .check_value(SYNC, &asked)
@@ -160,7 +160,7 @@ fn a_secret_is_wrapped_kept_and_typed_back_as_the_same_key() {
     assert_eq!(check(crypto.unwrap(SYNC, &unwrap).unwrap()), same);
     assert!(crypto.wrap(SYNC, &Wrap::new().with_key(with).with_with(with).with_aad(String::new())).is_err());
 
-    crypto.keep(SYNC, key, "data-key").unwrap();
+    crypto.keep(SYNC, run, key, "data-key").unwrap();
     let loaded = crypto.load_secret(SYNC, run, "data-key").unwrap().unwrap();
     assert_eq!(check(loaded), same);
     assert!(crypto.load_secret(SPY, crypto.run(SPY), "data-key").unwrap().is_none());
@@ -175,7 +175,7 @@ fn a_secret_is_wrapped_kept_and_typed_back_as_the_same_key() {
     assert!(crypto.import_recovery(SYNC, typo.into_iter().collect()).is_err());
 
     let seal = XSeal::new().with_key(key).with_aad("x".into()).with_data(Bytes(b"hello".to_vec())).with_job(0);
-    assert_ne!(crypto.xseal(SYNC, seal.clone()).unwrap().nonce, crypto.xseal(SYNC, seal).unwrap().nonce);
+    assert_ne!(crypto.xseal(SYNC, run, seal.clone()).unwrap().nonce, crypto.xseal(SYNC, run, seal).unwrap().nonce);
 }
 
 #[test]
@@ -199,7 +199,7 @@ fn a_changed_box_a_changed_binding_and_a_wrong_length_nonce_are_all_refused() {
     let with = crypto.derive_passphrase(SYNC, run, asked("correct-horse-battery")).unwrap();
     let wrapped = crypto.wrap(SYNC, &Wrap::new().with_key(key).with_with(with).with_aad(WRAP_AAD.into())).unwrap();
     let seal = XSeal::new().with_key(key).with_aad("x".into()).with_data(Bytes(b"hello".to_vec())).with_job(0);
-    let sealed = crypto.xseal(SYNC, seal).unwrap();
+    let sealed = crypto.xseal(SYNC, run, seal).unwrap();
     let unwrap = Unwrap::new().with_with(with).with_nonce(wrapped.nonce).with_aad(WRAP_AAD.into()).with_data(wrapped.data);
     let open = XOpen::new().with_key(key).with_nonce(sealed.nonce).with_aad("x".into()).with_data(sealed.data).with_job(0);
     let held = crypto.count(SYNC);
@@ -212,17 +212,17 @@ fn a_changed_box_a_changed_binding_and_a_wrong_length_nonce_are_all_refused() {
     for at in [0, open.data.0.len() - 1] {
         let mut changed = open.clone();
         changed.data.0[at] ^= 1;
-        assert!(crypto.xopen(SYNC, changed).is_err());
+        assert!(crypto.xopen(SYNC, run, changed).is_err());
     }
     assert!(crypto.unwrap(SYNC, &unwrap.clone().with_aad("other".into())).is_err());
-    assert!(crypto.xopen(SYNC, open.clone().with_aad("other".into())).is_err());
+    assert!(crypto.xopen(SYNC, run, open.clone().with_aad("other".into())).is_err());
     for length in [0, 12, 23, 25] {
         let nonce = Bytes(vec![0; length]);
         assert!(crypto.unwrap(SYNC, &unwrap.clone().with_nonce(nonce.clone())).is_err());
-        assert!(crypto.xopen(SYNC, open.clone().with_nonce(nonce)).is_err());
+        assert!(crypto.xopen(SYNC, run, open.clone().with_nonce(nonce)).is_err());
     }
     assert_eq!(crypto.count(SYNC), held, "a refusal hands out no key");
-    assert!(crypto.unwrap(SYNC, &unwrap).is_ok() && crypto.xopen(SYNC, open).is_ok());
+    assert!(crypto.unwrap(SYNC, &unwrap).is_ok() && crypto.xopen(SYNC, run, open).is_ok());
 }
 
 #[test]
@@ -242,8 +242,8 @@ fn the_recovery_key_is_written_out_only_after_the_person_clicked() {
 fn turning_off_drops_the_keys_in_memory_and_removing_the_plugin_drops_the_kept_one() {
     let (crypto, _folder) = crypto();
     let key = crypto.make_secret(SYNC).unwrap();
-    crypto.keep(SYNC, key, "data-key").unwrap();
     let run = crypto.run(SYNC);
+    crypto.keep(SYNC, run, key, "data-key").unwrap();
     let with = crypto.derive_passphrase(SYNC, run, asked("correct-horse")).unwrap();
 
     crypto.release(SYNC);
@@ -288,7 +288,7 @@ fn something_longer_than_a_message_goes_in_and_comes_out_in_pieces() {
     };
 
     let (job, last) = feed(&plain);
-    let sealed = crypto.xseal(SYNC, XSeal::new().with_key(key).with_aad("x".into()).with_data(last).with_job(job)).unwrap();
+    let sealed = crypto.xseal(SYNC, run, XSeal::new().with_key(key).with_aad("x".into()).with_data(last).with_job(job)).unwrap();
     assert_eq!(sealed.data.0.len(), PIECE);
     assert!(crypto.fetch(SPY, sealed.job).is_err());
     let data = drain(sealed.data, sealed.job, sealed.rest);
@@ -296,12 +296,16 @@ fn something_longer_than_a_message_goes_in_and_comes_out_in_pieces() {
 
     let (job, last) = feed(&data);
     let open = XOpen::new().with_key(key).with_nonce(sealed.nonce).with_aad("x".into()).with_data(last).with_job(job);
-    let opened = crypto.xopen(SYNC, open).unwrap();
+    let opened = crypto.xopen(SYNC, run, open).unwrap();
     assert_eq!(drain(opened.data, opened.job, opened.rest), plain);
 
     let waiting = crypto.stage(SYNC, run, Stage::new().with_job(0).with_data(Bytes(vec![1]))).unwrap();
     crypto.end_run(SYNC);
     assert!(crypto.fetch(SYNC, waiting).is_err(), "a run takes its pieces with it");
+
+    let stale = crypto.first_piece(SYNC, run, zeroize::Zeroizing::new(vec![0x55; PIECE + 16]));
+    assert_eq!(stale.unwrap_err().code, "gone");
+    assert_eq!(crypto.jobs().held(SYNC), 0);
 }
 
 #[test]

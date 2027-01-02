@@ -173,23 +173,25 @@ impl Crypto {
         Ok(self.book().add(plugin, vec![Key::Secret(key)])?[0])
     }
 
-    pub(crate) fn xseal(&self, plugin: &str, seal: XSeal) -> Done<Boxed> {
+    pub(crate) fn xseal(&self, plugin: &str, run: u64, seal: XSeal) -> Done<Boxed> {
         short(seal.aad.len())?;
+        self.still(plugin, run)?;
         let data = Zeroizing::new(self.whole(plugin, seal.job, seal.data.0)?);
         let key = self.book().secret(plugin, seal.key)?.clone();
         let sealed = lock(&key, &seal.aad, &data)?;
-        let (data, job, rest) = self.first_piece(plugin, sealed.data.0)?;
+        let (data, job, rest) = self.first_piece(plugin, run, Zeroizing::new(sealed.data.0))?;
         Ok(Boxed::new().with_nonce(sealed.nonce).with_data(data).with_job(job).with_rest(rest))
     }
 
-    pub(crate) fn xopen(&self, plugin: &str, open: XOpen) -> Done<Opened> {
+    pub(crate) fn xopen(&self, plugin: &str, run: u64, open: XOpen) -> Done<Opened> {
         if open.aad.len() > MAX_CONTEXT {
             return Err(invalid("too much data at once"));
         }
+        self.still(plugin, run)?;
         let data = self.whole(plugin, open.job, open.data.0)?;
         let key = self.book().secret(plugin, open.key)?.clone();
-        let mut plain = unlock(&key, &open.nonce.0, &open.aad, &data)?;
-        let (data, job, rest) = self.first_piece(plugin, std::mem::take(&mut *plain))?;
+        let plain = unlock(&key, &open.nonce.0, &open.aad, &data)?;
+        let (data, job, rest) = self.first_piece(plugin, run, plain)?;
         Ok(Opened::new().with_data(data).with_job(job).with_rest(rest))
     }
 

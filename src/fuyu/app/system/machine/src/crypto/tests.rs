@@ -411,7 +411,7 @@ fn a_damaged_key_is_told_and_never_replaced() {
         bench.secrets.set(PHONE, "identity", text).unwrap();
         assert_eq!(code(bench.load("identity", true)), "damaged");
         assert_eq!(bench.secrets.get(PHONE, None, "identity").unwrap(), text);
-        bench.crypto.erase(PHONE, "identity").unwrap();
+        bench.crypto.erase(PHONE, bench.crypto.run(PHONE), "identity").unwrap();
         assert_eq!(bench.secrets.get(PHONE, None, "identity").unwrap(), text);
     }
 }
@@ -438,7 +438,8 @@ fn a_kept_key_comes_back_and_an_erased_one_does_not() {
     let bench = bench();
     assert_eq!(bench.load("room", false).unwrap(), None);
     let made = bench.crypto.make(PHONE).unwrap();
-    bench.crypto.keep(PHONE, made.key, "room").unwrap();
+    let run = bench.crypto.run(PHONE);
+    bench.crypto.keep(PHONE, run, made.key, "room").unwrap();
     bench.crypto.forget(PHONE, &[made.key]);
     let back = bench.load("room", false).unwrap().unwrap();
     assert_eq!(back.public, made.public);
@@ -448,8 +449,8 @@ fn a_kept_key_comes_back_and_an_erased_one_does_not() {
         bench.load("identity", true).unwrap().unwrap().public,
         created.public
     );
-    bench.crypto.erase(PHONE, "room").unwrap();
-    bench.crypto.erase(PHONE, "room").unwrap();
+    bench.crypto.erase(PHONE, run, "room").unwrap();
+    bench.crypto.erase(PHONE, run, "room").unwrap();
     assert_eq!(bench.load("room", false).unwrap(), None);
     bench.crypto.purge(PHONE).unwrap();
     assert!(bench.vault.entries().is_empty());
@@ -532,7 +533,7 @@ fn a_key_does_only_what_it_is_for() {
         code(bench.crypto.seal(PHONE, seal(private.key, "x"))),
         "bad-params"
     );
-    assert_eq!(code(bench.crypto.keep(PHONE, send, "send")), "bad-params");
+    assert_eq!(code(bench.crypto.keep(PHONE, bench.crypto.run(PHONE), send, "send")), "bad-params");
     let sign = Sign::new().with_key(send).with_data(Bytes::default());
     assert_eq!(code(bench.crypto.sign(PHONE, &sign)), "bad-params");
     let with_a_session_key = agree(send, &private, &[Use::Once]);
@@ -562,7 +563,7 @@ fn numbered_keys_never_come_twice_from_the_same_agreement() {
     assert_eq!(code(bench.crypto.agree(PHONE, &session)), "gone");
 
     let room = bench.crypto.make(PHONE).unwrap();
-    bench.crypto.keep(PHONE, room.key, "room").unwrap();
+    bench.crypto.keep(PHONE, bench.crypto.run(PHONE), room.key, "room").unwrap();
     let from_kept = agree(room.key, &theirs, &[TO_MOBILE]);
     assert_eq!(code(bench.crypto.agree(PHONE, &from_kept)), "bad-params");
     let once = agree(room.key, &theirs, &[Use::Once]);
@@ -610,7 +611,7 @@ fn another_plugin_cannot_use_drop_or_keep_a_key() {
     let frame = bench.sealed(send, "x");
     assert_eq!(code(bench.crypto.seal(SPY, seal(send, "x"))), "gone");
     assert_eq!(code(bench.crypto.open(SPY, open(receive, &frame))), "gone");
-    assert_eq!(code(bench.crypto.keep(SPY, private.key, "mine")), "gone");
+    assert_eq!(code(bench.crypto.keep(SPY, bench.crypto.run(SPY), private.key, "mine")), "gone");
     bench.crypto.forget(SPY, &[send, receive, private.key]);
     bench.crypto.end_run(SPY);
     bench.crypto.release(SPY);
@@ -674,9 +675,35 @@ fn a_key_asked_for_before_the_run_ended_is_neither_held_nor_kept_afterwards() {
         code(bench.crypto.load(PHONE, run, "identity", true)),
         "gone"
     );
-    assert_eq!(code(bench.crypto.keep(PHONE, made.key, "room")), "gone");
+    assert_eq!(code(bench.crypto.keep(PHONE, run, made.key, "room")), "gone");
+    assert_eq!(code(bench.crypto.erase(PHONE, run, "room")), "gone");
     assert_eq!(bench.crypto.count(PHONE), 0);
     assert!(bench.vault.entries().is_empty());
+}
+
+#[test]
+fn load_create_stops_without_writing_an_orphan_key_if_released_during_read() {
+    let folder = TestDir::new("crypto-orphan");
+    let kept = MemoryVault::default();
+    let (asked, asks) = mpsc::channel();
+    let (answer, answers) = mpsc::channel();
+    let vault = Arc::new(Asks {
+        kept,
+        asked: Mutex::new(asked),
+        answers: Mutex::new(answers),
+    });
+    let secrets = Secrets::new(vault.clone(), folder.path(), RELEASE_SPACE, Arc::new(|_| {}));
+    let crypto = Crypto::new(secrets);
+    let run = crypto.run(PHONE);
+    let handle = {
+        let crypto = crypto.clone();
+        std::thread::spawn(move || crypto.load(PHONE, run, "identity", true))
+    };
+    asks.recv().unwrap();
+    crypto.release(PHONE);
+    answer.send(true).unwrap();
+    assert_eq!(code(handle.join().unwrap()), "gone");
+    assert!(vault.kept.entries().is_empty());
 }
 
 #[derive(Default)]
@@ -714,7 +741,7 @@ fn whoever_listens_hears_only_numbered_frames_with_the_keys_a_fresh_one_was_agre
     let crypto = Crypto::heard_by(bench().secrets, Some(heard.clone()));
     let make = || crypto.make(PHONE).unwrap();
     let (fresh, once, lasting, kept) = (make(), make(), make(), make());
-    crypto.keep(PHONE, kept.key, "identity").unwrap();
+    crypto.keep(PHONE, crypto.run(PHONE), kept.key, "identity").unwrap();
     let with = |key: u64, peer: &Pair| With::new().with_key(key).with_peer(peer.public.clone());
     let agree = |with: Vec<With>, keys: Vec<Use>| {
         let agree = Agree::new()
