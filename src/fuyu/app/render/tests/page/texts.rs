@@ -208,6 +208,42 @@ fn a_form_records_a_shortcut_and_takes_long_text(cx: &mut TestAppContext) {
     assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "about", "value": "你好" })]);
 }
 
+struct Holder {
+    page: Option<Entity<Page>>,
+}
+
+impl gpui::Render for Holder {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement, Styled};
+        app_kit::stage(app_kit::Theme::of(cx), gpui::div().size_full().children(self.page.clone()))
+    }
+}
+
+#[gpui::test]
+fn dropping_a_page_while_recording_a_shortcut_stops_listening(cx: &mut TestAppContext) {
+    use gpui::AppContext;
+    let told = crate::support::Told::default();
+    let given = told.clone();
+    cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+    let (holder, cx) = cx.add_window_view(|_, cx| Holder {
+        page: Some(cx.new(|_| Page::new(move |event| given.push(event)))),
+    });
+    cx.simulate_accessibility_activation();
+    let page = cx.update(|_, cx| holder.read(cx).page.clone().expect("page mounted"));
+    set(&page, cx, settings("Ctrl+K"));
+    drop(page);
+    let listening = |on: bool| json!({ "action": "\"listening\"", "row": "open", "value": on });
+    cx.press(Role::Button, "打开, Ctrl+K");
+    assert_eq!(told.take(), [listening(true)]);
+    cx.update(|_, cx| holder.update(cx, |holder, cx| {
+        holder.page = None;
+        cx.notify();
+    }));
+    cx.redraw();
+    cx.run_until_parked();
+    assert_eq!(told.take(), [listening(false)]);
+}
+
 fn named(value: &str) -> Node {
     let rows = vec![
         Field::new("name", "名字", Control::text(value.into(), String::new())),

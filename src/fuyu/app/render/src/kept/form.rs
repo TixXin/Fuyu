@@ -81,9 +81,10 @@ impl FormKept {
         self.at.tell(action, list, row, value);
     }
 
-    pub(super) fn let_go(&self) {
-        if let Some(row) = &self.hearing {
-            self.tell(&self.listening, row, Some(Json::Bool(false)));
+    pub(super) fn let_go(&mut self) {
+        if let Some(row) = self.hearing.take() && !self.at.still {
+            let (list, row, value) = field_event(self.at.row.as_ref(), &row, Some(Json::Bool(false)));
+            self.at.shared.act(&self.listening, list, row, value);
         }
     }
 }

@@ -50,6 +50,9 @@ pub(crate) enum Renew {
 
 impl Drop for Page {
     fn drop(&mut self) {
+        for kept in self.kept.forms.values_mut() {
+            kept.let_go();
+        }
         self.shared.drawn.take();
     }
 }
