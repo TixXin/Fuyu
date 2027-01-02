@@ -179,6 +179,7 @@ fn time_and_number_inputs_hand_over_tidied_values_before_a_button(cx: &mut TestA
 
     cx.press(Role::Button, "保存");
     assert_eq!(told.take(), [json!({ "action": "\"save\"" })]);
+    cx.wait(250);
 
     cx.press(Role::TextInput, "时间");
     cx.keys("secondary-a");
@@ -202,6 +203,7 @@ fn time_and_number_inputs_hand_over_tidied_values_before_a_button(cx: &mut TestA
     cx.simulate_input("930");
     cx.keys("secondary-enter");
     assert_eq!(told.take(), [json!({ "action": "\"save\"" })]);
+    cx.wait(250);
 
     cx.keys("secondary-a");
     cx.simulate_input("09：45");
@@ -237,6 +239,7 @@ fn backspacing_an_inserted_edit_back_to_the_sent_value_does_not_resend_on_button
     cx.simulate_input("hello");
     cx.keys("secondary-enter");
     assert_eq!(told.take(), [act("typed", "hello"), json!({ "action": "\"save\"" })]);
+    cx.wait(250);
 
     assert!(edit(&page, cx, "title", Edit::Insert("!".into())));
     cx.keys("end backspace");

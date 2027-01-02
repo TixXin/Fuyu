@@ -181,6 +181,7 @@ fn a_path_picker_does_not_write_into_a_switched_or_changed_form(cx: &mut TestApp
     assert!(told.take().is_empty());
 
     set(&page, cx, tab_a("", true));
+    cx.wait(300);
     cx.press(Role::Button, "选择… 目录");
     assert!(cx.cx.did_prompt_for_paths());
     set(&page, cx, tab_a("锁定", true));
@@ -189,6 +190,7 @@ fn a_path_picker_does_not_write_into_a_switched_or_changed_form(cx: &mut TestApp
     assert!(told.take().is_empty());
 
     set(&page, cx, tab_a("", true));
+    cx.wait(300);
     cx.press(Role::Button, "选择… 目录");
     assert!(cx.cx.did_prompt_for_paths());
     set(&page, cx, tab_a("", false));
