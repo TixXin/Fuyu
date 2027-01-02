@@ -489,13 +489,13 @@ fn cross_page_drop_lands_on_turned_page_outside_grid_and_after_scrolling(
     two.items[4].new_page = true;
     bench.ask(|board, cx| {
         board.set_layout(two, cx);
-        board.set_room(gpui::size(500.0, 190.0), cx);
+        board.set_room(gpui::size(560.0, 190.0), cx);
         board.turn_to(0, cx);
     });
     bench.wheel(400.0);
     assert!(bench.ask(|board, _| board.down > 50.0));
     let bottom = bench.middle("The c, 3 of 7, 1 by 1");
-    let edge = point(px(488.0), px(36.0));
+    let edge = point(px(548.0), px(36.0));
     bench.down(bottom);
     bench.drag_to(point(px(300.0), px(36.0)));
     bench.wait(1000);
@@ -503,7 +503,9 @@ fn cross_page_drop_lands_on_turned_page_outside_grid_and_after_scrolling(
     bench.wait(500);
     assert_eq!(bench.page(), 1);
     assert_eq!(bench.ask(|board, _| board.down), 0.0);
-    bench.up(edge);
+    let inside = cell(&mut bench, 3.0, 0.0);
+    bench.drag_to(inside);
+    bench.up(inside);
     assert_eq!(bench.order(), "abdedce");
 }
 

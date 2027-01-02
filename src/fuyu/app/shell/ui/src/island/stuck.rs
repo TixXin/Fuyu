@@ -335,6 +335,18 @@ mod tests {
         let mut sign_host = cx.clone();
         let mut bench = crate::tests::bench(cx);
         let key: Key = ("b".into(), "job".into());
+        let hung = |key: Key| Label {
+            window: 7,
+            keys: vec![key],
+            said: Said::default(),
+            seen: Some(true),
+            at: None,
+            moved: 0.0,
+            view: None,
+            panel: Rc::default(),
+            opening: None,
+            _follow: Task::ready(()),
+        };
         let parked = key.clone();
         bench.ask(|island, window, cx| {
             let route = app_shell_core::arbiter::notices::Route {
@@ -351,18 +363,7 @@ mod tests {
                 cx,
             );
             island.notify_user(crate::tests::question_like("b", "job"), window, cx);
-            island.stuck.0.push(Label {
-                window: 7,
-                keys: vec![parked],
-                said: Said::default(),
-                seen: Some(true),
-                at: None,
-                moved: 0.0,
-                view: None,
-                panel: Rc::default(),
-                opening: None,
-                _follow: Task::ready(()),
-            });
+            island.stuck.0.push(hung(parked));
         });
         let island = bench.island.downgrade();
         let (sign, view) = sign_host.add_window_view(move |_, _| Sign {
@@ -415,6 +416,8 @@ mod tests {
         assert!(bench.ask(|island, _, _| island.put_off(&key)));
         assert_eq!(bench.face(), crate::Face::Bar);
 
+        let again = key.clone();
+        bench.ask(|island, _, _| island.stuck.0.push(hung(again)));
         let reader_click = accessible_sign(sign.downgrade());
         view.update(|window, cx| reader_click(None, window, cx));
         view.run_until_parked();

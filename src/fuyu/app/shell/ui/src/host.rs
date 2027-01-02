@@ -36,10 +36,12 @@ pub enum Standing {
     Stuck,
 }
 
+type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+
 #[derive(Clone)]
 pub struct RetryAction {
     id: u64,
-    run: Rc<dyn Fn(&mut Window, &mut App)>,
+    run: Run,
 }
 
 impl RetryAction {

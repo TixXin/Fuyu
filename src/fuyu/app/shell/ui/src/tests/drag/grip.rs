@@ -311,6 +311,7 @@ fn bar_width_choices_keep_their_starting_settings_and_revert_conflicting_preview
     desk.carry((grip.0 + 20, grip.1));
     desk.up();
     assert_eq!(desk.bench.host.sizes.take(), [expected(Some(300.0))]);
+    desk.bench.wait(200);
     assert!(desk.bench.says("300"));
     desk.bench.ask(|island, _, cx| island.set_settings(saved.clone(), cx));
     desk.bench.wait(600);
