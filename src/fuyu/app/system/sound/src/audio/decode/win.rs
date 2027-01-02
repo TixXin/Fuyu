@@ -87,11 +87,17 @@ pub fn decode(path: &Path) -> Result<Pcm> {
     }
     let bytes = fs::read(path)
         .map_err(|error| Error::failed(format!("cannot read the sound file: {error}")))?;
-    if let Some(pcm) = Pcm::parse(&bytes) {
+    if let Some(pcm) = Pcm::parse(&bytes)
+        && direct(&pcm)
+    {
         return Ok(pcm);
     }
     let _media = Media::start()?;
     decode_with_media_foundation(path)
+}
+
+fn direct(pcm: &Pcm) -> bool {
+    pcm.channels <= 2 && matches!(pcm.bits, 8 | 16)
 }
 
 fn too_large() -> Error {
@@ -184,5 +190,20 @@ mod tests {
         }
         assert!(script.contains("/DELAYLOAD:"));
         assert!(script.contains("delayimp.lib"));
+    }
+
+    #[test]
+    fn only_standard_stereo_8_or_16_bit_pcm_bypasses_media_foundation() {
+        let pcm = |channels, bits| Pcm {
+            sample_rate: 44_100,
+            channels,
+            bits,
+            data: vec![0; 16],
+        };
+        assert!(direct(&pcm(1, 8)));
+        assert!(direct(&pcm(2, 16)));
+        assert!(!direct(&pcm(1, 24)));
+        assert!(!direct(&pcm(2, 32)));
+        assert!(!direct(&pcm(6, 16)));
     }
 }

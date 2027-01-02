@@ -8,6 +8,9 @@ pub struct Pcm {
 
 const FORMAT_PCM: u16 = 1;
 const FORMAT_EXTENSIBLE: u16 = 0xFFFE;
+const SUBTYPE_PCM: [u8; 16] = [
+    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
+];
 
 impl Pcm {
     pub fn block(&self) -> u16 {
@@ -28,19 +31,23 @@ impl Pcm {
             match &header[0..4] {
                 b"fmt " if body.len() >= 16 => {
                     let field = |at: usize| u16::from_le_bytes([body[at], body[at + 1]]);
+                    let kind = field(0);
                     let rate = u32::from_le_bytes([body[4], body[5], body[6], body[7]]);
-                    format = Some((field(0), field(2), rate, field(14)));
+                    let valid = kind == FORMAT_PCM
+                        || (kind == FORMAT_EXTENSIBLE
+                            && body.len() >= 40
+                            && field(16) >= 22
+                            && body[24..40] == SUBTYPE_PCM);
+                    format = valid.then(|| (field(2), rate, field(14)));
                 }
                 b"data" => data = Some(body),
                 _ => {}
             }
             offset = start.saturating_add(size).saturating_add(size & 1);
         }
-        let (kind, channels, sample_rate, bits) = format?;
-        let supported = matches!(kind, FORMAT_PCM | FORMAT_EXTENSIBLE)
-            && matches!(bits, 8 | 16 | 24 | 32)
-            && (1..=8).contains(&channels)
-            && sample_rate > 0;
+        let (channels, sample_rate, bits) = format?;
+        let supported =
+            matches!(bits, 8 | 16 | 24 | 32) && (1..=8).contains(&channels) && sample_rate > 0;
         if !supported {
             return None;
         }
