@@ -26,6 +26,28 @@ pub fn is_virtual(text: &str) -> bool {
     VIRTUAL.iter().any(|word| lower.contains(word))
 }
 
+pub fn is_tailscale(address: Ipv4Addr) -> bool {
+    address.octets()[0] == 100 && (64..=127).contains(&address.octets()[1])
+}
+
+pub fn keep_windows_card(
+    internal: bool,
+    physical: bool,
+    name: &str,
+    description: &str,
+    address: Ipv4Addr,
+) -> bool {
+    if internal {
+        return true;
+    }
+    let tailscale = is_tailscale(address)
+        && [name, description].iter().any(|text| {
+            let lower = text.to_ascii_lowercase();
+            lower.contains("tailscale") || lower.contains("wintun")
+        });
+    tailscale || (physical && !is_virtual(name) && !is_virtual(description))
+}
+
 pub struct Found {
     pub name: String,
     pub address: Ipv4Addr,

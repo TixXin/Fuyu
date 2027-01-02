@@ -529,4 +529,34 @@ fn windows_virtual_adapters_are_excluded_and_each_interface_announces_its_own_ad
         announce::reply_for(std::net::IpAddr::V4(Ipv4Addr::new(192, 168, 1, 99)), &told),
         &[Ipv4Addr::new(192, 168, 1, 5)]
     );
+
+    assert!(cards::keep_windows_card(
+        false,
+        false,
+        "Tailscale",
+        "Tailscale Tunnel",
+        Ipv4Addr::new(100, 101, 2, 3),
+    ));
+    assert!(!cards::keep_windows_card(
+        false,
+        false,
+        "WireGuard",
+        "WireGuard Tunnel",
+        Ipv4Addr::new(10, 8, 0, 2),
+    ));
+    assert!(!cards::keep_windows_card(
+        false,
+        true,
+        "VMware Network Adapter VMnet8",
+        "VMware Virtual Ethernet Adapter",
+        Ipv4Addr::new(192, 168, 233, 1),
+    ));
+    let with_tailscale = [
+        card("Tailscale", "100.101.2.3"),
+        card("Wi-Fi", "192.168.1.5"),
+    ];
+    assert_eq!(
+        cards::told_on(&with_tailscale),
+        vec![Ipv4Addr::new(192, 168, 1, 5)]
+    );
 }
