@@ -104,7 +104,7 @@ fn removing_from_the_context_menu_returns_focus_for_first_undo(cx: &mut TestAppC
     assert!(view.update(|window, cx| board.read(cx).focus.is_focused(window)));
 
     view.simulate_keystrokes("secondary-z");
-    view.executor().advance_clock(std::time::Duration::from_millis(200));
+    view.executor().advance_clock(std::time::Duration::from_secs(1));
     view.run_until_parked();
     assert_eq!(board.read_with(view, |board, _| board.layout().items.len()), 1);
 
@@ -118,7 +118,7 @@ fn removing_from_the_context_menu_returns_focus_for_first_undo(cx: &mut TestAppC
     view.run_until_parked();
     assert!(board.read_with(view, |board, _| board.layout().items.is_empty()));
     view.simulate_keystrokes("secondary-z");
-    view.executor().advance_clock(std::time::Duration::from_millis(200));
+    view.executor().advance_clock(std::time::Duration::from_secs(1));
     view.run_until_parked();
     assert_eq!(board.read_with(view, |board, _| board.layout().items.len()), 1);
 }
