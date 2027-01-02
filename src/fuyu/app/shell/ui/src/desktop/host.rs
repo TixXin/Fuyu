@@ -28,7 +28,9 @@ pub enum MenuAction {
 }
 
 pub type MenuGuard = Box<dyn Fn(&MenuAction) -> bool>;
-pub type DragGuard = Box<dyn FnOnce(&str, (Home, Frame), (Home, Frame), &mut dyn FnMut() -> bool)>;
+pub type DragPlace = (Home, Frame);
+pub type DragCommit<'a> = &'a mut dyn FnMut() -> bool;
+pub type DragGuard = Box<dyn FnOnce(&str, DragPlace, DragPlace, DragCommit<'_>)>;
 
 pub trait DesktopHost {
     fn widget(&self, piece: &Piece, window: &mut Window, cx: &mut App) -> AnyElement;

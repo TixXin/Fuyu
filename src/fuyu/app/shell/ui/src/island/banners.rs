@@ -414,7 +414,9 @@ impl Island {
         for one in told {
             match one {
                 Told::Shown(banner) => {
-                    self.leaving = None;
+                    if self.draws_a_card() || self.is_open() {
+                        self.leaving = None;
+                    }
                     self.listing = false;
                     self.card_changed();
                     self.tell(Deed::BannerShown {

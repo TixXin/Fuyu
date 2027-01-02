@@ -25,12 +25,9 @@ impl Island {
         if let Some(said) = self.said_as_a_card() {
             return Some(said);
         }
-        let Some(banner) = self.desk.banners().shown() else {
-            return self.leaving.clone();
+        let Some(banner) = self.desk.banners().shown().filter(|_| self.draws_a_card()) else {
+            return (!self.is_open()).then(|| self.leaving.clone()).flatten();
         };
-        if !self.draws_a_card() {
-            return None;
-        }
         self.notices.iter().find(|notice| {
             notice.banner.is(&banner.plugin, &banner.id) && notice.banner.revision == banner.revision
         }).cloned()

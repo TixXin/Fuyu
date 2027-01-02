@@ -376,7 +376,7 @@ impl Strip {
         if self.hidden {
             self.order.clear();
             self.drop_all_windows(cx);
-            let before = std::mem::replace(&mut self.seat, Seat::default());
+            let before = std::mem::take(&mut self.seat);
             self.inspected = true;
             if !any_changed && before == self.seat {
                 return;
