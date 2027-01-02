@@ -301,6 +301,40 @@ fn delayed_keep_and_let_go_cannot_touch_a_new_run_of_the_same_name() {
 }
 
 #[test]
+fn one_plugin_waiting_in_keep_does_not_block_another_plugin() {
+    let (processes, _, _) = processes();
+    let residents = Arc::clone(&processes.residents);
+    let (entered, waiting) = mpsc::channel();
+    let (release, resume) = mpsc::channel();
+    let slow = {
+        let residents = Arc::clone(&residents);
+        thread::spawn(move || {
+            let turn = residents.turn("a");
+            let ask = staying("slow", "stay");
+            residents.keep(
+                "a",
+                turn,
+                &ask,
+                None,
+                move || {
+                    let _ = entered.send(());
+                    let _ = resume.recv();
+                    Search::new(std::ffi::OsStr::new(""), Vec::new())
+                },
+                |_| {},
+            )
+        })
+    };
+    waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+    let kept = oneshot::wait(processes.keep("b", staying("fast", "stay"))).unwrap();
+    assert!(oneshot::wait(processes.let_go("b", kept.id)).unwrap());
+    let _ = release.send(());
+    let _ = slow.join().unwrap();
+    processes.release("a");
+    processes.release("b");
+}
+
+#[test]
 fn stdout_and_stderr_spend_the_same_second_of_output() {
     let (processes, _, _) = processes();
     let started = Instant::now();

@@ -25,6 +25,7 @@ use fuyu_system_machine::process::{
 };
 
 use super::{pipes::Pipes, run, system, which::Search};
+use crate::turns::Turns;
 
 const LONGEST_NAME: usize = 128;
 const REMEMBERED_BYTES: usize = 256 * 1024;
@@ -71,7 +72,7 @@ struct Resident {
 pub(super) struct Residents {
     all: Mutex<HashMap<Name, Arc<Resident>>>,
     turns: Mutex<HashMap<String, u64>>,
-    one_at_a_time: Mutex<()>,
+    each: Turns,
     last_run: AtomicU64,
 }
 
@@ -103,7 +104,8 @@ impl Residents {
         if input.as_ref().is_some_and(|text| text.len() > MAX_INPUT) {
             return Err(Error::invalid("the text for the input is too long"));
         }
-        let _alone = lock(&self.one_at_a_time);
+        let alone = self.each.of(plugin);
+        let _alone = alone.take();
         let turns = self.current(plugin, turn)?;
         let name = (plugin.to_owned(), keep.id.clone());
         let before = lock(&self.all).get(&name).cloned();
@@ -173,7 +175,8 @@ impl Residents {
     }
 
     pub(super) fn let_go(&self, plugin: &str, turn: u64, id: &str) -> Result<bool> {
-        let _alone = lock(&self.one_at_a_time);
+        let alone = self.each.of(plugin);
+        let _alone = alone.take();
         let turns = self.current(plugin, turn)?;
         let removed = lock(&self.all).remove(&(plugin.to_owned(), id.to_owned()));
         drop(turns);
