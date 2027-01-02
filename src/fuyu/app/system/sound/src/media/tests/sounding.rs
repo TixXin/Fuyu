@@ -91,12 +91,16 @@ fn session_matching_uses_whole_tokens_and_known_system_aliases() {
         program(71, 2, "music.exe"),
         program(72, 2, "Media.Player.exe"),
         program(73, 2, "Spotify.exe"),
+        program(74, 2, "Foo.Player.exe"),
+        program(75, 2, "io.github.my_player"),
     ];
-    let outputs = [loud(70), loud(71), loud(72), loud(73)];
+    let outputs = [loud(70), loud(71), loud(72), loud(73), loud(74), loud(75)];
     let apps = vec![
         "Maker.Player_8x!App".to_owned(),
         "Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic".to_owned(),
         "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify".to_owned(),
+        "Maker.Foo.Player_8wekyb3d8bbwe!App".to_owned(),
+        "io.github.my_player".to_owned(),
     ];
     let mut audible = Audible::default();
     let names: Vec<String> = sounding(&outputs, &list, &own(), &apps, &mut audible, 0)

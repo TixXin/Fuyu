@@ -119,7 +119,20 @@ fn alias(stem: &str) -> Option<&'static str> {
         .map(|(_, target)| *target)
 }
 
+fn tokens(text: &str) -> Vec<&str> {
+    text.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
 fn matches_app_id(stem: &str, app: &str) -> bool {
+    if app == stem {
+        return true;
+    }
+    let stem_tokens = tokens(stem);
+    if stem_tokens.is_empty() {
+        return false;
+    }
     let (package, entry) = match app.split_once('!') {
         Some((package, entry)) => (package, Some(entry)),
         None => (app, None),
@@ -127,9 +140,9 @@ fn matches_app_id(stem: &str, app: &str) -> bool {
     let family = package.split_once('_').map_or(package, |(head, _)| head);
     let in_tokens = |text: &str| {
         text == stem
-            || text
-                .split(|c: char| !c.is_ascii_alphanumeric())
-                .any(|part| !part.is_empty() && part == stem)
+            || tokens(text)
+                .windows(stem_tokens.len())
+                .any(|part| part == stem_tokens)
     };
     in_tokens(family) || entry.is_some_and(|entry| entry != "app" && in_tokens(entry))
 }
