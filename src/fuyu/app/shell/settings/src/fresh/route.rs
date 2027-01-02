@@ -53,11 +53,12 @@ fn stop(target: &Target) -> Stop {
         Some(plugin) => {
             let key = if key.is_empty() {
                 None
+            } else if let Some(name) = key.strip_prefix(plugin).and_then(|rest| rest.strip_prefix(' ')) {
+                (!name.is_empty()).then(|| spec::key(plugin, name))
             } else if spec::parts(key).is_some_and(|(owner, _)| app_kernel::is_plugin_id(owner)) {
                 Some(SharedString::from(key.to_owned()))
             } else {
-                let name = spec::parts(key).map_or(key, |(_, name)| name);
-                (!name.is_empty()).then(|| spec::key(plugin, name))
+                Some(spec::key(plugin, key))
             };
             Stop { page: pages::plugin_page(plugin), key }
         }

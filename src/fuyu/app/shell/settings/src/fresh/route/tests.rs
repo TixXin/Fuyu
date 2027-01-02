@@ -42,6 +42,7 @@ fn a_setting_keeps_its_name_on_the_page_it_moved_to() {
     assert_eq!(field("bar", None, "island/screen"), (pages::PLACE.to_owned(), Some("island/screen".to_owned())));
     assert_eq!(field("opening", None, "island/collapse_by_page.a").0, pages::CLOSING);
     assert_eq!(field(PLUGINS, Some("a/b"), "size"), (pages::plugin_page("a/b"), Some(spec::key("a/b", "size").to_string())));
+    assert_eq!(field(PLUGINS, Some("a/b"), "block act"), (pages::plugin_page("a/b"), Some(spec::key("a/b", "block act").to_string())));
     assert_eq!(field(SHORTCUTS, Some("a/b"), "open"), (pages::PLUGIN_KEYS.to_owned(), Some(commands::key("a/b", "open").to_string())));
     assert_eq!(field(PLUGINS, Some("a/b"), "").1, None);
 }
@@ -284,7 +285,7 @@ fn cross_plugin_facts(gate_on: bool, include_host: bool) -> crate::Facts {
         "command": "act",
         "result_from": "status",
         "target": "@b/yi",
-        "show_if": [{"key": "gate", "equals": true}]
+        "show_if": [{"key": "gate", "is": true}]
     })).unwrap();
     jia_entry.values.blocks.push(block);
 

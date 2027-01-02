@@ -166,12 +166,13 @@ impl Runner for SilentRunner {
     }
 }
 
-fn form_highlights(cx: &mut VisualTestContext) -> usize {
+fn form_highlights(view: &Entity<FreshSettings>, cx: &mut VisualTestContext) -> usize {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
+    let ground = view.read_with(cx, |view, _| view.ground);
     cx.update(|window, cx| {
         let min_x = 240.0 * window.scale_factor();
-        let wash: Background = Theme::of(cx).wash(Tone::Accent).into();
+        let wash: Background = Theme::of(cx).on_sheet(ground).wash(Tone::Accent).into();
         window.painted_quads().into_iter()
             .filter(|quad| quad.bounds.origin.x.0 > min_x && quad.background == wash)
             .count()
@@ -265,13 +266,15 @@ fn attached_action_checked_visit_points_on_host_and_redirects_to_hidden_gate(cx:
         assert!(view.visit_checked(CheckedVisit::new(target, owner(&desk, FIRST), |_| true), window, cx));
     });
     wait_settled(&view, cx);
+    cx.executor().advance_clock(app_kit::Motion::STANDARD.slide);
+    cx.run_until_parked();
     view.read_with(cx, |view, _| {
         assert_eq!(view.shown_page(), plugin_page(SECOND));
         assert!(view.problem.is_none());
     });
-    let lit = form_highlights(cx);
+    let lit = form_highlights(&view, cx);
     assert!(lit >= 1, "expected pointed highlight on host page, got {lit}");
     cx.executor().advance_clock(Duration::from_secs(2));
     cx.run_until_parked();
-    assert_eq!(form_highlights(cx), lit - 1);
+    assert_eq!(form_highlights(&view, cx), 0);
 }
