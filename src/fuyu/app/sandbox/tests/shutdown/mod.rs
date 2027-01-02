@@ -37,6 +37,14 @@ async fn wait_stopped_waits_for_rust_plugin_leftover() {
         .await
         .expect("wait_stopped timed out");
     assert_eq!(bench.left(), 0);
+
+    let held = bench.hold_exit("@t/stuck-wait").await;
+    assert_eq!(bench.left(), 1);
+    tokio::time::timeout(Duration::from_secs(10), bench.sandbox.wait_stopped("@t/stuck-wait"))
+        .await
+        .expect("wait_stopped hung on stuck leftover");
+    drop(held);
+    assert_eq!(bench.left(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

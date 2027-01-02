@@ -187,14 +187,27 @@ impl<'de> Visitor<'de> for &mut Pieces {
 }
 
 fn append(pieces: &mut Pieces, answer: &[u8]) -> Result<(), Gone> {
+    let before = (
+        pieces.done.len(),
+        pieces.done.last().map_or(0, Vec::len),
+        pieces.messages,
+    );
     let mut input = serde_json::Deserializer::from_slice(answer);
     let read = input
         .deserialize_seq(&mut *pieces)
         .and_then(|()| input.end());
-    if let Some(why) = pieces.oversize.take() {
-        return Err(Gone::new(Why::Oversize, why));
+    let outcome = match pieces.oversize.take() {
+        Some(why) => Err(Gone::new(Why::Oversize, why)),
+        None => read.map_err(|error| Gone::new(Why::Code, format!("bad messages: {error}"))),
+    };
+    if outcome.is_err() {
+        pieces.done.truncate(before.0);
+        if let Some(last) = pieces.done.last_mut() {
+            last.truncate(before.1);
+        }
+        pieces.messages = before.2;
     }
-    read.map_err(|error| Gone::new(Why::Code, format!("bad messages: {error}")))
+    outcome
 }
 
 fn finish(mut pieces: Pieces) -> Vec<Vec<u8>> {

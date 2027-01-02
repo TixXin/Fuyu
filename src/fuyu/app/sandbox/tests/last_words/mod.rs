@@ -87,4 +87,25 @@ async fn completed_messages_in_a_failing_batch_are_flushed_before_fault() {
     one.copy.turn(2, b"[1,2]".to_vec());
     assert_eq!(one.next().await, Heard::Answer(saved.as_bytes().to_vec(), false));
     assert_eq!(fault(&one.next().await), Some(Fault::Code));
+
+    let half_bad = r#"[{"state":{"body":{"leaked":2}}}, broken"#;
+    let bad_escaped = half_bad.replace('"', r#"\""#);
+    let bad_len = half_bad.len();
+    let bad_json_code = format!(
+        r#"(module
+      (memory (export "memory") 2)
+      (global $calls (mut i32) (i32.const 0))
+      (data (i32.const 32) "{escaped}")
+      (data (i32.const 256) "{bad_escaped}")
+      (func (export "fuyu_buffer") (param i32) (result i32) (i32.const 1024))
+      (func (export "fuyu_turn") (param i32) (result i64)
+        (if (global.get $calls)
+          (then (return (i64.or (i64.shl (i64.const 256) (i64.const 32)) (i64.const {bad_len})))))
+        (global.set $calls (i32.const 1))
+        (i64.or (i64.shl (i64.const 32) (i64.const 32)) (i64.const {len}))))"#
+    );
+    let mut two = bench.run("@t/partial-json", &bad_json_code).await;
+    two.copy.turn(2, b"[1,2]".to_vec());
+    assert_eq!(two.next().await, Heard::Answer(saved.as_bytes().to_vec(), false));
+    assert_eq!(fault(&two.next().await), Some(Fault::Code));
 }

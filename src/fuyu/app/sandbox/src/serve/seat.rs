@@ -273,12 +273,12 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
         }
     });
     let _ = seat.watch_within(closing, None).await;
-    seat.stop.finish();
     seat.send(ENDED, Vec::new());
+    seat.stop.finish();
 }
 
 pub async fn wake(seat: Arc<Seat>) {
-    if seat.stop.ended_within(GRACE).await {
+    if !seat.stop.forced() && seat.stop.ended_within(GRACE).await {
         return;
     }
     seat.stop.force();

@@ -55,7 +55,7 @@ struct Guest {
 fn write_up(queue: std_mpsc::Receiver<Frame>) {
     let mut out = std::io::stdout().lock();
     while let Ok(frame) = queue.recv() {
-        if frame.write(&mut out).is_err() {
+        if frame.op == BYE || frame.write(&mut out).is_err() {
             break;
         }
     }
@@ -156,18 +156,15 @@ async fn run() -> Result<()> {
         finishing.push(seat);
     }
     let by = tokio::time::Instant::now() + Duration::from_secs(2);
-    let mut all_ended = true;
     for seat in finishing {
         let left = by.saturating_duration_since(tokio::time::Instant::now());
         if left.is_zero() || !seat.stop.ended_within(left).await {
-            all_ended = false;
             break;
         }
     }
+    drop(up.send(Frame::new(BYE, 0, Vec::new())));
     drop(up);
-    if all_ended {
-        let _ = writer.join();
-    }
+    let _ = writer.join();
     Ok(())
 }
 

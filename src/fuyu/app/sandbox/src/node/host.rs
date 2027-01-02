@@ -32,6 +32,7 @@ const UNANSWERED: Duration = Duration::from_secs(21);
 const TERMINATE: Duration = Duration::from_secs(2);
 const WARNING: u64 = 512 << 20;
 const CRITICAL: u64 = 768 << 20;
+const SUSPECT_HEAP: u64 = 64 << 20;
 const SLEEP_JUMP: Duration = Duration::from_secs(5);
 
 fn progress(gap: Duration) -> Duration {
@@ -59,6 +60,7 @@ type PendingLoad = (oneshot::Sender<Result<(), Refusal>>, Vec<u8>);
 
 struct Seat {
     plugin: Arc<str>,
+    memory_mb: u32,
     hears: Arc<dyn Hears>,
     stopped: Arc<std::sync::atomic::AtomicBool>,
     waiting: Option<PendingLoad>,
@@ -72,6 +74,7 @@ impl Seat {
     fn new(request: Request) -> Self {
         Self {
             plugin: request.plugin,
+            memory_mb: request.memory_mb,
             hears: request.hears,
             stopped: request.stopped,
             waiting: Some((request.ready, request.load)),
@@ -407,10 +410,13 @@ impl Session {
     }
 
     fn memory(&mut self, process: &Process, memory: Memory) -> Option<Exit> {
-        let heaviest = heaviest_worker(&memory.heaps, |id| {
-            self.seats
-                .get(&id)
-                .is_some_and(|seat| seat.stopping.is_none() && !seat.stopped.load(Ordering::Acquire))
+        let heaviest = heaviest_worker(&memory.heaps, |id, bytes| {
+            self.seats.get(&id).is_some_and(|seat| {
+                let floor = (u64::from(seat.memory_mb) << 20).min(SUSPECT_HEAP);
+                bytes >= floor
+                    && seat.stopping.is_none()
+                    && !seat.stopped.load(Ordering::Acquire)
+            })
         });
         if let Some(usage) = lock(&self.host.usage).as_mut() {
             usage.rss_bytes = memory.rss;
@@ -447,10 +453,10 @@ impl Session {
     }
 }
 
-fn heaviest_worker(heaps: &HashMap<u32, u64>, active: impl Fn(u32) -> bool) -> Option<u32> {
+fn heaviest_worker(heaps: &HashMap<u32, u64>, eligible: impl Fn(u32, u64) -> bool) -> Option<u32> {
     heaps
         .iter()
-        .filter(|(id, bytes)| **bytes > 0 && active(**id))
+        .filter(|(id, bytes)| **bytes > 0 && eligible(**id, **bytes))
         .max_by_key(|(_, bytes)| *bytes)
         .map(|(id, _)| *id)
 }
@@ -473,10 +479,12 @@ mod tests {
 
     #[test]
     fn rss_limit_picks_the_heaviest_active_worker_before_killing_the_host() {
-        let heaps = HashMap::from([(1, 10 << 20), (2, 400 << 20), (3, 50 << 20)]);
-        assert_eq!(heaviest_worker(&heaps, |_| true), Some(2));
-        assert_eq!(heaviest_worker(&heaps, |id| id != 2), Some(3));
-        assert_eq!(heaviest_worker(&heaps, |_| false), None);
-        assert_eq!(heaviest_worker(&HashMap::from([(1, 0)]), |_| true), None);
+        let heaps = HashMap::from([(1, 10 << 20), (2, 400 << 20), (3, 70 << 20)]);
+        let eligible = |_, bytes| bytes >= SUSPECT_HEAP;
+        assert_eq!(heaviest_worker(&heaps, eligible), Some(2));
+        assert_eq!(heaviest_worker(&heaps, |id, b| id != 2 && b >= SUSPECT_HEAP), Some(3));
+        assert_eq!(heaviest_worker(&HashMap::from([(1, 10 << 20)]), eligible), None);
+        assert_eq!(heaviest_worker(&heaps, |_, _| false), None);
+        assert_eq!(heaviest_worker(&HashMap::from([(1, 0)]), |_, _| true), None);
     }
 }

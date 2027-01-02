@@ -44,15 +44,15 @@ function describe(error) {
 }
 
 function trimUtf8(bytes, limit) {
-  if (bytes.length <= limit) return bytes
-  let end = limit
-  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end--
-  if (end > 0) {
-    const lead = bytes[end - 1]
-    const need = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1
-    if (end - 1 + need > limit) end--
+  let start = 0
+  while (start < bytes.length && (bytes[start] & 0xc0) === 0x80) start++
+  let end = Math.min(bytes.length, start + limit)
+  if (end < bytes.length) while (end > start && (bytes[end] & 0xc0) === 0x80) end--
+  for (let i = Math.max(start, end - 3); i < end; i++) {
+    const b = bytes[i], n = b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : b >= 0xc0 ? 2 : 1
+    if (n > 1 && i + n > end) { end = i; break }
   }
-  return bytes.subarray(0, end)
+  return bytes.subarray(start, end)
 }
 
 function compact(batch) {
@@ -278,9 +278,9 @@ function host() {
     }
     slots.set(copy, slot)
     const log = bytes => {
-      if (!slot.stopping && ++slot.logs <= 10 && process.stdout.writableLength < 65536) {
-        write(LOG, copy, trimUtf8(bytes, 2048))
-      }
+      if (slot.stopping || slot.logs >= 10 || process.stdout.writableLength >= 65536) return
+      const trimmed = trimUtf8(bytes, 2048)
+      if (trimmed.length && ++slot.logs <= 10) write(LOG, copy, trimmed)
     }
     worker.stdout.on("data", log)
     worker.stderr.on("data", log)

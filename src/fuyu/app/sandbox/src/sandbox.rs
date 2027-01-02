@@ -319,8 +319,19 @@ impl Runner for Sandbox {
 
     fn wait_stopped<'a>(&'a self, plugin: &'a str) -> fuyu_api::BoxFuture<'a, ()> {
         Box::pin(async move {
-            while let Some(done) = self.0.leftovers.pending(plugin) {
-                done.await;
+            while let Some(mut pending) = self.0.leftovers.pending_process(plugin) {
+                if tokio::time::timeout(SLOW, &mut pending.done).await.is_err() {
+                    if let Some(lane) = pending.leaving.and_then(|lane| lane.upgrade())
+                        && !lane.dead()
+                    {
+                        lock(&self.0.alone).insert(plugin.into(), Instant::now());
+                        (self.0.options.note)(format!(
+                            "{plugin} did not exit, restarting its process"
+                        ));
+                        lane.recycle();
+                    }
+                    pending.done.await;
+                }
             }
             while let Some(done) = self.0.nodes.leftovers.pending(plugin) {
                 done.await;

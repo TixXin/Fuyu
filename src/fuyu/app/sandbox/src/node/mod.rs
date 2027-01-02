@@ -104,6 +104,7 @@ pub(crate) struct Manager {
 
 struct Request {
     plugin: Arc<str>,
+    memory_mb: u32,
     hears: Arc<dyn Hears>,
     stopped: Arc<AtomicBool>,
     ready: oneshot::Sender<Result<(), Refusal>>,
@@ -240,7 +241,8 @@ impl Manager {
         let data = std::path::absolute(launch.data).map_err(failed)?;
         let code = std::path::absolute(launch.code).map_err(failed)?;
         let root = location(&data, &plugin);
-        let load = serde_json::to_vec(&Load { code, data, memory_mb: launch.memory_mb })
+        let memory_mb = launch.memory_mb;
+        let load = serde_json::to_vec(&Load { code, data, memory_mb })
             .map_err(failed)?;
         let (ready, result) = oneshot::channel();
         let copy = self.next.fetch_add(1, Ordering::Relaxed);
@@ -256,6 +258,7 @@ impl Manager {
             let gone = alive.until_gone();
             let request = Request {
                 plugin,
+                memory_mb,
                 hears,
                 stopped: Arc::clone(&stopped),
                 ready,
