@@ -35,7 +35,16 @@ pub(crate) fn both() -> String {
     if held(UNDO[0]) == held(REDO[0]) { format!("{} / {last}", undo()) } else { format!("{} / {}", undo(), redo()) }
 }
 
+fn button_keys(stroke: &str) -> Keys {
+    let normalized = if stroke == "-" || stroke.contains('+') { stroke.to_owned() } else { stroke.replace('-', "+") };
+    Keys::in_window(&normalized)
+}
+
 pub(crate) fn of_button(stroke: &str) -> String {
-    let keys = Keys::in_window(&stroke.replace('-', "+"));
+    let keys = button_keys(stroke);
     if cfg!(target_os = "macos") { keys.shown().to_string() } else { keys.caps().join("+") }
+}
+
+pub(crate) fn button_keystroke(stroke: &str) -> Option<Keystroke> {
+    button_keys(stroke).keystroke()
 }

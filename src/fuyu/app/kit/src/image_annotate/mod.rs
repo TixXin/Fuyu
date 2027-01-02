@@ -33,7 +33,7 @@ pub use letters::{Letters, Mask, system as system_letters};
 pub use mark::{Change, Dot, Fill, Handle, INKS, Kind, Level, Mark, Span, Style, Tool, mark_at};
 pub use paint::{Cut, Picture, compose};
 pub use toolbar::{Act, Extra, toolbar};
-pub(crate) use keys::{both as step_keys, of_button as button_key, step};
+pub(crate) use keys::{both as step_keys, button_keystroke, of_button as button_key, step};
 pub(crate) use words::{again as again_prompt, typing as typing_name};
 
 const HANDLE: f32 = 8.0;

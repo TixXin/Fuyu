@@ -275,10 +275,10 @@ fn escape_still_closes_while_the_caller_has_not_answered(cx: &mut TestAppContext
     let buttons = vec![PickButton::new("save", "download", "保存").key("ctrl-s")];
     let mut stage = open(cx, PickSpec { buttons, ..PickSpec::default() });
     stage.click(200.0, 120.0);
-    stage.cx.keys("ctrl-s");
+    stage.cx.keys("secondary-s");
     stage.cx.keys("enter");
     assert!(matches!(&stage.told.take()[..], [PickEvent::Button(..), PickEvent::Done(_)]), "a button does not lock the selection");
-    stage.cx.keys("ctrl-s enter");
+    stage.cx.keys("secondary-s enter");
     assert!(stage.told.take().is_empty(), "nothing more goes out once it is done");
     stage.cx.keys("escape");
     assert!(matches!(stage.told.take()[..], [PickEvent::Cancelled]));
@@ -315,7 +315,7 @@ fn buttons_from_the_caller_answer_to_presses_and_keys(cx: &mut TestAppContext) {
     stage.cx.keys("i");
     assert!(stage.told.take().is_empty(), "nothing is selected yet");
     stage.click(200.0, 120.0);
-    stage.cx.keys("ctrl-s");
+    stage.cx.keys("secondary-s");
     let events = stage.told.take();
     let [PickEvent::Button(id, picked)] = &events[..] else { panic!("{events:?}") };
     assert_eq!((id.as_ref(), picked.window), ("save", Some(7)));
@@ -630,4 +630,28 @@ fn escape_while_composing_keeps_text_and_size_inputs_open(cx: &mut TestAppContex
     });
     stage.cx.keys("escape");
     assert!(stage.cx.update(|_, cx| view.read(cx).sizing.is_none()));
+}
+
+#[gpui::test]
+fn custom_button_shortcuts_match_plus_uppercase_shift_and_platform_modifiers(cx: &mut TestAppContext) {
+    let buttons = vec![
+        PickButton::new("save", "download", "保存").key("Ctrl+S"),
+        PickButton::new("save-as", "download", "另存").key("ctrl-shift-s"),
+        PickButton::new("pin", "pin", "贴住").key("S"),
+    ];
+    let mut stage = open(cx, PickSpec { buttons, ..PickSpec::default() });
+    stage.click(200.0, 120.0);
+    if cfg!(target_os = "macos") {
+        stage.cx.keys("ctrl-s");
+        assert!(stage.told.take().is_empty());
+    }
+    stage.cx.keys("secondary-s");
+    assert!(matches!(&stage.told.take()[..], [PickEvent::Button(id, _)] if id.as_ref() == "save"));
+    let session = stage.session.clone();
+    stage.cx.update(|_, cx| session.update(cx, |session, cx| session.retry(cx)));
+    stage.cx.keys("secondary-shift-s");
+    assert!(matches!(&stage.told.take()[..], [PickEvent::Button(id, _)] if id.as_ref() == "save-as"));
+    stage.cx.update(|_, cx| session.update(cx, |session, cx| session.retry(cx)));
+    stage.cx.keys("s");
+    assert!(matches!(&stage.told.take()[..], [PickEvent::Button(id, _)] if id.as_ref() == "pin"));
 }

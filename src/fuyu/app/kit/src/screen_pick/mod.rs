@@ -20,7 +20,7 @@ use crate::{
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
     control::{Choose, Lettered},
     icon::IconSource,
-    image_annotate::{Act, Cut, Dot, Down, Editor, Extra, Layers, Letters, Mark, Picture, Span, Style, Tool, Typing, button_key, step, system_letters, toolbar},
+    image_annotate::{Act, Cut, Dot, Down, Editor, Extra, Layers, Letters, Mark, Picture, Span, Style, Tool, Typing, button_key, button_keystroke, step, system_letters, toolbar},
     input::{Input, InputSent, InputSpec, SendWhen},
     popup::watch_bounds,
     textarea::{Textarea, TextareaSent, TextareaSpec},
@@ -584,13 +584,22 @@ impl ScreenPick {
 
     fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let held = event.keystroke.modifiers;
-        if self.writing.is_some() || self.sizing.is_some() || held.alt || held.function {
+        if self.writing.is_some() || self.sizing.is_some() || held.function {
+            return;
+        }
+        let digit = crate::shortcut::with_digit(&event.keystroke, cx);
+        let button = self.spec.buttons.iter().find(|button| {
+            button.key.as_ref().and_then(|wanted| button_keystroke(wanted)).is_some_and(|wanted| {
+                crate::shortcut::same(&wanted, &event.keystroke) || crate::shortcut::same(&wanted, &digit)
+            })
+        }).map(|button| button.extra.id.clone());
+        if held.alt && button.is_none() {
             return;
         }
         let key = event.keystroke.key.as_str();
         let control = held.control || held.platform;
         let arrow = matches!(key, "left" | "right" | "up" | "down");
-        if (key == "enter" || arrow) && !control && !self.focus.is_focused(window) {
+        if (key == "enter" || arrow) && !control && !held.alt && !self.focus.is_focused(window) {
             return;
         }
         cx.stop_propagation();
@@ -605,8 +614,6 @@ impl ScreenPick {
             return;
         }
         let asks_hints = key == "f1" || key == "?" || event.keystroke.key_char.as_deref() == Some("?") || (key == "/" && held.shift);
-        let stroke = if control { format!("ctrl-{key}") } else { key.to_owned() };
-        let button = self.spec.buttons.iter().find(|button| button.key.as_ref().is_some_and(|wanted| *wanted == stroke)).map(|button| button.extra.id.clone());
         if let Some(act) = step(&event.keystroke) {
             return self.act(act, window, cx);
         }
