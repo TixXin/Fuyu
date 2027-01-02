@@ -89,19 +89,20 @@ pub fn pieces(edge: WingEdge, count: usize, settings: &WingSettings, room: (f64,
     } else {
         0.0
     };
-    let height = (settings.drawer_height + 2.0 * SLACK).min(room.1);
-    let width = (settings.drawer_width + beside + 2.0 * SLACK).min(room.0);
-    let (tall, wide) = (height - 2.0 * SLACK, width - beside - 2.0 * SLACK);
+    let height = (settings.drawer_height + 2.0 * SLACK).min(room.1).max(0.0);
+    let width = (settings.drawer_width + beside + 2.0 * SLACK).min(room.0).max(0.0);
+    let tall = (height - 2.0 * SLACK).max(0.0);
+    let wide = (width - beside - 2.0 * SLACK).max(0.0);
     let strip_height = strip.1.min(tall);
     let strip_top = (height - strip_height) / 2.0;
     let (drawer_left, strip_left) = match edge {
         WingEdge::Left => (SLACK + beside, SLACK),
-        WingEdge::Right => (SLACK, width - SLACK - strip.0),
+        WingEdge::Right => (SLACK, (width - SLACK - strip.0).max(0.0)),
     };
     Pieces {
         window: (width, height),
         drawer: Area::new(drawer_left, SLACK, wide, tall),
-        strip: (strip.0 > 0.0).then(|| Area::new(strip_left, strip_top, strip.0, strip_height)),
+        strip: (strip.0 > 0.0).then(|| Area::new(strip_left, strip_top, strip.0.min(width), strip_height)),
     }
 }
 

@@ -88,3 +88,14 @@ fn a_dragged_handle_settles_in_the_middle_when_it_is_close() {
     assert_eq!(dragged(0.6, -80.0, 1000.0), 0.5);
     assert_eq!(dragged(0.5, 9_000.0, 1000.0), 0.86);
 }
+
+#[test]
+fn tiny_work_areas_never_produce_negative_piece_sizes() {
+    for edge in WingEdge::BOTH {
+        let tiny = pieces(edge, 4, &WingSettings::default(), (20.0, 10.0));
+        assert!(tiny.window.0 >= 0.0 && tiny.window.1 >= 0.0);
+        assert!(tiny.drawer.width >= 0.0 && tiny.drawer.height >= 0.0);
+        let strip = tiny.strip.expect("a strip");
+        assert!(strip.left >= 0.0 && strip.width >= 0.0 && strip.height >= 0.0);
+    }
+}
