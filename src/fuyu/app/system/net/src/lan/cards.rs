@@ -26,10 +26,12 @@ pub fn is_virtual(text: &str) -> bool {
     VIRTUAL.iter().any(|word| lower.contains(word))
 }
 
+#[cfg(any(windows, test))]
 pub fn is_tailscale(address: Ipv4Addr) -> bool {
     address.octets()[0] == 100 && (64..=127).contains(&address.octets()[1])
 }
 
+#[cfg(any(windows, test))]
 pub fn keep_windows_card(
     internal: bool,
     physical: bool,
