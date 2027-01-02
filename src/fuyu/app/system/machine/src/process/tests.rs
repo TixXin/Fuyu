@@ -429,6 +429,21 @@ fn the_end_of_a_process_is_told_once_with_its_code() {
 }
 
 #[test]
+fn watch_exit_stops_polling_even_when_sending_fails() {
+    let (processes, _, poller) = processes();
+    let mut child = start("wait");
+    let pid = child.id();
+    let started = system::details(pid).unwrap().started;
+    let dead_out = Out::new(app_system_base::contract::Parts::default());
+    let mut flow = processes.watch_exit(Watch::new(pid).with_started(started), dead_out);
+    assert!(begin(&mut flow).is_pending());
+    child.stdin.take().unwrap().write_all(b"\n").unwrap();
+    assert!(until(|| (!poller.is_running()).then_some(())).is_some());
+    child.wait().unwrap();
+    drop(flow);
+}
+
+#[test]
 fn text_that_is_not_utf8_is_still_read() {
     assert_eq!(run::text("浮屿".as_bytes(), false), "浮屿");
     assert_eq!(run::text(b"\xEF\xBB\xBFok", false), "ok");

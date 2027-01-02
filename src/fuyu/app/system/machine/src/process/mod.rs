@@ -231,8 +231,11 @@ impl Processes {
                 return Ok(Subscription::new(|| {}));
             };
             let check = move || match process.ended() {
-                Some(code) if out.send(&Exit::new(pid).with_code(code)).is_ok() => None,
-                _ => Some(WATCH_POLL),
+                Some(code) => {
+                    let _ = out.send(&Exit::new(pid).with_code(code));
+                    None
+                }
+                None => Some(WATCH_POLL),
             };
             Ok(poller.add(Duration::ZERO, check))
         })
