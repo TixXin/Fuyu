@@ -433,7 +433,7 @@ impl Render for ImageAnnotate {
                 .bg(theme.colors.popup)
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "escape" {
+                    if event.keystroke.key == "escape" && this.writing.as_ref().is_some_and(|writing| writing.input.read(cx).settled(cx).is_some()) {
                         cx.stop_propagation();
                         this.writing = None;
                         window.focus(&this.focus, cx);

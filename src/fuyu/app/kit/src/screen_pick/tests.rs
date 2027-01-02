@@ -594,3 +594,40 @@ fn cancellation_before_composition_finishes_does_not_deliver_a_picture(cx: &mut 
     stage.cx.run_until_parked();
     assert!(matches!(stage.told.take()[..], [PickEvent::Cancelled]));
 }
+
+#[gpui::test]
+fn escape_while_composing_keeps_text_and_size_inputs_open(cx: &mut TestAppContext) {
+    let mut stage = open(cx, PickSpec::default());
+    stage.drag((10.0, 200.0), (110.0, 260.0), Modifiers::default());
+    stage.cx.keys("i");
+    stage.click(50.0, 230.0);
+    stage.cx.simulate_input("已写");
+    let view = stage.view.clone();
+    stage.cx.update(|window, cx| {
+        let input = view.read(cx).writing.as_ref().expect("writing").input.clone();
+        input.update(cx, |input, cx| input.mark_composing("ni", window, cx));
+    });
+    stage.cx.keys("escape");
+    assert!(stage.cx.update(|_, cx| view.read(cx).writing.is_some()));
+    stage.cx.update(|window, cx| {
+        let input = view.read(cx).writing.as_ref().expect("writing").input.clone();
+        input.update(cx, |input, cx| input.mark_composing("", window, cx));
+    });
+    stage.cx.keys("escape");
+    assert!(stage.cx.update(|_, cx| view.read(cx).writing.is_none()));
+
+    stage.cx.press(Role::Button, "改选区大小 100 × 60");
+    stage.cx.simulate_input("40x30");
+    stage.cx.update(|window, cx| {
+        let input = view.read(cx).sizing.as_ref().expect("sizing").input.clone();
+        input.update(cx, |input, cx| input.mark_composing("ni", window, cx));
+    });
+    stage.cx.keys("escape");
+    assert!(stage.cx.update(|_, cx| view.read(cx).sizing.is_some()));
+    stage.cx.update(|window, cx| {
+        let input = view.read(cx).sizing.as_ref().expect("sizing").input.clone();
+        input.update(cx, |input, cx| input.mark_composing("", window, cx));
+    });
+    stage.cx.keys("escape");
+    assert!(stage.cx.update(|_, cx| view.read(cx).sizing.is_none()));
+}

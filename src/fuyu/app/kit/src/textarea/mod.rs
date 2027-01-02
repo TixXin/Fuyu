@@ -228,6 +228,12 @@ impl Textarea {
         (!self.state.read(cx).is_composing()).then(|| self.text(cx))
     }
 
+    #[cfg(test)]
+    pub(crate) fn mark_composing(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui::EntityInputHandler;
+        self.state.update(cx, |state, cx| state.replace_and_mark_text_in_range(None, text, None, window, cx));
+    }
+
     pub fn with_autofocus(mut self, request: Autofocus) -> Self {
         self.autofocus = Some(request);
         self

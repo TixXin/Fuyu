@@ -708,7 +708,7 @@ impl Render for ScreenPick {
                 .rounded(theme.radius(Radius::Small))
                 .bg(theme.colors.popup)
                 .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "escape" {
+                    if event.keystroke.key == "escape" && this.writing.as_ref().is_some_and(|writing| writing.input.read(cx).settled(cx).is_some()) {
                         cx.stop_propagation();
                         this.writing = None;
                         this.changed(cx);

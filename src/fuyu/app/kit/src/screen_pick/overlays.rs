@@ -62,7 +62,7 @@ impl ScreenPick {
                 .bg(theme.colors.popup)
                 .rounded(theme.radius(Radius::Small))
                 .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "escape" {
+                    if event.keystroke.key == "escape" && this.sizing.as_ref().is_some_and(|sizing| sizing.input.read(cx).settled(cx).is_some()) {
                         cx.stop_propagation();
                         this.sizing = None;
                         window.focus(&this.focus, cx);
