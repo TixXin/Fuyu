@@ -198,7 +198,7 @@ impl FreshSettings {
 impl Review {
     fn live(&self, generation: u64, shown: &Arc<SaveSnapshot>) -> bool {
         self.open && generation == self.generation && Arc::ptr_eq(shown, &self.shown)
-            && self.log.showing(shown)
+            && self.log.try_showing(shown) != Ok(false)
     }
 
     fn panel(&self, known: &Known, theme: &Theme, view: &WeakEntity<FreshSettings>) -> AnyElement {

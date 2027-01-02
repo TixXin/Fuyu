@@ -218,3 +218,41 @@ fn turn_overflow_accounts_for_both_pending_and_failed_requests() {
     assert!(log.acknowledge_omitted(&log.view()));
     assert_eq!(log.view().omitted, 0);
 }
+
+#[test]
+fn waiting_acknowledgement_clears_after_lock_releases_and_rejects_stale_or_cancelled() {
+    use std::sync::{atomic::AtomicBool, mpsc};
+    let (_folder, _, desk) = desk();
+    let log = desk.save_issues().unwrap();
+    let window = log.window();
+    let original = desk.island_snapshot();
+    let request = window.begin_turn(&original, Arrows, Change(false)).unwrap();
+    let id = request.id();
+    request.finish(Rejected, &original);
+    let shown = log.view();
+
+    let guard = log.0.lock();
+    assert!(log.try_showing(&shown).is_err());
+    assert!(log.try_acknowledge_turn(&shown, &id).is_err());
+    let (started, seen) = mpsc::channel();
+    let other = log.clone();
+    let copy = shown.clone();
+    let target = id.clone();
+    let handle = std::thread::spawn(move || {
+        started.send(()).unwrap();
+        let active = AtomicBool::new(true);
+        other.acknowledge_turn_waiting(&copy, &target, &active)
+    });
+    seen.recv().unwrap();
+    drop(guard);
+    assert!(handle.join().unwrap());
+    assert!(log.view().entries.is_empty());
+
+    let second = window.begin_turn(&original, Swipe, Change(false)).unwrap();
+    let second_id = second.id();
+    second.finish(Rejected, &original);
+    let shown_second = log.view();
+    let cancelled = AtomicBool::new(false);
+    assert!(!log.acknowledge_turn_waiting(&shown_second, &second_id, &cancelled));
+    assert_eq!(log.view().entries.len(), 1);
+}

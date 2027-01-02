@@ -84,3 +84,86 @@ fn the_second_completion_does_not_discard_the_first_pending_read(cx: &mut TestAp
         assert!(view.issues.as_ref().unwrap().rows.is_empty());
     });
 }
+
+#[gpui::test]
+fn marking_read_while_the_log_lock_is_busy_succeeds_after_it_releases(cx: &mut TestAppContext) {
+    use std::{sync::mpsc, time::Duration};
+    let folder = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(folder.path().join("settings.json")).0;
+    let desk = Arc::new(Desk::new(kept));
+    let log = desk.save_issues().unwrap();
+    let original = desk.island_snapshot();
+    let old = log.window().begin_turn(&original, Arrows, Change(false)).unwrap();
+    let (_, cx) = open_on(cx, desk.clone(), target(), 1100.);
+    old.finish(Rejected, &original);
+    wait(cx);
+    press_starting(cx, Role::Button, "Review unsaved changes");
+    wait(cx);
+
+    let (locked_tx, locked_rx) = mpsc::channel();
+    let held_log = log.clone();
+    let holder = std::thread::spawn(move || {
+        let _guard = held_log.hold_lock_for_test();
+        locked_tx.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(80));
+    });
+    locked_rx.recv().unwrap();
+
+    press_starting(cx, Role::Button, "Mark as read");
+    wait(cx);
+    holder.join().unwrap();
+    wait(cx);
+    assert!(log.view().entries.is_empty());
+}
+
+#[gpui::test]
+fn marking_read_while_the_log_lock_is_busy_prompts_to_recheck_when_content_changed(cx: &mut TestAppContext) {
+    use std::{sync::mpsc, time::Duration};
+    let folder = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(folder.path().join("settings.json")).0;
+    let desk = Arc::new(Desk::new(kept.clone()));
+    let log = desk.save_issues().unwrap();
+    let original = desk.island_snapshot();
+    let old = log.window().begin_turn(&original, Arrows, Change(false)).unwrap();
+    let (view, cx) = open_on(cx, desk.clone(), target(), 1100.);
+    old.finish(Rejected, &original);
+    wait(cx);
+    press_starting(cx, Role::Button, "Review unsaved changes");
+    wait(cx);
+
+    let (locked_tx, locked_rx) = mpsc::channel();
+    let held_log = log.clone();
+    let kept_bg = kept.clone();
+    let holder = std::thread::spawn(move || {
+        let _guard = held_log.hold_lock_for_test();
+        locked_tx.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(80));
+        kept_bg.set("island", &json!({"arrows": false})).unwrap();
+    });
+    locked_rx.recv().unwrap();
+
+    press_starting(cx, Role::Button, "Mark as read");
+    wait(cx);
+    holder.join().unwrap();
+    wait(cx);
+    assert_eq!(log.view().entries.len(), 1);
+    assert!(nodes(cx).iter().any(|node| node.label().is_some_and(|label| label.contains("Record kept. Check the new reading."))));
+
+    let (locked_tx, locked_rx) = mpsc::channel();
+    let held_log = log.clone();
+    let holder = std::thread::spawn(move || {
+        let mut guard = held_log.hold_lock_for_test();
+        locked_tx.send(()).unwrap();
+        std::thread::sleep(Duration::from_millis(80));
+        guard.revise_for_test();
+    });
+    locked_rx.recv().unwrap();
+
+    view.update(cx, |view, _| view.issues.as_mut().unwrap().last = None);
+    press_starting(cx, Role::Button, "Mark as read");
+    wait(cx);
+    holder.join().unwrap();
+    wait(cx);
+    assert_eq!(log.view().entries.len(), 1);
+    assert!(nodes(cx).iter().any(|node| node.label().is_some_and(|label| label.contains("Record kept. Check the new reading."))));
+}

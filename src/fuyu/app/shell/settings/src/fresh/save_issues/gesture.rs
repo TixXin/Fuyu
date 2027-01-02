@@ -188,7 +188,7 @@ impl FreshSettings {
                 };
                 let before = action.as_ref().and_then(|step| review.gestures.get(step.change.field));
                 review.gestures.values = review.open.then_some(values);
-                let current = this.reading.get() == reading && this.changes == changes && review.log.showing(&shown);
+                let current = this.reading.get() == reading && this.changes == changes && review.log.try_showing(&shown) != Ok(false);
                 let mut locate = None;
                 if let Some(Action { id, change, locate: go }) = action {
                     review.gestures.blocked = None;

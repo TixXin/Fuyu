@@ -187,7 +187,7 @@ impl FreshSettings {
                 cx.notify();
                 let Some((id, locate)) = action else { return };
                 let Some(entry) = shown.entries.iter().find(|entry| entry.id == id) else { return };
-                if !live || !review.log.showing(&shown) || !review.dock_ready(entry)
+                if !live || review.log.try_showing(&shown) == Ok(false) || !review.dock_ready(entry)
                     || !review.rows.iter().skip(review.start).take(PER_PAGE).any(|row| row.id == id)
                 {
                     review.docks.changed = Some(id);

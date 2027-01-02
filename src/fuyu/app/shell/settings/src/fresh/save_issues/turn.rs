@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 
 use app_kit::{Lang, input::{EditorFocus, editor_focus}};
 use gpui::{AppContext, Context, SharedString, Task, Window};
@@ -19,10 +19,19 @@ pub(super) struct Readings {
     task: Option<Task<()>>,
     values: Option<[TurnValue; 2]>,
     changed: Option<SaveId>,
+    acknowledging: Option<SaveId>,
     incoming: [bool; 2],
 }
 
 impl Readings {
+    pub(super) fn acknowledging(&self) -> Option<SaveId> {
+        self.acknowledging.clone()
+    }
+
+    pub(super) fn mark_changed(&mut self, id: SaveId) {
+        self.changed = Some(id);
+    }
+
     fn value(&self, field: TurnField) -> TurnValue {
         let Some([arrows, swipe]) = self.values else { return TurnValue::Unreadable };
         match field {
@@ -30,6 +39,21 @@ impl Readings {
             TurnField::Swipe => swipe,
         }
     }
+}
+
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+struct AckWait {
+    shown: Arc<SaveSnapshot>,
+    id: SaveId,
+    field: TurnField,
+    expected: TurnValue,
 }
 
 impl Review {
@@ -157,6 +181,10 @@ impl FreshSettings {
         let (reading, changes) = (self.reading.get(), self.changes);
         let generation = review.generation;
         review.turns.incoming = incoming;
+        if ack.is_some() {
+            review.turns.changed = None;
+        }
+        review.turns.acknowledging = ack.as_ref().map(|(id, _)| id.clone());
         review.turns.task = Some(cx.spawn_in(window, async move |this, cx| {
             writing.await;
             let latest = cx.background_spawn(async move { log.read_turns(&*source) }).await;
@@ -168,22 +196,87 @@ impl FreshSettings {
                 let current = reading == this.reading.get() && changes == this.changes;
                 review.turns.task = None;
                 review.turns.incoming = [false; 2];
+                let mut waiting = None;
                 if let Some((id, field)) = ack && review.open && generation == review.generation {
                     let expected = review.turns.value(field);
                     let same = latest.is_some_and(|values| values[usize::from(field == TurnField::Swipe)] == expected);
-                    if !current || !same || !review.log.acknowledge_shown(&shown, &id) {
+                    if !current || !same {
+                        review.turns.acknowledging = None;
                         review.turns.changed = Some(id);
+                    } else {
+                        match review.log.try_acknowledge_turn(&shown, &id) {
+                            Ok(true) => {
+                                review.turns.acknowledging = None;
+                            }
+                            Ok(false) => {
+                                review.turns.acknowledging = None;
+                                review.turns.changed = Some(id);
+                            }
+                            Err(_) => {
+                                waiting = Some(AckWait { shown: shown.clone(), id, field, expected });
+                            }
+                        }
                     }
+                } else {
+                    review.turns.acknowledging = None;
                 }
                 if review.open {
                     review.turns.values = latest;
-                    review.generation += 1;
+                    if waiting.is_none() {
+                        review.generation += 1;
+                    }
                 }
-                if incoming.contains(&true) && current && this.at == pages::GESTURES
+                if let Some(wait) = waiting {
+                    this.wait_acknowledge_turn(wait, window, cx);
+                } else if incoming.contains(&true) && current && this.at == pages::GESTURES
                     && matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control)
                     && !this.tab_writing() && let Some(latest) = latest
                 {
                     this.reflect_turns(incoming, latest, window, cx);
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn wait_acknowledge_turn(&mut self, wait: AckWait, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(review) = &mut self.issues else { return };
+        let log = review.log.clone();
+        let source = self.source.clone();
+        let active = Arc::new(AtomicBool::new(true));
+        let guard = CancelOnDrop(active.clone());
+        let AckWait { shown, id, field, expected } = wait;
+        review.turns.acknowledging = Some(id.clone());
+        review.turns.task = Some(cx.spawn_in(window, async move |this, cx| {
+            let _guard = guard;
+            let background = shown.clone();
+            let target = id.clone();
+            let (done, latest) = cx.background_spawn(async move {
+                if !log.is_showing_waiting(&background) {
+                    return (false, None);
+                }
+                let latest = log.read_turns(&*source);
+                let same = latest.is_some_and(|values| values[usize::from(field == TurnField::Swipe)] == expected);
+                if !same {
+                    return (false, latest);
+                }
+                (log.acknowledge_turn_waiting(&background, &target, &active), latest)
+            }).await;
+            this.try_update_in(cx, |this, _, cx| {
+                let Some(review) = &mut this.issues else { return };
+                if !Arc::ptr_eq(&shown, &review.shown) {
+                    return;
+                }
+                review.turns.task = None;
+                review.turns.acknowledging = None;
+                if let Some(latest) = latest && review.open {
+                    review.turns.values = Some(latest);
+                }
+                if !done && review.open {
+                    review.turns.changed = Some(id);
+                }
+                if review.open {
+                    review.generation += 1;
                 }
                 cx.notify();
             });

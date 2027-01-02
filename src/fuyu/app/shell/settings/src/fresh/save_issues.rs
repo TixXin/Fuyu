@@ -242,11 +242,17 @@ impl FreshSettings {
                     let other_changes = review.shown.entries.iter().filter(ordinary)
                         .ne(shown.entries.iter().filter(ordinary));
                     review.completed = completed;
+                    let interrupted = review.turns.acknowledging();
                     review.update(shown, !matches!(refresh, refresh::Refresh::None), window, cx);
                     let waiting = review.waiting();
                     let update_general = other_changes || this.general.outstanding != waiting;
                     this.general.outstanding = waiting;
                     this.turn_list_changed(incoming, window, cx);
+                    if let Some(id) = interrupted && let Some(review) = &mut this.issues
+                        && review.open && review.shown.entries.iter().filter(attention).any(|entry| entry.id == id)
+                    {
+                        review.turns.mark_changed(id);
+                    }
                     this.refresh_saves(refresh, window, cx);
                     if dock_arrived && !this.form.read(cx).is_searching()
                         && matches!(app_kit::input::editor_focus(window, cx), app_kit::input::EditorFocus::Floor | app_kit::input::EditorFocus::Control)
