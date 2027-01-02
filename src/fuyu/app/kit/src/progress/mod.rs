@@ -36,7 +36,7 @@ pub fn tone_at(value: f64, steps: &[(f64, Tone)]) -> Option<Tone> {
 }
 
 pub fn cells_on(value: f64, cells: u8) -> u8 {
-    if value <= 0.0 {
+    if !value.is_finite() || value <= 0.0 || cells == 0 {
         return 0;
     }
     ((value * f64::from(cells)).round() as u8).clamp(1, cells)

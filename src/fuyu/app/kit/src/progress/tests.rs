@@ -17,6 +17,10 @@ fn a_little_lights_one_cell_and_nothing_lights_none() {
     assert_eq!(cells_on(0.01, 10), 1);
     assert_eq!(cells_on(0.5, 10), 5);
     assert_eq!(cells_on(1.0, 10), 10);
+    assert_eq!(cells_on(0.5, 0), 0);
+    assert_eq!(cells_on(f64::NAN, 10), 0);
+    assert_eq!(cells_on(f64::INFINITY, 10), 0);
+    assert_eq!(cells_on(f64::NEG_INFINITY, 10), 0);
 }
 
 #[test]
