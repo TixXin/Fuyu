@@ -73,6 +73,38 @@ impl Shared {
             (self.send)(Event::Act(UserAct::new(action.clone()).with_list(list).with_row(row).with_value(value)));
         }
     }
+
+    pub(crate) fn cache_picture(&self, path: &str) {
+        if self.still || path.is_empty() || path.starts_with("https://") || path.starts_with("qr:") {
+            return;
+        }
+        if self.resolved.borrow().pictures.contains_key(path) {
+            return;
+        }
+        let Some(key) = self.pictures.borrow().as_ref().and_then(|find| find(path)) else {
+            return;
+        };
+        let mut resolved = self.resolved.borrow_mut();
+        if resolved.pictures.len() < fuyu_view::NODE_LIMIT && resolved.pictures.get(path) != Some(&key) {
+            Rc::make_mut(&mut resolved).pictures.insert(path.to_owned(), key);
+        }
+    }
+
+    pub(crate) fn cache_svg(&self, path: &str) {
+        if self.still || path.is_empty() {
+            return;
+        }
+        if self.resolved.borrow().svgs.contains_key(path) {
+            return;
+        }
+        let Some(icon) = self.svgs.borrow().as_ref().and_then(|find| find(path)) else {
+            return;
+        };
+        let mut resolved = self.resolved.borrow_mut();
+        if resolved.svgs.len() < fuyu_view::NODE_LIMIT && resolved.svgs.get(path) != Some(&icon) {
+            Rc::make_mut(&mut resolved).svgs.insert(path.to_owned(), icon);
+        }
+    }
 }
 
 #[derive(Clone)]

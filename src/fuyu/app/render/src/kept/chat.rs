@@ -12,6 +12,17 @@ pub(super) struct ChatKept {
     missing: bool,
 }
 
+impl ChatKept {
+    pub(super) fn snapshot(&self) -> Option<view::Chat> {
+        if self.missing {
+            return None;
+        }
+        let mut full = self.full.clone();
+        full.append = None;
+        Some(full)
+    }
+}
+
 fn changes(diff: &view::Diff) -> String {
     if diff.rows.is_empty() {
         return format!("{}\n{}", diff.before, diff.after);

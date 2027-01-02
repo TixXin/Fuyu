@@ -43,6 +43,12 @@ pub(crate) struct Kept {
     pub viewers: HashMap<ViewerKey, ViewerKept>,
 }
 
+impl Kept {
+    pub(crate) fn chat_snapshots(&self) -> HashMap<String, fuyu_view::Chat> {
+        self.chats.iter().filter_map(|(id, kept)| Some((id.clone(), kept.snapshot()?))).collect()
+    }
+}
+
 pub(crate) enum Renew {
     All,
     Rows(SharedString, Range<usize>),

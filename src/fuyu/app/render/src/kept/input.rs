@@ -70,6 +70,10 @@ impl Typing {
         self.told.as_ref().unwrap_or(&self.first)
     }
 
+    pub(crate) fn is_password(&self) -> bool {
+        self.kind == view::InputKind::Password
+    }
+
     pub(super) fn draft(&self, input: &Input, cx: &Context<Page>) -> Option<SharedString> {
         if self.kind != view::InputKind::Text {
             return None;

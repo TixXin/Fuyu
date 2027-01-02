@@ -1,11 +1,11 @@
 use std::{collections::{BTreeMap, HashMap}, ops::Range, rc::Rc};
 
 use app_kit::Live;
-use fuyu_view::{List, Node, ROWS_PER_ASK, Row, text};
+use fuyu_view::{CanvasOp, Chat, Control, IconSource, InputKind, List, Node, Opt, ROWS_PER_ASK, Row, text};
 use gpui::{AnyElement, App, AppContext, Context, Entity, EntityId, IntoElement, Subscription, Window};
 
 use super::{Kept, Page};
-use crate::at::Resolved;
+use crate::at::{Resolved, Shared};
 
 #[derive(Clone, Default)]
 struct Changes {
@@ -51,6 +51,8 @@ pub struct PagePicture {
     revision: u64,
     tree: Rc<Node>,
     lists: Rc<HashMap<String, Changes>>,
+    chats: HashMap<String, Chat>,
+    drafts: HashMap<String, String>,
     live: Vec<(String, Live)>,
     resolved: Rc<Resolved>,
     tallest: f32,
@@ -58,6 +60,7 @@ pub struct PagePicture {
 
 struct CopyOfPage {
     revision: u64,
+    drafts: HashMap<String, String>,
     view: Entity<Page>,
     _watch: Option<Subscription>,
 }
@@ -77,22 +80,156 @@ impl Page {
     }
 }
 
+fn cache_icon(source: &IconSource, shared: &Shared) {
+    if let IconSource::Asset(path) = source {
+        if IconSource::is_svg(path) {
+            shared.cache_svg(path);
+        } else {
+            shared.cache_picture(path);
+        }
+    }
+}
+
+fn cache_options(options: &[Opt], shared: &Shared) {
+    for option in options {
+        if let Some(icon) = &option.icon {
+            cache_icon(icon, shared);
+        }
+    }
+}
+
+fn cache_assets(node: &Node, lists: &HashMap<String, Changes>, shared: &Shared) {
+    match node {
+        Node::Stack(stack) => {
+            for child in &stack.children {
+                cache_assets(child, lists, shared);
+            }
+        }
+        Node::Icon(icon) => cache_icon(&icon.source, shared),
+        Node::Button(button) => {
+            if let Some(icon) = &button.icon {
+                cache_icon(icon, shared);
+            }
+        }
+        Node::Empty(empty) => {
+            if let Some(action) = &empty.action && let Some(icon) = &action.icon {
+                cache_icon(icon, shared);
+            }
+        }
+        Node::Choice(choice) => cache_options(&choice.options, shared),
+        Node::Select(select) => cache_options(&select.options, shared),
+        Node::Form(form) => {
+            for field in form.sections.iter().flat_map(|section| &section.rows) {
+                match &field.control {
+                    Control::Choice { options, .. } | Control::Multi { options, .. }
+                    | Control::Select { options, .. } | Control::Switches { options, .. } => cache_options(options, shared),
+                    _ => {}
+                }
+            }
+        }
+        Node::Image(image) => shared.cache_picture(&image.asset),
+        Node::Viewer(viewer) => shared.cache_picture(&viewer.asset),
+        Node::Canvas(canvas) => {
+            for op in &canvas.ops {
+                if let CanvasOp::Image { asset, .. } = op {
+                    shared.cache_picture(asset);
+                }
+            }
+        }
+        Node::Sprite(sprite) => shared.cache_picture(&sprite.atlas),
+        Node::TimedText(timed) => shared.cache_picture(&timed.look.cover),
+        Node::Menu(menu) => {
+            if let Some(icon) = &menu.icon {
+                cache_icon(icon, shared);
+            }
+        }
+        Node::Popover(popover) => cache_assets(&popover.trigger, lists, shared),
+        Node::Preview(preview) => cache_assets(&preview.content, lists, shared),
+        Node::Input(input) => {
+            for slot in [&input.before, &input.after].into_iter().flatten() {
+                cache_assets(slot, lists, shared);
+            }
+        }
+        Node::Table(table) => {
+            for cell in table.rows.iter().flat_map(|row| &row.cells).chain(&table.totals) {
+                if let Some(child) = &cell.node {
+                    cache_assets(child, lists, shared);
+                }
+            }
+            if let Some(empty) = &table.empty {
+                cache_assets(empty, lists, shared);
+            }
+        }
+        Node::Timeline(timeline) => {
+            for moment in &timeline.moments {
+                for child in moment.meta.iter().chain(&moment.inside) {
+                    cache_assets(child, lists, shared);
+                }
+                for button in &moment.buttons {
+                    if let Some(icon) = &button.icon {
+                        cache_icon(icon, shared);
+                    }
+                }
+            }
+            if let Some(empty) = &timeline.empty {
+                cache_assets(empty, lists, shared);
+            }
+        }
+        Node::List(list) => {
+            let changes = lists.get(&list.id);
+            let stale = changes.is_some_and(|changes| changes.stale);
+            for index in 0..(list.total.min(ROWS_PER_ASK) as usize) {
+                let given = (!stale).then(|| list.rows.get(index)).flatten();
+                let newer = changes.and_then(|changes| changes.rows.get(&index)).map(Rc::as_ref);
+                let Some(row) = newer.or(given) else { break };
+                let slots = [row.lead.as_deref(), row.extra.as_deref()];
+                for child in slots.into_iter().flatten().chain(&row.meta).chain(&row.trail).chain(&row.below).chain(&row.children) {
+                    cache_assets(child, lists, shared);
+                }
+                for button in &row.buttons {
+                    if let Some(icon) = &button.icon {
+                        cache_icon(icon, shared);
+                    }
+                }
+            }
+            if let Some(empty) = &list.empty {
+                cache_assets(empty, lists, shared);
+            }
+        }
+        _ => {}
+    }
+}
+
 impl PagePicture {
     pub fn of(real: &Entity<Page>, cx: &App) -> Option<Self> {
         let page = real.read(cx);
         if page.shared.still || !page.frames.valid {
             return None;
         }
+        let tree = page.tree.clone()?;
+        cache_assets(&tree, &page.frames.lists, &page.shared);
         let live = page.kept.lives.iter().map(|(name, entity)| {
             let mut value = entity.read(cx).clone();
             value.read_only = true;
             (name.clone(), value)
         }).collect();
+        let typing = page.shared.typing.borrow();
+        let mut drafts = HashMap::new();
+        for (key, kept) in &page.kept.inputs {
+            if typing.get(key).is_none_or(|typing| !typing.is_password()) {
+                drafts.insert(key.clone(), kept.entity.read(cx).text(cx).to_string());
+            }
+        }
+        for (key, kept) in &page.kept.areas {
+            drafts.insert(key.clone(), kept.entity.read(cx).text(cx).to_string());
+        }
         Some(Self {
             source: real.entity_id(),
             revision: page.frames.revision,
-            tree: page.tree.clone()?,
+            tree,
             lists: page.frames.lists.clone(),
+            chats: page.kept.chat_snapshots(),
+            drafts,
             live,
             resolved: page.shared.resolved.borrow().clone(),
             tallest: page.tallest,
@@ -106,12 +243,13 @@ impl PagePicture {
     fn draw(&self, source: Option<&Entity<Page>>, window: &mut Window, cx: &mut App) -> AnyElement {
         let slot = window.use_keyed_state(("plugin-picture", self.source), cx, |window, cx| {
             let watch = source.map(|real| cx.observe(real, |_: &mut CopyOfPage, _, cx| cx.notify()));
-            CopyOfPage { revision: self.revision, view: self.make(window, cx), _watch: watch }
+            CopyOfPage { revision: self.revision, drafts: self.drafts.clone(), view: self.make(window, cx), _watch: watch }
         });
         let view = slot.update(cx, |copy, cx| {
-            if copy.revision != self.revision || !Rc::ptr_eq(&copy.view.read(cx).shared.resolved.borrow(), &self.resolved) {
+            if copy.revision != self.revision || copy.drafts != self.drafts || !Rc::ptr_eq(&copy.view.read(cx).shared.resolved.borrow(), &self.resolved) {
                 copy.view = self.make(window, cx);
                 copy.revision = self.revision;
+                copy.drafts = self.drafts.clone();
             }
             copy.view.clone()
         });
@@ -187,6 +325,9 @@ impl PagePicture {
             Node::Input(input) => {
                 input.autofocus = false;
                 input.history = false;
+                if input.kind != InputKind::Password && let Some(text) = self.drafts.get(&input.key) {
+                    input.value = text.clone();
+                }
                 for slot in [&mut input.before, &mut input.after].into_iter().flatten() {
                     self.prepare(slot);
                 }
@@ -194,6 +335,14 @@ impl PagePicture {
             Node::Textarea(area) => {
                 area.autofocus = false;
                 area.history = false;
+                if let Some(text) = self.drafts.get(&area.key) {
+                    area.value = text.clone();
+                }
+            }
+            Node::Chat(chat) => {
+                if let Some(full) = self.chats.get(&chat.id) {
+                    **chat = full.clone();
+                }
             }
             Node::Table(table) => {
                 for cell in table.rows.iter_mut().flat_map(|row| &mut row.cells).chain(&mut table.totals) {
@@ -311,6 +460,50 @@ mod tests {
             assert!(PagePicture::of(&real, cx).is_none());
             real.update(cx, |page, cx| page.set(list("items", 200).into(), window, cx));
             assert!(picture(window, cx).read(cx).input("after").is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn a_picture_keeps_streamed_chat_unsent_drafts_and_unrendered_local_assets(cx: &mut TestAppContext) {
+        use fuyu_view::{ChatAppend, ChatBlock, ChatTurn, Icon, chat, image, textarea};
+
+        cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+        let (_, cx) = cx.add_window_view(|_, _| Page::new(|_| {}));
+        cx.update(|window, cx| {
+            let real = cx.new(|_| {
+                Page::new(|_| {})
+                    .pictures(|path| Some(format!("pic/{path}").into()))
+                    .svgs(|path| Some(app_kit::icon::IconSource::Name(format!("svg/{path}").into())))
+            });
+            let first = column([
+                Node::from(chat("ask", "问答", [ChatTurn::new("a", "助手", [ChatBlock::Text("答".into())])]).writing(0)),
+                input("title", "标题").value("初").into(),
+                textarea("body", "正文").value("原").into(),
+                image("art/a.png", "封面").into(),
+                Icon::of(IconSource::Asset("art/b.svg".into())).into(),
+            ]);
+            real.update(cx, |page, cx| page.set(first.into(), window, cx));
+            let title = real.read(cx).input("title").unwrap();
+            title.update(cx, |box_, cx| box_.insert("草稿", window, cx));
+            let body = real.read(cx).kept.areas.get("body").unwrap().entity.clone();
+            body.update(cx, |area, cx| area.insert("草稿", window, cx));
+            let next = column([
+                Node::from(chat("ask", "问答", []).append(ChatAppend { turn: "a".into(), seq: 1, text: "案".into(), done: false })),
+                input("title", "标题").value("初").into(),
+                textarea("body", "正文").value("原").into(),
+                image("art/a.png", "封面").into(),
+                Icon::of(IconSource::Asset("art/b.svg".into())).into(),
+            ]);
+            real.update(cx, |page, cx| page.set(next.into(), window, cx));
+            let copy = PagePicture::of(&real, cx).unwrap().make(window, cx);
+            let copy_page = copy.read(cx);
+            let chat = copy_page.kept.chat_snapshots().remove("ask").expect("chat is not missing");
+            assert_eq!(chat.turns[0].blocks, [ChatBlock::Text("答案".into())]);
+            assert_eq!(copy_page.input("title").unwrap().read(cx).text(cx), "初草稿");
+            assert_eq!(copy_page.kept.areas.get("body").unwrap().entity.read(cx).text(cx), "原草稿");
+            let at = At::top(&copy_page.shared);
+            assert_eq!(at.picture("art/a.png"), Some("pic/art/a.png".into()));
+            assert_eq!(at.svg("art/b.svg"), Some(app_kit::icon::IconSource::Name("svg/art/b.svg".into())));
         });
     }
 }
