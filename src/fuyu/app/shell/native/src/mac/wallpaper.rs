@@ -12,6 +12,7 @@ use crate::{rules::sky::{Sun, latest, nearest}, wallpaper::{Fit, Picture}};
 
 const FIRST_ALPHA_LITTLE_ENDIAN: u32 = 2 | (2 << 12);
 const FIRST_TURNED: f64 = 5.0;
+const IMAGE_EXTENSIONS: [&str; 9] = ["heic", "heif", "jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp"];
 
 #[link(name = "ImageIO", kind = "framework")]
 unsafe extern "C" {
@@ -63,10 +64,35 @@ impl Drop for Held {
     }
 }
 
+fn is_wallpaper_image(path: &Path) -> bool {
+    path.is_file()
+        && !path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with('.'))
+        && path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| IMAGE_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known)))
+}
+
+fn resolve_wallpaper_path(path: PathBuf) -> Option<PathBuf> {
+    if path.is_file() {
+        return Some(path);
+    }
+    if !path.is_dir() {
+        return None;
+    }
+    let mut images: Vec<PathBuf> = std::fs::read_dir(path)
+        .ok()?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|entry| is_wallpaper_image(entry))
+        .collect();
+    images.sort();
+    images.into_iter().next()
+}
+
 pub fn wallpaper_file() -> Option<PathBuf> {
-    let screen = NSScreen::mainScreen(MainThreadMarker::new()?)?;
+    let screen = NSScreen::screens(MainThreadMarker::new()?).firstObject()?;
     let url = NSWorkspace::sharedWorkspace().desktopImageURLForScreen(&screen)?;
-    Some(PathBuf::from(url.path()?.to_string()))
+    resolve_wallpaper_path(PathBuf::from(url.path()?.to_string()))
 }
 
 fn opened(file: &Path) -> Option<Held> {
@@ -194,4 +220,27 @@ pub fn wallpaper_frame(file: &Path) -> usize {
 
 pub fn wallpaper_picture(file: &Path, fit: Fit) -> Option<Picture> {
     autoreleasepool(|_| drawn(file, fit))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn directory_wallpaper_picks_first_supported_image_and_skips_hidden_files() {
+        let dir = std::env::temp_dir().join(format!("fuyu-wallpaper-dir-test-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        std::fs::create_dir_all(&dir).unwrap();
+        let hidden = dir.join(".a.png");
+        let text = dir.join("00-readme.txt");
+        let second = dir.join("b.JPG");
+        let first = dir.join("a.heic");
+        for file in [&hidden, &text, &second, &first] {
+            std::fs::write(file, b"x").unwrap();
+        }
+        assert_eq!(resolve_wallpaper_path(dir.clone()), Some(first.clone()));
+        assert_eq!(resolve_wallpaper_path(first.clone()), Some(first));
+        assert_eq!(resolve_wallpaper_path(dir.join("missing.png")), None);
+        drop(std::fs::remove_dir_all(&dir));
+    }
 }

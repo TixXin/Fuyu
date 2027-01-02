@@ -6,27 +6,75 @@ use windows::{
         Graphics::Imaging::{
             CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, WICBitmapDitherTypeNone, WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand, WICRect,
         },
-        System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
-        UI::WindowsAndMessaging::{SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW},
+        System::Com::{CLSCTX_ALL, CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree},
+        UI::{
+            Shell::{DesktopWallpaper, IDesktopWallpaper},
+            WindowsAndMessaging::{SPI_GETDESKWALLPAPER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW},
+        },
     },
-    core::{HSTRING, Result},
+    core::{HSTRING, PCWSTR, PWSTR, Result},
 };
 
 use super::taskbar::Apartment;
 use crate::wallpaper::{Fit, Picture};
 
-const LONGEST_PATH: usize = 260;
+const LONGEST_PATH: usize = 32_768;
 
 pub fn wallpaper_frame(_: &Path) -> usize {
     0
 }
 
+fn take_pwstr(text: PWSTR) -> Option<PathBuf> {
+    if text.is_null() {
+        return None;
+    }
+    let value = unsafe { text.to_string() }.ok();
+    unsafe { CoTaskMemFree(Some(text.0.cast())) };
+    value.filter(|path| !path.is_empty()).map(PathBuf::from)
+}
+
+fn desktop_wallpaper_file() -> Option<PathBuf> {
+    let _apartment = Apartment::enter();
+    let desktop: IDesktopWallpaper = unsafe { CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL) }.ok()?;
+    if let Ok(path) = unsafe { desktop.GetWallpaper(PCWSTR::null()) }
+        && let Some(file) = take_pwstr(path)
+    {
+        return Some(file);
+    }
+    let count = unsafe { desktop.GetMonitorDevicePathCount() }.ok()?;
+    let mut fallback = None;
+    for index in 0..count {
+        let Ok(id) = (unsafe { desktop.GetMonitorDevicePathAt(index) }) else {
+            continue;
+        };
+        let rect = unsafe { desktop.GetMonitorRECT(PCWSTR(id.0)) }.ok();
+        let file = unsafe { desktop.GetWallpaper(PCWSTR(id.0)) }.ok().and_then(take_pwstr);
+        unsafe { CoTaskMemFree(Some(id.0.cast())) };
+        if let Some(file) = file {
+            if rect.is_some_and(|rect| rect.left <= 0 && rect.top <= 0 && rect.right > 0 && rect.bottom > 0) {
+                return Some(file);
+            }
+            fallback.get_or_insert(file);
+        }
+    }
+    fallback
+}
+
+fn wide_path(units: &[u16]) -> Option<PathBuf> {
+    let length = units.iter().position(|unit| *unit == 0).unwrap_or(units.len());
+    (length > 0).then(|| PathBuf::from(OsString::from_wide(&units[..length])))
+}
+
 pub fn wallpaper_file() -> Option<PathBuf> {
-    let mut path = [0_u16; LONGEST_PATH];
-    let asked = unsafe { SystemParametersInfoW(SPI_GETDESKWALLPAPER, LONGEST_PATH as u32, Some(path.as_mut_ptr().cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)) };
+    if let Some(file) = desktop_wallpaper_file() {
+        return Some(file);
+    }
+    let mut path = vec![0_u16; LONGEST_PATH];
+    let asked = unsafe {
+        SystemParametersInfoW(SPI_GETDESKWALLPAPER, path.len() as u32, Some(path.as_mut_ptr().cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))
+    };
     asked.ok()?;
-    let length = path.iter().position(|unit| *unit == 0).unwrap_or(LONGEST_PATH);
-    (length > 0).then(|| PathBuf::from(OsString::from_wide(&path[..length])))
+    wide_path(&path)
 }
 
 fn smaller((width, height): (u32, u32), longest: u32) -> (u32, u32) {
@@ -72,5 +120,16 @@ mod tests {
         assert_eq!(smaller((3840, 2160), 1920), (1920, 1080));
         assert_eq!(smaller((1000, 4000), 2000), (500, 2000));
         assert_eq!(smaller((800, 600), 2048), (800, 600));
+    }
+
+    #[test]
+    fn wide_path_keeps_paths_longer_than_260_characters() {
+        let long = format!(r"C:\{}\wallpaper.png", "a".repeat(300));
+        let mut units: Vec<u16> = long.encode_utf16().collect();
+        units.push(0);
+        units.extend([b'x' as u16; 8]);
+        assert_eq!(wide_path(&units), Some(PathBuf::from(long)));
+        assert_eq!(wide_path(&[0, b'a' as u16]), None);
+        assert_eq!(wide_path(&[]), None);
     }
 }
