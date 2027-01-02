@@ -57,7 +57,7 @@ impl Simplifier {
     }
 }
 
-fn is_kana(one: char) -> bool {
+pub(super) fn is_kana(one: char) -> bool {
     matches!(one, '\u{3041}'..='\u{309f}' | '\u{30a1}'..='\u{30fa}' | '\u{ff66}'..='\u{ff9d}')
 }
 

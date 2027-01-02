@@ -2677,6 +2677,19 @@ async fn added(scan: Arc<dyn Scan>, offsets: BTreeMap<String, u64>) -> Result<Ve
 }
 ```
 
+### 简繁转换 `TextV1`
+
+清单写 `text/v1`，引 `fuyu-system-data`。`simplify` 繁转简，`to_traditional` 简转繁，都是一次最多 500 段（`MAX_TEXTS`，超限回 `bad-params`），整段转换、条数顺序和每段字数不变。按 OpenCC 常用词组转（如 `头发`→`頭髮`、`发现`→`發現`、`干净`→`乾淨`、`干活`→`幹活`），含日文假名的整行原样保留。Windows 和 macOS 结果一致；旧版主程序不支持 `to_traditional` 时回 `unsupported` 或 `no-method`。测试用 `FakeText::answer_to_traditional` 与 `asked_to_traditional()`。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller};
+use fuyu_system_data::text::{Text, TextV1, Texts};
+
+async fn convert(text: Arc<dyn Text>, lines: Vec<String>) -> Result<Vec<String>, Failure> {
+    text.to_traditional(Caller::default(), Texts::new(lines)).await
+}
+```
+
 ### 音量和声音 `AudioV1`
 
 直接播放时可以在 `Play` 上连用 `.with_volume(0.35).with_fade_in_ms(20_000).with_looping(true)`。渐强从这次播放的第一帧开始，停止后结束。

@@ -1342,6 +1342,16 @@ async function added(saved: Record<string, bigint>) {
 
 Use `stream_lines` to read whole files and resume later; `lines` stops after 4 MiB. Keep the new offsets and the matches only when the call succeeds. Call again while `more` is true. Forget old totals for files listed in `restarted`.
 
+### 简体转繁体
+
+从 `@fuyu-app/plugin` 导入 `TextV1`，在 `fuyu.uses` 写入 `text/v1`。`to_traditional({ texts })` 按常用词组将简体转为繁体（如 `头发`→`頭髮`、`发现`→`發現`、`干净`→`乾淨`、`干活`→`幹活`），`simplify({ texts })` 是反方向。一次最多 500 段（超限报 `bad-params`），顺序和字数不变，含日文假名的整行原样保留。Windows 和 macOS 结果一致；旧主程序没有这个方法时报 `unsupported` 或 `no-method`。测试用 `host.serve(TextV1, { to_traditional: ({ texts }) => ... })`。
+
+```ts
+import { TextV1 } from '@fuyu-app/plugin'
+
+const traditional = await cx.service(TextV1).to_traditional({ texts: ['头发', '发现'] })
+```
+
 `db.open` 的只读方式不会在别的程序的库旁边建文件。有 `-wal` 内容却没有 `-shm` 的库打不开。 / A read-only `db.open` makes no file beside another program's database. A database with a non-empty `-wal` and no `-shm` is refused.
 
 ### 侧翼快捷按钮 / Side wing buttons

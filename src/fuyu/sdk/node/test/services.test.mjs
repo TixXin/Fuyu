@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  AccessibilityV1, AgentsV1, AppsV1, AudioV1, BlobV1, ClipboardV1, DbV1, HistoryV1, HttpServerV1, NetV1, PowerV1, ProcessV1, SelectionV1, TimerV1,
+  AccessibilityV1, AgentsV1, AppsV1, AudioV1, BlobV1, ClipboardV1, DbV1, HistoryV1, HttpServerV1, NetV1, PowerV1, ProcessV1, SelectionV1, TextV1, TimerV1,
   action, base64, bytes, definePlugin, page, stringifyWire, view
 } from '@fuyu-app/plugin'
 import { Fake } from '@fuyu-app/plugin/fake'
@@ -378,4 +378,33 @@ test('published state and the method with the same name keep distinct destinatio
     { publish: { service: 'agents/v1', signal: 'sessions', kind: 'state', body: [], during: 8n } },
     { done: { id: 8n, body: null } }
   ])
+})
+
+test('text/v1 to_traditional sends batches, propagates unsupported and aborts on stop', async () => {
+  const host = new Fake(plugin({
+    start(_, cx) {
+      cx.run(cx.service(TextV1).to_traditional({ texts: ['头发', '发现'] }), list => list.join(','), e => e.code)
+    }
+  })).serve(TextV1, {
+    to_traditional: ({ texts }) => texts.map(t => t === '头发' ? '頭髮' : '發現')
+  }).start()
+  await host.settle()
+  assert.equal(host.saved().last, '頭髮,發現')
+
+  const older = new Fake(plugin({
+    start(_, cx) {
+      cx.run(cx.service(TextV1).to_traditional({ texts: ['干净'] }), list => list.join(','), e => e.code)
+    }
+  })).serve(TextV1, {}).start()
+  await older.settle()
+  assert.equal(older.saved().last, 'no-method')
+
+  let outcome
+  const stopped = new Fake(plugin({
+    start(_, cx) {
+      outcome = cx.service(TextV1).to_traditional({ texts: ['干活'] }, { signal: cx.signal })
+    }
+  })).start()
+  stopped.stop()
+  await assert.rejects(outcome, { code: 'cancelled' })
 })
