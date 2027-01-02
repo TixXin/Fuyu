@@ -769,3 +769,28 @@ fn respec_keeps_blurred_error_draft_and_updates_clean_focused_input(cx: &mut Tes
     cx.wait(400);
     assert_eq!(log.take(), [change("note", Value::Text("fresh!".into()))]);
 }
+
+#[gpui::test]
+fn record_cells_with_plain_column_keys_stay_isolated_and_emit_cell_edits(cx: &mut TestAppContext) {
+    fn plain_hosts() -> FormSpec {
+        let row = |id: &'static str, name: &'static str, host: &'static str| Record {
+            id: id.into(),
+            name: name.into(),
+            cells: vec![Field::new("host", format!("地址 {id}"), Control::Text { value: host.into(), placeholder: "".into() })],
+        };
+        let rows = vec![row("a", "1 · 机房", "10.0.0.1"), row("b", "2 · 家里", "10.0.0.2")];
+        let fields = vec![Field::new("hosts", "主机", Control::Records { rows, min: 1, max: 3, sortable: false, changed: false })];
+        FormSpec { name: "连接".into(), search: false, sections: vec![Section { title: "".into(), hint: "".into(), fields }] }
+    }
+    let (form, _, cx) = form_of(cx, plain_hosts);
+    let log = edits(&form, cx);
+    assert_eq!(cx.need(Role::TextInput, "地址 a").value(), Some("10.0.0.1"));
+    assert_eq!(cx.need(Role::TextInput, "地址 b").value(), Some("10.0.0.2"));
+    cx.press(Role::TextInput, "地址 a");
+    cx.keys("end");
+    cx.simulate_input("9");
+    cx.update(|window, cx| window.blur(cx));
+    cx.wait(400);
+    assert_eq!(log.take(), ["a host Text(\"10.0.0.19\")"]);
+    assert_eq!(cx.need(Role::TextInput, "地址 b").value(), Some("10.0.0.2"));
+}

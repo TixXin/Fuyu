@@ -107,7 +107,8 @@ impl EventEmitter<FormTyped> for Form {}
 impl EventEmitter<FormBrowse> for Form {}
 
 impl Form {
-    pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
+    pub fn new(mut spec: FormSpec, _: &mut Context<Self>) -> Self {
+        blocks::normalize_records(&mut spec);
         Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, reveal: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None, is_stale: false, search_lang: None, suggesting: HashSet::new(), matched: HashMap::new() }
     }
 
@@ -116,7 +117,8 @@ impl Form {
         self
     }
 
-    pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn respec(&mut self, mut spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
+        blocks::normalize_records(&mut spec);
         self.reset_keys.clear();
         self.invalidate_reset_actions();
         let heard = self.listening.as_ref().and_then(|listening| self.shortcut_target(&listening.key));
