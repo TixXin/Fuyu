@@ -76,6 +76,7 @@ pub struct Form {
     inputs: HashMap<SharedString, (Entity<Input>, [Subscription; 2])>,
     longs: HashMap<SharedString, (Entity<Textarea>, [Subscription; 2])>,
     sliders: HashMap<SharedString, Entity<gpui::FocusHandle>>,
+    toggles: HashMap<SharedString, gpui::FocusHandle>,
     listening: Option<Listening>,
     pointed: Option<Pointed>,
     reveal: Option<reveal::Rows>,
@@ -109,7 +110,7 @@ impl EventEmitter<FormBrowse> for Form {}
 impl Form {
     pub fn new(mut spec: FormSpec, _: &mut Context<Self>) -> Self {
         blocks::normalize_records(&mut spec);
-        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, reveal: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None, is_stale: false, search_lang: None, suggesting: HashSet::new(), matched: HashMap::new() }
+        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), toggles: HashMap::new(), listening: None, pointed: None, reveal: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None, is_stale: false, search_lang: None, suggesting: HashSet::new(), matched: HashMap::new() }
     }
 
     pub fn sounding(mut self, sounds: Sounds) -> Self {
@@ -147,6 +148,15 @@ impl Form {
             if switched || target.is_none() || target != slider_target(field) {
                 self.sliders.remove(&field.key);
             }
+        }
+        if switched {
+            self.toggles.clear();
+        } else {
+            let toggle_keys: HashSet<_> = self.spec.sections.iter().flat_map(|s| &s.fields).flat_map(|f| std::iter::once(f).chain(f.cells()))
+                .filter(|f| matches!(f.control, Control::Toggle(_)))
+                .map(|f| f.key.clone())
+                .collect();
+            self.toggles.retain(|key, _| toggle_keys.contains(key));
         }
         self.inputs.retain(|key, _| fields.contains_key(key));
         for (key, (input, _)) in &self.inputs {
@@ -230,6 +240,27 @@ impl Form {
 
     pub fn holding_slide(&self, key: &str) -> bool {
         self.sliders.contains_key(key) && self.reset_press.as_ref().is_some_and(|press| press.key == key && press.edit.is_some())
+    }
+
+    pub fn focus_field(&self, key: &str, window: &mut Window, cx: &gpui::App) -> bool {
+        let Some(field) = self.field(key).filter(|field| field.blocked.is_empty()) else {
+            return false;
+        };
+        let handle = match &field.control {
+            Control::Toggle(_) => self.toggles.get(key).cloned(),
+            Control::Number { .. } | Control::Text { .. } | Control::Limited { lines: 0 | 1, .. } | Control::Time { .. } | Control::Secret { .. } | Control::Credential { kept: Some(_), .. } => {
+                self.inputs.get(key).map(|(input, _)| gpui::Focusable::focus_handle(input.read(cx), cx))
+            }
+            Control::Long { .. } | Control::Limited { .. } => {
+                self.longs.get(key).map(|(long, _)| gpui::Focusable::focus_handle(long.read(cx), cx))
+            }
+            _ => None,
+        };
+        let Some(handle) = handle.filter(|handle| handle.is_rendered(window)) else {
+            return false;
+        };
+        window.focus(&handle, cx);
+        true
     }
 
     fn field(&self, key: &str) -> Option<&Field> {
@@ -464,7 +495,10 @@ impl Form {
             let _ = this.update(cx, |this, cx| this.change(&key, value, cx));
         };
         match &field.control {
-            Control::Toggle(value) => Toggle::new("control", name, *value).bare().hint(field.help.clone()).disabled(off).on_change(move |value, _, cx| tell(Value::Flag(value), cx)).into_any_element(),
+            Control::Toggle(value) => {
+                let focus = self.toggles.entry(field.key.clone()).or_insert_with(|| cx.focus_handle()).clone();
+                Toggle::new("control", name, *value).bare().hint(field.help.clone()).disabled(off).focus(focus).on_change(move |value, _, cx| tell(Value::Flag(value), cx)).into_any_element()
+            }
             Control::Number { .. } | Control::Text { .. } | Control::Time { .. } => self.input(field, window, cx).into_any_element(),
             Control::Credential { kept: None, .. } => {
                 let word = Word::Loading.shared(theme.lang);

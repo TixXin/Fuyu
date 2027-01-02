@@ -138,6 +138,9 @@ impl FreshSettings {
         {
             return;
         }
+        if self.form.read(cx).focus_field(&target, window, cx) {
+            return;
+        }
         let before = window.focused(cx);
         window.focus(&self.form_focus, cx);
         let limit = self.rows.len().saturating_mul(4).saturating_add(16);
