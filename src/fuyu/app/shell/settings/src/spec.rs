@@ -24,6 +24,7 @@ const WHOLE_BELOW: f64 = 9_007_199_254_740_992.0;
 pub(crate) const RETRY: &str = "retry read";
 pub(crate) const OPTIONS: &str = "options ";
 pub(crate) const BLOCK: &str = "block ";
+pub(crate) const RESULT: &str = "result ";
 
 pub fn key(plugin: &str, setting: &str) -> SharedString {
     format!("{plugin} {setting}").into()
@@ -64,6 +65,13 @@ fn invalid(lang: Lang) -> SharedString {
 
 fn target(block: &SettingsBlock) -> Option<&str> {
     block.extra.get("target").and_then(Json::as_str).filter(|id| *id != "self")
+}
+
+pub(crate) fn block_host<'a>(entries: &'a [Entry], owner: &str, block_id: &str) -> Option<&'a str> {
+    let source = entries.iter().find(|entry| entry.plugin == owner && !entry.values.failed)?;
+    let block = source.values.blocks.iter().find(|block| block.id == block_id)?;
+    let requested = target(block)?;
+    entries.iter().find(|entry| entry.plugin == requested && !entry.values.failed).map(|entry| entry.plugin.as_str())
 }
 
 pub fn sections(entries: &[Entry], lang: Lang) -> Vec<(String, Section)> {

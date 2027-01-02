@@ -253,3 +253,139 @@ fn offering_a_missing_plugin_opens_that_exact_id_even_when_titles_match(cx: &mut
         }
     }
 }
+
+fn cross_plugin_facts(gate_on: bool, include_host: bool) -> crate::Facts {
+    use app_kernel::Status;
+    use fuyu_api::{BlockKind, PluginRuntime, SettingKind, SettingsBlock, Words};
+    use serde_json::json;
+    use crate::{CommandRow, tests::{entry, setting, source::card}};
+
+    let mut jia_card = card("@a/jia", Status::Running);
+    jia_card.runtime = PluginRuntime::Rust;
+    jia_card.title = Words::new("同名".into(), "Same".into());
+    let mut yi_card = card("@b/yi", Status::Running);
+    yi_card.runtime = PluginRuntime::Node;
+    yi_card.title = Words::new("同名".into(), "Same".into());
+
+    let mut gate = setting("gate", SettingKind::Toggle, json!(false));
+    gate.title = Words::new("前置开关".into(), "Gate".into());
+    let mut result_setting = setting("status", SettingKind::Text, json!("ok"));
+    result_setting.title = Words::new("结果状态".into(), "Result status".into());
+
+    let mut jia_entry = entry("@a/jia", vec![gate, result_setting]);
+    jia_entry.title = jia_card.title.clone();
+    jia_entry.values.insert("gate".into(), json!(gate_on));
+    let mut extra = serde_json::Map::new();
+    extra.insert("target".into(), json!("@b/yi"));
+    extra.insert("show_if".into(), json!([{"key": "gate", "equals": true}]));
+    let block = SettingsBlock {
+        id: "act".into(),
+        kind: BlockKind::Action,
+        title: Some(Words::new("某动作".into(), "Run act".into())),
+        command: "act".into(),
+        result_from: "status".into(),
+        extra,
+        ..SettingsBlock::default()
+    };
+    jia_entry.values.blocks.push(block);
+
+    let mut yi_entry = entry("@b/yi", Vec::new());
+    yi_entry.title = yi_card.title.clone();
+
+    let mut cards = vec![jia_card];
+    let mut entries = vec![jia_entry];
+    if include_host {
+        cards.push(yi_card);
+        entries.push(yi_entry);
+    }
+    let command = CommandRow {
+        plugin: "@a/jia".into(),
+        plugin_title: Words::new("同名".into(), "Same".into()),
+        command: "act".into(),
+        title: Words::new("某动作".into(), "Run act".into()),
+        description: Words::default(),
+        key: None,
+        usual: None,
+        conflict: None,
+        system: None,
+        taken_by: None,
+    };
+    crate::Facts { cards, entries, commands: vec![command], ..crate::Facts::default() }
+}
+
+#[test]
+fn attached_action_ranks_ahead_of_shortcuts_merges_result_and_matches_host_terms() {
+    use app_kit::Lang;
+    use crate::{SettingsLayout, fresh::{known::Known, pages::Index}};
+
+    let mut known = Known::default();
+    known.facts = Arc::new(cross_plugin_facts(true, true));
+    for (lang, exact, host_query, runtime_query) in [
+        (Lang::Zh, "某动作", "@b/yi 某动作", "Node 某动作"),
+        (Lang::En, "Run act", "@b/yi Run act", "Node Run act"),
+    ] {
+        let (mut index, _) = Index::read(&known, lang, &SettingsLayout::default(), &Default::default());
+        let results = index.search(exact);
+        let first = &results[0].items[0];
+        assert_eq!(first.id, format!("{}|@a/jia block act", pages::plugin_page("@b/yi")));
+        let on_host: Vec<_> = results.iter().flat_map(|s| &s.items)
+            .filter(|item| pages::page_of(&item.id) == pages::plugin_page("@b/yi")).collect();
+        assert_eq!(on_host.len(), 1);
+
+        for query in [host_query, runtime_query] {
+            let found = index.search(query);
+            assert!(found.iter().flat_map(|s| &s.items).any(|item| {
+                item.id == format!("{}|@a/jia block act", pages::plugin_page("@b/yi"))
+            }), "query {query:?} missed attached action");
+        }
+    }
+
+    let mut hidden = Known::default();
+    hidden.facts = Arc::new(cross_plugin_facts(false, true));
+    let (mut index, _) = Index::read(&hidden, Lang::En, &SettingsLayout::default(), &Default::default());
+    let results = index.search("Run act");
+    let gated = results.iter().flat_map(|s| &s.items)
+        .find(|item| item.id == format!("{}|@a/jia block act", pages::plugin_page("@a/jia")))
+        .expect("hidden action should be searchable");
+    assert_eq!(index.target(&gated.id), Some("@a/jia gate"));
+}
+
+#[gpui::test]
+fn attached_action_routes_through_field_target_stale_redirect_and_host_removal(cx: &mut TestAppContext) {
+    use app_kit::Lang;
+
+    let folder = tempfile::tempdir().unwrap();
+    let source = Arc::new(Told::default());
+    *lock(&source.facts) = cross_plugin_facts(true, true);
+    let given = OpenFresh { source: source.clone(), kept: Preferences::open(folder.path().join("settings.json")).0, island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec { lang: Lang::En, ..Spec::default() }), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(given, window, cx));
+    cx.run_until_parked();
+
+    assert_eq!(
+        asked(&view, Target::Field { page: PLUGINS, plugin: Some("@b/yi".into()), key: "@a/jia block act".into() }, cx),
+        (pages::plugin_page("@b/yi"), None)
+    );
+    assert_eq!(
+        asked(&view, Target::Field { page: PLUGINS, plugin: Some("@a/jia".into()), key: "block act".into() }, cx),
+        (pages::plugin_page("@b/yi"), None)
+    );
+
+    *lock(&source.facts) = cross_plugin_facts(false, true);
+    view.update_in(cx, |view, _, cx| view.reload(cx));
+    cx.run_until_parked();
+    assert_eq!(
+        asked(&view, Target::Field { page: PLUGINS, plugin: Some("@b/yi".into()), key: "@a/jia block act".into() }, cx),
+        (pages::plugin_page("@a/jia"), Some(Word::TurnOnFirst.text(Lang::En).to_owned()))
+    );
+
+    *lock(&source.facts) = cross_plugin_facts(true, false);
+    view.update_in(cx, |view, _, cx| view.reload(cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| {
+        let stale: SharedString = format!("{}|@a/jia block act", pages::plugin_page("@b/yi")).into();
+        view.follow_search_for_test(stale, window, cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.at, pages::plugin_page("@a/jia")));
+}

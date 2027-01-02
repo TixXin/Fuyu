@@ -579,6 +579,16 @@ impl FreshSettings {
         true
     }
 
+    #[cfg(test)]
+    pub(super) fn follow_search_for_test(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        self.panels.panel = Panel::Search;
+        self.panels.found.update(cx, |list, cx| {
+            list.replace(vec![NavSection::new([NavItem::new(id.clone(), "Run act")])], true, cx);
+            list.first(cx);
+        });
+        self.follow(Panel::Search, &id, window, cx);
+    }
+
     fn follow(&mut self, panel: Panel, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if !self.panels.selected(panel, id, cx) {
             return;
@@ -599,13 +609,22 @@ impl FreshSettings {
         if !window.last_input_was_keyboard() {
             self.land(window, cx);
         }
-        let page = if panel == Panel::Changed && look_restore::field(id) {
-            self.panels.index.changed_target(id).and_then(pages::moved).unwrap_or_else(|| pages::page_of(id))
+        let mut page = if panel == Panel::Changed && look_restore::field(id) {
+            self.panels.index.changed_target(id).and_then(pages::moved).unwrap_or_else(|| pages::page_of(id)).to_owned()
         } else {
-            pages::page_of(id)
+            pages::page_of(id).to_owned()
         };
-        let entering = self.at != page;
-        self.go(page.to_owned().into(), window, cx);
+        if panel == Panel::Search
+            && let Some(target_plugin) = pages::plugin_of(&page)
+            && !self.known.facts.has_plugin(target_plugin)
+            && let Some(field) = pages::field_of(id)
+            && let Some((owner, _)) = crate::spec::parts(field)
+            && self.known.facts.has_plugin(owner)
+        {
+            page = pages::plugin_page(owner);
+        }
+        let entering = self.at.as_ref() != page.as_str();
+        self.go(page.clone().into(), window, cx);
         if let Some(good) = pages::good_of(id) {
             self.show_good(good.to_owned(), window, cx);
             return;
@@ -617,7 +636,7 @@ impl FreshSettings {
             }
         }
         let waiting = self.panels.after_read.take().is_some();
-        if self.loaded && pages::is_notices(page) && pages::field_of(id).is_some() && (entering || waiting) {
+        if self.loaded && pages::is_notices(&page) && pages::field_of(id).is_some() && (entering || waiting) {
             self.panels.after_read = Some(Jump {
                 id: id.clone(), panel, request: self.reading.get(), changes: self.changes,
             });

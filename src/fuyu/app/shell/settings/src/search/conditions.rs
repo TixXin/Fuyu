@@ -10,6 +10,21 @@ fn needs(title: &str, lang: Lang) -> SharedString {
     format!("{} · {title}", Word::Prerequisite.text(lang)).into()
 }
 
+fn unmet_parent<'a>(entry: &'a Entry, conditions: &[fuyu_api::Condition]) -> Option<&'a Setting> {
+    let parent = conditions.iter().find_map(|condition| {
+        let parent = entry.settings.iter().find(|item| item.key == condition.key)?;
+        let value = entry.values.get(&parent.key).unwrap_or(&parent.default);
+        let visible = fuyu_api::is_wanted(&entry.settings, &parent.key, &|item| {
+            entry.values.get(&item.key).unwrap_or(&item.default).clone()
+        });
+        (!condition.holds(value) || !visible).then_some(parent)
+    })?;
+    if !spec::shown(parent) || parent.kind == SettingKind::Password {
+        return None;
+    }
+    Some(prerequisite(entry, parent).unwrap_or(parent))
+}
+
 fn prerequisite<'a>(entry: &'a Entry, setting: &'a Setting) -> Option<&'a Setting> {
     let mut current = setting;
     for _ in 0..entry.settings.len() {
@@ -64,6 +79,62 @@ pub(super) fn plugins(now: &Now, spells: &Spells) -> Vec<Line> {
             found.push(Line::new(Text::new(&title.zh, &title.en, &texts, spells), hit, Some(Hidden {
                 key: spec::key(&entry.plugin, &setting.key),
                 section: spec::said(&entry.title, now.lang),
+            })));
+        }
+        if entry.values.failed {
+            continue;
+        }
+        for block in &entry.values.blocks {
+            let Ok(tests) = block.show_if() else { continue };
+            if tests.is_empty()
+                || tests.iter().any(|t| !entry.settings.iter().any(|s| s.key == t.key && s.kind != SettingKind::Password))
+                || fuyu_api::conditions_hold(&entry.settings, &tests, &|s| entry.now(s).clone())
+            {
+                continue;
+            }
+            let Some(parent) = unmet_parent(entry, &tests) else { continue };
+            let Some(title) = &block.title else { continue };
+            let host = spec::block_host(&now.facts.entries, &entry.plugin, &block.id);
+            let mut texts = vec![
+                entry.plugin.as_str(), entry.title.zh.as_str(), entry.title.en.as_str(), block.id.as_str(),
+            ];
+            let mut owned = Vec::new();
+            if let Some(card) = now.facts.card(&entry.plugin) {
+                let label = Word::runtime(card.runtime);
+                texts.extend([label.text(Lang::Zh), label.text(Lang::En)]);
+            }
+            if let Some(host_id) = host.filter(|host_id| *host_id != entry.plugin) {
+                texts.push(host_id);
+                if let Some(host_entry) = now.facts.entries.iter().find(|e| e.plugin == host_id) {
+                    texts.extend([host_entry.title.zh.as_str(), host_entry.title.en.as_str()]);
+                }
+                if let Some(card) = now.facts.card(host_id) {
+                    let label = Word::runtime(card.runtime);
+                    texts.extend([label.text(Lang::Zh), label.text(Lang::En)]);
+                    for lang in [Lang::Zh, Lang::En] {
+                        if let Some(apart) = now.facts.told_apart(card, lang) {
+                            owned.push(apart);
+                        }
+                    }
+                }
+            }
+            if let Some(help) = &block.help {
+                texts.extend([help.zh.as_str(), help.en.as_str()]);
+            }
+            texts.extend(owned.iter().map(AsRef::as_ref));
+            let section = host
+                .and_then(|host_id| now.facts.entries.iter().find(|e| e.plugin == host_id))
+                .map_or_else(|| spec::said(&entry.title, now.lang), |e| spec::said(&e.title, now.lang));
+            let hit = Hit {
+                page: crate::pages::PLUGINS,
+                plugin: Some(entry.plugin.clone()),
+                field: Some(spec::key(&entry.plugin, &parent.key)),
+                title: spec::said(title, now.lang),
+                help: needs(&spec::said(&parent.title, now.lang), now.lang),
+            };
+            found.push(Line::new(Text::new(&title.zh, &title.en, &texts, spells), hit, Some(Hidden {
+                key: spec::key(&entry.plugin, &format!("{}{}", spec::BLOCK, block.id)),
+                section,
             })));
         }
     }
@@ -209,9 +280,20 @@ pub(super) fn additional(
 pub(crate) fn redirect(key: &str, now: &Now) -> Option<SharedString> {
     if let Some((id, name)) = spec::parts(key) {
         let entry = now.facts.entries.iter().find(|entry| entry.plugin == id)?;
-        let setting = entry.settings.iter().find(|setting| setting.key == name)?;
-        if spec::shown(setting) && setting.kind != SettingKind::Password {
-            return prerequisite(entry, setting).map(|parent| spec::key(id, &parent.key));
+        if let Some(setting) = entry.settings.iter().find(|setting| setting.key == name) {
+            if spec::shown(setting) && setting.kind != SettingKind::Password {
+                return prerequisite(entry, setting).map(|parent| spec::key(id, &parent.key));
+            }
+            return None;
+        }
+        if let Some(block_id) = name.strip_prefix(spec::BLOCK)
+            && !entry.values.failed
+            && let Some(block) = entry.values.blocks.iter().find(|block| block.id == block_id)
+            && let Ok(tests) = block.show_if()
+            && !tests.is_empty()
+            && !tests.iter().any(|t| !entry.settings.iter().any(|s| s.key == t.key && s.kind != SettingKind::Password))
+        {
+            return unmet_parent(entry, &tests).map(|parent| spec::key(id, &parent.key));
         }
         return None;
     }

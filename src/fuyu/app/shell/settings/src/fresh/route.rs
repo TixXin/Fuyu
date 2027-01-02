@@ -49,8 +49,14 @@ fn stop(target: &Target) -> Stop {
         }
         Some(_) if page == PROVIDERS || page == MARKET => Stop { page: or_home(pages::home_of(page), page), key: kept() },
         Some(plugin) => {
-            let name = spec::parts(key).map_or(key, |(_, name)| name);
-            let key = (!name.is_empty()).then(|| spec::key(plugin, name));
+            let key = if key.is_empty() {
+                None
+            } else if spec::parts(key).is_some_and(|(owner, _)| app_kernel::is_plugin_id(owner)) {
+                Some(SharedString::from(key.to_owned()))
+            } else {
+                let name = spec::parts(key).map_or(key, |(_, name)| name);
+                (!name.is_empty()).then(|| spec::key(plugin, name))
+            };
             Stop { page: pages::plugin_page(plugin), key }
         }
     }
@@ -89,7 +95,16 @@ impl FreshSettings {
             self.show(Panel::Changed, window, cx);
             return;
         }
-        let Stop { page, key } = stop(target);
+        let Stop { mut page, key } = stop(target);
+        if let Some(dest) = pages::plugin_of(&page)
+            && let Some(key_ref) = key.as_deref()
+            && let Some((owner, name)) = spec::parts(key_ref)
+            && dest == owner
+            && let Some(block_id) = name.strip_prefix(spec::BLOCK)
+            && let Some(host) = spec::block_host(&self.known.facts.entries, owner, block_id)
+        {
+            page = pages::plugin_page(host);
+        }
         let on_stage = key.as_ref().filter(|key| page == pages::HOME && pages::is_placed_at_home(key));
         let shows_tabs = on_stage.map(|key| key.ends_with(pages::TABS));
         self.go(page.into(), window, cx);
@@ -167,10 +182,22 @@ impl FreshSettings {
         let find = |key: &str| self.rows.iter().find(|row| row.as_ref() == key || row.split_once('/').is_some_and(|(_, path)| path == key)).cloned();
         let is_unlisted = key.starts_with(ways::ONE_PAGE) && find(&key).is_none();
         let key = if is_unlisted { ways::ADD_PAGE.into() } else { key };
-        let row = find(&key).or_else(|| {
-            let parent = redirect(&key, &self.known.now(lang))?;
-            find(&parent)
-        });
+        let mut row = find(&key);
+        if row.is_none() && let Some(parent) = redirect(&key, &self.known.now(lang)) {
+            if let Some((owner, _)) = spec::parts(&parent)
+                && pages::plugin_of(&self.at) != Some(owner)
+                && self.known.facts.has_plugin(owner)
+            {
+                self.go(pages::plugin_page(owner).into(), window, cx);
+                self.say_note(Word::TurnOnFirst.shared(lang), Word::TurnOnFirstHint, cx);
+                if let Some(target_row) = self.rows.iter().find(|r| r.as_ref() == parent.as_ref()).cloned() {
+                    let scroll = self.scroll.clone();
+                    self.form.update(cx, |form, cx| form.point(target_row, Some(scroll), cx));
+                }
+                return;
+            }
+            row = find(&parent);
+        }
         let is_there = row.as_ref().is_some_and(|row| find(&key).as_ref() == Some(row));
         if !is_there {
             let (what, why) = if row.is_some() { (Word::TurnOnFirst, Word::TurnOnFirstHint) } else { (Word::NotShown, Word::NotShownHint) };
