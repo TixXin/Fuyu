@@ -25,7 +25,7 @@ impl FreshSettings {
             return target.issue.filter(|word| *word == Word::DetailDuplicate)
                 .map(|word| Text::plain("update-conflict", word.shared(lang)).size(Size::S).paint(Tone::Warn).into_any_element());
         };
-        let notes = said(&good.notes, lang);
+        let notes = crate::spec::said_or_fallback(&good.notes, lang);
         let notices = Self::good_notices(good, lang);
         let words = div().flex_1().min_w_0().flex().flex_col().gap(theme.space(Size::Xs))
             .child(div().flex().flex_wrap().items_center().gap(theme.space(Size::S))

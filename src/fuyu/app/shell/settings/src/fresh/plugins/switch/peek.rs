@@ -3,7 +3,7 @@ use app_kit::{Size, Theme, button::Button, drawer::Drawer, text::Text};
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
 
 use super::FreshSettings;
-use crate::{Word, card_state::state, fresh::{abilities, body, pages, try_update::TryUpdate}, spec::said};
+use crate::{Word, card_state::state, fresh::{abilities, body, pages, try_update::TryUpdate}, spec::said_or_fallback};
 
 impl FreshSettings {
     pub(in crate::fresh::plugins) fn installed_drawer(&self, theme: &Theme, cx: &Context<Self>) -> AnyElement {
@@ -28,9 +28,12 @@ impl FreshSettings {
             if fault {
                 let good = self.known.facts.shop.as_ref().and_then(|shop| shop.goods.iter().find(|good| good.id == card.plugin));
                 if let Some(good) = good {
-                    let notes = said(&good.notes, lang);
+                    let notes = (good.can_update || good.version == card.version)
+                        .then(|| said_or_fallback(&good.notes, lang))
+                        .unwrap_or_default();
+                    let heading = format!("{} · {}", Word::ShopNotes.text(lang), good.version);
                     drawer = drawer.children(Self::good_notices(good, lang))
-                        .children((!notes.is_empty()).then(|| body::headed(Word::ShopNotes.shared(lang), Text::plain("notes", notes).size(Size::S), theme)))
+                        .children((!notes.is_empty()).then(|| body::headed(heading.into(), Text::plain("notes", notes).size(Size::S), theme)))
                         .children(self.beta_toggle(good, lang, cx).map(body::flush));
                 }
                 let uses = match good.filter(|good| good.can_update) {

@@ -47,6 +47,20 @@ pub fn said(words: &Words, lang: Lang) -> SharedString {
     match lang { Lang::Zh => words.zh.clone(), Lang::En => words.en.clone() }.into()
 }
 
+pub fn said_or_fallback(words: &Words, lang: Lang) -> SharedString {
+    let (first, other) = match lang {
+        Lang::Zh => (words.zh.as_str(), words.en.as_str()),
+        Lang::En => (words.en.as_str(), words.zh.as_str()),
+    };
+    if !first.trim().is_empty() {
+        first.to_owned().into()
+    } else if !other.trim().is_empty() {
+        other.to_owned().into()
+    } else {
+        SharedString::default()
+    }
+}
+
 pub(crate) fn text(lang: Lang, zh: &'static str, en: &'static str) -> SharedString {
     match lang { Lang::Zh => zh, Lang::En => en }.into()
 }

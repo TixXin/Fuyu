@@ -125,11 +125,16 @@ pub struct ShopRow<'a> {
 pub struct OfferedShop {
     shop: Shop,
     offers: Vec<Result<ShopOffer, PutError>>,
+    sequence: u64,
 }
 
 impl OfferedShop {
     pub fn shop(&self) -> &Shop {
         &self.shop
+    }
+
+    pub(crate) fn sequence(&self) -> u64 {
+        self.sequence
     }
 
     pub fn rows(&self) -> impl ExactSizeIterator<Item = ShopRow<'_>> {
@@ -257,12 +262,14 @@ impl ShopReader {
         C: Fn() -> StopStatus + Send + Sync + 'static,
     {
         let mut identities = HashMap::<String, Weak<Identity<T>>>::new();
+        let mut sequence = 0_u64;
         let put = Arc::new(put);
         let paired = move |owner: Weak<Reader>| {
             let previous = std::mem::take(&mut identities);
             let listing = read();
+            sequence += 1;
             let mut next = HashMap::with_capacity(listing.rows.len());
-            let shown = listing.pair(|good, candidate| {
+            let shown = listing.pair(sequence, |good, candidate| {
                 let candidate = Arc::new(candidate);
                 let identity = previous.get(&good.id)
                     .and_then(Weak::upgrade)
@@ -282,7 +289,7 @@ impl ShopReader {
 
     pub fn read(&self) -> OfferedShop {
         let Some(mut turn) = self.0.enter() else {
-            return OfferedShop { shop: Shop::default(), offers: Vec::new() };
+            return OfferedShop { shop: Shop::default(), offers: Vec::new(), sequence: 0 };
         };
         let read = turn.read.as_mut().expect("the first reader owns the listing");
         read(Arc::downgrade(&self.0))
@@ -290,7 +297,7 @@ impl ShopReader {
 }
 
 impl<T> ShopListing<T> {
-    fn pair(self, mut bind: impl FnMut(&Good, T) -> ShopOffer) -> OfferedShop {
+    fn pair(self, sequence: u64, mut bind: impl FnMut(&Good, T) -> ShopOffer) -> OfferedShop {
         let mut seen = HashSet::with_capacity(self.rows.len());
         let mut repeated = HashSet::new();
         for (good, _) in &self.rows {
@@ -314,7 +321,7 @@ impl<T> ShopListing<T> {
             checked: self.checked,
             hitch: self.hitch,
         };
-        OfferedShop { shop, offers }
+        OfferedShop { shop, offers, sequence }
     }
 }
 
