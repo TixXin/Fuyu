@@ -87,7 +87,7 @@ last_reviewed: 2027-01-02
 
 **要用户做或点头的**
 
-1. 发一版新的 `@fuyu-app/plugin` 到 npm，见[下面](#rust-开发包怎么给作者)最后一段。
+1. 发一版新的 `@fuyu-app/plugin` 到 npm，包已打好，见[开发包从哪个提交发](#开发包从哪个提交发)。
 2. 定开放日期。**开放以后契约只加不改**（`src/fuyu/AGENTS.md`「改契约」），`prd.md` 还把「至少 20 台机器各开满 5 天」写成开放第三方上架的条件，要不要等由用户定。
 
 **开放那天改这几处，一起上**
@@ -117,7 +117,7 @@ last_reviewed: 2027-01-02
 - **crates.io 限制新包一次最多 5 个，之后每 10 分钟 1 个**（[它的说明](https://crates.io/docs/rate-limits)），全部发完约 4 小时。写信给 help@crates.io 可以申请放宽。
 - 发出去的版本不能改也不能删，以后每改一次 `sdk/` 要发新版本号。
 
-第一次要用户本人来：在 crates.io 用 GitHub 登录、验证邮箱、建一个能发新包的令牌，然后在一份干净的 `main` 里跑。先登录，令牌贴在它的提示里：
+第一次要用户本人来：在 crates.io 用 GitHub 登录、验证邮箱、建一个能发新包的令牌，然后在 Fuyu Next 最新发布标签的一份干净检出里跑。试发跑的是 `main`，换到标签后先加 `--dry-run` 再跑一次。先登录，令牌贴在它的提示里：
 
 ```bash
 cargo login
@@ -140,6 +140,12 @@ done
 
 全部发完后，把 `fuyu plugin new` 默认写的引用从 Git 换成版本号（`src/fuyu/sdk/cli/src/plugin.rs` 的 `Sdk::Repository`）。
 
-npm 上的 `@fuyu-app/plugin` 0.1.0 是 12-29 发的，比 `main` 旧：新加的能力作者在自己电脑上用不到。开放前最好发一版 0.1.1，也要用户登录 npm。
+## 开发包从哪个提交发
+
+**从市场固定的那个提交发（`fuyu-plugins` 的 `market/v4/tools.json`），不从 `main` 发。** 它要等于 Fuyu Next 最新发布版的标签。`main` 上有还没发布的能力，作者用了，市场编不过，用户的浮屿也没有。每发一版 Fuyu Next，按这个顺序跟一次：把 `tools.json` 换成新标签的提交，再从同一个标签发 npm 和 crates.io。
+
+- **npm**：0.1.0 是 12-29 发的，比 0.1.5 旧。0.1.1 已从 `next-v0.1.5` 打好，在 `~/.fuyu-dispatch/npm/fuyu-app-plugin-0.1.1.tgz`，试发通过，也用它新建、编、点过一个插件。等用户登录后发。
+- 发出去以后再把 `src/fuyu/sdk/node/package.json` 的版本号改成 0.1.1：`fuyu plugin new` 照它写依赖，先改会让新建的 Node 插件装不上。
+- **还有一处没对齐**：`fuyu plugin new` 给 Rust 插件写的是仓库的 `main`，可能比发布版新。发到 crates.io 并换成版本号后就没这个问题。
 
 沿用第 3 版的 `release`、`ci-push` 两个环境和目录钥匙。
