@@ -287,3 +287,46 @@ fn a_widget_from_the_hidden_row_of_a_low_board_can_be_dragged_up(cx: &mut TestAp
     bench.up(to);
     assert_eq!(bench.order(), "acbd");
 }
+
+#[gpui::test]
+fn clicking_another_widget_to_dismiss_a_menu_does_not_resize_it(cx: &mut TestAppContext) {
+    let items = &[("a", "s"), ("b", "s"), ("c", "s"), ("d", "m"), ("e", "l"), ("a", "l")];
+    let mut bench = bench(cx, items);
+    bench.edit();
+    bench.deeds();
+    let first = cell(&mut bench, 0.0, 0.0);
+    let far = cell(&mut bench, 4.5, 0.5);
+    bench
+        .cx
+        .simulate_mouse_down(first, MouseButton::Right, Modifiers::default());
+    bench
+        .cx
+        .simulate_mouse_up(first, MouseButton::Right, Modifiers::default());
+    bench.redraw();
+    assert!(bench.shows("Remove"));
+    bench.wheel(120.0);
+    assert_eq!(bench.page(), 0);
+    bench.down(far);
+    bench.up(far);
+    assert!(!bench.shows("Remove"));
+    assert_eq!(bench.sizes(), "sssmll");
+    assert!(bench.saved().is_empty());
+    bench.down(far);
+    bench.up(far);
+    assert_eq!(bench.sizes(), "sssmwl");
+    bench.deeds();
+    let to = cell(&mut bench, 3.0, 0.0);
+    bench.down(first);
+    bench.drag_to(to);
+    assert!(bench.ask(|board, _| board.hand.carried().is_some()));
+    bench
+        .cx
+        .simulate_mouse_down(point(px(750.0), px(10.0)), MouseButton::Right, Modifiers::default());
+    bench
+        .cx
+        .simulate_mouse_up(point(px(750.0), px(10.0)), MouseButton::Right, Modifiers::default());
+    bench.redraw();
+    assert!(bench.ask(|board, _| board.hand.carried().is_none()));
+    bench.up(to);
+    assert!(bench.saved().is_empty());
+}

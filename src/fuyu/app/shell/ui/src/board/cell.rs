@@ -162,10 +162,7 @@ impl Board {
         let (board, id) = (cx.entity().downgrade(), id.to_owned());
         move |event, window, cx| {
             drop(board.update(cx, |board, cx| {
-                if board.is_editing {
-                    window.focus(&board.focus, cx);
-                }
-                board.grab(&id, event.position, cx);
+                board.grab(&id, event.position, window, cx);
             }));
         }
     }

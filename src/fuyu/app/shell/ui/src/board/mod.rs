@@ -217,12 +217,21 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Entity<Menu>> {
-        let Mode::Island { menu, bound, picked, .. } = &mut self.mode else {
-            return None;
-        };
-        if !self.is_shown || *bound != window.window_handle() || !self.focus.is_rendered(window) {
+        let can_open = matches!(&self.mode, Mode::Island { bound, .. } if *bound == window.window_handle())
+            && self.is_shown
+            && self.focus.is_rendered(window);
+        if !can_open {
             return None;
         }
+        if let Some(spot) = self.float()
+            && let Some(carry) = &self.hand.carry
+        {
+            self.spots.insert(carry.id.clone(), spot);
+        }
+        self.hand = Hand::default();
+        let Mode::Island { menu, picked, .. } = &mut self.mode else {
+            return None;
+        };
         self.menu_for = None;
         self.menu_sources.adding = None;
         *picked = None;

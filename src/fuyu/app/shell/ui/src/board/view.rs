@@ -2,6 +2,7 @@ use app_kit::{
     Radius, Theme,
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
+    input::MenuSample,
     preview::Preview,
     unit,
 };
@@ -144,9 +145,10 @@ impl Board {
             },
             move |_, (), window, _| {
                 let pressing = board.clone();
-                window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, _, cx| {
+                window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, window, cx| {
                     if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        drop(pressing.update(cx, |board, _| board.hand.cancel_press()));
+                        let menu = MenuSample::take(window, cx);
+                        drop(pressing.update(cx, |board, _| board.hand.begin_press(menu)));
                     }
                 });
                 let moving = board.clone();
@@ -155,9 +157,9 @@ impl Board {
                         drop(moving.update(cx, |board, cx| board.pointer_moved(event, cx)));
                     }
                 });
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                     if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        drop(board.update(cx, |board, cx| board.let_go(cx)));
+                        drop(board.update(cx, |board, cx| board.let_go(window, cx)));
                     }
                 });
             },

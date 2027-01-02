@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use app_kit::input::{MenuActivity, MenuSample};
 use app_shell_core::{
     board::{
         HOLD_MS, SLOP,
@@ -9,7 +10,7 @@ use app_shell_core::{
     },
     pages::layout::Step,
 };
-use gpui::{Context, MouseButton, MouseMoveEvent, Pixels, Point, Task};
+use gpui::{Context, MouseButton, MouseMoveEvent, Pixels, Point, Task, Window};
 
 use super::{Board, Spot};
 use crate::island::now;
@@ -20,6 +21,7 @@ struct Press {
     id: String,
     at: (f64, f64),
     grip: (f64, f64),
+    menu: MenuSample,
     hold: Option<Task<()>>,
 }
 
@@ -37,12 +39,19 @@ pub(super) struct Carry {
 #[derive(Default)]
 pub(super) struct Hand {
     press: Option<Press>,
+    press_menu: Option<MenuSample>,
     pub carry: Option<Carry>,
 }
 
 impl Hand {
+    pub(super) fn begin_press(&mut self, menu: MenuSample) {
+        self.press = None;
+        self.press_menu = Some(menu);
+    }
+
     pub(super) fn cancel_press(&mut self) {
         self.press = None;
+        self.press_menu = None;
     }
 
     pub fn carried(&self) -> Option<&str> {
@@ -74,8 +83,22 @@ impl Board {
         ((self.room.width - grid.width() * grid.scale) / 2.0).max(0.0)
     }
 
-    pub(super) fn grab(&mut self, id: &str, at: Point<Pixels>, cx: &mut Context<Self>) {
-        if self.is_picture() {
+    pub(super) fn grab(
+        &mut self,
+        id: &str,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_picture() || self.menu().is_some_and(|menu| menu.read(cx).is_open()) {
+            return;
+        }
+        let menu = self
+            .hand
+            .press_menu
+            .take()
+            .unwrap_or_else(|| MenuSample::take(window, cx));
+        if menu.check(window, cx) != MenuActivity::Idle {
             return;
         }
         let at = self.within(at);
@@ -91,6 +114,7 @@ impl Board {
             })
         });
         if self.is_editing {
+            window.focus(&self.focus, cx);
             self.at = Some(id.to_owned());
             cx.notify();
         }
@@ -98,6 +122,7 @@ impl Board {
             id: id.to_owned(),
             at,
             grip,
+            menu,
             hold,
         });
     }
@@ -158,9 +183,12 @@ impl Board {
         }
     }
 
-    pub(super) fn let_go(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn let_go(&mut self, window: &Window, cx: &mut Context<Self>) {
         if let Some(press) = self.hand.press.take() {
-            if self.is_editing {
+            if self.is_editing
+                && self.menu().is_none_or(|menu| !menu.read(cx).is_open())
+                && press.menu.check(window, cx) == MenuActivity::Idle
+            {
                 self.next_size(&press.id, cx);
             }
             return;
