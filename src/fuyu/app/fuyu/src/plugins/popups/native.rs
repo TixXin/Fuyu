@@ -80,6 +80,9 @@ pub(super) struct NativePage {
 impl NativePage {
     pub(super) fn open(self: &Rc<Self>, host: &Rc<Inside>, where_it_was: bool, cx: &mut App) -> Result<(), Failure> {
         if let Some(process) = &*self.process.borrow() {
+            if let Some(cover) = self.cover.borrow().clone().filter(|cover| cover.read(cx).is_open()) {
+                cover.update(cx, Popup::open);
+            }
             process.come_up();
             return Ok(());
         }
@@ -152,8 +155,19 @@ impl NativePage {
     fn fell(own: &Weak<Self>, host: &Weak<Inside>, round: u64, cx: &mut App) {
         let (Some(own), Some(host)) = (own.upgrade(), host.upgrade()) else { return };
         if own.round.get() == round && let Some(bridge) = host.callback(cx) {
+            if own.cover_closed(cx) {
+                return host.close_covered(&bridge, &own, cx);
+            }
             bridge.page_fell(&host, own.greeted.get(), cx);
         }
+    }
+
+    pub(in super::super) fn has_cover(&self) -> bool {
+        self.cover.borrow().is_some()
+    }
+
+    pub(in super::super) fn cover_closed(&self, cx: &App) -> bool {
+        self.cover.borrow().as_ref().is_some_and(|cover| !cover.read(cx).is_open())
     }
 
     pub(super) fn tell(&self, data: &Json) -> Result<(), Failure> {
@@ -207,7 +221,9 @@ impl Inside {
                 page.greeted.set(true);
             }
             Said::Unfit => page.greeted.set(true),
+            Said::Damaged if page.cover_closed(cx) => self.close_covered(&bridge, page, cx),
             Said::Damaged => bridge.waits_for_program(self, cx),
+            Said::Ready(()) if page.cover_closed(cx) => self.close_covered(&bridge, page, cx),
             Said::Ready(()) => {
                 self.trouble.take();
                 page.uncover(cx);
@@ -219,6 +235,15 @@ impl Inside {
             Said::Log(text) => log::info!("plugins: the page of {} says: {text}", self.at.plugin),
             Said::Closed(()) => bridge.remove_window(&self.at, cx),
             Said::Frame([left, top, width, height]) => self.frame(&bridge, Rect::new(left, top, width, height), false, cx),
+        }
+    }
+
+    pub(in super::super) fn close_covered(&self, bridge: &Bridge, page: &NativePage, cx: &mut App) {
+        if self.hidden.get() {
+            page.stop(cx);
+            self.seen(bridge, None, cx);
+        } else {
+            bridge.remove_window(&self.at, cx);
         }
     }
 

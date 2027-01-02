@@ -86,7 +86,8 @@ fn obey(order: Order) {
             report(&window, mtm);
             say(&Said::Ready(()));
         }
-        Order::Front => come_up(&window, mtm),
+        Order::Front if window.isVisible() => come_up(&window, mtm),
+        Order::Front => {}
         Order::Look(look) => dress(&window, &view, &look),
         Order::Title(title) => window.setTitle(&NSString::from_str(&title)),
         Order::Frame([left, top, width, height]) => {

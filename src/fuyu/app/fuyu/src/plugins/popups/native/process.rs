@@ -11,6 +11,13 @@ use futures::channel::mpsc;
 use serde::Deserialize;
 use serde_json::json;
 
+#[cfg(test)]
+#[path = "fake_tests.rs"]
+pub(super) mod fake;
+
+#[cfg(test)]
+use fake::{Running, start};
+#[cfg(not(test))]
 use super::system::{Running, start};
 use crate::page_program::{InUse, PageProgram};
 

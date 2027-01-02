@@ -178,7 +178,13 @@ impl PopupHost for Inside {
     }
 
     fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App) {
-        let Some(bridge) = self.callback(cx).filter(|bridge| !bridge.runs_page(&self.at)) else { return };
+        let Some(bridge) = self.callback(cx) else { return };
+        if let Some(page) = bridge.page_at(&self.at) {
+            if deed == PopupDeed::Seen(false) && page.cover_closed(cx) {
+                self.close_covered(&bridge, &page, cx);
+            }
+            return;
+        }
         match deed {
             PopupDeed::Pinned(place) if self.stays != Stays::UntilClosed => bridge.put_down(&self.at, place, cx),
             PopupDeed::Pinned(_) => {}
@@ -210,7 +216,7 @@ impl PopupHost for Inside {
     }
 
     fn failed(&self, cx: &mut App) {
-        if self.bridge().is_some_and(|bridge| !bridge.runs_page(&self.at)) {
+        if self.bridge().is_some_and(|bridge| bridge.page_at(&self.at).is_none_or(|page| page.has_cover())) {
             self.fail(unsupported(), cx);
         }
     }

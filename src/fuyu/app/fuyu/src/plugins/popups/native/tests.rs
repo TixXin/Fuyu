@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 
 use app_kernel::Kernel;
 use app_kit::{Spec, install};
@@ -8,7 +8,7 @@ use gpui::TestAppContext;
 use tokio::runtime::{Builder, Runtime};
 
 use super::*;
-use crate::{page_program::PageProgram, offer::fake::{World, plain}, plugins::bridge::At};
+use crate::{offer::fake::{World, plain}, page_program::PageProgram, plugins::bridge::At};
 
 const ID: &str = "@a/board";
 const POINTS: &str = r#"points = [{ kind = "plugin-window/v1", id = "board", title = { zh = "板", en = "Board" }, native_page = "assets/board/main.js", nsh = "NSH" }]"#;
@@ -39,6 +39,13 @@ fn close(runtime: &Runtime, kernel: &Kernel) {
     runtime.block_on(kernel.close());
 }
 
+fn ensure_page_folder(world: &World, id: &str) {
+    let plugin = world.kernel.plugins().into_iter().find(|plugin| &*plugin.id == id).unwrap();
+    let folder = plugin.folder.join("assets").join("board");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("main.js"), "").unwrap();
+}
+
 #[gpui::test]
 fn without_the_page_program_the_plugin_draws_its_own_window(cx: &mut TestAppContext) {
     let (runtime, world, bridge) = setup(cx);
@@ -55,7 +62,7 @@ fn a_page_program_that_does_not_start_leaves_a_window_that_says_so(cx: &mut Test
     cx.executor().allow_parking();
     let (runtime, world, bridge) = setup(cx);
     let program = PageProgram::given(std::env::temp_dir().join("no-such-page-program"));
-    bridge.runs_native_pages_with(std::sync::Arc::new(program.into()));
+    bridge.runs_native_pages_with(Arc::new(program.into()));
     let request = OpenInstance { window: "board".into(), ..Default::default() };
     let host = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
     let at = At::new(ID, Point::Window, "board");
@@ -77,7 +84,7 @@ fn a_page_program_that_does_not_start_leaves_a_window_that_says_so(cx: &mut Test
 fn a_page_made_for_another_fuyu_leaves_a_window_that_says_who_has_to_update(cx: &mut TestAppContext) {
     for (nsh, why) in [("99.0.0", PageMisfit::TooNew), ("0.1.0", PageMisfit::TooOld)] {
         let (runtime, world, bridge) = setup_with(nsh, cx);
-        bridge.runs_native_pages_with(std::sync::Arc::new(PageProgram::given(std::env::temp_dir().join("no-such-page-program")).into()));
+        bridge.runs_native_pages_with(Arc::new(PageProgram::given(std::env::temp_dir().join("no-such-page-program")).into()));
         let request = OpenInstance { window: "board".into(), ..Default::default() };
         let host = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
         let at = At::new(ID, Point::Window, "board");
@@ -96,4 +103,53 @@ fn the_first_look_has_what_the_page_program_reads() {
     for shade in ["light", "dark"] {
         assert!(look["theme"]["cssVars"][shade]["primary"].as_str().unwrap().starts_with("rgb("));
     }
+}
+
+#[gpui::test]
+fn closing_the_opening_cover_stops_the_page_instead_of_popping_it_back_up(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    ensure_page_folder(&world, ID);
+    let temp = tempfile::tempdir().unwrap();
+    let fake = process::fake::FakeProgram::new(temp.path().join("fuyu-page"));
+    bridge.runs_native_pages_with(Arc::new(PageProgram::given(fake.path()).into()));
+
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let at = At::new(ID, Point::Window, "board");
+    let host = cx.update(|cx| {
+        let host = bridge.show_window(ID, request, true, cx).unwrap();
+        bridge.draws_itself(&host, Some(Trouble::NoProgram), cx);
+        host
+    });
+    cx.run_until_parked();
+    let first = fake.next();
+    first.exit();
+    let cover = bridge.popup(&at).unwrap();
+    assert!(cx.update(|cx| cover.read(cx).is_open()) && host.info.borrow().visible);
+
+    cx.update(|cx| bridge.tries_page(&host, cx));
+    let page = bridge.page_at(&at).unwrap();
+    assert!(page.has_cover() && !host.info.borrow().visible);
+    let mut opening = fake.next();
+    assert_eq!(opening.plugin, ID);
+    assert!(opening.folder.ends_with("board"));
+    assert!(opening.read_line().unwrap()["start"].is_object());
+
+    cx.update(|cx| cover.update(cx, Popup::close));
+    opening.say(&json!({ "hello": { "version": "0.1.0", "protocol": 1 } }));
+    opening.say(&json!({ "ready": null }));
+    cx.run_until_parked();
+
+    assert!(bridge.popups.borrow().is_empty());
+    assert!(host.info.borrow().closed && !host.info.borrow().visible);
+    let mut saw_quit = false;
+    while let Some(told) = opening.read_line() {
+        if told.get("quit").is_some() {
+            saw_quit = true;
+            break;
+        }
+    }
+    assert!(saw_quit && !opening.was_killed());
+    opening.exit();
+    close(&runtime, &world.kernel);
 }

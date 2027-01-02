@@ -26,8 +26,15 @@ fn centred(notice: Empty, theme: &Theme) -> AnyElement {
 }
 
 impl Bridge {
+    pub(in super::super) fn page_at(&self, at: &At) -> Option<Rc<NativePage>> {
+        match &self.popups.borrow().get(at)?.native {
+            Native::Page(page) => Some(Rc::clone(page)),
+            Native::Popup(_) | Native::Strip(_) => None,
+        }
+    }
+
     pub(in super::super) fn runs_page(&self, at: &At) -> bool {
-        self.popups.borrow().get(at).is_some_and(|held| matches!(held.native, Native::Page(_)))
+        self.page_at(at).is_some()
     }
 
     fn may_fall_again(&self, plugin: &str, now: Instant) -> bool {
