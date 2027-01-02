@@ -76,6 +76,9 @@ pub(super) fn merge(
 }
 
 pub(super) fn top(mut all: Vec<Merged>, limit: usize) -> Vec<Merged> {
+    if limit == 0 {
+        return Vec::new();
+    }
     if all.len() <= limit {
         return all;
     }
@@ -83,26 +86,24 @@ pub(super) fn top(mut all: Vec<Merged>, limit: usize) -> Vec<Merged> {
         let cpu = b.program.cpu_percent.total_cmp(&a.program.cpu_percent);
         cpu.then_with(|| b.program.memory_bytes.cmp(&a.program.memory_bytes))
     });
-    let mut rest = all.split_off(limit);
-    let mut by_memory: Vec<u64> = all
-        .iter()
-        .chain(&rest)
-        .map(|merged| merged.program.memory_bytes)
-        .collect();
-    by_memory.sort_unstable_by(|a, b| b.cmp(a));
-    let least = limit
-        .checked_sub(1)
-        .and_then(|at| by_memory.get(at))
-        .copied();
-    let Some(least) = least else { return all };
-    let missing = by_memory.iter().take(limit).count()
-        - all
-            .iter()
-            .filter(|merged| merged.program.memory_bytes >= least)
-            .count()
-            .min(limit);
-    rest.sort_by_key(|merged| std::cmp::Reverse(merged.program.memory_bytes));
-    rest.truncate(missing);
-    all.append(&mut rest);
-    all
+    let mut by_memory: Vec<usize> = (0..all.len()).collect();
+    by_memory.sort_by(|&a, &b| {
+        all[b]
+            .program
+            .memory_bytes
+            .cmp(&all[a].program.memory_bytes)
+            .then_with(|| all[b].program.cpu_percent.total_cmp(&all[a].program.cpu_percent))
+            .then_with(|| a.cmp(&b))
+    });
+    let mut keep = vec![false; all.len()];
+    for slot in keep.iter_mut().take(limit) {
+        *slot = true;
+    }
+    for index in by_memory.into_iter().take(limit) {
+        keep[index] = true;
+    }
+    all.into_iter()
+        .zip(keep)
+        .filter_map(|(item, taken)| taken.then_some(item))
+        .collect()
 }

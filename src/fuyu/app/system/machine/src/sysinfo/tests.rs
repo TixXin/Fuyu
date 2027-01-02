@@ -208,6 +208,35 @@ fn the_list_holds_the_first_of_both_orders() {
 }
 
 #[test]
+fn top_keeps_memory_heavy_idle_programs_even_when_busy_ones_tie_the_threshold() {
+    let made = Made::default();
+    let first = vec![
+        task(1, "busy1", 0, 100),
+        task(2, "busy2", 0, 100),
+        task(3, "busy3", 0, 100),
+        task(4, "browser", 0, 8_000),
+        task(5, "vm", 0, 4_000),
+    ];
+    let second = vec![
+        task(1, "busy1", 5_000, 100),
+        task(2, "busy2", 4_000, 100),
+        task(3, "busy3", 3_000, 100),
+        task(4, "browser", 0, 8_000),
+        task(5, "vm", 0, 4_000),
+    ];
+    *lock(&made.tasks) = vec![first, second];
+    let sysinfo = Sysinfo::new(Arc::new(made));
+    let mut names: Vec<String> = sysinfo
+        .top_programs(3)
+        .unwrap()
+        .into_iter()
+        .map(|program| program.name)
+        .collect();
+    names.sort();
+    assert_eq!(names, ["browser", "busy1", "busy2", "busy3", "vm"]);
+}
+
+#[test]
 fn the_screens_count_as_on_until_told_otherwise() {
     let made = Arc::new(Made::default());
     let sysinfo = Sysinfo::new(made.clone());
