@@ -266,6 +266,7 @@ fn monitor_rect(monitor: HMONITOR) -> Option<RECT> {
 
 impl MonitorRegion {
     pub fn screen_size(&self) -> Option<(u32, u32)> {
+        let _physical = crate::screen::gdi::Physical::enter();
         let RECT {
             left,
             top,
@@ -363,6 +364,7 @@ impl TargetGeometry {
 }
 
 fn visible_window_crop(hwnd: HWND, width: u32, height: u32) -> (u32, u32, u32, u32) {
+    let _physical = crate::screen::gdi::Physical::enter();
     crate::screen::shown::outer(hwnd)
         .zip(crate::screen::shown::frame(hwnd))
         .and_then(|(outer, inner)| {
@@ -458,55 +460,57 @@ impl ActiveCapture {
         };
         let pool_size = std::sync::Mutex::new(initial_size);
         let gpu_shared = gpu.clone();
-        let source = pool.clone();
         let frame_token = pool
-            .FrameArrived(&TypedEventHandler::new(move |_, _| {
-                let frame = source.TryGetNextFrame()?;
-                let content_size = frame.ContentSize().unwrap_or(initial_size);
-                let time = frame.SystemRelativeTime()?.Duration;
-                let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
-                let texture: ID3D11Texture2D = unsafe { access.GetInterface() }?;
-                let (crop_x, crop_y) = match window_hwnd {
-                    Some(raw) => {
-                        let (wx, wy, _, _) = visible_window_crop(
-                            HWND(raw as *mut _),
-                            content_size.Width.max(0) as u32,
-                            content_size.Height.max(0) as u32,
-                        );
-                        (wx, wy)
-                    }
-                    None => region_origin,
-                };
-                let crop = (crop_x, crop_y, canvas.0, canvas.1);
-                if let Some(copy) = gpu_shared.copy_subregion(&texture, crop, canvas)? {
-                    on_frame(copy, time);
-                }
-                let _ = frame.Close();
-                if window_hwnd.is_some()
-                    && content_size.Width > 0
-                    && content_size.Height > 0
-                    && let Ok(mut last_size) = pool_size.lock()
-                    && (last_size.Width != content_size.Width
-                        || last_size.Height != content_size.Height)
-                {
-                    let next = SizeInt32 {
-                        Width: content_size.Width,
-                        Height: content_size.Height,
+            .FrameArrived(&TypedEventHandler::<Direct3D11CaptureFramePool, _>::new(
+                move |pool_arg, _| {
+                    let source = pool_arg.ok()?;
+                    let frame = source.TryGetNextFrame()?;
+                    let content_size = frame.ContentSize().unwrap_or(initial_size);
+                    let time = frame.SystemRelativeTime()?.Duration;
+                    let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
+                    let texture: ID3D11Texture2D = unsafe { access.GetInterface() }?;
+                    let (crop_x, crop_y) = match window_hwnd {
+                        Some(raw) => {
+                            let (wx, wy, _, _) = visible_window_crop(
+                                HWND(raw as *mut _),
+                                content_size.Width.max(0) as u32,
+                                content_size.Height.max(0) as u32,
+                            );
+                            (wx, wy)
+                        }
+                        None => region_origin,
                     };
-                    if source
-                        .Recreate(
-                            &gpu_shared.direct3d,
-                            DirectXPixelFormat::B8G8R8A8UIntNormalized,
-                            buffer_count,
-                            next,
-                        )
-                        .is_ok()
-                    {
-                        *last_size = next;
+                    let crop = (crop_x, crop_y, canvas.0, canvas.1);
+                    if let Some(copy) = gpu_shared.copy_subregion(&texture, crop, canvas)? {
+                        on_frame(copy, time);
                     }
-                }
-                Ok(())
-            }))
+                    let _ = frame.Close();
+                    if window_hwnd.is_some()
+                        && content_size.Width > 0
+                        && content_size.Height > 0
+                        && let Ok(mut last_size) = pool_size.lock()
+                        && (last_size.Width != content_size.Width
+                            || last_size.Height != content_size.Height)
+                    {
+                        let next = SizeInt32 {
+                            Width: content_size.Width,
+                            Height: content_size.Height,
+                        };
+                        if source
+                            .Recreate(
+                                &gpu_shared.direct3d,
+                                DirectXPixelFormat::B8G8R8A8UIntNormalized,
+                                buffer_count,
+                                next,
+                            )
+                            .is_ok()
+                        {
+                            *last_size = next;
+                        }
+                    }
+                    Ok(())
+                },
+            ))
             .map_err(|error| Error::failed(format!("cannot subscribe to frames: {error}")))?;
 
         let closed_cb = Arc::new(on_closed);
@@ -517,9 +521,19 @@ impl ActiveCapture {
             }))
             .ok();
 
-        let session = pool
-            .CreateCaptureSession(&item)
-            .map_err(|error| Error::failed(format!("cannot create capture session: {error}")))?;
+        let session = match pool.CreateCaptureSession(&item) {
+            Ok(session) => session,
+            Err(error) => {
+                let _ = pool.RemoveFrameArrived(frame_token);
+                if let Some(tok) = closed_token {
+                    let _ = item.RemoveClosed(tok);
+                }
+                let _ = pool.Close();
+                return Err(Error::failed(format!(
+                    "cannot create capture session: {error}"
+                )));
+            }
+        };
         let _ = session.SetIsCursorCaptureEnabled(true);
         let _ = session.SetIsBorderRequired(false);
         let _ = session.SetMinUpdateInterval(TimeSpan {
@@ -770,5 +784,23 @@ impl VideoWriter {
 
     pub fn finish(self) -> windows::core::Result<()> {
         unsafe { self.writer.Finalize() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_handles_fall_back_cleanly_in_physical_dpi_context() {
+        assert_eq!(visible_window_crop(HWND::default(), 640, 360), (0, 0, 640, 360));
+        let region = MonitorRegion {
+            monitor: 0,
+            x: 0,
+            y: 0,
+            width: 320,
+            height: 240,
+        };
+        assert_eq!(region.screen_size(), None);
     }
 }
