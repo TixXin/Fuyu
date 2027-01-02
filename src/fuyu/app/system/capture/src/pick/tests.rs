@@ -469,6 +469,7 @@ fn an_undelivered_pick_closes_the_cover_and_drops_its_blob() {
     cover.pick(session, None);
     assert!(matches!(cover.order(), Order::Close { session: closed } if closed == session));
     assert!(cover.blobs.size("@a/b", 1).is_err());
+    assert_eq!(cover.escapes.held.load(Ordering::SeqCst), 0);
     assert!(cover.picks.open("@c/d", quiet()).is_ok());
 
     let mut long = rig();
@@ -478,6 +479,8 @@ fn an_undelivered_pick_closes_the_cover_and_drops_its_blob() {
     assert!(matches!(long.order(), Order::Close { session: closed } if closed == session));
     assert!(matches!(long.order(), Order::Close { session: closed } if closed == session));
     assert!(long.blobs.size("@a/b", 1).is_err());
+    assert_eq!(long.escapes.held.load(Ordering::SeqCst), 0);
+    assert!(long.picks.open("@c/d", quiet()).is_ok());
 }
 
 #[test]

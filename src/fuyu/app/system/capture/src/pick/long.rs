@@ -66,16 +66,23 @@ impl Picks {
         }
     }
 
-    fn over(&self, session: u64, what: What) -> bool {
-        let ended = self.end(session);
-        let sent = if let Some(ended) = &ended {
-            self.stage.order(Order::Close { session });
-            self.tell(&ended.owner, session, what)
-        } else {
-            false
+    fn over(&self, session: u64, what: What) {
+        self.over_with_blob(session, what, None);
+    }
+
+    fn over_with_blob(&self, session: u64, what: What, orphan: Option<(&str, u64)>) {
+        let Some(ended) = self.end(session) else {
+            if let Some((owner, blob)) = orphan {
+                self.blobs.remove(owner, blob);
+            }
+            return;
         };
+        let sent = self.tell(&ended.owner, session, what);
         drop(ended);
-        sent
+        if !sent && let Some((owner, blob)) = orphan {
+            self.blobs.remove(owner, blob);
+        }
+        self.stage.order(Order::Close { session });
     }
 
     fn roll(&self, session: u64, area: Rect, orders: &Receiver<Steer>) {
@@ -142,8 +149,6 @@ impl Picks {
         });
         let shot = Shot::new(blob, area, display.unwrap_or_default()).with_window(None);
         let what = if save { What::button(SAVE.to_owned(), shot) } else { What::Done(shot) };
-        if !self.over(session, what) {
-            self.blobs.remove(&owner, blob);
-        }
+        self.over_with_blob(session, what, Some((&owner, blob)));
     }
 }

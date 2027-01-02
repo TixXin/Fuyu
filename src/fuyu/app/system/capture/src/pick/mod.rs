@@ -304,10 +304,10 @@ impl Picks {
         };
         if !self.tell(&owner, session, what) {
             let ended = state.take_active();
-            self.stage.order(Order::Close { session });
             drop(state);
             drop(ended);
             self.blobs.remove(&owner, blob);
+            self.stage.order(Order::Close { session });
         }
     }
 
