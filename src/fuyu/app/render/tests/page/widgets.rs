@@ -292,6 +292,7 @@ fn input_slots_inside_a_popover_survive_stateful_list_row_updates(cx: &mut TestA
     cx.need(Role::Button, "清空");
 
     put(&page, cx, "items", vec![row_item("a", "第一条").lead(fuyu_view::toggle("启用", false).on("toggle"))]);
+    assert!(told.take().iter().all(|event| event.get("rows").is_some()));
     cx.press(Role::Button, "筛选");
     assert_eq!(told.take(), [json!({ "action": "\"filter\"" })]);
     cx.press(Role::Button, "清空");
