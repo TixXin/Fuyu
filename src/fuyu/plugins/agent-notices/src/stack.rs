@@ -85,7 +85,7 @@ pub struct NoticeEntry {
     pub reminded_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecentNotice {
     pub key: String,
     pub kind: AlertKind,
@@ -384,7 +384,7 @@ pub fn sync_recent(recent: &mut [RecentNotice], sessions: &[Session]) {
         .map(|one| (session_key(one), one))
         .collect();
     for entry in recent.iter_mut() {
-        let Some(current) = live.get(&entry.key) else {
+        let Some(current) = live.get(&entry.key).filter(|current| current.turn_ms == entry.session.turn_ms) else {
             continue;
         };
         let mut merged = (*current).clone();

@@ -74,7 +74,7 @@ pub struct AgentNotices {
     pub(crate) window: u64,
     #[serde(skip)]
     pub test_stack: Vec<NoticeEntry>,
-    #[serde(skip)]
+    #[serde(deserialize_with = "fuyu_plugin::api::read_items")]
     pub recent: Vec<RecentNotice>,
     #[serde(skip)]
     pub viewing: Option<String>,
@@ -183,6 +183,7 @@ impl Plugin for AgentNotices {
 
     fn start(&mut self, cx: &mut Cx<Act>) {
         self.ensure_pack_default();
+        trim_recent(&mut self.recent, cx.setting("agentNoticeRecentBar"), cx.setting("agentNoticeRecentLimit"));
         self.boot_scan = true;
         cx.watch(AgentsV1::sessions(), (), Act::SessionsChanged);
         cx.watch(WindowsV1::front(), (), |win| {
