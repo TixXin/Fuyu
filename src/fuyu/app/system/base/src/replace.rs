@@ -205,4 +205,28 @@ mod tests {
         let other = fs::File::open("/dev/null").unwrap();
         assert_eq!(reach_disk(&other).unwrap_err().raw_os_error(), Some(19));
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn sharing_violations_are_retried_before_giving_up() {
+        let mut attempts = 0;
+        let recovered = retrying(|| {
+            attempts += 1;
+            if attempts < 3 {
+                Err(io::Error::from_raw_os_error(32))
+            } else {
+                Ok("saved")
+            }
+        })
+        .unwrap();
+        assert_eq!((recovered, attempts), ("saved", 3));
+
+        let mut exhausted = 0;
+        let err = retrying::<()>(|| {
+            exhausted += 1;
+            Err(io::Error::from_raw_os_error(32))
+        })
+        .unwrap_err();
+        assert_eq!((err.raw_os_error(), exhausted), (Some(32), WAITS.len() + 1));
+    }
 }

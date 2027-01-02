@@ -224,10 +224,16 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn saving_retries_when_another_reader_holds_the_file_open() {
+        use std::os::windows::fs::OpenOptionsExt;
+
         let dir = TestDir::new("store-sharing");
         let file = dir.join("state.json");
         save(&file, &vec![1u8]).unwrap();
-        let held = fs::File::open(&file).unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&file)
+            .unwrap();
         let release = std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(80));
             drop(held);
@@ -235,5 +241,9 @@ mod tests {
         save(&file, &vec![2u8]).unwrap();
         release.join().unwrap();
         assert!(matches!(load::<Vec<u8>>(&file), Loaded::Ready(value) if value == [2]));
+        assert_eq!(
+            serde_json::from_slice::<Vec<u8>>(&fs::read(backup(&file)).unwrap()).unwrap(),
+            [1]
+        );
     }
 }

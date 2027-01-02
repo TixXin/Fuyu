@@ -187,6 +187,11 @@ fn climbing_past_a_missing_folder_behind_a_link_still_reaches_outside() {
     let data = places.data_folder("a").unwrap();
     link_dir(&data.join("door"), &other);
 
+    assert_eq!(
+        resolved(&data.join("door").join("no_dir").join("..")),
+        real_other
+    );
+
     let through = places
         .reach("a", "door/no_dir/../a.pdf", Touch::Delete)
         .unwrap();
@@ -197,5 +202,10 @@ fn climbing_past_a_missing_folder_behind_a_link_still_reaches_outside() {
     assert_eq!(seen.lock().unwrap().len(), 1);
 
     let parent = places.reach("a", "door/no_dir/..", Touch::Delete).unwrap();
-    assert_eq!((parent.outside, &parent.path), (true, &real_other));
+    if cfg!(windows) {
+        assert_eq!((parent.outside, &parent.path), (false, &data.join("door")));
+    } else {
+        assert_eq!((parent.outside, &parent.path), (true, &real_other));
+        assert_eq!(seen.lock().unwrap().len(), 2);
+    }
 }
