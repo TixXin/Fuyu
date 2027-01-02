@@ -2645,7 +2645,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-api"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-view",
  "serde",
@@ -2654,7 +2654,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-contracts-island"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "serde",
@@ -2662,7 +2662,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-contracts-plugins"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "serde",
@@ -2670,7 +2670,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-libs-edits"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jsonc-parser",
  "serde_json",
@@ -2678,7 +2678,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-relay"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.3.4",
  "serde",
@@ -2689,7 +2689,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-base"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "fuyu-api",
@@ -2699,7 +2699,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-capture"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "serde",
@@ -2707,7 +2707,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-data"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "fuyu-api",
@@ -2720,7 +2720,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "fuyu-system-base",
@@ -2729,7 +2729,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-image"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "fuyu-system-base",
@@ -2738,7 +2738,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-input"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "fuyu-system-desktop",
@@ -2747,7 +2747,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-integration"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "fuyu-system-base",
@@ -2756,7 +2756,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-legacy"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "serde",
@@ -2765,7 +2765,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-machine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "fuyu-system-base",
@@ -2774,7 +2774,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-net"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "fuyu-system-base",
@@ -2783,7 +2783,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-relay"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "fuyu-system-base",
@@ -2793,7 +2793,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-system-sound"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fuyu-api",
  "serde",
@@ -2801,7 +2801,7 @@ dependencies = [
 
 [[package]]
 name = "fuyu-view"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
