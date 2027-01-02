@@ -93,24 +93,48 @@ impl Tree {
     }
 }
 
+fn resume_counts(counts: impl IntoIterator<Item = io::Result<u32>>) -> io::Result<()> {
+    let mut resumed = false;
+    let mut last_error = None;
+    for count in counts {
+        match count {
+            Ok(prev) if prev > 0 => resumed = true,
+            Ok(_) => {}
+            Err(error) => last_error = Some(error),
+        }
+    }
+    if resumed {
+        Ok(())
+    } else {
+        Err(last_error
+            .unwrap_or_else(|| Error::other("cannot find the suspended Node startup thread")))
+    }
+}
+
 fn resume(pid: u32) -> io::Result<()> {
     let list = own(unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) })?;
     let mut item = THREADENTRY32 {
         dwSize: size_of::<THREADENTRY32>() as u32,
         ..Default::default()
     };
+    let mut counts = Vec::new();
     let mut more = unsafe { Thread32First(list.as_raw_handle(), &mut item) };
     while more != 0 {
         if item.th32OwnerProcessID == pid {
-            let thread = own(unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, item.th32ThreadID) })?;
-            if unsafe { ResumeThread(thread.as_raw_handle()) } != u32::MAX {
-                return Ok(());
-            }
-            return Err(Error::last_os_error());
+            let result = own(unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, item.th32ThreadID) })
+                .and_then(|thread| {
+                    let prev = unsafe { ResumeThread(thread.as_raw_handle()) };
+                    if prev == u32::MAX {
+                        Err(Error::last_os_error())
+                    } else {
+                        Ok(prev)
+                    }
+                });
+            counts.push(result);
         }
         more = unsafe { Thread32Next(list.as_raw_handle(), &mut item) };
     }
-    Err(Error::other("cannot find the Node startup thread"))
+    resume_counts(counts)
 }
 
 #[cfg(test)]
@@ -126,5 +150,13 @@ mod tests {
         let given = command.get_envs().find(|(name, _)| *name == POOL).and_then(|(_, value)| value);
         let chosen = std::env::var_os(POOL).is_some();
         assert_eq!(given, (!chosen).then_some(OsStr::new("2")));
+    }
+
+    #[test]
+    fn resume_keeps_scanning_past_running_or_inaccessible_injected_threads() {
+        assert!(resume_counts([Ok(0), Ok(1)]).is_ok());
+        assert!(resume_counts([Err(Error::from(io::ErrorKind::PermissionDenied)), Ok(1)]).is_ok());
+        assert!(resume_counts([Ok(0)]).is_err());
+        assert!(resume_counts(std::iter::empty()).is_err());
     }
 }
