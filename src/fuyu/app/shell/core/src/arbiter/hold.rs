@@ -91,14 +91,19 @@ impl Stays {
             .unwrap_or_default();
         if let Some(held) = &mut stay.held {
             let most = held.most.min(held.since + RUN_MS);
-            if held.until >= most && held.most.is_finite() {
+            if most <= now {
+                held.most = most;
+                held.until = held.until.min(most);
+                stay.settle(now);
+            } else if held.until >= most && held.most.is_finite() {
                 return Err(Refused::TooSoon {
                     retry_ms: most + self.rest_ms - now,
                 });
+            } else {
+                held.most = most;
+                held.until = (now + lasts).min(most);
+                return Ok(held.until);
             }
-            held.most = most;
-            held.until = (now + lasts).min(most);
-            return Ok(held.until);
         }
         if let Some(ended) = stay.ended {
             if now - ended < GAP_MS {
@@ -122,6 +127,18 @@ impl Stays {
             most,
         });
         Ok(until)
+    }
+
+    pub fn enforce(&mut self, unlimited: impl Fn(&str) -> bool) {
+        for (plugin, stay) in &mut self.by_plugin {
+            if !unlimited(plugin)
+                && let Some(held) = &mut stay.held
+            {
+                let most = held.most.min(held.since + RUN_MS);
+                held.most = most;
+                held.until = held.until.min(most);
+            }
+        }
     }
 
     pub fn let_go(&mut self, plugin: &str, now: f64) {

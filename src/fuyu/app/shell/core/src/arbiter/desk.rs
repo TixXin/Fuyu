@@ -97,6 +97,9 @@ impl Desk {
 
     pub fn set_wishes(&mut self, wishes: Wishes) {
         self.wishes = wishes;
+        let switches = &self.wishes.switches;
+        self.stays
+            .enforce(|plugin| switches.get(plugin).copied().unwrap_or_default().holds);
     }
 
     pub fn apply_wishes(&mut self, wishes: Wishes, now: f64) -> Vec<Told> {
@@ -105,6 +108,10 @@ impl Desk {
     }
 
     pub fn enforce_wishes(&mut self, now: f64) -> Vec<Told> {
+        let switches = &self.wishes.switches;
+        self.stays
+            .enforce(|plugin| switches.get(plugin).copied().unwrap_or_default().holds);
+        self.stays.tick(now);
         let wishes = &self.wishes;
         let attention = &self.attention;
         let told = self.banners.take_all(Closed::Withdrawn, &wishes.order, now, |banner| {
