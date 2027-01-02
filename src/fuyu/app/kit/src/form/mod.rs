@@ -153,8 +153,8 @@ impl Form {
             };
             let busy = gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window);
             if busy {
-                input.update(cx, |input, cx| input.offer(text.clone(), cx));
-            } else if input.read(cx).text(cx) != *text {
+                input.update(cx, |input, cx| input.offer(text.clone(), window, cx));
+            } else if input.read(cx).problem().is_none() && input.read(cx).text(cx) != *text {
                 input.update(cx, |input, cx| input.set_text(text.clone(), window, cx));
             }
         }
@@ -169,7 +169,7 @@ impl Form {
             };
             let busy = gpui::Focusable::focus_handle(long.read(cx), cx).is_focused(window);
             if busy {
-                long.update(cx, |long, cx| long.offer(text.clone(), cx));
+                long.update(cx, |long, cx| long.offer(text.clone(), window, cx));
             } else if long.read(cx).text(cx) != *text {
                 long.update(cx, |long, cx| long.set_text(text.clone(), window, cx));
             }

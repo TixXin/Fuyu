@@ -243,9 +243,17 @@ impl Textarea {
         self.spec.autofocus && !self.spec.disabled
     }
 
-    pub(crate) fn offer(&mut self, text: SharedString, cx: &App) {
+    pub(crate) fn offer(&mut self, text: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.text(cx);
-        self.offered = (now == self.sent && now != text).then_some(text);
+        if now == self.sent && now != text {
+            if !self.state.read(cx).is_composing() {
+                self.set_text(text, window, cx);
+            } else {
+                self.offered = Some(text);
+            }
+        } else {
+            self.offered = None;
+        }
     }
 
     fn accept(&mut self, window: &mut Window, cx: &mut Context<Self>) {

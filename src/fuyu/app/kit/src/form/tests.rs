@@ -720,3 +720,52 @@ fn slider_escape_emits_form_canceled(cx: &mut TestAppContext) {
     cx.keys("escape");
     assert_eq!(canceled.take(), ["opacity"]);
 }
+
+#[gpui::test]
+fn respec_keeps_blurred_error_draft_and_updates_clean_focused_input(cx: &mut TestAppContext) {
+    fn make(on: bool, text: &'static str, note: &'static str) -> FormSpec {
+        FormSpec {
+            name: "设置".into(),
+            search: false,
+            sections: vec![Section {
+                fields: vec![
+                    Field::new("on", "开关", Control::Toggle(on)),
+                    Field::new("at", "时间", Control::Time { value: "09:00".into() }),
+                    Field::new("name", "名字", Control::Text { value: text.into(), placeholder: "".into() }),
+                    Field::new("note", "备注", Control::Long { value: note.into(), placeholder: "".into(), lines: 2 }),
+                ],
+                ..Section::default()
+            }],
+        }
+    }
+    let (form, log, cx) = form_of(cx, || make(false, "old", "old-note"));
+    cx.press(Role::TextInput, "时间");
+    cx.keys("secondary-a");
+    cx.simulate_input("25:00");
+    cx.update(|window, cx| window.blur(cx));
+    cx.redraw();
+    assert_eq!(cx.need(Role::TextInput, "时间").value(), Some("25:00"));
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(true, "old", "old-note"), window, cx)));
+    cx.redraw();
+    assert_eq!(cx.need(Role::TextInput, "时间").value(), Some("25:00"));
+
+    cx.press(Role::TextInput, "名字");
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(true, "new", "new-note"), window, cx)));
+    cx.redraw();
+    assert_eq!(cx.need(Role::TextInput, "名字").value(), Some("new"));
+    cx.keys("end");
+    cx.simulate_input("2");
+    cx.update(|window, cx| window.blur(cx));
+    cx.wait(400);
+    assert_eq!(log.take(), [change("name", Value::Text("new2".into()))]);
+
+    cx.press(Role::TextInput, "备注");
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(true, "new2", "fresh"), window, cx)));
+    cx.redraw();
+    assert_eq!(cx.need(Role::TextInput, "备注").value(), Some("fresh"));
+    cx.keys("end");
+    cx.simulate_input("!");
+    cx.update(|window, cx| window.blur(cx));
+    cx.wait(400);
+    assert_eq!(log.take(), [change("note", Value::Text("fresh!".into()))]);
+}
