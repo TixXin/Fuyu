@@ -49,6 +49,7 @@ pub struct Gone {
     pub detail: String,
 }
 
+#[derive(Debug)]
 pub struct Fell {
     pub pieces: Vec<Vec<u8>>,
     pub gone: Gone,
