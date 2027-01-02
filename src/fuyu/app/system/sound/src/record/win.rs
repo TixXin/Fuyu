@@ -33,7 +33,7 @@ use windows::{
             Threading::{CreateEventW, SetEvent, WaitForSingleObject},
         },
     },
-    core::{HRESULT, PCWSTR},
+    core::{HRESULT, PCWSTR, PWSTR},
 };
 use windows_core::implement;
 
@@ -253,10 +253,36 @@ fn default_capture_device(devices: &IMMDeviceEnumerator) -> windows::core::Resul
         .or_else(|_| unsafe { devices.GetDefaultAudioEndpoint(eCapture, eMultimedia) })
 }
 
+struct CoWide(PWSTR);
+
+impl Drop for CoWide {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { CoTaskMemFree(Some(self.0.0.cast())) };
+        }
+    }
+}
+
+fn device_id(device: &IMMDevice) -> Option<Vec<u16>> {
+    let raw = CoWide(unsafe { device.GetId() }.ok()?);
+    (!raw.0.is_null()).then(|| unsafe { raw.0.as_wide() }.to_vec())
+}
+
+fn should_reopen_for_default(
+    current_id: Option<&[u16]>,
+    next_default: Option<Option<&[u16]>>,
+) -> bool {
+    match (current_id, next_default) {
+        (Some(current), Some(Some(next))) => current != next,
+        _ => true,
+    }
+}
+
 struct CaptureStream {
     client: IAudioClient,
     capture: IAudioCaptureClient,
     format: StreamFormat,
+    device_id: Option<Vec<u16>>,
     event_driven: bool,
 }
 
@@ -273,11 +299,14 @@ impl Drop for MixFormat {
 impl CaptureStream {
     fn open(devices: &IMMDeviceEnumerator, wake: &EventHandle) -> Result<Self> {
         let device = default_capture_device(devices).map_err(map_open_error)?;
-        match Self::init_target(&device, wake) {
-            Ok(stream) => Ok(stream),
-            Err(error) if error.code == Code::OsPermission => Err(error),
-            Err(_) => Self::init_mix(&device, wake),
-        }
+        let id = device_id(&device);
+        let mut stream = match Self::init_target(&device, wake) {
+            Ok(stream) => stream,
+            Err(error) if error.code == Code::OsPermission => return Err(error),
+            Err(_) => Self::init_mix(&device, wake)?,
+        };
+        stream.device_id = id;
+        Ok(stream)
     }
 
     fn activate(device: &IMMDevice) -> Result<IAudioClient> {
@@ -330,6 +359,7 @@ impl CaptureStream {
                 channels: 1,
                 encoding: SampleEncoding::Float32,
             },
+            device_id: None,
             event_driven,
         })
     }
@@ -375,6 +405,7 @@ impl CaptureStream {
             client,
             capture,
             format,
+            device_id: None,
             event_driven,
         })
     }
@@ -535,22 +566,26 @@ fn capture_loop(
             });
             break;
         }
-        let mut need_reopen = changed.swap(false, Ordering::SeqCst);
-        if !need_reopen {
-            match stream.drain(&mut sink) {
-                Ok(true) => {}
-                Ok(false) => break,
-                Err(error) if error.code() == AUDCLNT_E_DEVICE_INVALIDATED => {
-                    need_reopen = true;
-                }
-                Err(error) => {
-                    let _ = sink(CaptureEvent::Ended {
-                        reason: StopReason::Failed,
-                        error: Some(error.to_string()),
-                    });
-                    break;
-                }
+        let mut need_reopen = match stream.drain(&mut sink) {
+            Ok(true) => false,
+            Ok(false) => break,
+            Err(error) if error.code() == AUDCLNT_E_DEVICE_INVALIDATED => true,
+            Err(error) => {
+                let _ = sink(CaptureEvent::Ended {
+                    reason: StopReason::Failed,
+                    error: Some(error.to_string()),
+                });
+                break;
             }
+        };
+        if !need_reopen && changed.swap(false, Ordering::SeqCst) {
+            let next = default_capture_device(&devices)
+                .ok()
+                .map(|dev| device_id(&dev));
+            need_reopen = should_reopen_for_default(
+                stream.device_id.as_deref(),
+                next.as_ref().map(Option::as_deref),
+            );
         }
         if need_reopen {
             drop(stream);
@@ -633,5 +668,21 @@ impl Backend for System {
                 Err(Error::failed("microphone capture thread stopped"))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_reopen_for_default;
+
+    #[test]
+    fn unchanged_default_capture_id_ignores_unrelated_endpoint_notifications() {
+        let mic_a = [1u16, 2, 3];
+        let mic_b = [1u16, 2, 4];
+        assert!(!should_reopen_for_default(Some(&mic_a), Some(Some(&mic_a))));
+        assert!(should_reopen_for_default(Some(&mic_a), Some(Some(&mic_b))));
+        assert!(should_reopen_for_default(Some(&mic_a), None));
+        assert!(should_reopen_for_default(Some(&mic_a), Some(None)));
+        assert!(should_reopen_for_default(None, Some(Some(&mic_a))));
     }
 }
