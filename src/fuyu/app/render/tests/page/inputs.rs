@@ -164,3 +164,51 @@ fn only_the_first_visible_editor_gets_autofocus_in_tree_order(cx: &mut TestAppCo
     cx.run_until_parked();
     assert_eq!(focused(cx).as_deref(), Some("正文"));
 }
+
+#[gpui::test]
+fn time_and_number_inputs_hand_over_tidied_values_before_a_button(cx: &mut TestAppContext) {
+    use fuyu_view::{InputKind, button};
+    use serde_json::json;
+
+    let tree = column([
+        Node::from(input("at", "时间").kind(InputKind::Time).value("08:00").on("at")),
+        input("count", "数量").kind(InputKind::Number).value("1").on("count").into(),
+        button("保存").shortcut("Ctrl+Enter").on("save").into(),
+    ]);
+    let (_, told, cx) = show(cx, tree);
+
+    cx.press(Role::TextInput, "时间");
+    cx.keys("secondary-a");
+    cx.simulate_input("9:30");
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [act("at", "09:30"), json!({ "action": "\"save\"" })]);
+    cx.wait(500);
+    assert!(told.take().is_empty());
+
+    cx.keys("secondary-a");
+    cx.simulate_input("930");
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [json!({ "action": "\"save\"" })]);
+
+    cx.keys("secondary-a");
+    cx.simulate_input("09：45");
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [act("at", "09:45"), json!({ "action": "\"save\"" })]);
+    cx.wait(500);
+    assert!(told.take().is_empty());
+
+    cx.press(Role::TextInput, "数量");
+    cx.keys("secondary-a");
+    cx.simulate_input("１２");
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [act("count", "12"), json!({ "action": "\"save\"" })]);
+    cx.wait(500);
+    assert!(told.take().is_empty());
+
+    cx.keys("secondary-a");
+    cx.simulate_input("1.50");
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [act("count", "1.5"), json!({ "action": "\"save\"" })]);
+    cx.wait(500);
+    assert!(told.take().is_empty());
+}
