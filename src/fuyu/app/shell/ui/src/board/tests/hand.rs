@@ -355,3 +355,24 @@ fn deactivating_or_hiding_during_a_hold_cancels_entering_edit_mode(cx: &mut Test
     assert!(!bench.ask(|board, _| board.is_editing()));
     assert!(bench.ask(|board, _| board.hand.carried().is_none()));
 }
+
+#[gpui::test]
+fn holding_a_widget_focuses_the_board_for_drag_keys_and_undo(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    let from = cell(&mut bench, 0.0, 0.0);
+    bench.down(from);
+    bench.wait(510);
+    assert!(bench.ask(|board, _| board.is_editing()));
+    assert!(bench.cx.update(|window, cx| bench.board.read(cx).focus.is_focused(window)));
+    bench.keys("right");
+    assert_eq!(bench.page(), 1);
+    bench.keys("escape");
+    bench.up(from);
+    assert!(bench.ask(|board, _| board.is_editing()));
+    assert_eq!(bench.page(), 0);
+    assert_eq!(bench.order(), "abc");
+    bench.keys("space");
+    assert_eq!(bench.sizes(), "mss");
+    bench.keys("secondary-z");
+    assert_eq!(bench.sizes(), "sss");
+}

@@ -143,6 +143,7 @@ impl Board {
         }
         self.edit(true, cx);
         if self.is_editing {
+            window.focus(&self.focus, cx);
             self.pick_up(press.id, press.grip, press.at, press.at, cx);
         }
     }
