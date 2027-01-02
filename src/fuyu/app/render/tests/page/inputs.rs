@@ -212,3 +212,22 @@ fn time_and_number_inputs_hand_over_tidied_values_before_a_button(cx: &mut TestA
     cx.wait(500);
     assert!(told.take().is_empty());
 }
+
+#[gpui::test]
+fn backspacing_an_inserted_edit_back_to_the_sent_value_does_not_resend_on_button_press(cx: &mut TestAppContext) {
+    use fuyu_view::button;
+    use serde_json::json;
+
+    let tree = column([Node::from(title()), button("保存").shortcut("Ctrl+Enter").on("save").into()]);
+    let (page, told, cx) = show(cx, tree);
+    cx.press(Role::TextInput, "标题");
+    cx.simulate_input("hello");
+    cx.wait(400);
+    assert_eq!(told.take(), [act("typed", "hello")]);
+
+    assert!(edit(&page, cx, "title", Edit::Insert("!".into())));
+    cx.keys("end backspace");
+    assert_eq!(held(&page, cx, "title"), "hello");
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [json!({ "action": "\"save\"" })]);
+}

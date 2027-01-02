@@ -87,11 +87,15 @@ impl Typing {
     }
 
     pub(crate) fn edited(&mut self, text: SharedString, inserted: bool) {
-        if !inserted {
+        if inserted {
+            if let Some(told) = self.told.take() {
+                self.first = told;
+            }
+        } else {
             self.first = text.clone();
+            self.told = None;
         }
         self.now = text;
-        self.told = None;
         self.behind = None;
     }
 }
