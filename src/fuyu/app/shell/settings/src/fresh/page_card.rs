@@ -135,15 +135,13 @@ impl FreshSettings {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use app_kernel::{Plugin, Preferences};
-    use app_kit::{Spec, Theme};
+    use app_kernel::Plugin;
     use gpui::{Role, TestAppContext};
 
     use super::*;
     use crate::{
         NodeTask, PageProgram, Target,
-        fresh::OpenFresh,
-        tests::{screen::{nodes, press, press_starting, wait}, source::Told},
+        tests::{screen::{nodes, open_on, press, press_starting, wait}, source::Told},
     };
 
     struct StubProgram {
@@ -211,16 +209,11 @@ mod tests {
             files: Mutex::new(PageFiles { version: Some("0.1.0".into()), bytes: 2_000_000, users: 0, is_running: false, is_downloading: false }),
             remove_error: Mutex::new(Some(NodeFailure::Busy)),
         });
-        let source = Arc::new(WithProgram { base: Told::default(), program: program.clone() });
-        let folder = tempfile::tempdir().unwrap();
-        let given = OpenFresh { source: source.clone(), kept: Preferences::open(folder.path().join("settings.json")).0, island: None };
-        cx.update(|cx| app_kit::install(Theme::new(&Spec { lang: Lang::En, ..Spec::default() }), cx));
-        let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(given, window, cx));
-        wait(cx);
-
-        view.update_in(cx, |view, window, cx| {
-            view.visit(Target::Page(crate::pages::PLUGINS), window, cx);
+        let source = Arc::new(WithProgram {
+            base: Told { facts: Mutex::new(crate::tests::source::facts()), ..Told::default() },
+            program: program.clone(),
         });
+        let (view, cx) = open_on(cx, source, Target::Page(crate::pages::PLUGINS), 980.0);
         wait(cx);
         press_starting(cx, Role::Button, "Plugin settings");
         wait(cx);
@@ -251,7 +244,9 @@ mod tests {
         *program.files.lock().unwrap() = PageFiles { version: Some("0.1.0".into()), bytes: 2_000_000, users: 0, is_running: false, is_downloading: false };
         press_starting(cx, Role::Button, "Plugin settings");
         wait(cx);
-        assert!(!nodes(cx).iter().any(|n| n.label() == Some("It is in use and was not removed")));
+        assert!(!nodes(cx).iter().any(|n| {
+            matches!(n.label(), Some("It is in use and was not removed" | "It was not removed. Try again later"))
+        }));
 
         view.update_in(cx, |view, window, cx| {
             view.options = false;
