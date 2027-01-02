@@ -417,13 +417,13 @@ pub(super) fn the_cover_clicked_last_keeps_the_keyboard_and_settings_get_it_afte
         let _pin = pinned.then(|| shown(Kind::Pin));
         let (first, second) = (shown(Kind::Popup), shown(Kind::Popup));
         assert!(first.panel.take_keyboard(Reason::Asked));
+        assert!(types_in(&first.window) && !types_in(&settings));
         let before = first.panel.clone();
         second.panel.soon(move |panel| {
-            before.give_back_keyboard(Reason::Asked);
-            panel.take_keyboard(Reason::Asked);
+            assert!(panel.take_keyboard_from(&before, Reason::Asked));
         });
         settle();
-        assert!(types_in(&second.window), "with a pin: {pinned}");
+        assert!(types_in(&second.window) && !types_in(&settings), "with a pin: {pinned}");
         let covers = [first.panel.clone(), second.panel.clone()];
         second.panel.soon(move |panel| {
             panel.give_back_keyboard(Reason::Asked);

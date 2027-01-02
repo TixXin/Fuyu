@@ -556,6 +556,24 @@ impl Panel {
         taken
     }
 
+    pub fn take_keyboard_from(&self, before: &Self, why: Reason) -> bool {
+        if std::ptr::eq(&*self.0, &*before.0) {
+            return self.take_keyboard(why);
+        }
+        if !self.alive() || !self.visible() || (why == Reason::Hover && left_button_down()) {
+            return false;
+        }
+        let current = (!self.in_front() && !before.in_front()).then(order::external_front).flatten();
+        self.make_key_window();
+        let taken = self.in_front();
+        if taken {
+            let inherited = before.0.inner.borrowed.borrow_mut().take(why);
+            self.0.inner.keyboard.taken_by(&self.0.inner.window);
+            self.0.inner.borrowed.borrow_mut().note(why, current.or(inherited));
+        }
+        taken
+    }
+
     #[must_use]
     pub fn lender(&self) -> Option<isize> {
         self.0.inner.borrowed.borrow().lender()

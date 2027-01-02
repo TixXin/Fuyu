@@ -159,6 +159,34 @@ impl Inner {
         }
     }
 
+    fn prepare_to_type(&self) {
+        if self.kind == Kind::Normal && unsafe { IsIconic(self.window) }.as_bool() {
+            _ = unsafe { ShowWindow(self.window, SW_RESTORE) };
+        }
+        self.typing.set(true);
+        order::restyle(self.window, WINDOW_EX_STYLE(0), WS_EX_NOACTIVATE);
+    }
+
+    fn transfer_keyboard(
+        &self,
+        before: &Self,
+        why: Reason,
+        current: Option<HWND>,
+        bring_forward: impl FnOnce(HWND) -> bool,
+    ) -> bool {
+        self.prepare_to_type();
+        if !bring_forward(self.window) {
+            self.stop_typing();
+            return false;
+        }
+        let inherited = before.borrowed.borrow_mut().take(why);
+        before.stop_typing();
+        self.borrowed
+            .borrow_mut()
+            .note(why, current.map(|front| front.0 as isize).or(inherited));
+        true
+    }
+
     fn cut(&self) {
         self.cut_for(self.scale());
     }
@@ -446,16 +474,28 @@ impl Panel {
             return false;
         }
         let previous = order::front().filter(|front| *front != window);
-        if self.0.0.kind == Kind::Normal && unsafe { IsIconic(window) }.as_bool() {
-            _ = unsafe { ShowWindow(window, SW_RESTORE) };
-        }
-        self.0.0.typing.set(true);
-        order::restyle(window, WINDOW_EX_STYLE(0), WS_EX_NOACTIVATE);
+        self.0.0.prepare_to_type();
         if !order::bring_forward(window) {
             self.0.0.stop_typing();
             return false;
         }
         self.0.0.borrowed.borrow_mut().note(why, previous.map(|front| front.0 as isize));
+        drop(unsafe { SetFocus(Some(window)) });
+        true
+    }
+
+    pub fn take_keyboard_from(&self, before: &Self, why: Reason) -> bool {
+        let window = self.0.0.window;
+        if window == before.0.0.window {
+            return self.take_keyboard(why);
+        }
+        if !self.alive() || (why == Reason::Hover && super::left_button_down()) {
+            return false;
+        }
+        let current = order::front().filter(|&front| front != window && front != before.0.0.window);
+        if !self.0.0.transfer_keyboard(&before.0.0, why, current, order::bring_forward) {
+            return false;
+        }
         drop(unsafe { SetFocus(Some(window)) });
         true
     }

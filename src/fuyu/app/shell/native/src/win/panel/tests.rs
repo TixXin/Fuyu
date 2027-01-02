@@ -317,3 +317,26 @@ fn a_normal_window_activates_stays_in_the_taskbar_and_keeps_its_frame() {
     window.send(WM_ACTIVATE, WA_INACTIVE as usize);
     assert!(!order::style(window.0).contains(WS_EX_NOACTIVATE));
 }
+
+#[test]
+fn handing_the_keyboard_between_panels_keeps_the_original_lender() {
+    let (origin, first_window, second_window) = (Window::open(), Window::open(), Window::open());
+    let first = Panel::adopt_raw(first_window.0, Kind::Popup, heard().1).unwrap();
+    let second = Panel::adopt_raw(second_window.0, Kind::Popup, heard().1).unwrap();
+    pump();
+
+    let lender = origin.0.0 as isize;
+    first.0.0.prepare_to_type();
+    first.0.0.borrowed.borrow_mut().note(Reason::Asked, Some(lender));
+
+    assert!(!second.0.0.transfer_keyboard(&first.0.0, Reason::Asked, None, |_| false));
+    assert_eq!(first.lender(), Some(lender));
+    assert_eq!(second.lender(), None);
+    assert!(order::style(second_window.0).contains(WS_EX_NOACTIVATE));
+
+    assert!(second.0.0.transfer_keyboard(&first.0.0, Reason::Asked, None, |_| true));
+    assert_eq!(first.lender(), None);
+    assert!(!first.0.0.typing.get() && order::style(first_window.0).contains(WS_EX_NOACTIVATE));
+    assert_eq!(second.lender(), Some(lender));
+    assert!(second.0.0.typing.get() && !order::style(second_window.0).contains(WS_EX_NOACTIVATE));
+}
