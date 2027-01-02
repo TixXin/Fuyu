@@ -4,11 +4,11 @@ use app_system_base::{OsResultExt, Result, subscription::Subscription, window::M
 use fuyu_system_machine::volumes::Volume;
 use windows::{
     Win32::{
-        Foundation::{HANDLE, LPARAM, WPARAM},
+        Foundation::{ERROR_NO_MEDIA_IN_DRIVE, ERROR_NOT_READY, HANDLE, LPARAM, WPARAM},
         Storage::FileSystem::{
-            BusTypeUsb, CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-            GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
-            OPEN_EXISTING,
+            BusType1394, BusTypeMmc, BusTypeNvme, BusTypeSd, BusTypeUsb, CreateFileW,
+            FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDiskFreeSpaceExW,
+            GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW, OPEN_EXISTING,
         },
         System::{
             Diagnostics::Debug::{
@@ -16,7 +16,8 @@ use windows::{
             },
             IO::DeviceIoControl,
             Ioctl::{
-                IOCTL_STORAGE_QUERY_PROPERTY, PropertyStandardQuery, STORAGE_DEVICE_DESCRIPTOR,
+                IOCTL_STORAGE_GET_HOTPLUG_INFO, IOCTL_STORAGE_QUERY_PROPERTY,
+                PropertyStandardQuery, STORAGE_DEVICE_DESCRIPTOR, STORAGE_HOTPLUG_INFO,
                 STORAGE_PROPERTY_QUERY, StorageDeviceProperty,
             },
         },
@@ -49,9 +50,15 @@ impl Bays for System {
             .filter_map(|letter| {
                 let root = HSTRING::from(format!("{letter}:\\"));
                 let kind = unsafe { GetDriveTypeW(&root) };
-                let outside = kind == REMOVABLE || (kind == FIXED && on_usb(letter));
-                let volume = outside.then(|| describe(letter, &root))?;
-                (kind == FIXED || volume.total_bytes.is_some_and(|size| size > 0)).then_some(volume)
+                let outside = kind == REMOVABLE || (kind == FIXED && is_external_fixed(letter));
+                if !outside {
+                    return None;
+                }
+                let (volume, empty_slot) = describe(letter, &root);
+                if kind == REMOVABLE && (empty_slot || volume.total_bytes == Some(0)) {
+                    return None;
+                }
+                Some(volume)
             })
             .collect();
         Ok(found)
@@ -96,26 +103,43 @@ fn letters(mask: u32) -> Vec<char> {
         .collect()
 }
 
-fn on_usb(letter: char) -> bool {
-    bus(letter).is_ok_and(|bus| bus == BusTypeUsb.0)
+pub(super) fn is_external_fixed(letter: char) -> bool {
+    let Ok(handle) = open_device(letter) else {
+        return false;
+    };
+    let Ok(bus) = bus_of(&handle) else {
+        return false;
+    };
+    let hotplug = hotplug_of(&handle).unwrap_or(false);
+    is_external_bus(bus, hotplug)
 }
 
-fn bus(letter: char) -> Result<i32> {
+fn is_external_bus(bus: i32, hotplug: bool) -> bool {
+    bus == BusTypeUsb.0
+        || bus == BusType1394.0
+        || bus == BusTypeSd.0
+        || bus == BusTypeMmc.0
+        || (bus == BusTypeNvme.0 && hotplug)
+}
+
+fn open_device(letter: char) -> Result<Owned<HANDLE>> {
     let device = HSTRING::from(format!("\\\\.\\{letter}:"));
-    let handle: Owned<HANDLE> = unsafe {
-        Owned::new(
-            CreateFileW(
-                &device,
-                0,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
-                None,
-                OPEN_EXISTING,
-                FILE_FLAGS_AND_ATTRIBUTES(0),
-                None,
-            )
-            .os()?,
+    let handle = unsafe {
+        CreateFileW(
+            &device,
+            0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAGS_AND_ATTRIBUTES(0),
+            None,
         )
-    };
+    }
+    .os()?;
+    Ok(unsafe { Owned::new(handle) })
+}
+
+fn bus_of(handle: &Owned<HANDLE>) -> Result<i32> {
     let query = STORAGE_PROPERTY_QUERY {
         PropertyId: StorageDeviceProperty,
         QueryType: PropertyStandardQuery,
@@ -124,7 +148,7 @@ fn bus(letter: char) -> Result<i32> {
     let mut told = STORAGE_DEVICE_DESCRIPTOR::default();
     unsafe {
         DeviceIoControl(
-            *handle,
+            **handle,
             IOCTL_STORAGE_QUERY_PROPERTY,
             Some((&raw const query).cast()),
             size_of::<STORAGE_PROPERTY_QUERY>() as u32,
@@ -138,10 +162,33 @@ fn bus(letter: char) -> Result<i32> {
     Ok(told.BusType.0)
 }
 
-fn describe(letter: char, root: &HSTRING) -> Volume {
+fn hotplug_of(handle: &Owned<HANDLE>) -> Result<bool> {
+    let mut info = STORAGE_HOTPLUG_INFO::default();
+    unsafe {
+        DeviceIoControl(
+            **handle,
+            IOCTL_STORAGE_GET_HOTPLUG_INFO,
+            None,
+            0,
+            Some((&raw mut info).cast()),
+            size_of::<STORAGE_HOTPLUG_INFO>() as u32,
+            None,
+            None,
+        )
+    }
+    .os()?;
+    Ok(info.DeviceHotplug)
+}
+
+fn is_empty_slot(error: &windows::core::Error) -> bool {
+    let code = error.code();
+    code == ERROR_NOT_READY.to_hresult() || code == ERROR_NO_MEDIA_IN_DRIVE.to_hresult()
+}
+
+fn describe(letter: char, root: &HSTRING) -> (Volume, bool) {
     let (mut label, mut system) = ([0u16; LONGEST], [0u16; LONGEST]);
     let mut serial = 0u32;
-    let read = unsafe {
+    let info = unsafe {
         GetVolumeInformationW(
             root,
             Some(&mut label),
@@ -150,18 +197,25 @@ fn describe(letter: char, root: &HSTRING) -> Volume {
             None,
             Some(&mut system),
         )
-    }
-    .is_ok();
+    };
+    let read = info.is_ok();
+    let mut empty_slot = info.as_ref().err().is_some_and(is_empty_slot);
     let (mut total, mut free) = (0u64, 0u64);
-    let sized = read
-        && unsafe { GetDiskFreeSpaceExW(root, None, Some(&mut total), Some(&mut free)) }.is_ok();
-    Volume::new()
+    let sized = if read {
+        let space = unsafe { GetDiskFreeSpaceExW(root, None, Some(&mut total), Some(&mut free)) };
+        empty_slot |= space.as_ref().err().is_some_and(is_empty_slot);
+        space.is_ok()
+    } else {
+        false
+    };
+    let volume = Volume::new()
         .with_root(format!("{letter}:/"))
         .with_label(text(&label))
         .with_file_system(text(&system))
         .with_serial(if read { format!("{serial:08X}") } else { String::new() })
         .with_total_bytes(sized.then_some(total))
-        .with_free_bytes(sized.then_some(free))
+        .with_free_bytes(sized.then_some(free));
+    (volume, empty_slot)
 }
 
 fn text(buffer: &[u16]) -> String {
@@ -252,5 +306,21 @@ mod tests {
         roots.dedup();
         assert_eq!(roots.len(), found.len());
         assert_eq!(text(&[0x5907, 0x4efd, 0, 0x41]), "备份");
+    }
+
+    #[test]
+    fn hotplug_nvme_and_locked_removable_drives_are_kept() {
+        use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_UNRECOGNIZED_VOLUME};
+        use windows::Win32::Storage::FileSystem::BusTypeSata;
+        use windows::core::Error as WinError;
+
+        assert!(is_external_bus(BusTypeUsb.0, false));
+        assert!(is_external_bus(BusTypeNvme.0, true));
+        assert!(!is_external_bus(BusTypeNvme.0, false));
+        assert!(!is_external_bus(BusTypeSata.0, true));
+        assert!(is_empty_slot(&WinError::from_hresult(ERROR_NOT_READY.to_hresult())));
+        assert!(is_empty_slot(&WinError::from_hresult(ERROR_NO_MEDIA_IN_DRIVE.to_hresult())));
+        assert!(!is_empty_slot(&WinError::from_hresult(ERROR_ACCESS_DENIED.to_hresult())));
+        assert!(!is_empty_slot(&WinError::from_hresult(ERROR_UNRECOGNIZED_VOLUME.to_hresult())));
     }
 }

@@ -11,7 +11,7 @@ use windows::{
         },
         Foundation::{GENERIC_READ, GENERIC_WRITE, HANDLE},
         Storage::FileSystem::{
-            BusTypeUsb, CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+            CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
             GetDriveTypeW, OPEN_EXISTING,
         },
         System::{
@@ -27,7 +27,7 @@ use windows::{
     core::{HSTRING, Owned, PCWSTR},
 };
 
-use super::{FIXED, LONGEST, Quiet, REMOVABLE, bus};
+use super::{FIXED, LONGEST, Quiet, REMOVABLE, is_external_fixed};
 
 const NOTHING_THERE: u32 = 1;
 const TRIES: u32 = 3;
@@ -49,15 +49,15 @@ pub(super) fn eject(root: &str) -> Result<()> {
     if kind != REMOVABLE && kind != FIXED {
         return Err(outside());
     }
-    let usb = bus(letter).is_ok_and(|bus| bus == BusTypeUsb.0);
-    if kind == FIXED && !usb {
+    let external = is_external_fixed(letter);
+    if kind == FIXED && !external {
         return Err(outside());
     }
     let disk = disk_number(&volume(letter))?;
     if disk_number(&volume(system))? == disk {
         return Err(Error::protected("the disk Windows runs on is not taken out"));
     }
-    if usb { remove_device(disk) } else { eject_media(letter) }
+    if external { remove_device(disk) } else { eject_media(letter) }
 }
 
 fn letter(root: &str) -> Option<char> {
