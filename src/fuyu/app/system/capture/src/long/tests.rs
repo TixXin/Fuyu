@@ -213,3 +213,58 @@ fn a_blinking_cursor_at_the_bottom_ends_cleanly_instead_of_bouncing() {
     }
     assert!(ended, "never finished while cursor blinked");
 }
+
+#[test]
+fn a_tall_cursor_on_sparse_text_with_a_side_border_scrolls_and_settles() {
+    let sparse = |scroll: u32, cursor_on: bool| {
+        let mut picture = Picture::blank(WIDE, 200);
+        for y in 0..200u32 {
+            for x in 0..WIDE {
+                let at = ((y * WIDE + x) * 4) as usize;
+                let color = if y < HEADER {
+                    [(x % 200) as u8, 30, 60, 255]
+                } else if x == 40 {
+                    [80, 80, 80, 255]
+                } else {
+                    let doc_y = y - HEADER + scroll;
+                    if doc_y % 36 < 16 {
+                        let seed = doc_y.wrapping_mul(37).wrapping_add(x / 6);
+                        [(seed % 223) as u8, (seed / 5 % 211) as u8, (doc_y % 197) as u8, 255]
+                    } else {
+                        [245, 245, 245, 255]
+                    }
+                };
+                picture.rgba[at..at + 4].copy_from_slice(&color);
+            }
+        }
+        if cursor_on {
+            for y in 148..184u32 {
+                for x in 96..100u32 {
+                    let at = ((y * WIDE + x) * 4) as usize;
+                    picture.rgba[at..at + 4].copy_from_slice(&[20, 20, 20, 255]);
+                }
+            }
+        }
+        picture
+    };
+    let mut roll = Roll::new(sparse(0, false)).expect("a picture");
+    let mut clock = Clock(Duration::ZERO);
+    roll.toggle();
+    assert_eq!(clock.feed(&mut roll, sparse(0, false)).wheel, Some(360));
+    clock.settle(&mut roll, || sparse(40, false));
+    assert_eq!(roll.progress(false).length, 240);
+    clock.settle(&mut roll, || sparse(80, false));
+    assert_eq!(roll.progress(false).length, 280);
+    let mut ended = false;
+    for step in 0..60 {
+        let on = (step / 4) % 2 == 1;
+        let tick = clock.feed(&mut roll, sparse(80, on));
+        assert!(tick.wheel.is_none_or(|amount| amount > 0), "bounced back: {tick:?}");
+        if let Some(progress) = tick.progress {
+            assert_eq!((progress.phase, progress.paused), (Phase::End, true));
+            ended = true;
+            break;
+        }
+    }
+    assert!(ended, "never finished while tall cursor blinked");
+}

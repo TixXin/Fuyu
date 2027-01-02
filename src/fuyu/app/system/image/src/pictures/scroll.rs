@@ -77,12 +77,17 @@ fn fixed_bands(before: &[Row], after: &[Row]) -> Option<(u32, u32)> {
     Some((top as u32, bottom as u32))
 }
 
+fn varies(rows: &[Row], y: usize) -> bool {
+    let here = rows[y].hash;
+    (y > 0 && rows[y - 1].hash != here) || (y + 1 < rows.len() && rows[y + 1].hash != here)
+}
+
 fn same_place(before: &[Row], after: &[Row], top: u32, bottom: u32) -> bool {
     let (start, end) = (top as usize, before.len() - bottom as usize);
     let (mut matches, mut misses) = (0usize, 0usize);
     for y in start..end {
         let old = before[y];
-        if !old.detail && !after[y].detail {
+        if (!old.detail && !after[y].detail) || (!varies(before, y) && !varies(after, y)) {
             continue;
         }
         if old.hash == after[y].hash {
@@ -91,7 +96,7 @@ fn same_place(before: &[Row], after: &[Row], top: u32, bottom: u32) -> bool {
             misses += 1;
         }
     }
-    matches >= MIN_MATCHES && misses * 10 <= matches
+    matches >= MIN_MATCHES && misses * 3 <= matches
 }
 
 fn find_shift(before: &[Row], after: &[Row], top: u32, bottom: u32) -> Option<u32> {

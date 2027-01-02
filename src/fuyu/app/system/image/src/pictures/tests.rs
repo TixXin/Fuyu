@@ -301,6 +301,33 @@ fn pictures_are_joined_and_scrolled_views_keep_each_row_once() {
         )],
     );
     assert_eq!(steady, page(120, 320, 0));
+
+    let bordered = |scroll: u32| {
+        RgbaImage::from_fn(160, 240, |x, y| {
+            if y < 12 {
+                return Rgba([(x % 200) as u8, 20, 40, 255]);
+            }
+            if x == 40 {
+                return Rgba([90, 90, 90, 255]);
+            }
+            let at = y - 12 + scroll;
+            if (80..94).contains(&at) || (190..204).contains(&at) {
+                let shade = ((at * 41 + (x / 6) * 17) % 230) as u8;
+                Rgba([shade, 40, 255 - shade, 255])
+            } else {
+                Rgba([250, 250, 250, 255])
+            }
+        })
+    };
+    let sparse = desk.run(
+        inline(&bordered(0)),
+        vec![Step::Stitch(
+            Stitch::new(vec![inline(&bordered(40)), inline(&bordered(80))])
+                .with_direction(Direction::Down)
+                .with_overlap(true),
+        )],
+    );
+    assert_eq!(sparse.dimensions(), (160, 320));
 }
 
 #[test]
