@@ -26,6 +26,7 @@ pub(in crate::fresh) struct FocusIntent {
     page: Option<SharedString>,
     changes: u64,
     pointer: u64,
+    active: bool,
     interrupted: Rc<Cell<bool>>,
     _keys: Subscription,
     _activation: Subscription,
@@ -42,6 +43,7 @@ impl FocusIntent {
             page: None,
             changes: view.changes,
             pointer: view.locate_pointer.get(),
+            active: window.is_window_active(),
             interrupted,
             _keys: cx.intercept_keystrokes(move |event, window, _| {
                 let plain_activate = !event.keystroke.modifiers.modified()
@@ -63,7 +65,7 @@ impl FocusIntent {
             && self.pointer == view.locate_pointer.get()
             && self.changes == view.changes
             && self.page.as_ref().is_none_or(|page| *page == view.at)
-            && window.is_window_active()
+            && self.active == window.is_window_active()
             && !window.has_active_prompt()
             && !window.has_pending_keystrokes()
             && !view.options
