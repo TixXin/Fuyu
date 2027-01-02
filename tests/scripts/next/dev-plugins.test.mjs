@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { publish } from "../../../scripts/next/dev.mjs";
 import { dataFolder, followInstalled } from "../../../scripts/next/installed.mjs";
 import { BUILD_LOG, PLUGIN_LOG, writeBuildLog } from "../../../scripts/next/build-log.mjs";
-import { brokenIn } from "../../../scripts/next/watch.mjs";
+import { brokenIn, realChanges } from "../../../scripts/next/watch.mjs";
 
 function folder(t) {
   const made = mkdtempSync(join(tmpdir(), "dev-plugins-"));
@@ -66,4 +66,18 @@ test("a plugin build keeps the log of the program", (t) => {
   writeBuildLog(dev, { status: "ok", part: "plugins", startedAt: "2" });
   assert.match(readFileSync(join(dev, BUILD_LOG), "utf8"), /status: failed/);
   assert.match(readFileSync(join(dev, PLUGIN_LOG), "utf8"), /status: ok/);
+});
+
+test("a file that was only read or copied is not taken for a change", (t) => {
+  const file = join(folder(t), "icon.png");
+  writeFileSync(file, "one");
+  const isChanged = realChanges(statSync(file).ctimeMs);
+  assert.equal(isChanged(file), false);
+  const before = statSync(file).ctimeMs;
+  while (statSync(file).ctimeMs === before) writeFileSync(file, "two");
+  assert.deepEqual([isChanged(file), isChanged(file)], [true, false]);
+  rmSync(file);
+  assert.deepEqual([isChanged(file), isChanged(file)], [true, false]);
+  writeFileSync(file, "three");
+  assert.equal(isChanged(file), true);
 });

@@ -22,15 +22,29 @@ export function classify(file, plugins) {
   return null;
 }
 
+export function realChanges(began = Date.now()) {
+  const seen = new Map();
+  return (file) => {
+    const status = statSync(file, { throwIfNoEntry: false });
+    if (status?.isDirectory()) return false;
+    const now = status ? status.ctimeMs : null;
+    const before = seen.has(file) ? seen.get(file) : began;
+    seen.set(file, now);
+    if (now === null || before === null) return now !== before;
+    return now > before;
+  };
+}
+
 function observe(root, onFile) {
   const watching = [];
+  const isChanged = realChanges();
   const listen = (folder, recursive) => {
     const dir = join(root, folder);
     if (!existsSync(dir)) return;
     const watcher = watch(dir, { recursive }, (_, name) => {
       if (!name) return;
       const file = join(dir, name);
-      if (statSync(file, { throwIfNoEntry: false })?.isDirectory()) return;
+      if (!isChanged(file)) return;
       onFile(relative(root, file).split(sep).join("/"));
     });
     watcher.on("error", (error) => console.error("[dev:next]", error.message));
