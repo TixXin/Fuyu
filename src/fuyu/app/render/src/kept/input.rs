@@ -70,8 +70,8 @@ impl Typing {
         self.told.as_ref().unwrap_or(&self.first)
     }
 
-    pub(crate) fn is_password(&self) -> bool {
-        self.kind == view::InputKind::Password
+    pub(crate) fn allows_picture_draft(&self) -> bool {
+        matches!(self.kind, view::InputKind::Text | view::InputKind::Number | view::InputKind::Time)
     }
 
     pub(super) fn draft(&self, input: &Input, cx: &Context<Page>) -> Option<SharedString> {
@@ -83,7 +83,7 @@ impl Typing {
     }
 
     fn pending(&self) -> Option<SharedString> {
-        if self.send == view::SendWhen::Enter || self.on.is_empty() {
+        if self.send == view::SendWhen::Enter || self.on.is_empty() || self.now == *self.known() {
             return None;
         }
         let text = tidy(self.kind, &self.now)?;
@@ -91,16 +91,12 @@ impl Typing {
     }
 
     pub(crate) fn edited(&mut self, text: SharedString, inserted: bool) {
-        if inserted {
-            if let Some(told) = self.told.take() {
-                self.first = told;
-            }
-        } else {
+        if !inserted {
             self.first = text.clone();
             self.told = None;
+            self.behind = None;
         }
         self.now = text;
-        self.behind = None;
     }
 }
 
@@ -130,7 +126,7 @@ impl Shared {
             .iter_mut()
             .filter_map(|(key, typing)| {
                 let text = typing.pending()?;
-                let known = typing.known().clone();
+                let known = tidy(typing.kind, typing.known()).unwrap_or_else(|| typing.known().clone());
                 typing.behind.get_or_insert(known);
                 Some((key.clone(), text))
             })

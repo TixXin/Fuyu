@@ -171,13 +171,26 @@ fn time_and_number_inputs_hand_over_tidied_values_before_a_button(cx: &mut TestA
     use serde_json::json;
 
     let tree = column([
-        Node::from(input("at", "时间").kind(InputKind::Time).value("08:00").on("at")),
-        input("count", "数量").kind(InputKind::Number).value("1").on("count").into(),
+        Node::from(input("at", "时间").kind(InputKind::Time).value("8:00").on("at")),
+        input("count", "数量").kind(InputKind::Number).value("1.0").on("count").into(),
         button("保存").shortcut("Ctrl+Enter").on("save").into(),
     ]);
     let (_, told, cx) = show(cx, tree);
 
+    cx.press(Role::Button, "保存");
+    assert_eq!(told.take(), [json!({ "action": "\"save\"" })]);
+
     cx.press(Role::TextInput, "时间");
+    cx.keys("secondary-a");
+    cx.simulate_input("9:30");
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [act("at", "09:30"), json!({ "action": "\"save\"" })]);
+    cx.keys("secondary-a");
+    cx.simulate_input("8:00");
+    assert_eq!(told.take(), [act("at", "08:00")]);
+    cx.wait(500);
+    assert!(told.take().is_empty());
+
     cx.keys("secondary-a");
     cx.simulate_input("9:30");
     cx.keys("secondary-enter");
@@ -222,12 +235,16 @@ fn backspacing_an_inserted_edit_back_to_the_sent_value_does_not_resend_on_button
     let (page, told, cx) = show(cx, tree);
     cx.press(Role::TextInput, "标题");
     cx.simulate_input("hello");
-    cx.wait(400);
-    assert_eq!(told.take(), [act("typed", "hello")]);
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [act("typed", "hello"), json!({ "action": "\"save\"" })]);
 
     assert!(edit(&page, cx, "title", Edit::Insert("!".into())));
     cx.keys("end backspace");
     assert_eq!(held(&page, cx, "title"), "hello");
     cx.keys("secondary-enter");
     assert_eq!(told.take(), [json!({ "action": "\"save\"" })]);
+    cx.keys("secondary-a backspace");
+    assert_eq!(told.take(), [act("typed", "")]);
+    cx.wait(500);
+    assert!(told.take().is_empty());
 }

@@ -216,7 +216,7 @@ impl PagePicture {
         let typing = page.shared.typing.borrow();
         let mut drafts = HashMap::new();
         for (key, kept) in &page.kept.inputs {
-            if typing.get(key).is_none_or(|typing| !typing.is_password()) {
+            if typing.get(key).is_some_and(crate::kept::Typing::allows_picture_draft) {
                 drafts.insert(key.clone(), kept.entity.read(cx).text(cx).to_string());
             }
         }
@@ -325,7 +325,9 @@ impl PagePicture {
             Node::Input(input) => {
                 input.autofocus = false;
                 input.history = false;
-                if input.kind != InputKind::Password && let Some(text) = self.drafts.get(&input.key) {
+                if matches!(input.kind, InputKind::Text | InputKind::Number | InputKind::Time)
+                    && let Some(text) = self.drafts.get(&input.key)
+                {
                     input.value = text.clone();
                 }
                 for slot in [&mut input.before, &mut input.after].into_iter().flatten() {
