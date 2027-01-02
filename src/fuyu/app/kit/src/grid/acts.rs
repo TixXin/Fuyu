@@ -107,6 +107,13 @@ impl Grid {
     }
 
     pub fn rename(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        if self.acts.renaming.as_ref().is_some_and(|renaming| renaming.id == *id) {
+            return;
+        }
+        if self.held.place(id).and_then(|at| self.held.current(at)).is_none() {
+            return;
+        }
+        self.renamed(true, window, cx);
         let Some(old) = self.held.place(id).and_then(|at| self.held.current(at)).map(crate::list::Row::name) else {
             return;
         };
@@ -129,7 +136,7 @@ impl Grid {
         let Some(renaming) = self.acts.renaming.take() else {
             return;
         };
-        if renaming.input.focus_handle(cx).is_focused(window) {
+        if renaming.input.focus_handle(cx).is_focused(window) || crate::shortcut::on_floor(window, cx) {
             window.focus(&self.handle, cx);
         }
         self.measure(&renaming.id);

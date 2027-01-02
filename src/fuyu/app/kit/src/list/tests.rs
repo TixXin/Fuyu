@@ -730,3 +730,22 @@ fn a_row_without_a_double_action_is_pressed_on_every_click(cx: &mut TestAppConte
     clicked_times(&list, 0, 2, cx);
     assert_eq!(log.take(), [press(0), press(0)]);
 }
+
+#[gpui::test]
+fn renaming_keeps_edits_on_switch_and_returns_focus_after_blur_click(cx: &mut TestAppContext) {
+    let (list, log, cx) = filled(cx, ListSpec { name: "会话".into(), total: 2, ..ListSpec::default() }, Ways { renames: true, ..Ways::default() }, 2);
+    cx.keys("f2");
+    cx.redraw();
+    cx.simulate_input("甲改");
+    cx.update(|window, cx| list.update(cx, |list, cx| list.rename(&"r1".into(), window, cx)));
+    cx.redraw();
+    assert_eq!(log.take(), [Told::Done(ListDone::Rename { id: "r0".into(), name: "甲改".into() })]);
+    cx.simulate_input("乙改");
+    let other = row_middle(&list, 0, cx);
+    cx.simulate_click(other, Modifiers::default());
+    cx.redraw();
+    assert_eq!(log.take(), [Told::Done(ListDone::Rename { id: "r1".into(), name: "乙改".into() })]);
+    assert!(cx.update(|window, cx| list.focus_handle(cx).is_focused(window)));
+    cx.keys("enter");
+    assert_eq!(log.take(), [press(0)]);
+}
