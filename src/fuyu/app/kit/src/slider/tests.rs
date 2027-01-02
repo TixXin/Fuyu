@@ -403,3 +403,44 @@ fn the_wheel_only_moves_a_slider_that_asked_for_it(cx: &mut TestAppContext) {
         assert!(!slider().wheel_step(0.0).wheel);
     });
 }
+
+#[gpui::test]
+fn clicking_the_thumb_without_moving_keeps_an_off_step_value(cx: &mut TestAppContext) {
+    let (log, phases) = (Log::default(), Log::default());
+    let (given, heard) = (log.clone(), phases.clone());
+    let cx = show(cx, move |_, _| {
+        let (moved, changed, slid) = (given.clone(), given.clone(), heard.clone());
+        Slider::new("volume", "音量", 0.0, 100.0, 33.0)
+            .step(10.0)
+            .on_slide(move |event, _, _| slid.add((event.phase, event.value)))
+            .on_move(move |value, _, _| moved.add(Told::Move(value)))
+            .on_change(move |value, _, _| changed.add(Told::Change(value)))
+    });
+
+    let bounds = cx.need(Role::Slider, "音量").bounds().unwrap();
+    let (scale, inset) = cx.update(|window, cx| {
+        let rem = window.rem_size();
+        let inset = f32::from(ring_width(&Theme::of(cx)).to_pixels(rem) + unit(3.0 + THUMB / 2.0).to_pixels(rem));
+        (f64::from(window.scale_factor()), f64::from(inset))
+    });
+    let left = bounds.x0 / scale + inset;
+    let width = (bounds.x1 - bounds.x0) / scale - inset * 2.0;
+    let y = px(((bounds.y0 + bounds.y1) / (2.0 * scale)) as f32);
+    let thumb = point(px((left + width * 0.33) as f32), y);
+
+    cx.simulate_mouse_down(thumb, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(thumb, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(thumb, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(cx.need(Role::Slider, "音量").numeric_value(), Some(33.0));
+    assert!(log.take().is_empty());
+    assert_eq!(phases.take(), [(SlidePhase::Start, 33.0), (SlidePhase::Unchanged, 33.0)]);
+
+    let dragged = point(px((left + width * 0.7) as f32), y);
+    cx.simulate_mouse_down(thumb, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(dragged, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(dragged, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(log.take(), [Told::Move(70.0), Told::Change(70.0)]);
+    assert_eq!(phases.take(), [(SlidePhase::Start, 33.0), (SlidePhase::Move, 70.0), (SlidePhase::Commit, 70.0)]);
+}

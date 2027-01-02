@@ -216,11 +216,31 @@ impl Hand {
         Some(session)
     }
 
+    fn on_thumb(&self, x: Pixels, window: &Window, cx: &App) -> bool {
+        let state = self.state.read(cx);
+        let track = state.track;
+        if f32::from(track.size.width) <= 0.0 {
+            return false;
+        }
+        let center = track.left() + track.size.width * self.range.share(state.value());
+        let radius = unit(THUMB / 2.0).to_pixels(window.rem_size());
+        (x - center).abs() <= radius
+    }
+
     fn start(&self, x: Pixels, window: &mut Window, cx: &mut App) {
+        let grabbed = self.on_thumb(x, window, cx);
         if let Some(session) = self.begin(true, window, cx)
             && self.state.read(cx).session == session
         {
-            self.follow(x, window, cx);
+            if grabbed {
+                self.state.update(cx, |state, _| {
+                    if let Some(gesture) = state.gesture.as_mut() {
+                        gesture.held_at = Some(x);
+                    }
+                });
+            } else {
+                self.follow(x, window, cx);
+            }
         }
     }
 
@@ -324,6 +344,20 @@ impl Hand {
     }
 
     fn follow(&self, x: Pixels, window: &mut Window, cx: &mut App) {
+        let should_move = self.state.update(cx, |state, _| {
+            let Some(gesture) = state.gesture.as_mut() else { return true };
+            match gesture.held_at {
+                Some(at) if at == x => false,
+                Some(_) => {
+                    gesture.held_at = None;
+                    true
+                }
+                None => true,
+            }
+        });
+        if !should_move {
+            return;
+        }
         let state = self.state.read(cx);
         let track = state.track;
         let width = f32::from(track.size.width);

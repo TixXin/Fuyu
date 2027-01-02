@@ -1,4 +1,4 @@
-use gpui::{App, Context, EntityId, Subscription, Window};
+use gpui::{App, Context, EntityId, Pixels, Subscription, Window};
 
 use super::{Choose, Moving, now_ms};
 
@@ -30,6 +30,7 @@ pub(super) struct Gesture {
     event: SlideEvent,
     listener: Option<Choose<SlideEvent>>,
     pub(super) dragging: bool,
+    pub(super) held_at: Option<Pixels>,
     _activation: Subscription,
     _watch: Option<Subscription>,
     _release: Subscription,
@@ -46,6 +47,7 @@ impl Gesture {
             event: SlideEvent { id, origin, start, value: start, phase: SlidePhase::Start },
             listener,
             dragging: false,
+            held_at: None,
             _activation: cx.observe_window_activation(window, |state, window, cx| {
                 if !window.is_window_active() {
                     state.invalidate(window, cx);
