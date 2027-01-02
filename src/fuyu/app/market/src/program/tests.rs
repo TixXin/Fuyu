@@ -623,5 +623,59 @@ async fn a_newer_version_is_taken_when_nothing_runs_and_one_that_was_given_up_is
     assert!(home.join(first.folder()).exists() && !home.join(second.folder()).exists());
 }
 
+#[tokio::test]
+async fn https_redirects_are_followed_for_node_and_plain_http_or_local_targets_are_refused() {
+    assert!(NODE.redirects);
+    let from = "https://mirrors.example/dist/v1.0.0/node.zip";
+    assert_eq!(
+        download::redirect_target(from, "https://cdn.example/files/node.zip").as_deref(),
+        Some("https://cdn.example/files/node.zip")
+    );
+    assert_eq!(
+        download::redirect_target(from, "/cdn/node.zip#frag").as_deref(),
+        Some("https://mirrors.example/cdn/node.zip")
+    );
+    assert_eq!(
+        download::redirect_target(from, "//cdn.example/node.zip").as_deref(),
+        Some("https://cdn.example/node.zip")
+    );
+    assert_eq!(
+        download::redirect_target(from, "../v1.0.0/node.zip").as_deref(),
+        Some("https://mirrors.example/dist/v1.0.0/node.zip")
+    );
+    for refused in [
+        "http://cdn.example/node.zip",
+        "file:///etc/passwd",
+        "https://user@cdn.example/node.zip",
+        "https://127.0.0.1/node.zip",
+        "https://localhost/node.zip",
+        "https://sub.localhost/node.zip",
+        "https://[::1]/node.zip",
+        "https://169.254.1.1/node.zip",
+        "https://cdn.example/bad url",
+    ] {
+        assert_eq!(download::redirect_target(from, refused), None, "{refused}");
+    }
+
+    let setup = Setup::new();
+    let (pin, _) = sample("1.0.0");
+    let proxy = Server::new([
+        Reply::status(302).header("Location: https://mirror.example/v1.0.0/node.zip"),
+        Reply::status(502),
+    ]);
+    let runtime = setup.runtime(vec![pin.clone()], net(Some(proxy.url())), vec!["http://node.test".into()]);
+    assert!(matches!(runtime.prepare().await, Err(Failure::Network(_))));
+    let asked = proxy.requests();
+    assert_eq!(asked.len(), 2);
+    assert!(asked[0].starts_with("get http://node.test/"));
+    assert!(asked[1].starts_with("connect mirror.example:443 "));
+
+    let setup = Setup::new();
+    let server = Server::new([Reply::status(302).header("Location: http://example.invalid/node.zip")]);
+    let runtime = setup.at(&pin, &server);
+    assert_eq!(runtime.prepare().await, Err(Failure::Status(302)));
+    assert_eq!(server.requests().len(), 1);
+}
+
 #[cfg(target_os = "macos")]
 mod mac;

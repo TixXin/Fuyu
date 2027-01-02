@@ -188,6 +188,9 @@ impl Market {
                 "此版本缺少 Node 包大小或校验值，无法安装。", "The Node size or checksum is missing from this build.",
             ),
             Failure::Unsupported => say("此系统不支持 Node 插件。", "Node plugins are unavailable on this system."),
+            Failure::Status(code) if matches!(*code, 408 | 429 | 500..=599) => return Stuck::Offline(
+                format!("Node HTTP {code} · {}", say("暂时连不上，请稍后再试。", "Temporarily unavailable. Try again later.")),
+            ),
             Failure::Status(code) => format!("Node HTTP {code} · {}", say("下载失败，请重试。", "Download failed. Try again.")),
             Failure::ArchiveHash | Failure::Program | Failure::Signature | Failure::Archive | Failure::Size | Failure::Range =>
                 say("Node 校验失败，请重新下载。", "Node verification failed. Download it again."),

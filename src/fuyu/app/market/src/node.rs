@@ -17,7 +17,7 @@ pub(crate) const NODE: Kind = Kind {
     hidden: ".fuyu-node",
     targets: &["win-x64", "win-arm64", "darwin-x64", "darwin-arm64"],
     most: 200 << 20,
-    redirects: false,
+    redirects: true,
     protocol: None,
     tag: "v",
 };
