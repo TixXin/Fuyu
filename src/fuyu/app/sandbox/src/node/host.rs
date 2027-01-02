@@ -107,6 +107,15 @@ impl Seat {
         self.stop(copy, process);
     }
 
+    fn is_suspect(&self) -> bool {
+        is_suspect(
+            self.stopped.load(Ordering::Acquire),
+            self.turn.is_some(),
+            self.fault.is_some(),
+            self.stopping,
+        )
+    }
+
     fn tell(self, lost: bool, alone: bool, detail: &str) {
         if self.stopped.load(Ordering::Acquire) {
             return;
@@ -200,8 +209,7 @@ pub(super) fn run(
         Err(error) => format!("Node 启动失败 / Node startup failed: {error}"),
     };
     let suspects = session.seats.values()
-        .filter(|seat| !seat.stopped.load(Ordering::Acquire)
-            && (seat.turn.is_some() || seat.fault.is_some() || seat.stopping.is_some()))
+        .filter(|seat| seat.is_suspect())
         .map(|seat| Arc::clone(&seat.plugin))
         .collect();
     let affected = session.seats.values()
@@ -453,6 +461,12 @@ impl Session {
     }
 }
 
+fn is_suspect(stopped: bool, has_turn: bool, has_fault: bool, stopping: Option<Duration>) -> bool {
+    has_fault
+        || stopping.is_some_and(|elapsed| elapsed >= TERMINATE)
+        || (!stopped && (has_turn || stopping.is_some()))
+}
+
 fn heaviest_worker(heaps: &HashMap<u32, u64>, eligible: impl Fn(u32, u64) -> bool) -> Option<u32> {
     heaps
         .iter()
@@ -486,5 +500,14 @@ mod tests {
         assert_eq!(heaviest_worker(&HashMap::from([(1, 10 << 20)]), eligible), None);
         assert_eq!(heaviest_worker(&heaps, |_, _| false), None);
         assert_eq!(heaviest_worker(&HashMap::from([(1, 0)]), |_, _| true), None);
+    }
+
+    #[test]
+    fn stopped_worker_that_timed_out_or_faulted_remains_a_suspect() {
+        assert!(is_suspect(true, false, false, Some(TERMINATE)));
+        assert!(is_suspect(true, false, true, Some(Duration::from_millis(100))));
+        assert!(!is_suspect(true, false, false, Some(Duration::from_millis(100))));
+        assert!(!is_suspect(false, false, false, None));
+        assert!(is_suspect(false, true, false, None));
     }
 }
