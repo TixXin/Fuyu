@@ -18,6 +18,9 @@ pub(super) struct PagePanel {
 }
 
 fn kept_by(files: &PageFiles, lang: Lang) -> Option<SharedString> {
+    if files.is_downloading {
+        return Some(say(lang, ("正在下载原生页面程序，等下完或取消后再删", "The native page program is downloading. Wait for it to finish or cancel it before removing this")));
+    }
     if files.is_running && files.users > 0 {
         return Some(match (lang, files.users) {
             (Lang::Zh, n) => format!("有插件的页面正开着，且 {n} 个插件在用。先关掉页面，再关掉它们的「用原生页面」或停用它们，才能删").into(),
@@ -45,6 +48,12 @@ fn why_not(why: NodeFailure, lang: Lang) -> SharedString {
 impl FreshSettings {
     pub(super) fn clear_page_failure(&mut self) {
         self.page.failure = None;
+    }
+
+    pub fn refresh_page_files(&mut self, cx: &mut Context<Self>) {
+        if self.options {
+            self.read_page_files(cx);
+        }
     }
 
     pub(super) fn read_page_files(&mut self, cx: &mut Context<Self>) {
@@ -193,11 +202,13 @@ mod tests {
 
     #[gpui::test]
     fn drawer_refreshes_page_files_on_reload_and_clears_old_failure_when_reopened(cx: &mut TestAppContext) {
-        let both = kept_by(&PageFiles { version: None, bytes: 10, users: 2, is_running: true }, Lang::En).unwrap();
+        let both = kept_by(&PageFiles { version: None, bytes: 10, users: 2, is_running: true, is_downloading: false }, Lang::En).unwrap();
         assert!(both.contains("2 plugins") && both.contains("Close the page"));
+        let downloading = kept_by(&PageFiles { version: None, bytes: 10, users: 0, is_running: false, is_downloading: true }, Lang::En).unwrap();
+        assert!(downloading.contains("downloading"));
 
         let program = Arc::new(StubProgram {
-            files: Mutex::new(PageFiles { version: Some("0.1.0".into()), bytes: 2_000_000, users: 0, is_running: false }),
+            files: Mutex::new(PageFiles { version: Some("0.1.0".into()), bytes: 2_000_000, users: 0, is_running: false, is_downloading: false }),
             remove_error: Mutex::new(Some(NodeFailure::Busy)),
         });
         let source = Arc::new(WithProgram { base: Told::default(), program: program.clone() });
@@ -219,12 +230,12 @@ mod tests {
         wait(cx);
         assert!(nodes(cx).iter().any(|n| n.label() == Some("It is in use and was not removed")));
 
-        *program.files.lock().unwrap() = PageFiles { version: Some("0.1.0".into()), bytes: 2_000_000, users: 1, is_running: true };
-        view.update_in(cx, |view, _, cx| view.reload(cx));
+        *program.files.lock().unwrap() = PageFiles { version: Some("0.1.0".into()), bytes: 2_000_000, users: 1, is_running: true, is_downloading: false };
+        view.update_in(cx, |view, _, cx| view.refresh_page_files(cx));
         wait(cx);
         assert!(nodes(cx).iter().any(|n| n.label().is_some_and(|l| l.contains("1 plugin uses it") && l.contains("Close the page"))));
 
-        *program.files.lock().unwrap() = PageFiles { version: None, bytes: 0, users: 0, is_running: false };
+        *program.files.lock().unwrap() = PageFiles { version: None, bytes: 0, users: 0, is_running: false, is_downloading: false };
         *program.remove_error.lock().unwrap() = Some(NodeFailure::Disk);
         view.update_in(cx, |view, _, cx| view.reload(cx));
         wait(cx);
@@ -237,7 +248,7 @@ mod tests {
 
         press(cx, Role::Button, "Close");
         wait(cx);
-        *program.files.lock().unwrap() = PageFiles { version: Some("0.1.0".into()), bytes: 2_000_000, users: 0, is_running: false };
+        *program.files.lock().unwrap() = PageFiles { version: Some("0.1.0".into()), bytes: 2_000_000, users: 0, is_running: false, is_downloading: false };
         press_starting(cx, Role::Button, "Plugin settings");
         wait(cx);
         assert!(!nodes(cx).iter().any(|n| n.label() == Some("It is in use and was not removed")));

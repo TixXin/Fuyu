@@ -68,7 +68,7 @@ impl Controlled {
             done: Arc::new(std::sync::Mutex::new(tokio::sync::watch::channel(None).0)),
             on: on.clone(),
         };
-        let page_program = PageProgram { from: Origin::Controlled(ctrl.clone()), in_use: Arc::default() };
+        let page_program = PageProgram { from: Origin::Controlled(ctrl.clone()), in_use: Arc::default(), on_change: None };
         (page_program, ctrl)
     }
 
@@ -110,15 +110,28 @@ impl Controlled {
 pub struct PageProgram {
     from: Origin,
     in_use: Arc<AtomicUsize>,
+    on_change: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
-pub struct InUse(PageProgram);
+pub struct InUse {
+    program: PageProgram,
+    committed: bool,
+}
 
 impl Drop for InUse {
     fn drop(&mut self) {
-        if self.0.in_use.fetch_sub(1, Ordering::AcqRel) == 1 {
-            self.0.keeps_up();
+        if self.program.in_use.fetch_sub(1, Ordering::AcqRel) == 1 && self.committed {
+            self.program.keeps_up();
+            self.program.notify_change();
         }
+    }
+}
+
+struct NotifyOnDrop(PageProgram);
+
+impl Drop for NotifyOnDrop {
+    fn drop(&mut self) {
+        self.0.notify_change();
     }
 }
 
@@ -128,10 +141,13 @@ fn is_trusted(plugin: &Plugin) -> bool {
 
 fn uses_page(plugin: &Plugin, paged: &BTreeSet<String>) -> bool {
     is_trusted(plugin)
-        && !matches!(plugin.status, Status::Off { .. })
+        && app_kernel::supports_runtime(plugin.runtime)
+        && !matches!(plugin.status, Status::Off { .. } | Status::NotNeeded)
         && plugin.manifest.as_ref().is_some_and(|manifest| {
             manifest.points.iter().any(|point| {
-                matches!(point.native_page(), Ok(Some(_))) && (!point.page_by_choice() || paged.contains(plugin.id.as_ref()))
+                matches!(point.native_page(), Ok(Some(_)))
+                    && point.native_page_fits().is_ok()
+                    && (!point.page_by_choice() || paged.contains(plugin.id.as_ref()))
             })
         })
 }
@@ -148,10 +164,23 @@ fn asked() -> Result<Option<Result<PathBuf, Trial>>, String> {
 
 impl PageProgram {
     pub fn given(program: PathBuf) -> Self {
-        Self { from: Origin::Given(program), in_use: Arc::default() }
+        Self { from: Origin::Given(program), in_use: Arc::default(), on_change: None }
     }
 
-    pub fn open(kernel: &Arc<Kernel>, net: Option<Net>, data: &Path, kept: &Preferences, on: &Handle) -> Result<Option<Self>, String> {
+    fn notify_change(&self) {
+        if let Some(tell) = &self.on_change {
+            tell();
+        }
+    }
+
+    pub fn open(
+        kernel: &Arc<Kernel>,
+        net: Option<Net>,
+        data: &Path,
+        kept: &Preferences,
+        on: &Handle,
+        on_change: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<Option<Self>, String> {
         let trial = match asked()? {
             Some(Ok(program)) => return Ok(Some(Self::given(program))),
             Some(Err(trial)) => Some(trial),
@@ -172,7 +201,7 @@ impl PageProgram {
             }
         };
         let Some(runtime) = page::open(data, net, usage, trial).map_err(|why| why.to_string())? else { return Ok(None) };
-        let program = Self { from: Origin::Kept { runtime: runtime.clone(), on: on.clone() }, in_use };
+        let program = Self { from: Origin::Kept { runtime: runtime.clone(), on: on.clone() }, in_use, on_change: Some(on_change) };
         let later = program.clone();
         on.spawn(async move {
             if let Err(why) = runtime.refresh().await {
@@ -211,10 +240,14 @@ impl PageProgram {
     }
 
     pub fn take(&self, program: &Path) -> io::Result<InUse> {
-        self.in_use.fetch_add(1, Ordering::AcqRel);
-        let held = InUse(self.clone());
+        let previous = self.in_use.fetch_add(1, Ordering::AcqRel);
+        let mut held = InUse { program: self.clone(), committed: false };
         if let Origin::Kept { runtime, .. } = &self.from {
             runtime.verify_launch(program).map_err(io::Error::other)?;
+        }
+        held.committed = true;
+        if previous == 0 {
+            self.notify_change();
         }
         Ok(held)
     }
@@ -253,7 +286,10 @@ impl PageProgram {
             }
             Origin::Kept { runtime, on } => {
                 let runtime = runtime.clone();
+                let program = self.clone();
                 on.spawn(async move {
+                    let _done = NotifyOnDrop(program.clone());
+                    program.notify_change();
                     let mut state = runtime.subscribe();
                     let mut work = std::pin::pin!(runtime.prepare());
                     let mut last = None;
@@ -334,7 +370,13 @@ impl Shown for ForSettings {
         let work = on.spawn(async move {
             let bytes = runtime.cached_bytes().await.map_err(failure)?;
             let usage = runtime.usage().await.map_err(failure)?;
-            Ok(PageFiles { version: runtime.active().map(|program| program.version), bytes, users: usage.installed, is_running: usage.running })
+            Ok(PageFiles {
+                version: runtime.active().map(|program| program.version),
+                bytes,
+                users: usage.installed,
+                is_running: usage.running,
+                is_downloading: matches!(runtime.status(), State::Downloading(_)),
+            })
         });
         Box::pin(async move { work.await.unwrap_or(Err(NodeFailure::Worker)) })
     }
@@ -354,9 +396,39 @@ impl Shown for ForSettings {
 
 #[cfg(test)]
 mod tests {
-    use fuyu_api::PluginRuntime;
+    use fuyu_api::{Manifest, PAGE_NSH, PluginRuntime};
+    use serde_json::json;
 
     use super::*;
+
+    fn native_plugin(id: &str, official: bool, source: Source, status: Status, nsh: Option<&str>, choice: bool) -> Plugin {
+        let mut point = json!({
+            "kind": "plugin-window/v1",
+            "id": "board",
+            "title": { "zh": "板", "en": "Board" },
+            "native_page": "assets/board/main.js",
+        });
+        if let Some(nsh) = nsh {
+            point["nsh"] = json!(nsh);
+        }
+        if choice {
+            point["page_by_choice"] = json!(true);
+        }
+        let manifest: Manifest = serde_json::from_value(json!({
+            "id": id,
+            "version": "1.0.0",
+            "license": "MIT",
+            "title": { "zh": "甲", "en": "A" },
+            "summary": { "zh": "甲", "en": "A" },
+            "icon": "assets/icon.svg",
+            "categories": ["tools"],
+            "points": [point],
+        })).unwrap();
+        Plugin {
+            runtime: PluginRuntime::Rust, id: id.into(), version: "1.0.0".into(), official, source, since: 1,
+            manifest: Some(Arc::new(manifest)), folder: PathBuf::new(), status, slowed: false,
+        }
+    }
 
     #[test]
     fn only_official_plugins_and_ones_being_developed_get_a_native_page() {
@@ -367,5 +439,37 @@ mod tests {
         assert!(is_trusted(&plugin(true, Source::Official)) && is_trusted(&plugin(false, Source::Developer("/p".into()))));
         assert!(!is_trusted(&plugin(false, Source::Market)) && !is_trusted(&plugin(false, Source::File)));
         assert!(!uses_page(&plugin(true, Source::Official), &BTreeSet::new()));
+    }
+
+    #[test]
+    fn uses_page_excludes_mismatched_nsh_and_inactive_plugins() {
+        let paged = BTreeSet::from(["@fuyu/opt".to_owned()]);
+        assert!(uses_page(&native_plugin("@fuyu/ok", true, Source::Official, Status::Running, Some(PAGE_NSH), false), &paged));
+        assert!(uses_page(&native_plugin("@fuyu/opt", true, Source::Official, Status::Running, Some(PAGE_NSH), true), &paged));
+        assert!(!uses_page(&native_plugin("@fuyu/opt", true, Source::Official, Status::Running, Some(PAGE_NSH), true), &BTreeSet::new()));
+        assert!(!uses_page(&native_plugin("@fuyu/old", true, Source::Official, Status::Running, Some("0.1.0"), false), &paged));
+        assert!(!uses_page(&native_plugin("@fuyu/new", true, Source::Official, Status::Running, Some("99.0.0"), false), &paged));
+        assert!(!uses_page(&native_plugin("@fuyu/opt", true, Source::Official, Status::Running, Some("0.1.0"), true), &paged));
+        assert!(!uses_page(&native_plugin("@fuyu/idle", true, Source::Official, Status::NotNeeded, Some(PAGE_NSH), false), &paged));
+        assert!(!uses_page(&native_plugin("@fuyu/off", true, Source::Official, Status::Off { why: None }, Some(PAGE_NSH), false), &paged));
+    }
+
+    #[test]
+    fn take_and_drop_notify_on_zero_to_one_and_one_to_zero_transitions() {
+        let notices = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&notices);
+        let program = PageProgram {
+            from: Origin::Given(PathBuf::from("page")),
+            in_use: Arc::default(),
+            on_change: Some(Arc::new(move || { count.fetch_add(1, Ordering::SeqCst); })),
+        };
+        let first = program.take(Path::new("page")).unwrap();
+        assert_eq!(notices.load(Ordering::SeqCst), 1);
+        let second = program.take(Path::new("page")).unwrap();
+        assert_eq!(notices.load(Ordering::SeqCst), 1);
+        drop(first);
+        assert_eq!(notices.load(Ordering::SeqCst), 1);
+        drop(second);
+        assert_eq!(notices.load(Ordering::SeqCst), 2);
     }
 }

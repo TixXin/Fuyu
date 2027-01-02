@@ -20,11 +20,7 @@ use gpui::WindowingRequest;
 use gpui::{App, AppContext, AsyncApp, Entity, QuitMode, Task};
 
 use crate::{
-    again::Again,
-    autostart, beside, old, old_desktop, pins,
-    backup::Said,
-    card_keys::CardKeys,
-    chime::Chime,
+    again::Again, autostart, backup::Said, beside, card_keys::CardKeys, chime::Chime,
     dress::{calm, carry_out, dress, see_through, side_themes},
     engine::{Engine, Setup},
     goodbye::{Ending, Goodbye, Step, ending},
@@ -32,12 +28,10 @@ use crate::{
     handed::{self, Hander},
     helper::Help,
     offer::{self, Offers, Told},
-    permissions::Grants,
-    phones::Allowed,
-    pick::{self, Picking},
+    old, old_desktop, permissions::Grants, phones::Allowed, pick::{self, Picking}, pins,
     places::{self, Places},
-    plugins::Bridge,
     plugin_secrets::Keychain,
+    plugins::Bridge,
     proxy::Password,
     revival::Mood,
     ring::{self, Bells, Desktop, Ring},
@@ -98,6 +92,7 @@ pub enum Event {
     Look,
     PlainPlugins,
     PagePlugins,
+    PageProgram,
     Language,
     #[cfg(target_os = "macos")]
     Mac,
@@ -481,7 +476,8 @@ impl Front {
                 self.turn_to(if self.off.get() { IslandNow::Off } else { IslandNow::Hidden }, cx);
             }
             Event::PlainPlugins => cx.update(|cx| self.plugins.set_plain(self.tastes.plain_plugins(), cx)),
-            Event::PagePlugins => cx.update(|cx| self.plugins.set_paged(self.tastes.page_plugins(), cx)),
+            Event::PagePlugins => cx.update(|cx| { self.plugins.set_paged(self.tastes.page_plugins(), cx); self.settings.reload(cx); }),
+            Event::PageProgram => cx.update(|cx| self.settings.refresh_page_files(cx)),
             Event::WindowGone | Event::Reopen(_) => {}
             Event::Work(work) => work(),
         }

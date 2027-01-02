@@ -450,8 +450,12 @@ impl Engine {
         if let Some(market) = &market {
             runtime.block_on(connect_node(market, &setup.sandbox));
         }
+        let page_events = told_events.clone();
+        let page_changed: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+            drop(page_events.unbounded_send(Event::PageProgram));
+        });
         if setup.safe.is_none()
-            && let Some(pages) = usable("native pages", PageProgram::open(&kernel, net.clone(), &setup.places.data, &setup.kept, runtime.handle())).flatten()
+            && let Some(pages) = usable("native pages", PageProgram::open(&kernel, net.clone(), &setup.places.data, &setup.kept, runtime.handle(), page_changed)).flatten()
         {
             _ = setup.pages.set(pages);
         }
