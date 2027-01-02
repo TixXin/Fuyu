@@ -45,8 +45,12 @@ impl Source {
                 .all(|(before, now)| *before == Target::of(now))
     }
 
+    pub(super) fn current_drawer(&self, wing: &SideWing, window: &Window) -> bool {
+        self.same_drawer(wing, window) && *self == Self::new(wing, window)
+    }
+
     pub(super) fn escape(&self, wing: &mut SideWing, window: &Window, cx: &mut Context<SideWing>) {
-        if !self.same_drawer(wing, window) || *self != Self::new(wing, window) {
+        if !self.current_drawer(wing, window) {
             return;
         }
         if self.view == View::Drawer
@@ -68,13 +72,21 @@ impl Source {
     }
 
     pub(super) fn turn_to(&self, digit: usize, wing: &mut SideWing, window: &Window, cx: &mut Context<SideWing>) {
-        if self.same_drawer(wing, window) && self.same_pages(wing) && !wing.awaits_tray_arrival() {
+        if self.same_drawer(wing, window)
+            && self.same_pages(wing)
+            && !wing.awaits_tray_arrival()
+            && !wing.layers.is_open()
+        {
             wing.go_to(digit, cx);
         }
     }
 
     pub(super) fn step(&self, step: Step, wing: &mut SideWing, window: &Window, cx: &mut Context<SideWing>) {
-        if self.same_drawer(wing, window) && self.same_pages(wing) && !wing.awaits_tray_arrival() {
+        if self.same_drawer(wing, window)
+            && self.same_pages(wing)
+            && !wing.awaits_tray_arrival()
+            && !wing.layers.is_open()
+        {
             wing.step(step, cx);
         }
     }

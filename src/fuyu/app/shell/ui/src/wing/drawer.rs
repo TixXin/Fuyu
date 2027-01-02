@@ -130,9 +130,19 @@ impl Drawer {
         if press.composing {
             return;
         }
-        if pressed.key == "escape" && !modifiers.modified() || closes_a_window(&pressed) {
+        let escapes = pressed.key == "escape" && !modifiers.modified();
+        if escapes || closes_a_window(&pressed) {
             cx.stop_propagation();
             if !event.is_held {
+                if escapes {
+                    let layers = {
+                        let wing = wing.read(cx);
+                        source.current_drawer(wing, window).then(|| wing.layers.clone())
+                    };
+                    if layers.is_some_and(|layers| layers.dismiss(window, cx)) {
+                        return;
+                    }
+                }
                 wing.update(cx, |wing, cx| source.escape(wing, window, cx));
             }
             return;
@@ -155,14 +165,26 @@ impl Drawer {
         }
     }
 
-    fn scrolled(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn scrolled(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let ScrollDelta::Pixels(delta) = event.delta else {
             return;
         };
+        if event.modifiers.modified() {
+            return;
+        }
+        let handle = window.window_handle();
         let (x, y) = (f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)));
         let phase = crate::island::touch_phase(event.touch_phase);
         self.ask(cx, |wing, cx| {
-            if let Some(step) = wing.swipe.feed_phase(-x, -y, phase, crate::island::now(cx)) {
+            let at = crate::island::now(cx);
+            if !wing.shows_drawer_in(handle)
+                || wing.awaits_tray_arrival()
+                || wing.layers.is_open()
+            {
+                wing.swipe.track_inertia_phase(-x, phase, at);
+                return;
+            }
+            if let Some(step) = wing.swipe.feed_phase(-x, -y, phase, at) {
                 wing.step(step, cx);
             }
         });

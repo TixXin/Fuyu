@@ -368,6 +368,9 @@ impl SideWing {
     }
 
     fn select_page(&mut self, page: &SharedString, cx: &mut Context<Self>) {
+        if self.active().is_some_and(|now| now.key != *page) {
+            self.close_popups(cx);
+        }
         self.drawer.failed = false;
         self.fallback = None;
         self.view.show_page();

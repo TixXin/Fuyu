@@ -205,6 +205,39 @@ impl SideWing {
         })
     }
 
+    pub(super) fn close_popups(&mut self, cx: &mut Context<Self>) {
+        if !self.layers.is_open() {
+            return;
+        }
+        let layers = std::mem::take(&mut self.layers);
+        let Some(handle) = self.drawer.window() else {
+            return;
+        };
+        let wing = cx.weak_entity();
+        cx.defer(move |cx| {
+            drop(handle.update(cx, |_, window, cx| {
+                layers.close_all(window, cx);
+                let showing = wing
+                    .read_with(cx, |wing, _| wing.shows_drawer_in(handle))
+                    .unwrap_or(false);
+                if showing {
+                    window.refresh();
+                } else {
+                    window.blur(cx);
+                    let wing = wing.clone();
+                    window.defer(cx, move |window, cx| {
+                        let showing = wing
+                            .read_with(cx, |wing, _| wing.shows_drawer_in(handle))
+                            .unwrap_or(false);
+                        if !showing {
+                            window.blur(cx);
+                        }
+                    });
+                }
+            }));
+        });
+    }
+
     pub(super) fn sync(&mut self, cx: &mut Context<Self>) {
         if self.on && self.ground.is_none() {
             self.ground = self.eyes.ground(self.edge);
@@ -220,7 +253,7 @@ impl SideWing {
             }
             self.leaving = None;
         } else {
-            self.layers.clear();
+            self.close_popups(cx);
             self.cancel_arrival();
             self.park(Which::Drawer, cx);
             if self.on && self.drawer.made.is_some() && self.leaving.is_none() {
@@ -228,7 +261,7 @@ impl SideWing {
             }
         }
         if !self.visible() {
-            self.layers.clear();
+            self.close_popups(cx);
             self.reset_frame();
             self.view.forget_pointer();
             self.grab = None;

@@ -12,8 +12,8 @@ use app_shell_core::{
 };
 use app_shell_native::{Fullscreen, Moment};
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, Pixels, SharedString, Size,
-    TestAppContext, VisualTestContext, Window, div,
+    AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, ParentElement, Pixels,
+    SharedString, Size, TestAppContext, VisualTestContext, Window, div,
 };
 
 use super::{Ground, Seen, SideWing, Which, WingButton, WingDeed, WingHost};
@@ -33,6 +33,7 @@ struct Heard {
     deeds: RefCell<Vec<WingDeed>>,
     takes_escape: Cell<bool>,
     select: Cell<bool>,
+    hover_popover: Cell<bool>,
     writes: Cell<bool>,
     input: RefCell<Option<Entity<app_kit::input::Input>>>,
 }
@@ -47,6 +48,14 @@ impl WingHost for Rc<Heard> {
         }
         if self.select.get() {
             return app_kit::select::Select::new("pick", "选择", [app_kit::Opt::new("a", "甲")]).into_any_element();
+        }
+        if self.hover_popover.get() {
+            return app_kit::popover::Popover::new("tip-more", div().child("提示"), |_, _| {
+                div().child("浮层详情").into_any_element()
+            })
+            .name("更多提示")
+            .how(app_kit::popover::How::Hover)
+            .into_any_element();
         }
         div().into_any_element()
     }
@@ -1081,4 +1090,126 @@ fn strip_tab_activates_once_from_the_keyboard(cx: &mut TestAppContext) {
         bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
         Some("todo".to_owned())
     );
+}
+
+#[gpui::test]
+fn open_drawer_popups_and_pending_tray_block_turning_and_close_on_hide_or_switch(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(on(pinned()), cx);
+    bench.heard.hover_popover.set(true);
+    bench.draw();
+
+    let swipe = |bench: &mut Bench<'_>| {
+        let window = bench.drawer().expect("no drawer");
+        for (phase, dx) in [
+            (gpui::TouchPhase::Started, 0.0),
+            (gpui::TouchPhase::Started, -25.0),
+            (gpui::TouchPhase::Moved, -40.0),
+            (gpui::TouchPhase::Moved, -40.0),
+            (gpui::TouchPhase::Ended, 0.0),
+        ] {
+            let mut there = VisualTestContext::from_window(window, bench.cx);
+            there.simulate_event(gpui::ScrollEvent {
+                position: gpui::point(gpui::px(200.0), gpui::px(200.0)),
+                delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(dx), gpui::px(0.0))),
+                touch_phase: phase,
+                ..gpui::ScrollEvent::default()
+            });
+            bench.after(16);
+        }
+    };
+    swipe(&mut bench);
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("notes".to_owned())
+    );
+    swipe(&mut bench);
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("todo".to_owned())
+    );
+
+    let open_popover = |bench: &mut Bench<'_>| {
+        let window = bench.drawer().expect("no drawer");
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_accessibility_activation();
+        there.update(|window, _| window.refresh());
+        there.run_until_parked();
+        let mut found = false;
+        for _ in 0..25 {
+            there.simulate_keystrokes("tab");
+            there.run_until_parked();
+            if there.update(|window, _| {
+                let tree = window.last_a11y_tree_update().unwrap();
+                tree.nodes.iter().any(|(id, node)| {
+                    *id == tree.focus
+                        && node.role() == gpui::Role::Button
+                        && node.label() == Some("更多提示")
+                })
+            }) {
+                found = true;
+                break;
+            }
+        }
+        assert!(found, "hover popover trigger was skipped");
+        there.simulate_keystrokes("space");
+        there.update(|window, cx| {
+            window.blur(cx);
+            window.refresh();
+        });
+        there.run_until_parked();
+        assert!(bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    };
+
+    open_popover(&mut bench);
+    bench.key("right");
+    bench.key("alt-1");
+    swipe(&mut bench);
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("todo".to_owned())
+    );
+
+    bench.key("escape");
+    bench.draw();
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    assert!(bench.open());
+    assert!(bench.cx.read(|cx| bench.wing.read(cx).settings.right.pinned));
+
+    open_popover(&mut bench);
+    bench.ask(|wing, cx| wing.pick(&"notes".into(), true, cx));
+    bench.draw();
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    bench.ask(|wing, cx| wing.pick(&"todo".into(), true, cx));
+    bench.draw();
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+
+    open_popover(&mut bench);
+    bench.ask(SideWing::close);
+    bench.after(1_000);
+    bench.ask(|wing, cx| wing.open_page(&"todo".into(), true, cx));
+    bench.draw();
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+
+    bench.heard.hover_popover.set(false);
+    let pending = PageEntry {
+        standing: Standing::Starting,
+        ..page("third")
+    };
+    bench.ask(|wing, cx| {
+        wing.set_pages(
+            vec![page("notes"), page("todo"), pending.clone()],
+            Vec::new(),
+            cx,
+        );
+        assert!(wing.open_tray_page(&pending, None, Rc::new(()), cx));
+    });
+    bench.draw();
+    swipe(&mut bench);
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("third".to_owned())
+    );
+    assert!(bench.cx.read(|cx| bench.wing.read(cx).awaits_tray_arrival()));
 }
