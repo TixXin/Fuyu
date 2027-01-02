@@ -120,14 +120,32 @@ impl Form {
                 this.unlisten(window, cx);
             }
         });
+        let owner = cx.entity_id();
+        let release = cx.on_release_in(window, move |this, window, cx| {
+            if this.listening.take().is_some() {
+                shortcut::catch(owner, None, window, cx);
+            }
+        });
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            if !window.is_window_active() {
+                this.unlisten(window, cx);
+            }
+        });
         window.focus(&focus, cx);
         let this = cx.weak_entity();
         let session = focus.clone();
-        shortcut::catch(cx.entity_id(), Some(std::rc::Rc::new(move |pressed, window, cx| {
+        shortcut::catch(owner, Some(std::rc::Rc::new(move |pressed, window, cx| {
             this.update(cx, |this, cx| this.hear_keys(&session, pressed, window, cx)).unwrap_or_default()
         })), window, cx);
         let registered = self.reset_keys.get(&key).copied();
-        let active = Listening { key: key.clone(), window: window.window_handle().window_id(), registered, focus, trouble: None, _left: left };
+        let active = Listening {
+            key: key.clone(),
+            window: window.window_handle().window_id(),
+            registered,
+            focus,
+            trouble: None,
+            _left: Subscription::join(left, Subscription::join(release, activation)),
+        };
         record::follow(&active, window, cx);
         self.listening = Some(active);
         cx.emit(FormListening { key, on: true });
