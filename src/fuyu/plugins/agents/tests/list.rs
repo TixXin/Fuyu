@@ -367,14 +367,18 @@ fn finished_helpers_are_told_in_one_line_and_running_ones_each_on_theirs() {
 }
 
 #[test]
-fn the_pace_shows_only_while_it_works() {
+fn the_finished_tell_their_pace_and_context_like_the_running_ones() {
     let mut world = World::new();
     let made = |id: &str, status: Status| session("claudeCode", id, status, NOW).with_speed(21).with_context_used(10).with_context_window(100);
-    world.put(CLAUDE, vec![made("asks", Status::Waiting)]);
     world.show(true);
-    assert!(!world.page().contains("tok/s") && world.page().contains("10%"));
-    world.put(CLAUDE, vec![made("asks", Status::Working)]);
-    assert!(world.page().contains("21 tok/s"));
+    for status in [Status::Working, Status::Done] {
+        world.put(CLAUDE, vec![made("asks", status.clone()).with_facts(vec!["Opus 5.6 · high".into()]).with_last_reply("都修好了".into())]);
+        let page = world.page();
+        assert!(page.contains("21 tok/s") && page.contains("10%") && page.contains("\"zap\"") && page.contains("Opus 5.6 · high"), "{page}");
+        assert_eq!(page.contains("都修好了"), status == Status::Done, "{page}");
+    }
+    page_act(&mut world, PageAct::SetView(ViewMode::Minimal));
+    assert!(!world.page().contains("tok/s"));
 }
 
 #[test]

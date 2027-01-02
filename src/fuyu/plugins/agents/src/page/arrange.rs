@@ -249,18 +249,6 @@ pub(crate) fn status_rank(session: &Session) -> u8 {
     }
 }
 
-fn status_bucket(session: &Session) -> usize {
-    if is_urgent(session) {
-        0
-    } else if is_running(session) {
-        1
-    } else if session.unseen {
-        2
-    } else {
-        3
-    }
-}
-
 fn first_seen_ms(session: &Session) -> u64 {
     if session.started_ms > 0 {
         session.started_ms
@@ -270,10 +258,6 @@ fn first_seen_ms(session: &Session) -> u64 {
 }
 
 impl Entry {
-    pub fn is_big(&self) -> bool {
-        status_bucket(&self.session) < 2
-    }
-
     pub fn is_active(&self) -> bool {
         is_urgent(&self.session) || is_running(&self.session) || self.helpers_at_work() > 0
     }
