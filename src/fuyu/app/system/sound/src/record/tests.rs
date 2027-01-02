@@ -37,20 +37,11 @@ impl Harness {
     }
 }
 
+#[derive(Default)]
 struct FakeBackend {
     fail: Mutex<Option<Error>>,
     sinks: Mutex<Vec<mpsc::Sender<CaptureEvent>>>,
     opened: AtomicUsize,
-}
-
-impl Default for FakeBackend {
-    fn default() -> Self {
-        Self {
-            fail: Mutex::new(None),
-            sinks: Mutex::new(Vec::new()),
-            opened: AtomicUsize::new(0),
-        }
-    }
 }
 
 impl FakeBackend {
@@ -262,13 +253,12 @@ fn records_resamples_reports_levels_and_writes_16khz_mono_wav_blob() {
 
     wait_until(|| {
         let values = heard_levels.take();
-        let saw_nonzero = values.iter().any(|value| {
+        values.iter().any(|value| {
             serde_json::from_value::<Option<Level>>(value.clone())
                 .ok()
                 .flatten()
                 .is_some_and(|level| level.id == started.id && level.level > 0.1 && level.elapsed_ms > 0)
-        });
-        saw_nonzero
+        })
     });
 
     let recorded = recorder.stop("@test/mic", Stop::new(started.id)).unwrap();
@@ -282,8 +272,8 @@ fn records_resamples_reports_levels_and_writes_16khz_mono_wav_blob() {
     let (channels, rate, bits, data_bytes) = parse_wav_header(&bytes);
     assert_eq!((channels, rate, bits), (CHANNELS, SAMPLE_RATE, BITS_PER_SAMPLE));
     assert_eq!(recorded.size, bytes.len() as u64);
-    assert!(data_bytes >= 30_000 && data_bytes <= 34_000, "got {data_bytes}");
-    assert!(recorded.duration_ms >= 950 && recorded.duration_ms <= 1_050);
+    assert!((30_000..=34_000).contains(&data_bytes), "got {data_bytes}");
+    assert!((950..=1_050).contains(&recorded.duration_ms));
 
     let trailing = heard_levels.take();
     assert!(trailing.iter().any(|value| value.is_null()));

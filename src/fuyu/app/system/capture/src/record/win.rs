@@ -4,7 +4,7 @@ mod video;
 use std::{
     fs,
     marker::PhantomData,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -250,7 +250,7 @@ struct OpenedPipeline {
 
 fn open_pipeline(
     geometry: &TargetGeometry,
-    path: &PathBuf,
+    path: &Path,
     fps: u32,
     with_audio: bool,
     signal_tx: SyncSender<FrameSignal>,
