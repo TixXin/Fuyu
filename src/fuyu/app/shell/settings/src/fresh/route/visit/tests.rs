@@ -1,12 +1,21 @@
-use std::{cell::{Cell, RefCell}, rc::Rc, sync::{Arc, atomic::{AtomicUsize, Ordering}}};
+use std::{
+    cell::{Cell, RefCell},
+    fs,
+    rc::Rc,
+    sync::{Arc, atomic::{AtomicUsize, Ordering}},
+    time::{Duration, Instant},
+};
 
-use app_kernel::{PluginRecord, PluginState};
+use app_kernel::{Hears, Kernel, Launch, Launching, Options, Patience, PluginRecord, PluginState, Preferences, Refusal, Runner, Source as PackageSource};
+use app_kit::{Theme, Tone};
 use fuyu_api::PluginRuntime;
-use gpui::{App, Entity, TestAppContext, VisualTestContext};
+use gpui::{App, Background, Entity, TestAppContext, VisualTestContext};
 
 use super::{CheckedVisit, FreshSettings, Target};
 use crate::{
-    Desk, Source, fresh::pages::plugin_page, pages::GENERAL,
+    Desk, Source, Word,
+    fresh::pages::plugin_page,
+    pages::{GENERAL, PLUGINS},
     tests::{installed::{FIRST, Installed, SECOND}, lock, screen::open_on, source::Told},
     widget_target::{Destination::Fresh, Failure, Identity, Opening, Openings, Place, Request, WidgetTarget},
 };
@@ -143,4 +152,126 @@ fn a_new_installation_or_intent_cancels_the_pending_jump(cx: &mut TestAppContext
     }
     view.update_in(cx, |view, _, cx| view.reload(cx));
     assert_eq!(settled(&replacement, &view, cx), GENERAL);
+}
+
+struct SilentRunner;
+
+impl Runner for SilentRunner {
+    fn available(&self, _: PluginRuntime) -> bool {
+        true
+    }
+
+    fn launch(&self, _: Launch, _: Arc<dyn Hears>) -> Launching<'_> {
+        Box::pin(async { Err(Refusal::Failed("not started".into())) })
+    }
+}
+
+fn form_highlights(cx: &mut VisualTestContext) -> usize {
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        let min_x = 240.0 * window.scale_factor();
+        let wash: Background = Theme::of(cx).wash(Tone::Accent).into();
+        window.painted_quads().into_iter()
+            .filter(|quad| quad.bounds.origin.x.0 > min_x && quad.background == wash)
+            .count()
+    })
+}
+
+#[gpui::test]
+fn attached_action_checked_visit_points_on_host_and_redirects_to_hidden_gate(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_time().build().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let kernel = Arc::new(Kernel::new(Options {
+        home: home.path().join("engine"),
+        runner: Arc::new(SilentRunner),
+        tells: Arc::new(|_| {}),
+        locale: "en".into(),
+        utc_offset_min: Box::new(|| 0),
+        fallback: Default::default(),
+        limits: Default::default(),
+        runtime: runtime.handle().clone(),
+    }));
+    let first_body = format!(
+        "settings = [{{ key = \"gate\", kind = \"toggle\", default = false, title = {{ zh = \"前置开关\", en = \"Gate\" }} }}]\n\
+         commands = [{{ id = \"act\", title = {{ zh = \"某动作\", en = \"Run act\" }} }}]\n\
+         settings_blocks = [{{ id = \"act\", kind = \"action\", target = \"{SECOND}\", command = \"act\", title = {{ zh = \"某动作\", en = \"Run act\" }}, show_if = {{ key = \"gate\", is = true }} }}]"
+    );
+    let second_body = "settings = [{ key = \"memo\", kind = \"text\", default = \"\", title = { zh = \"便签\", en = \"Memo\" } }]";
+    for (at, (id, extra)) in [(FIRST, first_body.as_str()), (SECOND, second_body)].into_iter().enumerate() {
+        let folder = home.path().join(format!("plugin-{at}"));
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("plugin.wasm"), "").unwrap();
+        fs::write(folder.join("plugin.toml"), format!(
+            "id = \"{id}\"\nruntime = \"rust\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nicon = \"box\"\n\
+             title = {{ zh = \"{id}\", en = \"{id}\" }}\nsummary = {{ zh = \"\", en = \"\" }}\n{extra}\n"
+        )).unwrap();
+        runtime.block_on(kernel.install_local(folder, PackageSource::File, Patience::User, false)).unwrap();
+    }
+    let desk = Arc::new(Desk::new(Preferences::open(home.path().join("prefs.json")).0));
+    desk.ready(kernel.clone());
+
+    let wait_settled = |view: &Entity<FreshSettings>, cx: &mut VisualTestContext| {
+        let start = Instant::now();
+        loop {
+            cx.run_until_parked();
+            let ready = view.read_with(cx, |view, _| {
+                view.loaded && view.later.is_none() && view.plugin_edit.has_read(view.reading.get())
+            });
+            if ready {
+                return;
+            }
+            assert!(start.elapsed() < Duration::from_secs(5), "没有等到受检跳转完成");
+            std::thread::yield_now();
+        }
+    };
+
+    let (view, cx) = open_on(cx, desk.clone(), Target::Page(GENERAL), 980.);
+    let lang = view.update(cx, |_, cx| Theme::of(cx).lang);
+    let turn_on_first = Word::TurnOnFirst.text(lang).to_owned();
+
+    view.update_in(cx, |view, window, cx| {
+        view.connect_plugins(kernel, cx);
+        let target = Target::Field { page: PLUGINS, plugin: Some(SECOND.into()), key: format!("{FIRST} block act") };
+        assert!(view.visit_checked(CheckedVisit::new(target, owner(&desk, SECOND), |_| true), window, cx));
+    });
+    wait_settled(&view, cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.shown_page(), plugin_page(FIRST));
+        assert_eq!(view.problem.as_ref().map(|note| note.what.as_ref()), Some(turn_on_first.as_str()));
+    });
+
+    view.update_in(cx, |view, window, cx| {
+        view.go(GENERAL.into(), window, cx);
+        let target = Target::Field { page: PLUGINS, plugin: Some(SECOND.into()), key: format!("{FIRST} block act") };
+        assert!(view.visit_checked(CheckedVisit::new(target, owner(&desk, SECOND), |_| true), window, cx));
+    });
+    wait_settled(&view, cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.shown_page(), plugin_page(FIRST));
+        assert_eq!(view.problem.as_ref().map(|note| note.what.as_ref()), Some(turn_on_first.as_str()));
+    });
+
+    desk.set(FIRST, "gate", Some(serde_json::json!(true))).unwrap();
+    view.update_in(cx, |view, window, cx| {
+        view.go(GENERAL.into(), window, cx);
+        view.reload(cx);
+    });
+    wait_settled(&view, cx);
+
+    view.update_in(cx, |view, window, cx| {
+        let target = Target::Field { page: PLUGINS, plugin: Some(FIRST.into()), key: "block act".into() };
+        assert!(view.visit_checked(CheckedVisit::new(target, owner(&desk, FIRST), |_| true), window, cx));
+    });
+    wait_settled(&view, cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.shown_page(), plugin_page(SECOND));
+        assert!(view.problem.is_none());
+    });
+    let lit = form_highlights(cx);
+    assert!(lit >= 1, "expected pointed highlight on host page, got {lit}");
+    cx.executor().advance_clock(Duration::from_secs(2));
+    cx.run_until_parked();
+    assert_eq!(form_highlights(cx), lit - 1);
 }
