@@ -23,7 +23,11 @@ unsafe extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGDisplayBounds(display: u32) -> CGRect;
+    fn CGDisplayCopyDisplayMode(display: u32) -> *const c_void;
     fn CGDisplayMirrorsDisplay(display: u32) -> u32;
+    fn CGDisplayModeGetPixelWidth(mode: *const c_void) -> usize;
+    fn CGDisplayModeGetWidth(mode: *const c_void) -> usize;
+    fn CGDisplayModeRelease(mode: *const c_void);
     fn CGEventCreate(source: *const c_void) -> *mut c_void;
     fn CGEventGetLocation(event: *const c_void) -> CGPoint;
     fn CGEventSourceButtonState(state_id: i32, button: u32) -> bool;
@@ -83,7 +87,25 @@ fn unmirrored(ids: &[u32], mirrors: impl Fn(u32) -> u32) -> Vec<u32> {
     ids.iter().copied().filter(|&id| mirrors(id) == 0).collect()
 }
 
-fn cg_screens() -> Vec<Screen> {
+fn clean_backing(scale: f64) -> f64 {
+    if scale.is_finite() && scale > 0.0 { scale } else { 1.0 }
+}
+
+fn cg_backing_scale(display: u32) -> f64 {
+    let mode = unsafe { CGDisplayCopyDisplayMode(display) };
+    if mode.is_null() {
+        return 1.0;
+    }
+    let (pixels, points) = unsafe { (CGDisplayModeGetPixelWidth(mode), CGDisplayModeGetWidth(mode)) };
+    unsafe { CGDisplayModeRelease(mode) };
+    if pixels > 0 && points > 0 {
+        clean_backing(pixels as f64 / points as f64)
+    } else {
+        1.0
+    }
+}
+
+fn cg_screens_with_backing() -> Vec<(Screen, f64)> {
     let mut ids = [0u32; MAX_DISPLAYS];
     let mut count = 0u32;
     if unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) } != 0 {
@@ -96,31 +118,43 @@ fn cg_screens() -> Vec<Screen> {
         .map(|id| {
             let rect = unsafe { CGDisplayBounds(id) };
             let area = from_quartz_rect(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height);
-            Screen { id: name(id), area, work: area, scale: 1.0, primary: id == main, notch: None }
+            let screen = Screen { id: name(id), area, work: area, scale: 1.0, primary: id == main, notch: None };
+            (screen, cg_backing_scale(id))
         })
         .collect()
 }
 
 #[must_use]
 pub fn screens() -> Vec<Screen> {
-    let Some(marker) = MainThreadMarker::new() else { return cg_screens() };
-    screens_with_ground(marker).0
+    screens_with_backing().into_iter().map(|(screen, _)| screen).collect()
+}
+
+#[must_use]
+pub fn screens_with_backing() -> Vec<(Screen, f64)> {
+    let Some(marker) = MainThreadMarker::new() else { return cg_screens_with_backing() };
+    screens_and_backing_with_ground(marker).0
 }
 
 pub(super) fn screens_with_ground(marker: MainThreadMarker) -> (Vec<Screen>, f64) {
+    let (screens, ground) = screens_and_backing_with_ground(marker);
+    (screens.into_iter().map(|(screen, _)| screen).collect(), ground)
+}
+
+fn screens_and_backing_with_ground(marker: MainThreadMarker) -> (Vec<(Screen, f64)>, f64) {
     let screens = NSScreen::screens(marker);
     let Some(main) = screens.firstObject() else { return (Vec::new(), 0.0) };
     let ground = main.frame().size.height;
     let read = |(at, screen): (usize, objc2::rc::Retained<NSScreen>)| {
         let area = from_system(screen.frame(), ground);
-        Screen {
+        let built = Screen {
             id: name(display(&screen)),
             area,
             work: from_system(screen.visibleFrame(), ground),
             scale: 1.0,
             primary: at == 0,
             notch: notch(&screen, area),
-        }
+        };
+        (built, clean_backing(screen.backingScaleFactor()))
     };
     (screens.iter().enumerate().map(read).collect(), ground)
 }
@@ -159,6 +193,16 @@ mod tests {
     fn mirrored_secondary_displays_are_filtered_out() {
         assert_eq!(unmirrored(&[1, 2, 3], |id| if id == 2 { 1 } else { 0 }), [1, 3]);
         assert_eq!(unmirrored(&[], |_| 0), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn invalid_backing_scales_fall_back_to_one() {
+        assert_eq!(clean_backing(2.0), 2.0);
+        assert_eq!(clean_backing(1.0), 1.0);
+        assert_eq!(clean_backing(0.0), 1.0);
+        assert_eq!(clean_backing(-2.0), 1.0);
+        assert_eq!(clean_backing(f64::NAN), 1.0);
+        assert_eq!(clean_backing(f64::INFINITY), 1.0);
     }
 
     #[test]

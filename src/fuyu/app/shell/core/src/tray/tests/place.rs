@@ -1,6 +1,8 @@
 use crate::{
     place::Rect,
-    tray::{Display, System, display_for, icon_in_points, place_beside, place_card},
+    tray::{
+        Display, System, display_for, icon_in_points, mac_icon_in_points, place_beside, place_card,
+    },
 };
 
 const CARD: (f64, f64) = (320.0, 400.0);
@@ -140,14 +142,47 @@ fn an_untrustworthy_mac_icon_falls_back_to_the_pointer() {
 }
 
 #[test]
-fn a_mac_icon_told_in_pixels_is_read_in_points() {
+fn a_mac_icon_told_in_pixels_is_read_in_points_with_the_real_backing_scale() {
     let told = Rect::new(2600, 0, 60, 74);
+    assert_eq!(icon_in_points(told, 2.0), Some(Rect::new(1300, 0, 30, 37)));
+    assert_eq!(icon_in_points(told, 1.0), Some(told));
+    assert_eq!(icon_in_points(told, 0.0), None);
+    assert_eq!(icon_in_points(told, -2.0), None);
+    assert_eq!(icon_in_points(told, f64::NAN), None);
+    assert_eq!(icon_in_points(Rect::new(20, 0, 0, 24), 1.0), None);
+
+    let plain_mac = display((0, 0, 1920, 1080), (0, 25, 1920, 1055), 1.0);
+    let near_left = Rect::new(20, 0, 30, 24);
     assert_eq!(
-        icon_in_points(told, (1310, 12)),
+        mac_icon_in_points(near_left, (22, 10), &[(plain_mac, 1.0)]),
+        Some(near_left)
+    );
+    assert_eq!(
+        place_card(
+            System::Mac,
+            mac_icon_in_points(near_left, (22, 10), &[(plain_mac, 1.0)]),
+            (22, 10),
+            &plain_mac,
+            CARD,
+        ),
+        Rect::new(8, 29, 320, 400)
+    );
+
+    let external_plain = display((1512, 0, 1920, 1080), (1512, 25, 1920, 1055), 1.0);
+    let mixed = [(mac(), 2.0), (external_plain, 1.0)];
+    assert_eq!(
+        mac_icon_in_points(told, (1310, 12), &mixed),
         Some(Rect::new(1300, 0, 30, 37))
     );
-    assert_eq!(icon_in_points(told, (2610, 12)), Some(told));
-    assert_eq!(icon_in_points(told, (40, 600)), None);
+    let on_plain = Rect::new(2600, 0, 30, 24);
+    assert_eq!(
+        mac_icon_in_points(on_plain, (2610, 12), &mixed),
+        Some(on_plain)
+    );
+    assert_eq!(
+        mac_icon_in_points(Rect::new(2600, 1400, 60, 48), (1310, 12), &mixed),
+        None
+    );
 }
 
 #[test]

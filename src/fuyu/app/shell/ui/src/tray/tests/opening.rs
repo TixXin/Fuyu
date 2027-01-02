@@ -183,3 +183,56 @@ fn first_open_measures_height_before_appearing(cx: &mut TestAppContext) {
     assert!((initial - drawn).abs() < 1.5, "{initial} {drawn}");
     assert!((initial - 480.0).abs() > 10.0, "{initial}");
 }
+
+#[test]
+fn mac_tray_target_uses_the_clicked_screens_backing_scale() {
+    use app_shell_core::{
+        place::Rect,
+        tray::{Display, System},
+    };
+    use app_shell_native::Pixels;
+
+    let retina = Display {
+        area: Rect::new(0, 0, 1512, 982),
+        work: Rect::new(0, 37, 1512, 945),
+        scale: 1.0,
+    };
+    let plain = Display {
+        area: Rect::new(1512, 0, 1920, 1080),
+        work: Rect::new(1512, 25, 1920, 1055),
+        scale: 1.0,
+    };
+    let plain_only = super::Sight {
+        pointer: (22, 10),
+        displays: vec![(
+            Display {
+                area: Rect::new(0, 0, 1920, 1080),
+                work: Rect::new(0, 25, 1920, 1055),
+                scale: 1.0,
+            },
+            1.0,
+        )],
+    };
+    assert_eq!(
+        super::super::target_icon(System::Mac, Pixels::new(20, 0, 30, 24), &plain_only),
+        Some(Rect::new(20, 0, 30, 24))
+    );
+
+    let on_retina = super::Sight {
+        pointer: (1310, 12),
+        displays: vec![(retina, 2.0), (plain, 1.0)],
+    };
+    assert_eq!(
+        super::super::target_icon(System::Mac, Pixels::new(2600, 0, 60, 74), &on_retina),
+        Some(Rect::new(1300, 0, 30, 37))
+    );
+
+    let on_plain = super::Sight {
+        pointer: (2610, 12),
+        displays: vec![(retina, 2.0), (plain, 1.0)],
+    };
+    assert_eq!(
+        super::super::target_icon(System::Mac, Pixels::new(2600, 0, 30, 24), &on_plain),
+        Some(Rect::new(2600, 0, 30, 24))
+    );
+}

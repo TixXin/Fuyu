@@ -17,10 +17,10 @@ use app_shell_core::{
     popup::Anchor,
     tray::{
         Asker, Click, Deed, Display, KEPT_MS, System, TraySettings, clicked, display_for,
-        icon_in_points, island_step, place_card,
+        island_step, mac_icon_in_points, place_card,
     },
 };
-use app_shell_native::{Pixels, cursor, screens};
+use app_shell_native::{Pixels, cursor, screens_with_backing};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AppContext, Context, Entity, IntoElement, SharedString, Size,
     Task, WeakEntity, Window, div, size,
@@ -68,7 +68,7 @@ pub trait TrayHost {
 #[derive(Clone, Debug, Default)]
 struct Sight {
     pointer: (i32, i32),
-    displays: Vec<Display>,
+    displays: Vec<(Display, f64)>,
 }
 
 type Sights = Rc<dyn Fn() -> Sight>;
@@ -76,16 +76,29 @@ type Target = Rc<Cell<(Option<Rect>, (i32, i32))>>;
 
 fn sight() -> Sight {
     let rect = |area: Pixels| Rect::new(area.left, area.top, area.width(), area.height());
-    let mut screens = screens();
-    screens.sort_by_key(|screen| !screen.primary);
-    let display = |screen: &app_shell_native::Screen| Display {
-        area: rect(screen.area),
-        work: rect(screen.work),
-        scale: f64::from(screen.scale),
+    let mut screens = screens_with_backing();
+    screens.sort_by_key(|(screen, _)| !screen.primary);
+    let display = |(screen, backing): (app_shell_native::Screen, f64)| {
+        (
+            Display {
+                area: rect(screen.area),
+                work: rect(screen.work),
+                scale: f64::from(screen.scale),
+            },
+            backing,
+        )
     };
     Sight {
         pointer: cursor().map_or((0, 0), |at| (at.x, at.y)),
-        displays: screens.iter().map(display).collect(),
+        displays: screens.into_iter().map(display).collect(),
+    }
+}
+
+fn target_icon(system: System, icon: Pixels, seen: &Sight) -> Option<Rect> {
+    let told = Rect::new(icon.left, icon.top, icon.width(), icon.height());
+    match system {
+        System::Windows => Some(told),
+        System::Mac => mac_icon_in_points(told, seen.pointer, &seen.displays),
     }
 }
 
@@ -173,6 +186,13 @@ impl TrayCard {
         pointer: (i32, i32),
         cx: &mut Context<Self>,
     ) -> Self {
+        let displays: Vec<_> = displays
+            .into_iter()
+            .map(|display| {
+                let scale = display.scale;
+                (display, scale)
+            })
+            .collect();
         let sights = Rc::new(move || Sight {
             pointer,
             displays: displays.clone(),
@@ -192,7 +212,8 @@ impl TrayCard {
         let fitted = Fitted {
             place: Rc::new(move |size| {
                 let (icon, pointer) = aim.get();
-                let display = display_for(&seen().displays, icon, pointer)?;
+                let displays: Vec<_> = seen().displays.into_iter().map(|(one, _)| one).collect();
+                let display = display_for(&displays, icon, pointer)?;
                 Some(place_card(SYSTEM, icon, pointer, &display, size))
             }),
             failed: Rc::new(move |cx| drop(card.update(cx, |card, cx| card.want_menu(cx)))),
@@ -290,11 +311,7 @@ impl TrayCard {
         let can_draw = self.host.can_draw() && !seen.displays.is_empty();
         match clicked(self.is_open(cx), closed_for, can_draw) {
             Click::Open => {
-                let told = Rect::new(icon.left, icon.top, icon.width(), icon.height());
-                let icon = match SYSTEM {
-                    System::Windows => Some(told),
-                    System::Mac => icon_in_points(told, seen.pointer),
-                };
+                let icon = target_icon(SYSTEM, icon, &seen);
                 self.target.set((icon, seen.pointer));
                 self.popup.update(cx, |popup, cx| popup.open(cx));
             }

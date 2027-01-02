@@ -65,6 +65,17 @@ pub fn screens() -> Vec<Screen> {
 }
 
 #[must_use]
+pub fn screens_with_backing() -> Vec<(Screen, f64)> {
+    screens()
+        .into_iter()
+        .map(|screen| {
+            let scale = f64::from(screen.scale);
+            (screen, scale)
+        })
+        .collect()
+}
+
+#[must_use]
 pub fn cursor() -> Option<Point> {
     let mut at = POINT::default();
     unsafe { GetCursorPos(&mut at) }.ok().map(|()| Point { x: at.x, y: at.y })
@@ -106,6 +117,9 @@ mod tests {
             assert_eq!(screens.iter().filter(|other| other.id == screen.id).count(), 1);
         }
         assert!(screens.is_empty() || screens.iter().filter(|screen| screen.primary).count() == 1);
+        for (screen, backing) in screens_with_backing() {
+            assert!((backing - f64::from(screen.scale)).abs() < 1e-6);
+        }
     }
 
     #[test]
