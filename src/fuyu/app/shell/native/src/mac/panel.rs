@@ -542,8 +542,22 @@ impl Panel {
         }
     }
 
+    fn can_take_keyboard(&self, why: Reason) -> bool {
+        if !self.alive() || (why == Reason::Hover && left_button_down()) {
+            return false;
+        }
+        if self.visible() {
+            return true;
+        }
+        why != Reason::Hover
+            && self.0.inner.kind == Kind::Normal
+            && self.0.inner.in_dock.get()
+            && (self.0.inner.window.isMiniaturized()
+                || NSApplication::sharedApplication(self.0.inner.marker).isHidden())
+    }
+
     pub fn take_keyboard(&self, why: Reason) -> bool {
-        if !self.alive() || !self.visible() || (why == Reason::Hover && left_button_down()) {
+        if !self.can_take_keyboard(why) {
             return false;
         }
         let previous = (!self.in_front()).then(order::external_front).flatten();
@@ -560,7 +574,7 @@ impl Panel {
         if std::ptr::eq(&*self.0, &*before.0) {
             return self.take_keyboard(why);
         }
-        if !self.alive() || !self.visible() || (why == Reason::Hover && left_button_down()) {
+        if !self.can_take_keyboard(why) {
             return false;
         }
         let current = (!self.in_front() && !before.in_front()).then(order::external_front).flatten();

@@ -5,6 +5,7 @@ use app_shell_core::{
         notices::Notices,
     },
     open::{collapse::CollapseMode, session::OpenedBy},
+    pages::size::PanelSize,
 };
 use app_shell_native::Fullscreen;
 use gpui::TestAppContext;
@@ -109,7 +110,11 @@ fn unsealed_approval_from_deputy_is_never_hidden_by_open_head_page(cx: &mut Test
 fn closing_a_tall_blocking_card_shows_queued_deputy_reminder_without_leaving_ghost(
     cx: &mut TestAppContext,
 ) {
-    let mut bench = bench(cx);
+    let mut settings = crate::tests::plain();
+    settings
+        .page_sizes
+        .insert("a".into(), PanelSize { width: 480.0, height: 240.0 });
+    let mut bench = bench_with(cx, settings);
     bench.host.missing_body.borrow_mut().insert("a".into());
     let mut tall = asking("long");
     tall.banner.cause = Cause::NeedsAnswer;
@@ -179,6 +184,8 @@ fn panel_behind_windows_or_under_fullscreen_does_not_suppress_or_lose_missed_rem
     let mut fullscreen_bench = bench_with(cx, {
         let mut settings = crate::tests::plain();
         settings.collapse = CollapseMode::Manual;
+        settings.scenes.tucks_in.clear();
+        settings.scenes.quiet_in_fullscreen = false;
         settings
     });
     fullscreen_bench.ask(|island, window, cx| {
@@ -202,6 +209,7 @@ fn panel_behind_windows_or_under_fullscreen_does_not_suppress_or_lose_missed_rem
         island.look_around(None, window, cx);
         island.notify_user(deputy_notice("@sub/part", "fs1", "a"), window, cx);
     });
+    assert!(fullscreen_bench.ask(|island, _, _| island.is_open()));
     fullscreen_bench.wait(300);
     assert!(fullscreen_bench.shows("title fs1"));
     fullscreen_bench.wait(USUAL_MS as u64 + 100);

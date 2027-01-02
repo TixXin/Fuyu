@@ -87,6 +87,8 @@ impl Island {
             Some(kept) => Stage {
                 position: Some(kept),
                 attached_edge: kept.edge,
+                stage_width: 0.0,
+                absent: None,
                 ..self.stage_now()
             },
             None => self.stage_now(),

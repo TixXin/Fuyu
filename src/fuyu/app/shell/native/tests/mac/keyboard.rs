@@ -39,22 +39,26 @@ fn later_like_gpui(work: impl FnOnce() + 'static) {
 
 struct Desk {
     active: Cell<bool>,
+    hidden: Cell<bool>,
     in_dock: Cell<bool>,
     other_desktop: Cell<bool>,
     asked: Cell<usize>,
     key: RefCell<Option<Retained<NSWindow>>>,
     shown: RefCell<Vec<Retained<NSWindow>>>,
+    miniaturized: RefCell<Vec<Retained<NSWindow>>>,
 }
 
 thread_local! {
     static DESK: Desk = const {
         Desk {
             active: Cell::new(false),
+            hidden: Cell::new(false),
             in_dock: Cell::new(false),
             other_desktop: Cell::new(false),
             asked: Cell::new(0),
             key: RefCell::new(None),
             shown: RefCell::new(Vec::new()),
+            miniaturized: RefCell::new(Vec::new()),
         }
     };
 }
@@ -96,6 +100,10 @@ fn is_shown(window: &NSWindow) -> bool {
     DESK.with(|desk| desk.shown.borrow().iter().any(|shown| same(shown, window)))
 }
 
+fn is_miniaturized(window: &NSWindow) -> bool {
+    DESK.with(|desk| desk.miniaturized.borrow().iter().any(|one| same(one, window)))
+}
+
 fn show(window: &NSWindow) {
     DESK.with(|desk| {
         let mut shown = desk.shown.borrow_mut();
@@ -106,6 +114,7 @@ fn show(window: &NSWindow) {
 
 fn hide(window: &NSWindow) {
     let next = DESK.with(|desk| {
+        desk.miniaturized.borrow_mut().retain(|one| !same(one, window));
         let mut shown = desk.shown.borrow_mut();
         shown.retain(|shown| !same(shown, window));
         shown.last().cloned()
@@ -153,6 +162,16 @@ define_class!(
             active()
         }
 
+        #[unsafe(method(isHidden))]
+        fn is_hidden(&self) -> bool {
+            DESK.with(|desk| desk.hidden.get())
+        }
+
+        #[unsafe(method(unhide:))]
+        fn unhide_app(&self, _: Option<&AnyObject>) {
+            DESK.with(|desk| desk.hidden.set(false));
+        }
+
         #[unsafe(method(deactivate))]
         fn step_back(&self) {
             DESK.with(|desk| desk.active.set(false));
@@ -195,7 +214,18 @@ macro_rules! bench_window {
             impl $name {
                 #[unsafe(method(isVisible))]
                 fn is_visible(&self) -> bool {
-                    is_shown(self)
+                    is_shown(self) && !is_miniaturized(self) && !DESK.with(|desk| desk.hidden.get())
+                }
+
+                #[unsafe(method(isMiniaturized))]
+                fn is_window_miniaturized(&self) -> bool {
+                    is_miniaturized(self)
+                }
+
+                #[unsafe(method(deminiaturize:))]
+                fn unminimize(&self, _: Option<&AnyObject>) {
+                    DESK.with(|desk| desk.miniaturized.borrow_mut().retain(|one| !same(one, self)));
+                    show(self);
                 }
 
                 #[unsafe(method(isKeyWindow))]
@@ -503,7 +533,9 @@ pub(super) fn a_normal_window_joins_the_dock_like_settings_and_shares_it() {
     DESK.with(|desk| {
         desk.key.take();
         desk.shown.take();
+        desk.miniaturized.take();
         desk.other_desktop.set(false);
+        desk.hidden.set(false);
         desk.active.set(false);
     });
     in_dock(false);
@@ -521,6 +553,23 @@ pub(super) fn a_normal_window_joins_the_dock_like_settings_and_shares_it() {
     settle();
     assert!(active() && types_in(&normal.window));
 
+    DESK.with(|desk| desk.miniaturized.borrow_mut().push(normal.window.clone()));
+    pass_the_keyboard(None);
+    assert!(!normal.panel.visible());
+    assert!(normal.panel.take_keyboard(Reason::Asked));
+    settle();
+    assert!(!normal.window.isMiniaturized() && active() && types_in(&normal.window));
+
+    DESK.with(|desk| {
+        desk.hidden.set(true);
+        desk.active.set(false);
+    });
+    pass_the_keyboard(None);
+    assert!(!normal.panel.visible());
+    assert!(normal.panel.take_keyboard(Reason::Asked));
+    settle();
+    assert!(!application().isHidden() && active() && types_in(&normal.window));
+
     let settings = settings();
     assert!(active() && types_in(&settings));
     with_the_red_button(&settings);
@@ -531,6 +580,7 @@ pub(super) fn a_normal_window_joins_the_dock_like_settings_and_shares_it() {
     normal.panel.give_back_keyboard(Reason::Asked);
     normal.panel.show(false);
     settle();
+    assert!(!normal.panel.take_keyboard(Reason::Asked));
     assert!(!DESK.with(|desk| desk.in_dock.get()));
     assert!(!active() && key().is_none());
 }
