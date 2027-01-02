@@ -216,9 +216,12 @@ impl Page {
                 input.text(cx)
             })
         } else if let Some(kept) = self.kept.areas.get(key) {
+            if matches!(edit, Edit::Clear) {
+                kept.clear_pictures();
+            }
             kept.entity.update(cx, |area, cx| {
                 match edit {
-                    Edit::Clear => area.set_text("", window, cx),
+                    Edit::Clear => area.clear(window, cx),
                     Edit::Set(text) => area.set_text(text, window, cx),
                     Edit::Insert(text) => area.insert(text, window, cx),
                     _ => {}

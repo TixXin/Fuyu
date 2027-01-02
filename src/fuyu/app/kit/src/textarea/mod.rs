@@ -389,6 +389,7 @@ impl Textarea {
         if found.is_empty() || self.spec.disabled {
             return false;
         }
+        self.pictures.retain(|held| !matches!(held.kept, Kept::Failed(_)));
         let room = self.spec.pictures.saturating_sub(self.pictures.len());
         self.full = found.len() > room;
         for one in found.into_iter().take(room) {

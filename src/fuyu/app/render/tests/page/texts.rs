@@ -95,6 +95,31 @@ fn a_pasted_picture_goes_to_the_plugin_after_the_words_typed_before_it(cx: &mut 
 }
 
 #[gpui::test]
+fn clear_and_retrying_after_a_bad_picture_do_not_lock_the_textarea_quota(cx: &mut TestAppContext) {
+    let area = textarea("note", "笔记").on("words").pictures(1).on_pictures("kept");
+    let (page, told, cx) = show(cx, column([area]));
+    cx.press(Role::MultilineTextInput, "笔记");
+    let bad = Image::from_bytes(ImageFormat::PNG, Vec::new());
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_image(&bad)));
+    cx.keys("secondary-v");
+    cx.run_until_parked();
+    cx.need(Role::Alert, "没存上 · 图片打不开");
+    assert!(told.take().is_empty());
+
+    assert!(edit(&page, cx, "note", Edit::Clear));
+    assert!(cx.node(Role::Alert, "没存上 · 图片打不开").is_none());
+
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_image(&bad)));
+    cx.keys("secondary-v");
+    cx.run_until_parked();
+    cx.need(Role::Alert, "没存上 · 图片打不开");
+
+    paste_picture(cx, 11);
+    assert_eq!(told.take(), [json!({ "action": "\"kept\"", "value": [11] })]);
+    assert!(cx.node(Role::Alert, "图片够多了").is_none());
+}
+
+#[gpui::test]
 fn a_text_area_inside_a_row_says_which_row(cx: &mut TestAppContext) {
     let row = row_item("r", "行").extra(textarea("in-row", "批注").send(SendWhen::Every).on("words"));
     let (_, told, cx) = show(cx, column([List::of("l", [row])]));

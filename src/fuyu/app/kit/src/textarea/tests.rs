@@ -310,6 +310,24 @@ fn trouble_and_too_many_are_said(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn failed_pictures_do_not_consume_quota_on_the_next_paste(cx: &mut TestAppContext) {
+    keeper(cx);
+    let (area, log, cx) = area(cx, TextareaSpec { pictures: 1, ..chat() });
+    copy(None, cx);
+    cx.keys("secondary-v");
+    cx.wait(200);
+    cx.need(Role::Alert, "没存上 · 图片打不开");
+    assert!(log.take().is_empty());
+
+    copy(Some(7), cx);
+    cx.keys("secondary-v");
+    cx.wait(200);
+    assert_eq!(log.take(), [TextareaSent::Pictures(vec!["kept-7".into()])]);
+    assert!(cx.node(Role::Alert, "图片够多了").is_none());
+    assert_eq!(cx.update(|_, cx| area.read(cx).pictures()), ["kept-7"]);
+}
+
+#[gpui::test]
 fn words_win_over_a_picture_of_them(cx: &mut TestAppContext) {
     let kept = keeper(cx);
     let (area, _, cx) = area(cx, chat());
