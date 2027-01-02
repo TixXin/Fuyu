@@ -73,7 +73,7 @@ fn clearing_is_an_explicit_empty_value_and_only_the_arrow_resets(cx: &mut TestAp
     cx.press(Role::Button, "清空 甲");
     assert_eq!(log.take(), [edit(RUST, "")]);
     for key in ["delete", "backspace"] {
-        cx.press(Role::Button, "甲, 没有设");
+        cx.press(Role::Button, "甲, 未设置");
         cx.keys(key);
         assert_eq!(log.take(), [listening(RUST, true), edit(RUST, ""), listening(RUST, false)]);
     }

@@ -255,7 +255,7 @@ fn a_shortcut_is_set_by_pressing_it(cx: &mut TestAppContext) {
     assert!(log.take().is_empty());
     cx.press(Role::Button, "清空 打开");
     assert_eq!(log.take(), [change("open", Value::Text("".into()))]);
-    cx.need(Role::Button, "打开, 没有设");
+    cx.need(Role::Button, "打开, 未设置");
 }
 
 #[gpui::test]

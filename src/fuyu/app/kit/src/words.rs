@@ -166,7 +166,7 @@ words! {
     Hue: "色相", "Hue";
     Strength: "鲜艳", "Strength";
     Light: "明暗", "Lightness";
-    NotSet: "没有设", "Not set";
+    NotSet: "未设置", "Not set";
     NeedsMore: "要和 Ctrl、Alt 这类键一起按", "Press it together with Ctrl or Alt";
     NeedsMoreOnMac: "要和 Ctrl、Alt、Cmd 这类键一起按", "Press it together with Ctrl, Alt or Cmd";
     NotThisKey: "这个键不能用", "This key cannot be used";
@@ -312,5 +312,7 @@ mod tests {
             assert!(en.is_ascii(), "{word:?}");
             assert!(!zh.is_ascii(), "{word:?}");
         }
+        assert_eq!(Word::NotSet.text(Lang::Zh), "未设置");
+        assert_eq!(Word::NotSet.text(Lang::En), "Not set");
     }
 }
