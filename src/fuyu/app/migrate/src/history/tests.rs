@@ -100,11 +100,21 @@ fn top_level_sync_local_api_and_token_history_files_are_backed_up_and_tracked() 
     assert_eq!(record(&install, &data).unwrap(), BTreeSet::from(["sync-config.json".to_owned()]));
 }
 
-#[cfg(unix)]
+#[cfg(any(windows, target_os = "linux"))]
 #[test]
 fn unrelated_non_utf8_top_level_entries_do_not_block_portable_backup() {
-    use std::ffi::OsStr;
-    use std::os::unix::ffi::OsStrExt;
+    #[cfg(windows)]
+    let bad_name = {
+        use std::ffi::OsString;
+        use std::os::windows::ffi::OsStringExt;
+        OsString::from_wide(&[u16::from(b'x'), 0xD800])
+    };
+    #[cfg(target_os = "linux")]
+    let bad_name = {
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt;
+        OsString::from_vec(b"unrelated-\xff.txt".to_vec())
+    };
 
     let program = tempfile::tempdir().unwrap();
     let install = Install { program: Some(program.path().to_owned()), knows_portable: true, ..Install::default() };
@@ -112,7 +122,7 @@ fn unrelated_non_utf8_top_level_entries_do_not_block_portable_backup() {
     let data = program.path().join("data");
     fs::create_dir_all(&data).unwrap();
     fs::write(data.join("todos.json"), "[]").unwrap();
-    fs::write(data.join(OsStr::from_bytes(b"unrelated-\xff.txt")), "x").unwrap();
+    fs::write(data.join(bad_name), "x").unwrap();
     assert!(record(&install, &data).unwrap().is_empty());
     assert!(saved(&data).portable);
 }
