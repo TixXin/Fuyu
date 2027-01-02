@@ -115,7 +115,7 @@ impl SideWing {
         let focus = made.window.update(cx, |_, window, cx| editor_focus(window, cx));
         match focus.ok() {
             Some(EditorFocus::Composing) => true,
-            Some(EditorFocus::Empty | EditorFocus::Filled | EditorFocus::Arrows) => self.has_keyboard(),
+            Some(EditorFocus::Empty | EditorFocus::Filled) => self.has_keyboard(),
             _ => self.is_typing(cx),
         }
     }

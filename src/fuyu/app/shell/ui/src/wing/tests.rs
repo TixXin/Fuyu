@@ -7,6 +7,7 @@ use std::{
 
 use app_kit::{Spec, Theme, install};
 use app_shell_core::{
+    pages::layout::Step,
     place::Rect,
     wing::{Opens, Side, WingEdge, WingSettings},
 };
@@ -16,7 +17,7 @@ use gpui::{
     SharedString, Size, TestAppContext, VisualTestContext, Window, div,
 };
 
-use super::{Ground, Seen, SideWing, Which, WingButton, WingDeed, WingHost};
+use super::{source::Source, Ground, Seen, SideWing, Which, WingButton, WingDeed, WingHost};
 use crate::{PageEntry, Standing};
 
 const SCREEN: Rect = Rect::new(0, 0, 1920, 1080);
@@ -853,14 +854,12 @@ fn stale_page_order_reopening_and_pending_tray_reject_turn_keys(cx: &mut TestApp
     let window = bench.drawer().expect("no drawer");
     window
         .update(bench.cx, |_, window, cx| {
+            let drawn = Source::new(bench.wing.read(cx), window);
             bench.wing.update(cx, |wing, cx| {
                 wing.set_pages(vec![page("first"), page("third"), page("second")], Vec::new(), cx);
+                drawn.turn_to(2, wing, window, cx);
+                drawn.step(Step::Forward, wing, window, cx);
             });
-            let os = cx.platform_info().os;
-            for keys in ["alt-2", "right"] {
-                let stroke = gpui::Keystroke::parse_with_os(keys, os).unwrap();
-                window.dispatch_keystroke(stroke, cx);
-            }
         })
         .unwrap();
     bench.cx.run_until_parked();
@@ -885,15 +884,13 @@ fn stale_page_order_reopening_and_pending_tray_reject_turn_keys(cx: &mut TestApp
     bench.heard.deeds.take();
     window
         .update(bench.cx, |_, window, cx| {
+            let drawn = Source::new(bench.wing.read(cx), window);
             bench.wing.update(cx, |wing, cx| {
                 wing.close(cx);
                 wing.open_page(&"second".into(), true, cx);
+                drawn.turn_to(1, wing, window, cx);
+                drawn.step(Step::Forward, wing, window, cx);
             });
-            let os = cx.platform_info().os;
-            for keys in ["alt-1", "right"] {
-                let stroke = gpui::Keystroke::parse_with_os(keys, os).unwrap();
-                window.dispatch_keystroke(stroke, cx);
-            }
         })
         .unwrap();
     bench.cx.run_until_parked();
@@ -940,6 +937,7 @@ fn stale_page_order_reopening_and_pending_tray_reject_turn_keys(cx: &mut TestApp
     bench.ask(|wing, cx| {
         wing.set_settings(on(pinned_first), true, cx);
         wing.set_pages(vec![first.clone(), page("second"), page("third")], Vec::new(), cx);
+        wing.show_page(&first.key, cx);
         assert!(wing.open_tray_page(&first, None, Rc::new(()), cx));
         assert!(!wing.check_tray_page(None, |_, _, _| false, cx));
     });
