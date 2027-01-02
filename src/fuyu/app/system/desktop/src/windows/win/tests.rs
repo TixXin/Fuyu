@@ -253,3 +253,32 @@ fn front_ignores_shell_overlays_cloaked_and_tool_windows() {
     assert!(is_front_skipped("Notepad", WS_EX_TOOLWINDOW.0, false));
     assert!(!is_front_skipped("Notepad", 0, false));
 }
+
+#[test]
+fn minimized_bounds_undo_work_area_offset_and_invisible_borders() {
+    let normal = RECT {
+        left: 33,
+        top: 100,
+        right: 547,
+        bottom: 507,
+    };
+    let visible = minimized_bounds(normal, (60, 40), (7, 7));
+    assert_eq!(visible, Bounds::new(100, 140, 500, 400));
+    let restored_outer = place::with_borders(
+        visible,
+        Bounds::new(93, 140, 514, 407),
+        Bounds::new(100, 140, 500, 400),
+    );
+    assert_eq!(restored_outer, Bounds::new(93, 140, 514, 407));
+    let popup = minimized_bounds(
+        RECT {
+            left: 10,
+            top: 20,
+            right: 90,
+            bottom: 60,
+        },
+        (0, 0),
+        (0, 0),
+    );
+    assert_eq!(popup, Bounds::new(10, 20, 80, 40));
+}
