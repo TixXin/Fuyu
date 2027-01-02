@@ -3,6 +3,7 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const BUILD_LOG = "last-build.log";
+export const PLUGIN_LOG = "last-plugins.log";
 const MAX_BYTES = 512 * 1024;
 const ANSI = new RegExp("\\u001b\\[[0-9;?]*[ -/]*[@-~]", "g");
 
@@ -26,7 +27,7 @@ export function formatBuildLog({ status, part, startedAt, finishedAt, exitCode, 
 
 export function writeBuildLog(dev, entry) {
   mkdirSync(dev, { recursive: true });
-  const target = join(dev, BUILD_LOG);
+  const target = join(dev, entry.part === "plugins" ? PLUGIN_LOG : BUILD_LOG);
   const temp = `${target}.${process.pid}.tmp`;
   writeFileSync(temp, formatBuildLog(entry), "utf8");
   renameSync(temp, target);
