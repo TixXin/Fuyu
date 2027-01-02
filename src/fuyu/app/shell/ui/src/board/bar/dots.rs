@@ -1,4 +1,4 @@
-use app_kit::{Radius, Size, Theme};
+use app_kit::{Radius, Reached, Size, Theme};
 use gpui::{
     AnyElement, App, Context, Div, InteractiveElement, IntoElement, ParentElement, Role,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
@@ -103,7 +103,7 @@ impl Board {
                         .focus_visible(|style| style.border_color(colors.focus))
                         .cursor_pointer()
                         .hover(|style| style.bg(colors.hover).border_color(colors.edge_over))
-                        .on_click(cx.listener(move |board, _, window, cx| {
+                        .on_activate(cx.listener(move |board, _, window, cx| {
                             cx.stop_propagation();
                             board.turn_to(at, cx);
                             window.focus(&current, cx);

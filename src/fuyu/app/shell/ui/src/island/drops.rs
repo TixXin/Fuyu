@@ -1,5 +1,5 @@
 use app_kit::{
-    Size, Theme, Tone, Tween,
+    Reached, Size, Theme, Tone, Tween,
     droplet::{ACROSS, DEEPEST, FALLS_MS, GAP, RETURNS_MS, pose},
     icon::{Icon, IconSource},
     lively, unit,
@@ -219,7 +219,7 @@ impl Island {
                 island.over_drop(&hovered, *inside, window, cx);
             }))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(move |island, _, window, cx| {
+            .on_activate(cx.listener(move |island, _, window, cx| {
                 cx.stop_propagation();
                 island.pull_tag(key.clone(), window, cx);
             }))

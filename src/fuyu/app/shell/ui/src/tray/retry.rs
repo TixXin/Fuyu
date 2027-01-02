@@ -158,10 +158,11 @@ impl TrayCard {
     ) -> Stateful<Div> {
         let id = format!("retry\n{plugin}");
         let accessible = accessible_retry(cx.weak_entity(), plugin.clone(), button.clone());
-        let press = move |tray: &mut Self, cx: &mut Context<Self>| {
-            tray.press_retry(&plugin, button.as_ref(), cx);
-        };
-        self.tap(id, name, Role::Button, theme, press, cx)
+        self.tap_shell(id, name, Role::Button, theme, cx)
+            .on_click(cx.listener(move |tray, _, _, cx| {
+                cx.stop_propagation();
+                tray.press_retry(&plugin, button.as_ref(), cx);
+            }))
             .capture_key_down(|event: &KeyDownEvent, window, _| {
                 if event.is_held && matches!(event.keystroke.key.as_str(), "enter" | "space") {
                     window.prevent_default();

@@ -1,5 +1,5 @@
 use app_kit::{
-    Theme, Tone,
+    Reached, Theme, Tone,
     icon::IconSource,
     jellyfish::{ARRIVES_MS, Jellyfish, LEAVES_MS, Pose, STILL_AFTER_MS, TALL, pose},
     lively,
@@ -123,7 +123,7 @@ impl Island {
             .tab_index(0).tab_stop(lively(cx)).cursor_pointer()
             .focus_visible(move |style| style.border_1().border_color(focus))
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(move |island, _, window, cx| {
+            .on_activate(cx.listener(move |island, _, window, cx| {
                 cx.stop_propagation();
                 island.press_jelly(&plugin, &id, window, cx);
             }))

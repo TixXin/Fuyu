@@ -3,7 +3,7 @@ mod focus;
 use std::{cell::Cell, rc::Rc};
 
 use app_kit::{
-    Size, Theme, Tone,
+    Reached, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
     glass::Glassed,
@@ -276,7 +276,7 @@ impl Panel<'_> {
             })
             .focus_visible(move |style| style.opacity(1.0).border_color(focus))
             .child(sign)
-            .on_click(cx.listener(move |island, _, window, cx| {
+            .on_activate(cx.listener(move |island, _, window, cx| {
                 cx.stop_propagation();
                 island.step(forward, window, cx);
             }));

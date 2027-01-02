@@ -1,6 +1,6 @@
 use std::{cell::{Cell, RefCell}, rc::Rc};
 
-use app_kit::{Size, Theme, icon::Icon, unit};
+use app_kit::{Reached, Size, Theme, icon::Icon, lively, unit};
 use app_shell_core::arbiter::{
     attention::Cause,
     banner::Closed,
@@ -128,10 +128,15 @@ impl Render for Bubble {
                 .when(!banner.body.is_empty(), |made| made.child(div().text_color(theme.colors.dim).line_clamp(2).child(banner.body.clone()))))
             .child(self.measured())
             .when(self.opens, |made| {
-                made.cursor_pointer().on_click(cx.listener(|bubble, _, _, cx| {
-                    let island = bubble.island.clone();
-                    cx.defer(move |cx| drop(island.update(cx, Island::press_pointed)));
-                }))
+                let focus = theme.colors.focus;
+                made.tab_index(0)
+                    .tab_stop(lively(cx))
+                    .focus_visible(move |style| style.border_color(focus))
+                    .cursor_pointer()
+                    .on_activate(cx.listener(|bubble, _, _, cx| {
+                        let island = bubble.island.clone();
+                        cx.defer(move |cx| drop(island.update(cx, Island::press_pointed)));
+                    }))
             });
         let fade = Animation::new(theme.motion.fast).with_easing(gpui::ease_out_quint());
         let pill = if still { pill.into_any_element() } else {
@@ -314,5 +319,35 @@ mod tests {
         assert!(corner.area.right <= 1950 && corner.area.bottom <= 1100);
         let top = berth(Spot { x: 0, y: 0 }, &screen);
         assert!(top.area.top >= screen.work.top && top.area.left >= 0);
+    }
+
+    #[gpui::test]
+    fn clickable_bubble_exposes_focus_and_click_actions(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| app_kit::install(Theme::new(&app_kit::Spec::default()), cx));
+        let mut notice = Notice::default();
+        notice.banner.title = "Mail arrived".into();
+        let berth = Berth { area: Area::default(), from_right: false, from_bottom: false };
+        let (_, view) = cx.add_window_view(move |_, _| Bubble {
+            notice,
+            berth,
+            opens: true,
+            island: WeakEntity::new_invalid(),
+            panel: Rc::default(),
+            cut: Rc::default(),
+        });
+        view.simulate_resize(size(px(WIDE), px(TALL)));
+        view.simulate_accessibility_activation();
+        view.update(|window, _| window.refresh());
+        view.run_until_parked();
+        view.update(|window, _| {
+            let tree = window.last_a11y_tree_update().unwrap();
+            let (_, node) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == Role::Button && node.label() == Some("Mail arrived"))
+                .expect("bubble button");
+            assert!(node.supports_action(gpui::accesskit::Action::Focus));
+            assert!(node.supports_action(gpui::accesskit::Action::Click));
+        });
     }
 }

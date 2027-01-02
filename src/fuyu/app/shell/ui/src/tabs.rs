@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use app_kit::{
-    Lang, Size, Theme, Tip, Tone,
+    Lang, Reached, Size, Theme, Tip, Tone,
     context_menu::{MenuButton, MenuGroup, MenuItem, MenuSpec},
     glass::Glassed,
     icon::Icon,
@@ -120,7 +120,7 @@ fn tab(
             made.hover(move |style| style.bg(hover).border_color(over))
         })
         .tip(name, &Theme::of(cx))
-        .on_click(cx.listener(move |island, _, window, cx| {
+        .on_activate(cx.listener(move |island, _, window, cx| {
             cx.stop_propagation();
             island.go(&key, window, cx);
         }));

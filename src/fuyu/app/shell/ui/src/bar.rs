@@ -7,7 +7,7 @@ pub(crate) use spots::ItemSpots;
 use std::{cell::RefCell, rc::Rc};
 
 use app_kit::{
-    Amount, Lang, Radius, Size, Theme, Tone,
+    Amount, Lang, Radius, Reached, Size, Theme, Tone,
     icon::Icon,
     progress::{Progress, ProgressStyle},
     time_text::TimeText,
@@ -489,7 +489,7 @@ impl Bar<'_> {
                 .focus_visible(move |style| style.border_color(ring.color).shadow(vec![ring]))
                 .cursor_pointer()
                 .child(self.place())
-                .on_click(cx.listener(|island, _, window, cx| {
+                .on_activate(cx.listener(|island, _, window, cx| {
                     cx.stop_propagation();
                     island.list_more(window, cx);
                 }))

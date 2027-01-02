@@ -1043,3 +1043,42 @@ fn hover_drawer_stays_open_while_a_popup_or_drag_is_active(cx: &mut TestAppConte
     bench.after(2_000);
     assert!(!bench.open());
 }
+
+#[gpui::test]
+fn strip_tab_activates_once_from_the_keyboard(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| wing.open_page(&"notes".into(), true, cx));
+    bench.draw();
+    bench.heard.seen.take();
+    let window = bench.drawer().unwrap();
+    let mut there = VisualTestContext::from_window(window, bench.cx);
+    there.simulate_accessibility_activation();
+    there.update(|window, _| window.refresh());
+    there.run_until_parked();
+    let mut found = false;
+    for _ in 0..25 {
+        there.simulate_keystrokes("tab");
+        there.run_until_parked();
+        if there.update(|window, _| {
+            let tree = window.last_a11y_tree_update().unwrap();
+            tree.nodes.iter().any(|(id, node)| {
+                *id == tree.focus
+                    && node.role() == gpui::Role::Tab
+                    && node.label() == Some("todo")
+            })
+        }) {
+            found = true;
+            break;
+        }
+    }
+    assert!(found, "strip tab for todo was skipped");
+    there.simulate_keystrokes("space");
+    there.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("space").unwrap(),
+    });
+    there.run_until_parked();
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("todo".to_owned())
+    );
+}

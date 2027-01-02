@@ -3,7 +3,7 @@ mod fit;
 use std::time::Duration;
 
 use app_kit::{
-    Lang, Radius, Size, Theme, Tone,
+    Lang, Radius, Reached, Size, Theme, Tone,
     badge::Badge,
     button::Button,
     icon::Icon,
@@ -354,7 +354,7 @@ impl Card {
             })
             .child(words)
             .when_some(target, |made, id| {
-                made.on_click(move |click, window, cx| {
+                made.on_activate(move |click, window, cx| {
                     cx.stop_propagation();
                     drop(island.update(cx, |island, cx| {
                         if !island.was_dragged(click) {
@@ -393,7 +393,7 @@ fn draw_dots(dots: &[Dot], tall: f32, live: bool, theme: &Theme, cx: &mut Contex
             .border_color(transparent_black())
             .focus_visible(move |style| style.border_color(focus))
             .cursor_pointer()
-            .on_click(cx.listener(move |island, _, window, cx| {
+            .on_activate(cx.listener(move |island, _, window, cx| {
                 cx.stop_propagation();
                 if live {
                     island.select_peek(turn, window, cx);

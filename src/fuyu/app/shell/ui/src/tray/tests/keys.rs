@@ -80,3 +80,12 @@ fn the_keyboard_brings_what_is_below_the_edge_into_view(cx: &mut TestAppContext)
     assert!(!below(&mut bench));
     assert_eq!(bench.focused().as_deref(), Some("Quit"));
 }
+
+#[gpui::test]
+fn space_activates_a_tray_switch_once(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.click();
+    bench.keys("right right space");
+    assert_eq!(bench.deeds(), [Deed::Island(IslandStep::Hide)]);
+    assert!(bench.open());
+}
