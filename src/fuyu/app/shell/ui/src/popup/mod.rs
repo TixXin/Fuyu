@@ -221,10 +221,16 @@ impl Popup {
         if self.is_open() && self.through() {
             self.click_through(false, cx);
             self.report(cx);
-            return self.take_keyboard(cx);
+            if !self.making {
+                self.take_keyboard(cx);
+            }
+            return;
         }
         if self.is_open() && self.spec.stays != Stays::WhileUsed && !self.in_front() {
-            return self.take_keyboard(cx);
+            if !self.making {
+                self.take_keyboard(cx);
+            }
+            return;
         }
         let seen = (self.eyes)();
         let front = if self.fitted.is_some() {
@@ -234,7 +240,8 @@ impl Popup {
         };
         match pressed(self.hold, front, seen.window) {
             Press::Open(hold) => self.begin(hold, &seen, cx),
-            Press::TakeKeyboard => self.take_keyboard(cx),
+            Press::TakeKeyboard if !self.making => self.take_keyboard(cx),
+            Press::TakeKeyboard => {}
             Press::Close => self.close(cx),
         }
     }
@@ -451,7 +458,7 @@ impl Popup {
             Some(panel) => panel.soon(move |panel| {
                 _ = sender.send(panel.take_keyboard(Reason::Asked));
             }),
-            None => drop(sender.send(true)),
+            None => drop(sender.send(!self.making && self.window.is_some() && !self.needs_panel)),
         }
         cx.spawn(async move |popup, cx| {
             let took = answer.await.unwrap_or(false);

@@ -361,3 +361,27 @@ fn move_resize_detaches_side_preview_and_updates_pinned_origin_immediately(cx: &
     let deeds = pinned.deeds();
     assert!(deeds.iter().any(|deed| matches!(deed, PopupDeed::Pinned(Some(at)) if *at != (40, 60))));
 }
+
+#[gpui::test]
+fn pressing_again_while_making_beside_a_flyout_still_closes_when_the_flyout_leaves(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(None, cx);
+    bench.seen.set(Looked {
+        front: Front::Flyout,
+        window: Some(3),
+        flyout: None,
+    });
+    bench.ask(|popup, cx| {
+        popup.press(cx);
+        popup.press(cx);
+    });
+    assert!(bench.open());
+    bench.seen.set(Looked {
+        window: Some(NOTEPAD),
+        ..Looked::default()
+    });
+    bench.cx.executor().advance_clock(Duration::from_secs(1));
+    bench.cx.run_until_parked();
+    assert!(!bench.open());
+}
