@@ -198,7 +198,7 @@ fn store_tray_fold_pill_is_focusable_and_toggles_once_with_keyboard(cx: &mut Tes
     cx.update(|window, cx| order.update(cx, |order, cx| order.respec(spec, window, cx)));
     cx.redraw();
     assert!(cx.need(Role::Button, "还有 2 个").supports_action(gpui::accesskit::Action::Focus));
-    cx.keys("tab tab enter");
+    cx.keys("tab enter");
     cx.need(Role::Button, "收起");
     cx.keys("space");
     cx.need(Role::Button, "还有 2 个");

@@ -649,7 +649,7 @@ fn toolbar_level_and_color_chips_are_keyboard_focusable(cx: &mut TestAppContext)
     let (view, _, cx) = annotate(cx);
     cx.press(Role::Button, "矩形 (R)");
     let thick = cx.need(Role::Button, "粗");
-    let blue = cx.need(Role::Button, "蓝色");
+    let blue = cx.need(Role::Button, "颜色 #0A84FF");
     assert!(thick.supports_action(gpui::accesskit::Action::Focus));
     assert!(blue.supports_action(gpui::accesskit::Action::Focus));
     let focused_label = |cx: &mut VisualTestContext| -> Option<String> {
