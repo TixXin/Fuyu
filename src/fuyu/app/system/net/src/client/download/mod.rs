@@ -12,7 +12,7 @@ use fuyu_system_net::net::{Download, MAX_MIRRORS, Progress, ProxyChoice};
 use reqwest::{Method, Response, Url, header};
 use tokio::{task::JoinSet, time::timeout};
 
-use super::{CONNECT, IDLE, Inner, Net, Outgoing, address_of, failure, send_http};
+use super::{CONNECT, IDLE, Inner, Net, Outgoing, SendPolicy, address_of, failure, send_http};
 use partial::{Partial, Stop, disk};
 
 impl Net {
@@ -166,10 +166,13 @@ async fn connect(
             &inner,
             &owner,
             request,
-            CONNECT,
-            IDLE,
-            ProxyChoice::User,
-            false,
+            SendPolicy {
+                connect: CONNECT,
+                idle: IDLE,
+                proxy: ProxyChoice::User,
+                no_redirect: false,
+                public_only: false,
+            },
         )
         .await?;
         let (from, total) = match response.status().as_u16() {

@@ -3321,6 +3321,25 @@ Act::Got(got) => {
 - 只支持 `http` 和 `https`。系统代理和证书由主程序处理。
 - 解析 JSON 在 `[dependencies]` 加 `serde_json = "1"`。
 
+### 只许公网地址
+
+替用户抓取外部网页（如取网页标题）时，在 `Request` 上打开 `.with_public_only(true)`（默认关）。主程序会拒绝回环、内网、链路本地、保留段及本地域名（回 `protected`），初始地址和重定向的每一跳、DNS 解析出的每个地址都会查（只要有一个不是公网就整次拒绝），并直接连接查过的地址防止 DNS 重绑定。开启后自动跳过用户和系统代理以保证本机校验生效，同时传入 `ProxyChoice::Url` 回 `bad-params`。Windows 和 macOS 都支持；旧主程序会忽略未知字段，依赖此保护的插件应在清单里写明 `min_fuyu`。测试用 `FakeNet::asked()` 检查 `public_only`。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller, collect};
+use fuyu_system_net::net::{Chunk, Net, Request};
+
+async fn fetch_public(net: &dyn Net, url: String) -> Result<String, Failure> {
+    let request = Request::new(url).with_public_only(true).with_total_timeout_ms(10_000);
+    let (out, heard) = collect::<Chunk>();
+    net.request(Caller::default(), request, out).await?;
+    Ok(heard.take()?.into_iter().filter_map(|c| match c {
+        Chunk::Text { text, .. } => Some(text),
+        _ => None,
+    }).collect())
+}
+```
+
 ### 下载和网络状态
 
 把 `net/v1` 写进清单。用 `cx.watch(NetV1::status(), (), Act::Network)` 订阅。先收到一份 `Status`，之后只报变化。用 `cx.unwatch(watch)` 退订。`online` 表示系统有联网路径，不保证某个站点可用。`metered` 为 `Some(true)` 时按流量计费或开了低数据模式，`None` 表示查不到或已断开。

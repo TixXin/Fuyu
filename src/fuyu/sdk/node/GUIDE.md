@@ -1094,6 +1094,20 @@ cx.run(links.dial({
 - 搜索局域网 mDNS 设备用 `cx.watch(LanV1.events.discovered, { service: '_hap._tcp' }, found => ({ found }))`，支持 `_服务._tcp`、`_服务._udp` 与 `_子类型._sub._服务._tcp`。`found` 含 `{ name, host, addresses, port, txt, gone }`，设备下线或过期时 `gone` 为 `true`；退订即停，不留常驻轮询。一个插件最多同时搜 16 种服务。假主程序测试用 `host.emit(LanV1.events.discovered, found, { service: '_hap._tcp' })`。
 - **平台支持**：Windows 和 macOS 均支持 `links/v1` 与 `lan/v1`，没有不支持的平台（调试版未设 `FUYU_NEXT_LAN=1` 时 `lan/v1` 只走本机回环，正式版走局域网网卡）。
 
+### 只许公网地址的网页请求
+
+从 `@fuyu-app/plugin` 导入 `NetV1`，在 `fuyu.uses` 写入 `net/v1`。发请求时传 `publicOnly: true`（默认关闭），主程序会拒绝回环、内网、链路本地、保留段及本地域名（报 `protected`），初始地址、重定向每一跳及 DNS 解析出的每个地址都会检查，并直接连查过的地址。开启后跳过用户和系统代理；同时传 `{ type: 'url', url }` 代理报 `bad-params`。Windows 和 macOS 都支持；依赖此保护的插件应在 `fuyu.min_fuyu` 写明最低主程序版本。测试用 `host.serve(NetV1, { request: ... })`。
+
+```ts
+import { NetV1 } from '@fuyu-app/plugin'
+
+const parts: string[] = []
+await cx.service(NetV1).methods.request(
+  { url: 'https://example.com/', publicOnly: true, totalTimeoutMs: 10000 },
+  { onPart: chunk => { if (chunk.type === 'text') parts.push(chunk.text) } }
+)
+```
+
 ### 别的程序的窗口、带文件打开和唤起
 
 从 `@fuyu-app/plugin` 导入 `WindowsV1`、`AppsV1`，在 `fuyu.uses` 写入 `windows/v1`、`apps/v1`。下面三样只能在用户点按钮或执行命令后的 10 秒内调，要直接在 `act` 里发起；定时器和订阅回调里调回 `unsupported`。

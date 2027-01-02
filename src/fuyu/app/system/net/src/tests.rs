@@ -588,6 +588,7 @@ fn every_host_a_request_reaches_is_noted_once_a_hop() {
     );
 }
 
+mod public_only;
 mod transfer;
 
 #[test]
