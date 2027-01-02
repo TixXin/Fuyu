@@ -201,7 +201,8 @@ impl FreshSettings {
             .child(Text::plain("status", row.switch.description.clone()).size(Size::S).paint(row.switch.tone).grow(true).lines(4))
             .children(row.switch.retry(&this));
         let (word, _, why) = state(card);
-        let fault = why.filter(|why| !why.is_empty()).map(|why| format!("{} · {why}", word.text(lang)));
+        let label = if row.switch.status == Word::StatePaused { Word::StatePaused } else { word };
+        let fault = why.filter(|why| !why.is_empty()).map(|why| format!("{} · {why}", label.text(lang)));
         let info = Stack::new(SharedString::from(format!("about-{}", row.plugin)))
             .gap(Size::M)
             .child(identity)

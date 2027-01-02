@@ -228,7 +228,14 @@ impl Unit {
                 });
             }
             Err(Refusal::MissingRuntime) => self.unavailable(Status::NODE_UNAVAILABLE.into()).await,
-            Err(Refusal::Suspended(why)) => self.unavailable(why).await,
+            Err(Refusal::Suspended(why)) => {
+                let why = if why.trim().is_empty() {
+                    "已暂停，请稍后重试 / Paused. Try again later.".into()
+                } else {
+                    why
+                };
+                self.unavailable(why).await;
+            }
             Err(Refusal::Failed(why)) => {
                 if self.give_up_trial(InstallError::Failed(why.clone())).await {
                     return;

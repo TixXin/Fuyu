@@ -25,7 +25,11 @@ impl Switch {
         let (mut status, mut tone, _) = state(card);
         let origin = expected.as_ref().ok();
         if origin.is_some_and(SwitchSnapshot::runtime_blocked) && saved == Some(true) {
-            status = Word::NodeUnavailable;
+            if matches!(&card.status, Status::Broken { why } if why != Status::NODE_UNAVAILABLE) {
+                status = Word::StatePaused;
+            } else {
+                status = Word::NodeUnavailable;
+            }
             tone = Tone::Warn;
         } else if status == Word::StateBroken {
             status = Word::PluginFailed;

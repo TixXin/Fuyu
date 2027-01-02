@@ -323,3 +323,15 @@ async fn a_failed_release_does_not_authorize_a_second_attempt_or_prevent_a_fresh
     assert_eq!(counts(&world), (2, 2, 2));
     world.kernel.close().await;
 }
+
+#[tokio::test]
+async fn empty_suspended_refusal_falls_back_to_paused_message() {
+    let world = scene(true);
+    lock(&world.fakes.refuse).push(Refusal::Suspended("   ".into()));
+    install(&world, ID, Node).await;
+    world.until(|w| matches!(w.kernel.status(ID), Some(Status::Broken { .. }))).await;
+    let Some(Status::Broken { why }) = world.kernel.status(ID) else { panic!() };
+    assert!(why.contains("暂停") && why.contains("Paused"), "{why}");
+    assert_ne!(why, Status::NODE_UNAVAILABLE);
+    world.kernel.close().await;
+}
