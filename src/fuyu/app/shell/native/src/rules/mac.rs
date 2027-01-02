@@ -182,13 +182,13 @@ pub(crate) struct TopmostPlan {
     pub(crate) order_back: bool,
 }
 
-pub(crate) fn plan_topmost(on: bool, visible: bool, base_level: isize, remembered: Option<Pixels>) -> TopmostPlan {
+pub(crate) fn plan_topmost(on: bool, visible: bool, is_island: bool, base_level: isize, remembered: Option<Pixels>) -> TopmostPlan {
     TopmostPlan {
         level: if on { base_level } else { 0 },
-        pin_space: on,
-        restore_frame: on.then_some(remembered).flatten(),
+        pin_space: on && is_island,
+        restore_frame: (on && is_island).then_some(remembered).flatten(),
         order_front: on && visible,
-        order_back: !on && visible,
+        order_back: !on && visible && is_island,
     }
 }
 

@@ -175,16 +175,29 @@ fn coming_and_leaving_are_told_once_and_not_while_a_button_is_down_or_clicks_pas
 fn raising_topmost_restores_the_saved_frame_without_revealing_a_hidden_island() {
     let saved = Some(Pixels::new(156, 0, 1200, 760));
     assert_eq!(
-        plan_topmost(false, true, 27, saved),
+        plan_topmost(false, true, true, 27, saved),
         TopmostPlan { level: 0, pin_space: false, restore_frame: None, order_front: false, order_back: true }
     );
     assert_eq!(
-        plan_topmost(true, true, 27, saved),
+        plan_topmost(true, true, true, 27, saved),
         TopmostPlan { level: 27, pin_space: true, restore_frame: saved, order_front: true, order_back: false }
     );
     assert_eq!(
-        plan_topmost(true, false, 27, saved),
+        plan_topmost(true, false, true, 27, saved),
         TopmostPlan { level: 27, pin_space: true, restore_frame: saved, order_front: false, order_back: false }
+    );
+}
+
+#[test]
+fn popup_topmost_toggle_neither_sends_it_back_nor_resets_its_frame() {
+    let saved = Some(Pixels::new(100, 100, 400, 300));
+    assert_eq!(
+        plan_topmost(false, true, false, 28, saved),
+        TopmostPlan { level: 0, pin_space: false, restore_frame: None, order_front: false, order_back: false }
+    );
+    assert_eq!(
+        plan_topmost(true, true, false, 28, saved),
+        TopmostPlan { level: 28, pin_space: false, restore_frame: None, order_front: true, order_back: false }
     );
 }
 

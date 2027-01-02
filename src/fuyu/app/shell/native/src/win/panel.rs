@@ -261,7 +261,7 @@ impl Panel {
             match kind {
                 Kind::Desktop => desktop::sit(window),
                 Kind::Label => order::never_topmost(window),
-                _ => _ = order::set_topmost(window, true),
+                _ => _ = order::set_topmost(window, true, false),
             }
         });
         Ok(panel)
@@ -377,7 +377,7 @@ impl Panel {
 
     pub fn topmost(&self, on: bool) -> bool {
         self.0.0.guard.replace(Guard::default());
-        let done = order::set_topmost(self.0.0.window, on);
+        let done = order::set_topmost(self.0.0.window, on, self.0.0.kind == Kind::Island);
         self.0.0.glass_follows();
         done
     }
@@ -413,7 +413,7 @@ impl Panel {
         };
         let step = self.0.0.guard.borrow_mut().step(now, cover, at);
         if step.raise {
-            order::set_topmost(self.0.0.window, true);
+            order::set_topmost(self.0.0.window, true, false);
             self.0.0.glass_follows();
         }
         step.note

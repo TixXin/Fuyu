@@ -410,7 +410,7 @@ impl Panel {
             return false;
         }
         self.0.inner.on_top.set(on);
-        let plan = plan_topmost(on, self.visible(), self.0.inner.level, self.0.inner.placed.get());
+        let plan = plan_topmost(on, self.visible(), self.0.inner.kind == Kind::Island, self.0.inner.level, self.0.inner.placed.get());
         if !plan.pin_space {
             self.0.inner.space.replace(None);
         }

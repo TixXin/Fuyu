@@ -279,3 +279,23 @@ fn a_label_sits_right_above_its_window_and_never_on_top_of_everything() {
         assert!(!order::is_topmost(label.0));
     }
 }
+
+#[test]
+fn turning_off_topmost_sends_only_the_island_to_the_bottom() {
+    let is_below = |low: HWND, high: HWND| {
+        std::iter::successors(Some(high), |at| unsafe { GetWindow(*at, GW_HWNDNEXT) }.ok().filter(|found| !found.is_invalid()))
+            .skip(1)
+            .take(1024)
+            .any(|below| below == low)
+    };
+    let (behind, popup, island) = (Window::open(), Window::open(), Window::open());
+    let popup_panel = Panel::adopt_raw(popup.0, Kind::Popup, heard().1).unwrap();
+    let island_panel = Panel::adopt_raw(island.0, Kind::Island, heard().1).unwrap();
+    pump();
+    assert!(popup_panel.topmost(false));
+    assert!(!order::is_topmost(popup.0));
+    assert!(is_below(behind.0, popup.0));
+    assert!(island_panel.topmost(false));
+    assert!(!order::is_topmost(island.0));
+    assert!(is_below(island.0, behind.0));
+}
