@@ -102,10 +102,8 @@ async fn save_sizes(
         let result = match change {
             SizeChange::BarWidth { mode, fixed, extra, percent, target } => {
                 let original = bar_width::Width { mode, fixed, extra, percent };
-                bar_width::save(&kept, &events, Some(original), target)
+                bar_width::save(&kept, &events, &original, target)
             }
-            SizeChange::Bar(width) => bar_width::save(&kept, &events, None, Some(width)),
-            SizeChange::BarFits => bar_width::save(&kept, &events, None, None),
             SizeChange::BarVisibility { id, original, offered, proposed } => {
                 report(bar_visibility::save(&desk, &events, &id, &original, &offered, &proposed));
                 continue;

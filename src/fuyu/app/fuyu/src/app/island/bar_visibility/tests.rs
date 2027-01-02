@@ -4,6 +4,7 @@ use app_kernel::Preferences;
 use app_shell_core::bar::{
     items::{Offered, Placement, Zone},
     menu::{MenuItem, menu_rows},
+    room::WidthMode,
 };
 use app_shell_core::{pages::size::PanelSize, settings::IslandSettings};
 use app_shell_settings::{BarItemsSave::{self, Conflict, Saved, Unchanged}, Desk, Source};
@@ -416,8 +417,8 @@ fn regular_sizes_notify_once_each_and_a_refused_bar_width_restores_the_display()
     let changes = [
         SizeChange::Page("page".into(), page),
         SizeChange::Panel(panel),
-        SizeChange::Bar(550.0),
-        SizeChange::BarFits,
+        SizeChange::BarWidth { mode: WidthMode::Fixed, fixed: 220.0, extra: 0.0, percent: 85.0, target: Some(550.0) },
+        SizeChange::BarWidth { mode: WidthMode::Fixed, fixed: 550.0, extra: 0.0, percent: 85.0, target: None },
     ];
     let mut case = Case::new(Some(json!({"bar_items":items(true)})));
     assert!(case.drain(queued(changes.clone())).is_empty());

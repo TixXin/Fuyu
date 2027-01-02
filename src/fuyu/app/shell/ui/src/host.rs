@@ -252,8 +252,6 @@ pub enum Deed {
 pub enum SizeChange {
     Page(String, app_shell_core::pages::size::PanelSize),
     Panel(app_shell_core::pages::size::PanelSize),
-    Bar(f64),
-    BarFits,
     BarWidth {
         mode: app_shell_core::bar::room::WidthMode,
         fixed: f64,

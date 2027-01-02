@@ -6,7 +6,7 @@ use app_shell_core::{
 };
 use gpui::{App, SharedString};
 
-use super::Island;
+use super::{Island, Original};
 use crate::{
     SizeChange, TrailEntry, TrailTarget,
     island::{notices::{PauseFrame, QUIET}, trail::{Bindings, TrailRoute}},
@@ -76,9 +76,7 @@ impl Source {
 
 pub(super) enum Choice {
     Visibility { id: String, source: Source, saved: bool, hidden: bool },
-    Fix { width: f64, previous: f64, extra: f64 },
-    FitFromFixed(f64),
-    FitFromStrip(f64),
+    Width { original: Original, target: Option<f64> },
     Arrange,
     Settings,
 }
@@ -86,15 +84,11 @@ pub(super) enum Choice {
 impl Choice {
     pub(super) fn width(island: &Island) -> Self {
         let settings = &island.settings;
-        match settings.bar_mode {
-            WidthMode::Auto => Self::Fix {
-                width: (island.plan.width / settings.collapsed_scale).round().clamp(BAR_FIXED_RANGE.0, BAR_FIXED_RANGE.1),
-                previous: settings.bar_fixed_width,
-                extra: settings.bar_width_extra,
-            },
-            WidthMode::Fixed => Self::FitFromFixed(settings.bar_fixed_width),
-            WidthMode::Strip => Self::FitFromStrip(settings.bar_strip_percent),
-        }
+        let original = Original::of(settings);
+        let target = (settings.bar_mode == WidthMode::Auto).then(|| {
+            (island.plan.width / settings.collapsed_scale).round().clamp(BAR_FIXED_RANGE.0, BAR_FIXED_RANGE.1)
+        });
+        Self::Width { original, target }
     }
 
     pub(super) fn legacy(island: &Island, act: &str, cx: &App) -> Option<Self> {
@@ -126,15 +120,10 @@ impl Choice {
                     && before != Some(hidden)
                     && items.entries.get(id.as_str()).is_some_and(|entry| source.matches(island, entry))
             }
-            Self::Fix { width, previous, extra } => {
-                island.bar_resizable() && settings.bar_mode == WidthMode::Auto && width.is_finite()
-                    && settings.bar_fixed_width == *previous && settings.bar_width_extra == *extra
-            }
-            Self::FitFromFixed(width) => {
-                island.bar_resizable() && settings.bar_mode == WidthMode::Fixed && settings.bar_fixed_width == *width
-            }
-            Self::FitFromStrip(percent) => {
-                island.bar_resizable() && settings.bar_mode == WidthMode::Strip && settings.bar_strip_percent == *percent
+            Self::Width { original, target } => {
+                island.bar_resizable()
+                    && target.is_none_or(f64::is_finite)
+                    && original.matches(settings, *target)
             }
             Self::Arrange | Self::Settings => true,
         }
@@ -160,14 +149,14 @@ impl Choice {
                     SizeChange::BarVisibility { id, original, offered, proposed }
                 }
             }
-            Self::Fix { width, .. } => {
-                island.settings.bar_mode = WidthMode::Fixed;
-                island.settings.bar_fixed_width = width;
-                SizeChange::Bar(width)
-            }
-            Self::FitFromFixed(_) | Self::FitFromStrip(_) => {
-                island.settings.bar_mode = WidthMode::Auto;
-                SizeChange::BarFits
+            Self::Width { original, target } => {
+                if let Some(width) = target {
+                    island.settings.bar_mode = WidthMode::Fixed;
+                    island.settings.bar_fixed_width = width;
+                } else {
+                    island.settings.bar_mode = WidthMode::Auto;
+                }
+                original.change(target)
             }
             Self::Arrange => {
                 island.ask_fresh_settings(cx);

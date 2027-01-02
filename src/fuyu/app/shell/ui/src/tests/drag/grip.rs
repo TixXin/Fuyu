@@ -1,5 +1,6 @@
-use app_shell_core::pages::size::PanelSize;
-use gpui::{ScrollDelta, ScrollEvent, TestAppContext, point, px};
+use app_shell_core::{bar::room::WidthMode, pages::size::PanelSize, settings::{BarResize, IslandSettings}};
+use app_shell_native::Row;
+use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, ScrollDelta, ScrollEvent, TestAppContext, point, px};
 
 use super::{Desktop, Edge, Position, desktop, desktop_with};
 use crate::{SizeChange, tests::banner::{answers, approval}};
@@ -225,7 +226,10 @@ fn the_closed_island_is_widened_from_just_outside_and_stays_closed(cx: &mut Test
     desk.up();
     assert_eq!(desk.bench.face(), crate::Face::Bar);
     let sizes = desk.bench.host.sizes.take();
-    let [SizeChange::Bar(width)] = sizes.as_slice() else { panic!("{sizes:?}") };
+    let [SizeChange::BarWidth { mode, fixed, extra, percent, target: Some(width) }] = sizes.as_slice() else {
+        panic!("{sizes:?}");
+    };
+    assert_eq!((*mode, *fixed, *extra, *percent), (WidthMode::Auto, 480.0, 0.0, 85.0));
     assert_eq!(*width, (shown.2 - shown.0 + 240.0).round());
 }
 
@@ -252,6 +256,121 @@ fn the_menu_of_the_closed_island_hides_an_item_and_fits_the_width(cx: &mut TestA
     assert!(picked(&mut desk, "island-bar|fit"));
     assert!(picked(&mut desk, "island-bar|fit"));
     let sizes = desk.bench.host.sizes.take();
-    let [SizeChange::BarItems(items), SizeChange::Bar(_), SizeChange::BarFits] = sizes.as_slice() else { panic!("{sizes:?}") };
+    let [
+        SizeChange::BarItems(items),
+        SizeChange::BarWidth { mode: WidthMode::Auto, fixed: 480.0, extra: 0.0, percent: 85.0, target: Some(width) },
+        SizeChange::BarWidth { mode: WidthMode::Fixed, fixed, extra: 0.0, percent: 85.0, target: None },
+    ] = sizes.as_slice() else {
+        panic!("{sizes:?}");
+    };
+    assert_eq!(fixed, width);
     assert!(items.iter().any(|item| item.id == "a" && item.hidden));
+}
+
+#[gpui::test]
+fn bar_width_choices_keep_their_starting_settings_and_revert_conflicting_previews(cx: &mut TestAppContext) {
+    let mut initial = crate::tests::plain();
+    initial.bar_mode = WidthMode::Fixed;
+    initial.bar_fixed_width = 260.0;
+    initial.bar_width_extra = 16.0;
+    initial.bar_strip_percent = 90.0;
+    initial.bar_resize = BarResize::Hover;
+    let saved = IslandSettings { bar_fixed_width: 480.0, ..initial.clone() };
+    let expected = |target| SizeChange::BarWidth {
+        mode: WidthMode::Fixed,
+        fixed: 260.0,
+        extra: 16.0,
+        percent: 90.0,
+        target,
+    };
+
+    let mut desk = desktop_with(cx, initial.clone(), None);
+    let reset = |desk: &mut Desktop<'_>| {
+        desk.bench.ask(|island, _, cx| island.set_settings(initial.clone(), cx));
+        desk.bench.wait(600);
+        let shown = desk.shown();
+        assert_eq!((shown.2 - shown.0).round(), 260.0);
+        shown
+    };
+
+    let shown = reset(&mut desk);
+    let grip = (shown.2 as i32 - 4, shown.1 as i32 + 16);
+    desk.down(grip);
+    desk.carry((grip.0 + 20, grip.1));
+    desk.up();
+    assert_eq!(desk.bench.host.sizes.take(), [expected(Some(300.0))]);
+    desk.bench.wait(600);
+    assert_eq!((desk.shown().2 - desk.shown().0).round(), 300.0);
+    assert!(desk.bench.says("300"));
+
+    let shown = reset(&mut desk);
+    let grip = (shown.2 as i32 - 4, shown.1 as i32 + 16);
+    desk.down(grip);
+    desk.carry((grip.0 + 10, grip.1));
+    desk.bench.ask(|island, _, cx| island.set_settings(saved.clone(), cx));
+    desk.carry((grip.0 + 20, grip.1));
+    desk.up();
+    assert_eq!(desk.bench.host.sizes.take(), [expected(Some(300.0))]);
+    assert!(desk.bench.says("300"));
+    desk.bench.ask(|island, _, cx| island.set_settings(saved.clone(), cx));
+    desk.bench.wait(600);
+    assert_eq!((desk.shown().2 - desk.shown().0).round(), 480.0);
+    assert_eq!(desk.bench.ask(|island, _, _| island.settings().bar_fixed_width), 480.0);
+    assert!(!desk.bench.says("300"));
+
+    let shown = reset(&mut desk);
+    let grip = (shown.2 as i32 - 4, shown.1 as i32 + 16);
+    desk.down(grip);
+    desk.carry((grip.0 + 20, grip.1));
+    desk.carry((grip.0 - 60, grip.1));
+    desk.up();
+    assert_eq!(desk.bench.host.sizes.take(), [expected(None)]);
+    assert_eq!(desk.bench.ask(|island, _, _| island.settings().bar_fixed_width), 260.0);
+    desk.bench.ask(|island, _, cx| island.set_settings(saved.clone(), cx));
+    desk.bench.wait(600);
+    assert_eq!((desk.shown().2 - desk.shown().0).round(), 480.0);
+    assert!(!desk.bench.says("跟着内容"));
+
+    let shown = reset(&mut desk);
+    let at = desk.inside((shown.2 as i32 - 4, shown.1 as i32 + 16));
+    desk.bench.cx.simulate_event(MouseDownEvent {
+        position: at,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Left,
+        click_count: 2,
+        first_mouse: false,
+    });
+    desk.bench.redraw();
+    desk.up();
+    assert_eq!(desk.bench.host.sizes.take(), [expected(None)]);
+    desk.bench.ask(|island, _, cx| island.set_settings(saved.clone(), cx));
+    desk.bench.wait(600);
+    assert_eq!((desk.shown().2 - desk.shown().0).round(), 480.0);
+
+    let shown = reset(&mut desk);
+    let middle = desk.inside((((shown.0 + shown.2) / 2.0) as i32, shown.1 as i32 + 16));
+    desk.bench.cx.simulate_event(MouseDownEvent {
+        position: middle,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Right,
+        click_count: 1,
+        first_mouse: false,
+    });
+    desk.bench.cx.simulate_event(MouseUpEvent {
+        position: middle,
+        modifiers: Modifiers::default(),
+        button: MouseButton::Right,
+        click_count: 1,
+    });
+    desk.bench.redraw();
+    let menus = desk.bench.host.menus.take();
+    let command = menus.last().unwrap().iter().find_map(|row| match row {
+        Row::Command { id, label, .. } if label == "宽度跟随内容" => Some(id.clone()),
+        _ => None,
+    }).unwrap();
+    assert!(desk.bench.ask(|island, _, cx| island.menu_picked(&command, cx)));
+    assert_eq!(desk.bench.host.sizes.take(), [expected(None)]);
+    desk.bench.ask(|island, _, cx| island.set_settings(saved, cx));
+    desk.bench.wait(600);
+    assert_eq!((desk.shown().2 - desk.shown().0).round(), 480.0);
 }
