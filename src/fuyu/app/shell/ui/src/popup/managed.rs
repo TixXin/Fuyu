@@ -53,15 +53,27 @@ impl Popup {
         if self.is_edge() {
             return;
         }
+        let had_parent = self.parent.take().is_some();
         let origin = (bounds.left, bounds.top);
-        self.spec.size = size(bounds.width as f32, bounds.height as f32);
+        let next = size(bounds.width as f32, bounds.height as f32);
+        let resized = self.spec.size != next;
+        self.spec.size = next;
         self.spec.anchor = Anchor::At(origin);
-        if !self.is_open() && self.lasts() && self.parent.is_none() {
-            self.spec.pinned = Some(origin);
-        }
         self.aim(self.spec.anchor, None);
+        if !had_parent && self.lasts() && (!self.is_open() || self.is_pinned()) {
+            let target = self.at.map_or(origin, |at| (at.left, at.top));
+            if self.spec.pinned != Some(target) {
+                self.spec.pinned = Some(target);
+                if self.is_open() {
+                    self.tell(PopupDeed::Pinned(Some(target)), cx);
+                }
+            }
+        }
         if self.is_open() {
             self.put(cx);
+            if resized {
+                self.apply_outline(cx);
+            }
             self.moved(cx);
         }
     }
@@ -171,6 +183,28 @@ impl Popup {
         }));
     }
 
+    fn apply_outline(&self, cx: &mut Context<Self>) {
+        if !self.is_edge()
+            && let (Some(panel), Some(window)) = (&self.panel, self.window)
+            && self.style.is_some_and(|style| !style.normal)
+        {
+            let panel = panel.clone();
+            let room = self.spec.size;
+            cx.defer(move |cx| {
+                drop(window.update(cx, |_, window, cx| {
+                    let radius = Theme::of(cx).radius(Radius::Large).to_pixels(window.rem_size());
+                    let shape = Outline {
+                        width: room.width,
+                        height: room.height,
+                        radii: [radius.into(); 4],
+                        ..Outline::default()
+                    };
+                    panel.soon(move |panel| panel.outline(&[shape]));
+                }));
+            });
+        }
+    }
+
     pub(super) fn report(&mut self, cx: &mut Context<Self>) {
         if self.style.is_none() || !self.is_open() {
             return;
@@ -180,23 +214,7 @@ impl Popup {
             self.at = self.frame();
         }
         self.spec.size = size(bounds.width as f32, bounds.height as f32);
-        if !self.is_edge() && let (Some(panel), Some(window)) = (&self.panel, self.window)
-            && self.style.is_some_and(|style| !style.normal)
-        {
-            let panel = panel.clone();
-            let room = self.spec.size;
-            cx.defer(move |cx| {
-                drop(window.update(cx, |_, window, cx| {
-                    let radius = Theme::of(cx).radius(Radius::Large).to_pixels(window.rem_size());
-                    panel.outline(&[Outline {
-                        width: room.width,
-                        height: room.height,
-                        radii: [radius.into(); 4],
-                        ..Outline::default()
-                    }]);
-                }));
-            });
-        }
+        self.apply_outline(cx);
         let (host, through) = (Rc::clone(&self.host), self.through());
         cx.defer(move |cx| host.changed(bounds, through, cx));
     }
@@ -215,5 +233,15 @@ impl Popup {
             self.spec.pinned = now;
             self.tell(PopupDeed::Pinned(now), cx);
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_beside(&self) -> bool {
+        self.parent.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pinned_at(&self) -> Option<(i32, i32)> {
+        self.spec.pinned
     }
 }

@@ -332,3 +332,32 @@ fn a_small_window_forgets_where_it_was_put_once_it_is_gone(cx: &mut TestAppConte
         );
     }
 }
+
+#[gpui::test]
+fn move_resize_detaches_side_preview_and_updates_pinned_origin_immediately(cx: &mut TestAppContext) {
+    let mut side = staying(Stays::UntilClosed, None, cx);
+    side.ask(|popup, cx| {
+        popup.beside(app_shell_core::place::Rect::new(100, 100, 300, 400), cx);
+        assert!(popup.is_beside());
+        popup.open(cx);
+    });
+    side.ask(|popup, cx| {
+        popup.move_resize(app_shell_core::place::Rect::new(500, 400, 420, 520), cx);
+        assert!(!popup.is_beside());
+        assert_eq!(popup.size(), size(420.0, 520.0));
+    });
+
+    let mut pinned = staying(Stays::UntilClosedWhereItWasPut, Some((40, 60)), cx);
+    pinned.ask(Popup::open);
+    pinned.deeds();
+    pinned.cx.update(|cx| {
+        pinned.popup.update(cx, |popup, cx| {
+            popup.move_resize(app_shell_core::place::Rect::new(220, 180, 400, 320), cx);
+            assert!(popup.pinned_at().is_some_and(|at| at != (40, 60)));
+            popup.close(cx);
+        });
+    });
+    pinned.cx.run_until_parked();
+    let deeds = pinned.deeds();
+    assert!(deeds.iter().any(|deed| matches!(deed, PopupDeed::Pinned(Some(at)) if *at != (40, 60))));
+}

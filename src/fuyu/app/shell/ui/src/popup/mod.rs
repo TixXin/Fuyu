@@ -87,6 +87,8 @@ pub struct Popup {
     quiet: bool,
     private: bool,
     hiding: Rc<Cell<bool>>,
+    put_seq: Rc<Cell<u64>>,
+    put_done: Rc<Cell<u64>>,
     style: Option<WindowStyle>,
     parent: Option<Rect>,
     making: bool,
@@ -125,6 +127,8 @@ impl Popup {
             quiet: false,
             private: false,
             hiding: Rc::default(),
+            put_seq: Rc::default(),
+            put_done: Rc::default(),
             style: None,
             parent: None,
             making: false,
@@ -398,14 +402,22 @@ impl Popup {
     fn put(&mut self, _: &mut Context<Self>) {
         if let (Some(panel), Some(at)) = (&self.panel, self.at) {
             let normal = self.style.is_some_and(|style| style.normal);
+            let seq = self.put_seq.get().wrapping_add(1);
+            self.put_seq.set(seq);
+            let done = Rc::clone(&self.put_done);
             panel.soon(move |panel| {
                 if normal {
                     panel.place(pixels(at));
                 } else {
                     Self::fit_panel(panel, at);
                 }
+                done.set(seq);
             });
         }
+    }
+
+    fn put_pending(&self) -> bool {
+        self.put_seq.get() != self.put_done.get()
     }
 
     fn fit_panel(panel: &Panel, at: Rect) {
@@ -421,6 +433,9 @@ impl Popup {
     }
 
     fn frame(&self) -> Option<Rect> {
+        if self.put_pending() && self.at.is_some() {
+            return self.at;
+        }
         let normal = self.style.is_some_and(|style| style.normal);
         let frame = self.panel.as_ref().map(|panel| if normal { panel.frame() } else { panel.inside() });
         frame.map(look::rect).or(self.at)
@@ -633,6 +648,7 @@ impl Popup {
 
     fn drop_window(&mut self, cx: &mut App) {
         self.stop_reveal();
+        self.put_done.set(self.put_seq.get());
         self.panel = None;
         if let Some(window) = self.window.take() {
             cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.remove_window())));
