@@ -45,6 +45,13 @@ impl<T> Slot<T> {
         self.held.retain(|held| held.plugin != plugin);
     }
 
+    pub(super) fn active(&self, plugin: &str, lane: Lane, now: f64) -> Option<&T> {
+        self.held
+            .iter()
+            .find(|held| held.plugin == plugin && held.lane == lane && !held.is_over(now))
+            .map(|held| &held.value)
+    }
+
     pub(super) fn retain(&mut self, keep: impl Fn(&str, &T) -> bool) {
         self.held.retain(|held| keep(&held.plugin, &held.value));
     }

@@ -116,5 +116,10 @@ fn shorter_icon_widths_never_panic_when_tabs_overflow() {
         ..tabs(80.0)
     };
     let fitted = uneven.fit();
-    assert!(fitted.icons_only && fitted.visible <= 2);
+    assert_eq!(fitted, fit(true, 2));
+    let cramped = HeaderTabs {
+        available: 50.0,
+        ..uneven
+    };
+    assert_eq!(cramped.fit(), fit(true, 0));
 }

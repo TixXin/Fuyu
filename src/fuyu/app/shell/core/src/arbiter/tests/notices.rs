@@ -124,4 +124,20 @@ fn withdrawing_a_tinted_banner_does_not_bypass_the_tint_cooldown_for_the_same_to
     let ready = MERGE_MS + TINT_GAP_MS;
     lights.tick(&desk, &settings, ready);
     assert_eq!(lights.colors(&desk, ready), (None, Some(Tone::Danger)));
+
+    lights.offer(&first, Tone::Danger, &settings, ready + 1_000.0);
+    lights.tick(&desk, &settings, ready + 1_000.0 + MERGE_MS);
+    assert_eq!(lights.due_at(), None);
+
+    lights.offer(&first, Tone::Danger, &settings, ready + TINT_GAP_MS);
+    lights.tick(&desk, &settings, ready + TINT_GAP_MS + MERGE_MS);
+    assert_eq!(lights.due_at(), None);
+
+    let switched = ready + TINT_GAP_MS + 1_000.0;
+    lights.offer(&first, Tone::Success, &settings, switched);
+    lights.tick(&desk, &settings, switched + MERGE_MS);
+    assert_eq!(
+        lights.colors(&desk, switched + MERGE_MS),
+        (None, Some(Tone::Success))
+    );
 }

@@ -14,6 +14,7 @@ struct Held {
     since: f64,
     until: f64,
     most: f64,
+    capped_from: Option<f64>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -26,14 +27,20 @@ struct Stay {
 impl Stay {
     fn settle(&mut self, now: f64) {
         if let Some(held) = self.held.take_if(|held| held.until <= now) {
-            self.spent += held.until - held.since;
-            self.ended = Some(held.until);
+            let end = held.capped_from.map_or(held.until, |was| was.min(now));
+            self.spent += (end - held.since).min(RUN_MS);
+            self.ended = Some(end);
+        } else if let Some(held) = &mut self.held
+            && held.most.is_finite()
+        {
+            held.capped_from = None;
         }
     }
 
     fn stop(&mut self, now: f64) {
         self.settle(now);
         if let Some(held) = &mut self.held {
+            held.capped_from = None;
             held.until = now;
         }
         self.settle(now);
@@ -83,6 +90,7 @@ impl Stays {
                 since: stay.held.map_or(now, |held| held.since),
                 until,
                 most: f64::INFINITY,
+                capped_from: None,
             });
             return Ok(until);
         }
@@ -92,6 +100,9 @@ impl Stays {
         if let Some(held) = &mut stay.held {
             let most = held.most.min(held.since + RUN_MS);
             if most <= now {
+                if held.until > most {
+                    held.capped_from.get_or_insert(held.until);
+                }
                 held.most = most;
                 held.until = held.until.min(most);
                 stay.settle(now);
@@ -100,6 +111,7 @@ impl Stays {
                     retry_ms: most + self.rest_ms - now,
                 });
             } else {
+                held.capped_from = None;
                 held.most = most;
                 held.until = (now + lasts).min(most);
                 return Ok(held.until);
@@ -125,6 +137,7 @@ impl Stays {
             since: now,
             until,
             most,
+            capped_from: None,
         });
         Ok(until)
     }
@@ -135,6 +148,9 @@ impl Stays {
                 && let Some(held) = &mut stay.held
             {
                 let most = held.most.min(held.since + RUN_MS);
+                if held.until > most {
+                    held.capped_from.get_or_insert(held.until);
+                }
                 held.most = most;
                 held.until = held.until.min(most);
             }

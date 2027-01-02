@@ -118,12 +118,20 @@ impl Signals {
                 }
             }
             if let Some(mark) = &owner.tinted {
+                let same_active = self
+                    .tint
+                    .active(plugin, mark.lane, now)
+                    .is_some_and(|shown| shown.tone == mark.tone);
+                let ready =
+                    same_active || owner.last_tinted_at.is_none_or(|at| now - at >= TINT_GAP_MS);
                 if !allowed(plugin, mark) || !settings.route(plugin, &mark.id).tint {
                     owner.tinted = None;
-                } else if owner.last_tinted_at.is_none_or(|at| now - at >= TINT_GAP_MS) {
+                } else if ready {
                     let lasts = Part::Tint.lasts_ms(mark.lane, mark.lasts);
                     self.tint.put(plugin, mark.lane, mark.clone(), lasts, now);
-                    owner.last_tinted_at = Some(now);
+                    if !same_active {
+                        owner.last_tinted_at = Some(now);
+                    }
                     owner.tinted = None;
                 }
             }

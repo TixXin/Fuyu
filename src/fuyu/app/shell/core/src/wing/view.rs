@@ -160,10 +160,19 @@ impl Wing {
         if rules.pinned || stranded {
             self.view = View::Drawer;
         }
-        let hover_due = matches!(self.next, Some((_, Next::Open | Next::Leave)));
-        if hover_due && (rules.pinned || rules.opens != Opens::Hover) {
+        let stale = match &self.next {
+            Some((_, Next::Open | Next::Leave)) => rules.pinned || rules.opens != Opens::Hover,
+            Some((_, Next::Page(_))) => {
+                rules.reveals != Reveals::HoverItem
+                    || !rules.has_strip
+                    || (self.watches_leave(rules) && !self.inside)
+            }
+            None => false,
+        };
+        if stale {
             self.next = None;
-        } else if self.next.is_none() {
+        }
+        if self.next.is_none() {
             self.leave_soon(now, rules);
         }
     }

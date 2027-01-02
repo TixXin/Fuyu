@@ -162,11 +162,15 @@ fn revoking_holds_permission_caps_an_existing_unlimited_hold_and_enforces_rest()
         ..Wishes::default()
     });
     assert_eq!(case.desk.stay(HOLDER, None, case.now), Ok(f64::INFINITY));
-    case.wait(350.0);
+    case.wait(450.0);
     assert!(case.desk.stays_out(case.now));
     case.desk.apply_wishes(Wishes::default(), case.now);
     assert!(!case.desk.stays_out(case.now));
-    assert_eq!(case.ask(60.0), Err(70.0));
+    assert_eq!(case.ask(60.0), Err(30.0));
+    case.wait(31.0);
+    assert_eq!(case.ask(60.0), Err(89.0));
+    case.desk.idle_tucked(case.now);
+    assert_eq!(case.ask(60.0), Ok(60.0));
 
     let mut short = Case::new();
     short.desk.set_wishes(Wishes {

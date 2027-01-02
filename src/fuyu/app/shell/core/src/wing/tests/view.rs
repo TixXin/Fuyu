@@ -151,4 +151,10 @@ fn leaving_the_strip_keeps_the_leave_timer_even_if_item_hover_fires_afterward() 
     wing.over_item(Some("todo"), 1_000.0, &pinned);
     wing.settle(1_010.0, &pinned);
     assert_eq!(wing.tick(1_065.0, false, &pinned).as_deref(), Some("todo"));
+
+    wing.over_item(Some("next"), 2_000.0, &pinned);
+    wing.settle(2_010.0, &resting);
+    assert_eq!(wing.due(), Some(2_370.0));
+    assert_eq!(wing.tick(2_370.0, false, &resting), None);
+    assert!(!wing.is_open());
 }
