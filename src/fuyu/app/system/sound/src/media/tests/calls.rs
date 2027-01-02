@@ -83,6 +83,30 @@ fn a_jump_stays_within_the_song() {
 }
 
 #[test]
+fn a_jump_right_after_switching_songs_uses_the_new_duration() {
+    let mut one = player(1, "a.exe", "short");
+    one.playing.timeline = Some(Reported {
+        position_ms: 0,
+        duration_ms: 30_000,
+        at_ms: None,
+    });
+    let fake = Fake::with(vec![one]);
+    let media = media(&fake);
+    assert_eq!(media.sessions().unwrap().sessions[0].timeline.unwrap().duration_ms, 30_000);
+    fake.state().players[0].playing.timeline = Some(Reported {
+        position_ms: 0,
+        duration_ms: 300_000,
+        at_ms: None,
+    });
+    media.act("a.exe", Act::Seek(120_000)).expect("done");
+    media.act("a.exe", Act::Seek(400_000)).expect("done");
+    assert_eq!(
+        fake.state().done,
+        [(1, Act::Seek(120_000)), (1, Act::Seek(300_000))]
+    );
+}
+
+#[test]
 fn the_service_passes_every_button_on_and_lends_the_cover_to_the_caller() {
     let dir = TestDir::new("media-calls");
     let root = dir.path().to_path_buf();
