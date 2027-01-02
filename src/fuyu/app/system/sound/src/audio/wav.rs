@@ -95,6 +95,80 @@ impl Pcm {
             }
         }
     }
+
+    #[cfg(any(windows, test))]
+    pub fn append_16bit_as_stereo(
+        channels: u16,
+        samples: &[u8],
+        carry: &mut Vec<u8>,
+        into: &mut Vec<u8>,
+        limit: usize,
+    ) -> bool {
+        if channels <= 2 {
+            if into.len().saturating_add(samples.len()) > limit {
+                return false;
+            }
+            into.extend_from_slice(samples);
+            return true;
+        }
+        let ch_count = usize::from(channels);
+        let frame_bytes = ch_count * 2;
+        let frames = carry.len().saturating_add(samples.len()) / frame_bytes;
+        let out_bytes = frames.saturating_mul(4);
+        if into.len().saturating_add(out_bytes) > limit {
+            return false;
+        }
+        into.reserve(out_bytes);
+        let mut rest = samples;
+        if !carry.is_empty() {
+            let need = frame_bytes - carry.len();
+            if rest.len() < need {
+                carry.extend_from_slice(rest);
+                return true;
+            }
+            carry.extend_from_slice(&rest[..need]);
+            rest = &rest[need..];
+            into.extend_from_slice(&fold_frame_16bit(ch_count, carry));
+            carry.clear();
+        }
+        let chunks = rest.chunks_exact(frame_bytes);
+        carry.extend_from_slice(chunks.remainder());
+        for frame in chunks {
+            into.extend_from_slice(&fold_frame_16bit(ch_count, frame));
+        }
+        true
+    }
+}
+
+#[cfg(any(windows, test))]
+fn fold_frame_16bit(channels: usize, frame: &[u8]) -> [u8; 4] {
+    let at = |index: usize| i32::from(i16::from_le_bytes([frame[index * 2], frame[index * 2 + 1]]));
+    let mut left = at(0);
+    let mut right = at(1);
+    if channels == 3 {
+        let center = at(2) * 724 / 1024;
+        left += center;
+        right += center;
+    } else if channels == 4 {
+        left += at(2) * 724 / 1024;
+        right += at(3) * 724 / 1024;
+    } else {
+        let center = at(2) * 724 / 1024;
+        left += center;
+        right += center;
+        for idx in 4..channels {
+            let surround = at(idx) * 724 / 1024;
+            if idx % 2 == 0 {
+                left += surround;
+            } else {
+                right += surround;
+            }
+        }
+    }
+    let clamp = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+    let l = clamp(left).to_le_bytes();
+    let r = clamp(right).to_le_bytes();
+    [l[0], l[1], r[0], r[1]]
 }
 
 #[cfg(test)]

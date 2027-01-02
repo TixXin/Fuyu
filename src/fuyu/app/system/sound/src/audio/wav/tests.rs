@@ -114,3 +114,51 @@ fn extensible_wav_accepts_only_integer_pcm_subformat() {
     let pcm = Pcm::parse(&extensible(16, 2, 22, &SUBTYPE_PCM, &words(&[100, -100]))).expect("pcm");
     assert_eq!((pcm.sample_rate, pcm.channels, pcm.bits), (48_000, 2, 16));
 }
+
+#[test]
+fn multichannel_16bit_pcm_downmixes_to_clamped_stereo_across_split_chunks() {
+    let six_ch = words(&[10_000, -8_000, 4_096, 30_000, 2_048, -2_048]);
+    let mut carry = Vec::new();
+    let mut stereo = Vec::new();
+    assert!(Pcm::append_16bit_as_stereo(
+        6,
+        &six_ch[..5],
+        &mut carry,
+        &mut stereo,
+        1024
+    ));
+    assert!(stereo.is_empty());
+    assert!(Pcm::append_16bit_as_stereo(
+        6,
+        &six_ch[5..],
+        &mut carry,
+        &mut stereo,
+        1024
+    ));
+    assert!(carry.is_empty());
+    let l = i16::from_le_bytes([stereo[0], stereo[1]]);
+    let r = i16::from_le_bytes([stereo[2], stereo[3]]);
+    assert_eq!(l, 10_000 + 2_896 + 1_448);
+    assert_eq!(r, -8_000 + 2_896 - 1_448);
+
+    let loud = words(&[30_000, -30_000, 20_000]);
+    let mut clamped = Vec::new();
+    assert!(Pcm::append_16bit_as_stereo(
+        3,
+        &loud,
+        &mut Vec::new(),
+        &mut clamped,
+        4
+    ));
+    assert_eq!(
+        i16::from_le_bytes([clamped[0], clamped[1]]),
+        i16::MAX
+    );
+    assert!(!Pcm::append_16bit_as_stereo(
+        3,
+        &loud,
+        &mut Vec::new(),
+        &mut clamped,
+        4
+    ));
+}
