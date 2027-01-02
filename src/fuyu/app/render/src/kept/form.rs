@@ -425,16 +425,19 @@ mod tests {
             });
             page
         });
+        cx.run_until_parked();
         assert!(!dropped_a.get() && !dropped_b.get());
         cx.update(|window, cx| {
             let only_b = form([Section::new(vec![Field::new("b", "路径乙", Control::path(String::new(), true))]).with_title("页甲".into())]).on("set");
             page.update(cx, |page, cx| page.set(only_b.into(), window, cx));
         });
+        cx.run_until_parked();
         assert!(dropped_a.get() && !dropped_b.get());
         cx.update(|window, cx| {
             let switched = form([Section::new(vec![Field::new("b", "路径乙", Control::path(String::new(), true))]).with_title("页乙".into())]).on("set");
             page.update(cx, |page, cx| page.set(switched.into(), window, cx));
         });
+        cx.run_until_parked();
         assert!(dropped_b.get());
     }
 }
