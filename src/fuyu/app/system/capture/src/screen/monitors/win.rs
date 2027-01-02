@@ -3,14 +3,15 @@ use windows::{
     Win32::{
         Foundation::{LPARAM, RECT},
         Graphics::Gdi::{
-            EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
+            DISPLAY_DEVICEW, EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, HDC,
+            HMONITOR, MONITORINFO, MONITORINFOEXW,
         },
         UI::{
             HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
-            WindowsAndMessaging::MONITORINFOF_PRIMARY,
+            WindowsAndMessaging::{EDD_GET_DEVICE_INTERFACE_NAME, MONITORINFOF_PRIMARY},
         },
     },
-    core::BOOL,
+    core::{BOOL, PCWSTR},
 };
 
 const BASE_DPI: f32 = 96.0;
@@ -33,6 +34,33 @@ pub fn handles() -> Vec<HMONITOR> {
     screens
 }
 
+fn text(wide: &[u16]) -> String {
+    let end = wide.iter().position(|&unit| unit == 0).unwrap_or(wide.len());
+    String::from_utf16_lossy(&wide[..end])
+}
+
+fn lasting_name(device: &[u16; 32]) -> String {
+    let mut found = DISPLAY_DEVICEW {
+        cb: size_of::<DISPLAY_DEVICEW>() as u32,
+        ..Default::default()
+    };
+    let known = unsafe {
+        EnumDisplayDevicesW(
+            PCWSTR(device.as_ptr()),
+            0,
+            &mut found,
+            EDD_GET_DEVICE_INTERFACE_NAME,
+        )
+    }
+    .as_bool();
+    let id = if known {
+        text(&found.DeviceID)
+    } else {
+        String::new()
+    };
+    if id.is_empty() { text(device) } else { id }
+}
+
 fn describe(screen: HMONITOR) -> Option<Display> {
     let mut info = MONITORINFOEXW::default();
     info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
@@ -43,12 +71,13 @@ fn describe(screen: HMONITOR) -> Option<Display> {
     let (mut dpi_x, mut dpi_y) = (0u32, 0u32);
     let scale = unsafe { GetDpiForMonitor(screen, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) }
         .map_or(1.0, |()| dpi_x as f32 / BASE_DPI);
-    let name_length = info
-        .szDevice
-        .iter()
-        .position(|&unit| unit == 0)
-        .unwrap_or(info.szDevice.len());
-    Some(Display::new(String::from_utf16_lossy(&info.szDevice[..name_length]), rect(info.monitorInfo.rcMonitor), rect(info.monitorInfo.rcWork), scale, info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0))
+    Some(Display::new(
+        lasting_name(&info.szDevice),
+        rect(info.monitorInfo.rcMonitor),
+        rect(info.monitorInfo.rcWork),
+        scale,
+        info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
+    ))
 }
 
 pub fn list() -> Vec<Display> {
@@ -71,5 +100,15 @@ mod tests {
             (area.x, area.y, area.width, area.height),
             (-1920, 100, 1920, 1080)
         );
+    }
+
+    #[test]
+    fn lasting_name_falls_back_to_device_text_when_unregistered() {
+        assert_eq!(text(&[0x61, 0x62, 0, 0x63]), "ab");
+        let mut fake = [0u16; 32];
+        for (slot, unit) in fake.iter_mut().zip(r"\\.\DISPLAY99".encode_utf16()) {
+            *slot = unit;
+        }
+        assert_eq!(lasting_name(&fake), r"\\.\DISPLAY99");
     }
 }
