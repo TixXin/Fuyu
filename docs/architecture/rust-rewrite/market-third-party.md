@@ -90,7 +90,7 @@ last_reviewed: 2027-01-02
 那一版公开后按顺序做：
 
 1. `fuyu-plugins` 的 `market/v4/tools.json` 换成新标签的提交，开 PR、合入。
-2. 从同一个标签打好 `@fuyu-app/plugin` 0.1.2，用户登录后发，见[开发包从哪个提交发](#开发包从哪个提交发)。
+2. 从同一个标签打好 `@fuyu-app/plugin` 0.1.2 和 `fuyu-plugin` 等 28 个包的 0.1.1，用户登录后发，见[开发包从哪个提交发](#开发包从哪个提交发)。
 3. 改下表这几处，先给用户看，再一起上线。
 
 **开放那天改这几处，一起上**
@@ -120,28 +120,23 @@ last_reviewed: 2027-01-02
 - **crates.io 限制新包一次最多 5 个，之后每 10 分钟 1 个**（[它的说明](https://crates.io/docs/rate-limits)），全部发完约 4 小时。写信给 help@crates.io 可以申请放宽。
 - 发出去的版本不能改也不能删，以后每改一次 `sdk/` 要发新版本号。
 
-第一次要用户本人来：在 crates.io 用 GitHub 登录、验证邮箱、建一个能发新包的令牌，然后在 Fuyu Next 最新发布标签的一份干净检出里跑。试发跑的是 `main`，换到标签后先加 `--dry-run` 再跑一次。先登录，令牌贴在它的提示里：
+第一次要用户本人来：在 crates.io 用 GitHub 登录、验证邮箱、建一个能发新包的令牌，再登录，令牌贴在它的提示里：
 
 ```bash
 cargo login
 ```
 
-第一批 5 个，占住名字，也够写大多数插件：
+然后发。`--from` 是 Fuyu Next 发布标签的一份干净检出，0.1.5 的已经放好：
 
 ```bash
-cargo publish --manifest-path src/fuyu/Cargo.toml -p fuyu-view -p fuyu-api -p fuyu-plugin -p fuyu-system-base -p fuyu-libs-edits
+caffeinate -i node scripts/next/crates.mjs --from ~/.fuyu-dispatch/clones/crates-0.1.5
 ```
 
-剩下 23 个按依赖先后，每 10 分钟发一个，中途断了删掉已经发过的再跑：
+- 脚本按依赖先后发，先发最常用的 5 个占住名字。撞上限速就等 10 分钟再试；按 Ctrl+C 停下，再跑会跳过已经发过的。
+- 加 `--list` 只看哪些还没发，加 `--only 5` 只发前 5 个。
+- 它不再编一遍，所以发之前要在同一份检出里跑过 `cargo publish --dry-run`。0.1.5 那份 2027-01-02 跑过，28 个都通过。
 
-```bash
-for name in system-capture system-legacy system-sound contracts-agents contracts-clipboard contracts-island contracts-media contracts-messages contracts-planner contracts-plugins system-data system-desktop system-image system-integration system-machine system-net system-relay contracts-ai contracts-capture contracts-search contracts-sync system-input libs-agents; do
-  sleep 610
-  cargo publish --manifest-path src/fuyu/Cargo.toml -p "fuyu-$name" || break
-done
-```
-
-全部发完后，把 `fuyu plugin new` 默认写的引用从 Git 换成版本号（`src/fuyu/sdk/cli/src/plugin.rs` 的 `Sdk::Repository`）。
+全部发完后，把 `fuyu plugin new` 默认写的引用从 Git 换成版本号（`src/fuyu/sdk/cli/src/plugin.rs` 的 `Sdk::Repository`）。以后每发一版，先把 `src/fuyu/Cargo.toml` 的版本号加一，再从新标签发；更新老包一次能发 30 个，不用等。版本号留在 0.1.x：跳到 0.2.0，市场就换不掉作者写的 `0.1`。
 
 ## 开发包从哪个提交发
 
