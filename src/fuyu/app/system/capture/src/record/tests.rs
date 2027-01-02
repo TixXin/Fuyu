@@ -699,6 +699,51 @@ fn late_ended_event_after_stop_is_ignored_and_concurrent_stop_cancel_never_retur
             assert!(cancel_res);
         }
     }
+
+    {
+        use fuyu_system_capture::record::Recorded;
+
+        use super::state::{FinishedEntry, Finishing, Handout};
+
+        let blob = blobs2
+            .put("@a/finishing-race", fmp4_init_segment())
+            .expect("finishing blob");
+        let recorded = Recorded::new(88, blob, 64, 500, (640, 360), StopReason::MaxDuration);
+        let finishing = Finishing::new(Arc::new(AtomicBool::new(false)));
+        rec2.lock()
+            .finishing
+            .insert(("@a/finishing-race".to_owned(), 88), Arc::clone(&finishing));
+
+        let (entered_tx, entered_rx) = mpsc::sync_channel(1);
+        let stop_rec = rec2.clone();
+        let waiter = std::thread::spawn(move || {
+            let _ = entered_tx.send(());
+            stop_rec.stop("@a/finishing-race", Stop::new(88))
+        });
+        entered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+
+        {
+            let mut state = rec2.lock();
+            state.finishing.remove(&("@a/finishing-race".to_owned(), 88));
+            state.finished.insert(
+                "@a/finishing-race".to_owned(),
+                FinishedEntry {
+                    recorded,
+                    handout: Handout::Delivering,
+                },
+            );
+        }
+        assert!(rec2.cancel("@a/finishing-race", Cancel::new(88)).unwrap());
+        assert!(blobs2.size("@a/finishing-race", blob).is_err());
+
+        finishing.complete(Ok(recorded));
+        let err = waiter
+            .join()
+            .unwrap()
+            .expect_err("stop must not return a blob already deleted by cancel");
+        assert!(matches!(err.code, Code::NotFound | Code::Gone));
+    }
 }
 
 #[cfg(target_os = "macos")]

@@ -272,6 +272,13 @@ impl ScreenRecorder {
                 if need_sleep_watch {
                     self.ensure_sleep_watch();
                 }
+                if early_end.is_none()
+                    && !cancelled.load(Ordering::Acquire)
+                    && self
+                        .lock()
+                        .active
+                        .get(owner)
+                        .is_some_and(|entry| entry.id == id)
                 {
                     let mut guard = last_progress
                         .lock()
@@ -371,8 +378,8 @@ impl ScreenRecorder {
                 result
             }
             Found::Finishing(finishing) => {
-                let result = finishing.wait();
-                if let Ok(recorded) = &result {
+                let recorded = finishing.wait()?;
+                let claimed = {
                     let mut state = self.lock();
                     if state
                         .finished
@@ -380,9 +387,22 @@ impl ScreenRecorder {
                         .is_some_and(|item| item.recorded.id == recorded.id)
                     {
                         state.finished.remove(owner);
+                        true
+                    } else {
+                        state
+                            .superseded
+                            .remove(&(owner.to_owned(), recorded.id))
+                            .is_some()
                     }
+                };
+                if !claimed {
+                    return if finishing.cancelled.load(Ordering::Acquire) {
+                        Err(Error::gone("screen recording was cancelled"))
+                    } else {
+                        Err(Error::not_found("no such recording session"))
+                    };
                 }
-                result
+                Ok(recorded)
             }
             Found::Finished(recorded) => Ok(recorded),
             Found::Missing => Err(Error::not_found("no such recording session")),

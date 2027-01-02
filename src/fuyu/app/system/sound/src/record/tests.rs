@@ -257,7 +257,9 @@ fn records_resamples_reports_levels_and_writes_16khz_mono_wav_blob() {
             serde_json::from_value::<Option<Level>>(value.clone())
                 .ok()
                 .flatten()
-                .is_some_and(|level| level.id == started.id && level.level > 0.1 && level.elapsed_ms > 0)
+                .is_some_and(|level| {
+                    level.id == started.id && level.level > 0.1 && level.elapsed_ms >= 950
+                })
         })
     });
 
@@ -523,7 +525,7 @@ fn next_start_keeps_blob_delivered_via_ended_event_and_reclaims_unclaimed_orphan
             samples: vec![0.3; 18_000],
         },
     );
-    wait_until(|| recorder.active_count() == 0);
+    wait_until(|| !recorder.is_busy());
     assert!(harness.blobs.bytes("@test/unclaimed", 1).is_ok());
     let next_unclaimed = recorder.start("@test/unclaimed", Start::new()).unwrap();
     assert_eq!(
@@ -622,10 +624,111 @@ fn synchronous_samples_during_open_are_not_overwritten_by_initial_zero_level() {
     let fast = fast_recorder
         .start("@test/fast", Start::new().with_max_seconds(Some(1)))
         .expect("start succeeds even when max_seconds finishes during open");
-    wait_until(|| fast_recorder.active_count() == 0);
+    wait_until(|| !fast_recorder.is_busy());
     let finalized = fast_recorder
         .stop("@test/fast", Stop::new(fast.id))
         .expect("stop claims auto-finished recording");
     assert_eq!(finalized.reason, StopReason::MaxDuration);
     assert_eq!(finalized.duration_ms, 1_000);
+}
+
+#[test]
+fn early_end_during_open_and_finishing_cancel_race_never_return_deleted_blob() {
+    use fuyu_system_sound::record::Recorded;
+
+    use super::state::{FinishedEntry, Finishing, Handout};
+
+    struct ImmediateLossBackend {
+        active: Arc<AtomicUsize>,
+    }
+
+    impl Backend for ImmediateLossBackend {
+        fn open(&self, mut sink: SampleSink) -> Result<Subscription> {
+            self.active.fetch_add(1, Ordering::SeqCst);
+            let _ = sink(CaptureEvent::Ended {
+                reason: StopReason::DeviceLost,
+                error: None,
+            });
+            let active = Arc::clone(&self.active);
+            Ok(Subscription::new(move || {
+                active.fetch_sub(1, Ordering::SeqCst);
+            }))
+        }
+    }
+
+    let harness = Harness::new("record-early-end-and-race");
+    let active = Arc::new(AtomicUsize::new(0));
+    let recorder = Recorder::new(
+        Arc::new(ImmediateLossBackend {
+            active: Arc::clone(&active),
+        }),
+        harness.blobs.clone(),
+    );
+    let heard_ended = Heard::default();
+    let mut ended_flow = recorder.watch_ended("@test/loss", heard_ended.out());
+    assert!(begin(&mut ended_flow).is_pending());
+
+    let started = recorder.start("@test/loss", Start::new()).unwrap();
+    let mut events = Vec::new();
+    wait_until(|| {
+        events.extend(heard_ended.take());
+        !events.is_empty() && !recorder.is_busy()
+    });
+    assert_eq!(active.load(Ordering::SeqCst), 0);
+    let ended: Ended = serde_json::from_value(events.remove(0)).unwrap();
+    assert_eq!((ended.id, ended.reason), (started.id, StopReason::DeviceLost));
+
+    let race_recorder = Recorder::new(Arc::new(CountingBackend::new()), harness.blobs.clone());
+    let blob = harness
+        .blobs
+        .put("@test/race", vec![0u8; 64])
+        .expect("race blob");
+    let recorded = Recorded::new(
+        77,
+        blob,
+        64,
+        200,
+        SAMPLE_RATE,
+        CHANNELS,
+        StopReason::MaxDuration,
+    );
+    let finishing = Finishing::new(Arc::new(AtomicBool::new(false)));
+    race_recorder
+        .lock()
+        .finishing
+        .insert(("@test/race".to_owned(), 77), Arc::clone(&finishing));
+
+    let (entered_tx, entered_rx) = mpsc::channel();
+    let stop_rec = race_recorder.clone();
+    let stop_thread = std::thread::spawn(move || {
+        let _ = entered_tx.send(());
+        stop_rec.stop("@test/race", Stop::new(77))
+    });
+    entered_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+
+    {
+        let mut state = race_recorder.lock();
+        state.finishing.remove(&("@test/race".to_owned(), 77));
+        state.finished.insert(
+            "@test/race".to_owned(),
+            FinishedEntry {
+                recorded,
+                handout: Handout::Delivering,
+            },
+        );
+    }
+    assert!(
+        race_recorder
+            .cancel("@test/race", Cancel::new(77))
+            .expect("cancel removes finished entry")
+    );
+    assert!(harness.blobs.bytes("@test/race", blob).is_err());
+
+    finishing.complete(Ok(recorded));
+    let stop_err = stop_thread
+        .join()
+        .unwrap()
+        .expect_err("stop must not return a blob already deleted by cancel");
+    assert!(matches!(stop_err.code, Code::NotFound | Code::Gone));
 }

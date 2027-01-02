@@ -7,9 +7,14 @@ use std::{
 };
 
 use app_system_base::{Error, Result, subscription::Subscription};
-use fuyu_system_sound::record::{Level, Recorded};
+use fuyu_system_sound::record::{Level, Recorded, StopReason};
 
 use super::wav::SessionWriter;
+
+pub(super) struct PendingEnd {
+    pub reason: StopReason,
+    pub error: Option<String>,
+}
 
 pub(super) struct ActiveSession {
     pub id: u64,
@@ -17,6 +22,7 @@ pub(super) struct ActiveSession {
     pub cancelled: Arc<AtomicBool>,
     pub writer: Arc<Mutex<Option<SessionWriter>>>,
     pub last_level: Arc<Mutex<Option<Level>>>,
+    pub pending_end: Option<PendingEnd>,
     pub subscription: Option<Subscription>,
 }
 
@@ -66,7 +72,7 @@ pub(super) struct FinishedEntry {
 }
 
 pub(super) enum Found {
-    Active(ActiveSession, Option<Subscription>),
+    Active(ActiveSession, Option<Subscription>, Arc<Finishing>),
     Finishing(Arc<Finishing>),
     Finished(Recorded),
     Missing,
@@ -105,11 +111,14 @@ impl State {
         if self
             .active
             .get(owner)
-            .is_some_and(|entry| entry.id == id)
+            .is_some_and(|entry| entry.id == id && entry.opened)
         {
             let session = self.active.remove(owner).unwrap();
             let sleep_guard = self.take_sleep_if_idle();
-            Found::Active(session, sleep_guard)
+            let finishing = Finishing::new(Arc::clone(&session.cancelled));
+            self.finishing
+                .insert((owner.to_owned(), id), Arc::clone(&finishing));
+            Found::Active(session, sleep_guard, finishing)
         } else if let Some(finishing) = self.finishing.get(&(owner.to_owned(), id)) {
             Found::Finishing(Arc::clone(finishing))
         } else if self
@@ -132,7 +141,8 @@ impl State {
             let session = self.active.remove(owner).unwrap();
             session.cancelled.store(true, Ordering::SeqCst);
             let sleep_guard = self.take_sleep_if_idle();
-            Found::Active(session, sleep_guard)
+            let finishing = Finishing::new(Arc::clone(&session.cancelled));
+            Found::Active(session, sleep_guard, finishing)
         } else if let Some(finishing) = self.finishing.get(&(owner.to_owned(), id)) {
             finishing.cancelled.store(true, Ordering::SeqCst);
             Found::Finishing(Arc::clone(finishing))

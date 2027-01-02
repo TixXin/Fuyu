@@ -43,7 +43,7 @@ use fuyu_system_sound::record::{
     SAMPLE_RATE, Start, Started, Stop, StopReason,
 };
 
-use state::{ActiveSession, FinishedEntry, Finishing, Found, Handout, State};
+use state::{ActiveSession, FinishedEntry, Finishing, Found, Handout, PendingEnd, State};
 use wav::SessionWriter;
 
 pub use service::RecordService;
@@ -150,6 +150,7 @@ impl Recorder {
                     cancelled: Arc::clone(&cancelled),
                     writer: Arc::clone(&writer),
                     last_level: Arc::clone(&last_level),
+                    pending_end: None,
                     subscription: None,
                 },
             );
@@ -182,6 +183,7 @@ impl Recorder {
                 }
                 let mut need_sleep_watch = false;
                 let mut leftover = Some(subscription);
+                let mut early_end = None;
                 let still_active = {
                     let mut state = self.lock();
                     if let Some(entry) = state.active.get_mut(owner)
@@ -189,6 +191,7 @@ impl Recorder {
                     {
                         entry.subscription = leftover.take();
                         entry.opened = true;
+                        early_end = entry.pending_end.take();
                         need_sleep_watch = state.sleep_guard.is_none();
                         true
                     } else {
@@ -196,13 +199,20 @@ impl Recorder {
                     }
                 };
                 drop(leftover);
-                if cancelled.load(Ordering::Acquire) {
+                if cancelled.load(Ordering::Acquire) || !still_active {
                     return Err(Error::gone("recording was stopped before starting"));
                 }
-                if still_active {
-                    if need_sleep_watch {
-                        self.ensure_sleep_watch();
-                    }
+                if need_sleep_watch {
+                    self.ensure_sleep_watch();
+                }
+                if early_end.is_none()
+                    && !cancelled.load(Ordering::Acquire)
+                    && self
+                        .lock()
+                        .active
+                        .get(owner)
+                        .is_some_and(|entry| entry.id == id)
+                {
                     let mut guard = last_level.lock().unwrap_or_else(PoisonError::into_inner);
                     if guard.is_none() {
                         let initial = Level::new(id, 0.0, 0.0, 0);
@@ -210,6 +220,9 @@ impl Recorder {
                         drop(guard);
                         self.inner.levels.send(owner, &Some(initial));
                     }
+                }
+                if let Some(early) = early_end {
+                    self.spawn_auto_finish(owner.to_owned(), id, early.reason, early.error);
                 }
                 Ok(Started::new(id, SAMPLE_RATE, CHANNELS, max_seconds))
             }
@@ -230,30 +243,51 @@ impl Recorder {
     pub fn stop(&self, owner: &str, request: Stop) -> Result<Recorded> {
         let found = self.lock().find_for_stop(owner, request.id);
         match found {
-            Found::Active(mut session, sleep_guard) => {
+            Found::Active(mut session, sleep_guard, finishing) => {
                 drop(sleep_guard);
                 drop(session.subscription.take());
-                self.inner.levels.send(owner, &None);
-                let writer = session
+                let outcome = match session
                     .writer
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .take()
-                    .ok_or_else(|| Error::failed("recording writer was already closed"))?;
-                let (blob, size, duration_ms) = writer.finalize_into(&self.inner.blobs, owner)?;
-                Ok(Recorded::new(
-                    request.id,
-                    blob,
-                    size,
-                    duration_ms,
-                    SAMPLE_RATE,
-                    CHANNELS,
-                    StopReason::Requested,
-                ))
+                {
+                    Some(writer) => writer.finalize_into(&self.inner.blobs, owner).map(
+                        |(blob, size, duration_ms)| {
+                            Recorded::new(
+                                request.id,
+                                blob,
+                                size,
+                                duration_ms,
+                                SAMPLE_RATE,
+                                CHANNELS,
+                                StopReason::Requested,
+                            )
+                        },
+                    ),
+                    None => Err(Error::failed("recording writer was already closed")),
+                };
+                let (result, cancelled_blob) = {
+                    let mut state = self.lock();
+                    state.finishing.remove(&(owner.to_owned(), request.id));
+                    match outcome {
+                        Ok(recorded) if session.cancelled.load(Ordering::Acquire) => (
+                            Err(Error::gone("recording cancelled")),
+                            Some(recorded.blob),
+                        ),
+                        other => (other, None),
+                    }
+                };
+                if let Some(blob) = cancelled_blob {
+                    self.inner.blobs.remove(owner, blob);
+                }
+                finishing.complete(result.clone());
+                self.inner.levels.send(owner, &None);
+                result
             }
             Found::Finishing(finishing) => {
-                let result = finishing.wait();
-                if let Ok(recorded) = &result {
+                let recorded = finishing.wait()?;
+                let claimed = {
                     let mut state = self.lock();
                     if state
                         .finished
@@ -261,9 +295,22 @@ impl Recorder {
                         .is_some_and(|item| item.recorded.id == recorded.id)
                     {
                         state.finished.remove(owner);
+                        true
+                    } else {
+                        state
+                            .superseded
+                            .remove(&(owner.to_owned(), recorded.id))
+                            .is_some()
                     }
+                };
+                if !claimed {
+                    return if finishing.cancelled.load(Ordering::Acquire) {
+                        Err(Error::gone("recording cancelled"))
+                    } else {
+                        Err(Error::not_found("no such recording session"))
+                    };
                 }
-                result
+                Ok(recorded)
             }
             Found::Finished(recorded) => Ok(recorded),
             Found::Missing => Err(Error::not_found("no such recording session")),
@@ -273,7 +320,7 @@ impl Recorder {
     pub fn cancel(&self, owner: &str, request: Cancel) -> Result<bool> {
         let found = self.lock().find_for_cancel(owner, request.id);
         match found {
-            Found::Active(mut session, sleep_guard) => {
+            Found::Active(mut session, sleep_guard, _) => {
                 drop(sleep_guard);
                 drop(session.subscription.take());
                 drop(
@@ -392,6 +439,12 @@ impl Recorder {
         self.lock().active.len()
     }
 
+    #[cfg(test)]
+    fn is_busy(&self) -> bool {
+        let state = self.lock();
+        !state.active.is_empty() || !state.finishing.is_empty()
+    }
+
     fn ensure_sleep_watch(&self) {
         let Some(watch) = self.inner.sleep_watch.as_ref().map(Arc::clone) else {
             return;
@@ -447,7 +500,7 @@ impl Recorder {
                                 recorder.inner.levels.send(&owner, &Some(reading));
                             }
                             if reached_limit {
-                                recorder.spawn_auto_finish(
+                                recorder.queue_or_spawn_auto_finish(
                                     owner.clone(),
                                     id,
                                     StopReason::MaxDuration,
@@ -459,7 +512,7 @@ impl Recorder {
                         }
                         Err(error) => {
                             drop(guard);
-                            recorder.spawn_auto_finish(
+                            recorder.queue_or_spawn_auto_finish(
                                 owner.clone(),
                                 id,
                                 StopReason::Failed,
@@ -470,11 +523,33 @@ impl Recorder {
                     }
                 }
                 CaptureEvent::Ended { reason, error } => {
-                    recorder.spawn_auto_finish(owner.clone(), id, reason, error);
+                    recorder.queue_or_spawn_auto_finish(owner.clone(), id, reason, error);
                     false
                 }
             }
         })
+    }
+
+    fn queue_or_spawn_auto_finish(
+        &self,
+        owner: String,
+        id: u64,
+        reason: StopReason,
+        error: Option<String>,
+    ) {
+        {
+            let mut state = self.lock();
+            if let Some(entry) = state.active.get_mut(&owner)
+                && entry.id == id
+                && !entry.opened
+            {
+                if entry.pending_end.is_none() {
+                    entry.pending_end = Some(PendingEnd { reason, error });
+                }
+                return;
+            }
+        }
+        self.spawn_auto_finish(owner, id, reason, error);
     }
 
     fn spawn_auto_finish(
@@ -493,7 +568,11 @@ impl Recorder {
     fn finish_auto(&self, owner: &str, id: u64, reason: StopReason, error: Option<String>) {
         let (mut session, sleep_guard, finishing) = {
             let mut state = self.lock();
-            if !state.active.get(owner).is_some_and(|entry| entry.id == id) {
+            if !state
+                .active
+                .get(owner)
+                .is_some_and(|entry| entry.id == id && entry.opened)
+            {
                 return;
             }
             let session = state.active.remove(owner).unwrap();
