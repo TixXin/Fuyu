@@ -312,3 +312,47 @@ fn middle_button_popover_stays_open_on_deactivation_and_measuring_keeps_picking(
     cx.need(Role::Dialog, "详情框");
     assert_eq!(cx.update(|window, cx| start.check(window, cx)), MenuActivity::Open);
 }
+
+#[gpui::test]
+fn opening_searchable_select_or_menu_inside_keeps_popover_open(cx: &mut TestAppContext) {
+    use crate::context_menu::{ContextMenu, MenuButton, MenuGroup, MenuItem, MenuSpec};
+    let picked = Log::default();
+    let seen = picked.clone();
+    let cx = show(cx, move |_, _| {
+        let seen = seen.clone();
+        let inner = move |_: &mut Window, _: &mut App| {
+            let (one, two) = (seen.clone(), seen.clone());
+            div()
+                .flex()
+                .flex_col()
+                .child(Select::new("pick", "带搜索", [Opt::new("a", "甲"), Opt::new("b", "乙")]).search(true))
+                .child(MenuButton::new("more", |_, _| MenuSpec::new("更多", vec![MenuGroup::new(vec![MenuItem::new("x", "操作")])])).name("菜单钮").on_pick(move |id, _, _| one.add(id)))
+                .child(ContextMenu::new("ctx", |_, _| MenuSpec::new("右键", vec![MenuGroup::new(vec![MenuItem::new("y", "右键项")])]), Text::plain("row", "右键区")).on_pick(move |id, _, _| two.add(id)))
+                .into_any_element()
+        };
+        Popover::button("pop", Button::new("open", "打开"), inner).name("外层弹层")
+    });
+    cx.press(Role::Button, "打开");
+    cx.need(Role::Dialog, "外层弹层");
+    cx.press(Role::ComboBox, "带搜索");
+    cx.redraw();
+    cx.need(Role::Dialog, "外层弹层");
+    cx.press(Role::ListBoxOption, "乙");
+    cx.need(Role::Dialog, "外层弹层");
+    cx.press(Role::Button, "菜单钮");
+    cx.redraw();
+    cx.need(Role::Dialog, "外层弹层");
+    cx.press(Role::MenuItem, "操作");
+    cx.need(Role::Dialog, "外层弹层");
+    assert_eq!(picked.take(), ["x"]);
+    let row = cx.need(Role::Label, "右键区").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let middle = point(px(((row.x0 + row.x1) / 2.0 / scale) as f32), px(((row.y0 + row.y1) / 2.0 / scale) as f32));
+    cx.simulate_mouse_down(middle, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(middle, MouseButton::Right, Modifiers::default());
+    cx.redraw();
+    cx.need(Role::Dialog, "外层弹层");
+    cx.press(Role::MenuItem, "右键项");
+    cx.need(Role::Dialog, "外层弹层");
+    assert_eq!(picked.take(), ["y"]);
+}

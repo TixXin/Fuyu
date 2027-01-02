@@ -120,12 +120,27 @@ impl Shown {
             if this.trapping {
                 return;
             }
-            if window.focused(cx).is_some() {
-                if !on_floor(window, cx) {
-                    this.before = None;
-                }
-                this.set(false, window, cx);
+            let Some(focused) = window.focused(cx) else {
+                return;
+            };
+            if !focused.is_rendered(window) {
+                let entity = cx.weak_entity();
+                window.on_next_frame(move |window, cx| {
+                    let _ = entity.update(cx, |this, cx| {
+                        if !this.trapping && this.shows() && !this.inside.contains_focused(window, cx) && window.focused(cx).is_some() {
+                            if !on_floor(window, cx) {
+                                this.before = None;
+                            }
+                            this.set(false, window, cx);
+                        }
+                    });
+                });
+                return;
             }
+            if !on_floor(window, cx) {
+                this.before = None;
+            }
+            this.set(false, window, cx);
         });
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             if this.leaves_with_window && !window.is_window_active() {
