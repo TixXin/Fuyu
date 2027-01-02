@@ -4,7 +4,7 @@ use gpui::{App, ClickEvent, InteractiveElement, Modifiers, MouseButton, MouseCli
 
 use crate::control::Press;
 
-pub(crate) trait Reached: StatefulInteractiveElement + ParentElement + Sized {
+pub trait Reached: StatefulInteractiveElement + ParentElement + Sized {
     fn on_activate(self, listener: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         let listener = Rc::new(listener);
         let read = Rc::clone(&listener);

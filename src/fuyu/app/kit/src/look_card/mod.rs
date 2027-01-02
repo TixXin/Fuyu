@@ -148,7 +148,7 @@ fn play_key(card: &ElementId, name: &SharedString, is_playing: bool, hover: Hove
     let is_lit = is_playing || over.read(cx).target() > 0.5;
     let theme = Theme::of(cx);
     let (ground, ink) = if is_lit { (theme.colors.accent, theme.colors.on_accent) } else { (rgb(DARK_INK).opacity(0.45).into(), rgb(LIGHT_INK).into()) };
-    let (click, enter) = (Rc::clone(&hover), Rc::clone(&hover));
+    let click = Rc::clone(&hover);
     let key = div()
         .size(unit(PLAY + PLAY_GROWS * near))
         .rounded_full()
@@ -184,15 +184,15 @@ fn play_key(card: &ElementId, name: &SharedString, is_playing: bool, hover: Hove
             });
             hover(*inside, window, cx);
         })
+        .capture_key_down(|event: &KeyDownEvent, window, cx| {
+            if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                window.prevent_default();
+                cx.stop_propagation();
+            }
+        })
         .on_activate(move |_, window, cx| {
             cx.stop_propagation();
             click(!is_playing, window, cx);
-        })
-        .on_key_down(move |event: &KeyDownEvent, window, cx| {
-            if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
-                cx.stop_propagation();
-                enter(!is_playing, window, cx);
-            }
         })
         .child(key)
 }

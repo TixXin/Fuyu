@@ -146,13 +146,24 @@ impl SideNav {
     }
 }
 
-fn act(item: &NavItem, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>) -> Option<impl IntoElement + use<>> {
+fn act(item: &NavItem, focusable: bool, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>, cx: &App) -> Option<impl IntoElement + use<>> {
     let (icon, name) = item.act.clone()?;
     let (choose, id, colors) = (on_act?.clone(), item.id.clone(), theme.colors);
     Some(div()
         .id("act")
         .role(Role::Button)
         .aria_label(name.clone())
+        .when(focusable, |made| {
+            made.focusable()
+                .tab_stop(lively(cx))
+                .ring(theme)
+                .capture_key_down(|event: &KeyDownEvent, window, cx| {
+                    if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }
+                })
+        })
         .flex_none()
         .size(unit(REACH))
         .mr(unit(-6.0))
@@ -214,7 +225,7 @@ fn row(item: &NavItem, picked: bool, live: bool, around: &Around, window: &mut W
         .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
         .child(words.flex_1().sized(theme, Size::M))
         .children(item.mark.as_ref().map(|mark| Badge::new(BadgeKind::Count(mark.count)).paint(mark.tone)))
-        .children(act(item, on_act.filter(|_| live), theme))
+        .children(act(item, picked && live, on_act.filter(|_| live), theme, cx))
 }
 
 fn divider(top: f32, inset: f32, theme: &Theme) -> impl IntoElement + use<> {
@@ -286,8 +297,6 @@ impl RenderOnce for SideNav {
                     .children(section.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
                     .child(div().flex_1().min_w_0().cut().sized(&theme, Size::M).child(section.title.clone()))
                     .child({
-                        let fold_key = arrow_key.clone();
-                        let fold_state = fold.clone();
                         let fold_word = if is_open { Word::Less } else { Word::More }.shared(theme.lang);
                         let fold_label: SharedString = format!("{fold_word} · {}", section.title).into();
                         div()
@@ -305,15 +314,15 @@ impl RenderOnce for SideNav {
                             .rounded(unit(6.0))
                             .ring(&theme)
                             .hover(move |style| style.bg(colors.hover))
+                            .capture_key_down(|event: &KeyDownEvent, window, cx| {
+                                if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                                    window.prevent_default();
+                                    cx.stop_propagation();
+                                }
+                            })
                             .on_activate(move |_, _, cx| {
                                 cx.stop_propagation();
                                 fold.update(cx, |state, cx| state.expand(&arrow_key, None, cx));
-                            })
-                            .on_key_down(move |event: &KeyDownEvent, _, cx| {
-                                if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
-                                    cx.stop_propagation();
-                                    fold_state.update(cx, |state, cx| state.expand(&fold_key, None, cx));
-                                }
                             })
                             .child(Icon::new(if is_open { "chevron-down" } else { "chevron-right" }).size(Size::S).paint(Tone::Dim))
                     })

@@ -31,3 +31,22 @@ fn arrows_walk_the_wall_and_stop_at_its_edges() {
         assert_eq!(stepped(key, at, 3, 7), None, "{key} {at}");
     }
 }
+
+#[gpui::test]
+fn play_button_activates_once_with_enter_and_space(cx: &mut TestAppContext) {
+    let plays = Log::default();
+    let presses = Log::default();
+    let (heard, picked) = (plays.clone(), presses.clone());
+    let cx = show(cx, move |_, _| {
+        let (heard, picked) = (heard.clone(), picked.clone());
+        LookCard::new("night", "午夜", Colors { base: 0x0d_182e, accent: 0x5e_b4ff })
+            .on_hover(move |on, _, _| heard.add(on))
+            .on_press(move |_, _| picked.add("night"))
+    });
+    cx.keys("tab tab enter");
+    assert_eq!(plays.take(), [true]);
+    assert!(presses.take().is_empty());
+    cx.keys("space");
+    assert_eq!(plays.take(), [true]);
+    assert!(presses.take().is_empty());
+}
