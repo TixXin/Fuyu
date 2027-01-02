@@ -69,10 +69,10 @@ unsafe extern "system" fn watch(window: HWND, message: u32, w: WPARAM, l: LPARAM
         Rc::increment_strong_count(about);
         Rc::from_raw(about)
     };
-    if message == WM_MOUSEACTIVATE && !inner.kind.is_quiet() {
+    if message == WM_MOUSEACTIVATE && inner.kind == Kind::Pin {
         return LRESULT(MA_ACTIVATE as isize);
     }
-    if message == WM_MOUSEACTIVATE && !inner.typing.get() {
+    if message == WM_MOUSEACTIVATE && inner.kind.is_quiet() && !inner.typing.get() {
         return LRESULT(MA_NOACTIVATE as isize);
     }
     if message == SOON {
@@ -243,11 +243,13 @@ impl Panel {
             guard: RefCell::default(),
             waiting: RefCell::default(),
         });
-        if kind.is_quiet() {
-            order::restyle(window, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_EX_APPWINDOW);
-        } else {
-            order::restyle(window, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW | WS_EX_NOACTIVATE);
-            order::without_frame(window);
+        match kind {
+            Kind::Normal => order::restyle(window, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE),
+            Kind::Pin => {
+                order::restyle(window, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW | WS_EX_NOACTIVATE);
+                order::without_frame(window);
+            }
+            _ => order::restyle(window, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_EX_APPWINDOW),
         }
         let about = Rc::into_raw(Rc::clone(&inner));
         if !unsafe { SetWindowSubclass(window, Some(watch), SUBCLASS, about as usize) }.as_bool() {
@@ -260,7 +262,7 @@ impl Panel {
             drop(unsafe { SetWindowPos(window, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) });
             match kind {
                 Kind::Desktop => desktop::sit(window),
-                Kind::Label => order::never_topmost(window),
+                Kind::Label | Kind::Normal => order::never_topmost(window),
                 _ => _ = order::set_topmost(window, true, false),
             }
         });
@@ -444,6 +446,9 @@ impl Panel {
             return false;
         }
         let previous = order::front().filter(|front| *front != window);
+        if self.0.0.kind == Kind::Normal && unsafe { IsIconic(window) }.as_bool() {
+            _ = unsafe { ShowWindow(window, SW_RESTORE) };
+        }
         self.0.0.typing.set(true);
         order::restyle(window, WINDOW_EX_STYLE(0), WS_EX_NOACTIVATE);
         if !order::bring_forward(window) {

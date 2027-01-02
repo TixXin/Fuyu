@@ -6,6 +6,7 @@ use crate::screen::Point;
 pub enum Kind {
     Island,
     Popup,
+    Normal,
     Label,
     Pin,
     Taskbar,
@@ -14,7 +15,7 @@ pub enum Kind {
 
 impl Kind {
     pub(crate) fn is_quiet(self) -> bool {
-        self != Self::Pin
+        !matches!(self, Self::Pin | Self::Normal)
     }
 }
 

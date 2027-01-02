@@ -22,6 +22,8 @@ use gpui::{
 };
 
 pub(crate) use look::Looked;
+#[cfg(test)]
+pub(crate) use window::panel_kind;
 use look::{look, spot};
 use sheet::Sheet;
 use window::{Made, pixels};

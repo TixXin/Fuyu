@@ -136,7 +136,7 @@ impl Keyboard {
         self.typed_in.borrow().iter().filter_map(WeakObject::load).collect()
     }
 
-    fn forget(&self, window: &NSWindow) {
+    pub(super) fn forget(&self, window: &NSWindow) {
         self.typed_in.borrow_mut().retain(|one| one.load().is_some_and(|one| !std::ptr::eq(&*one, window)));
     }
 

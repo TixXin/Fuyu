@@ -358,7 +358,7 @@ fn other_colours_and_other_comforts_of_the_system_are_told_at_once() {
 extern "C" fn main() -> i32 {
     keyboard::application().setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     stand_in_for_the_user();
-    let tests: [(&str, fn()); 28] = [
+    let tests: [(&str, fn()); 29] = [
         ("every_screen_is_known_by_its_own_display", every_screen_is_known_by_its_own_display),
         ("a_card_on_the_desktop_stays_above_the_icons_and_out_of_full_screen", a_card_on_the_desktop_stays_above_the_icons_and_out_of_full_screen),
         ("a_panel_can_be_kept_out_of_pictures", a_panel_can_be_kept_out_of_pictures),
@@ -380,6 +380,7 @@ extern "C" fn main() -> i32 {
         ("a_pin_gets_the_keyboard_back_from_a_pop_up", keyboard::a_pin_gets_the_keyboard_back_from_a_pop_up),
         ("settings_nobody_can_see_are_not_given_the_keyboard", keyboard::settings_nobody_can_see_are_not_given_the_keyboard),
         ("a_return_is_dropped_when_the_user_went_to_another_program", keyboard::a_return_is_dropped_when_the_user_went_to_another_program),
+        ("a_normal_window_joins_the_dock_like_settings_and_shares_it", keyboard::a_normal_window_joins_the_dock_like_settings_and_shares_it),
         ("a_key_on_its_way_is_told_from_everything_else", menu::a_key_on_its_way_is_told_from_everything_else),
         ("only_a_window_with_a_close_button_can_be_closed_from_the_menu", menu::only_a_window_with_a_close_button_can_be_closed_from_the_menu),
         ("the_system_panel_about_fuyu_gets_its_name_and_version", menu::the_system_panel_about_fuyu_gets_its_name_and_version),

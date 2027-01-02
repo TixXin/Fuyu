@@ -483,3 +483,54 @@ pub(super) fn a_return_is_dropped_when_the_user_went_to_another_program() {
     settle();
     assert_eq!(DESK.with(|desk| desk.asked.get()), asked);
 }
+
+fn adopted_normal() -> Shown {
+    let style = NSWindowStyleMask::Titled
+        | NSWindowStyleMask::Closable
+        | NSWindowStyleMask::Miniaturizable
+        | NSWindowStyleMask::Resizable;
+    let made: Retained<BenchWindow> = unsafe {
+        msg_send![BenchWindow::alloc(main_thread()), initWithContentRect: anywhere(), styleMask: style, backing: NSBackingStoreType::Buffered, defer: true]
+    };
+    unsafe { made.setReleasedWhenClosed(false) };
+    let view = made.contentView().expect("a window has a view");
+    let panel = Panel::adopt(&Handle(NonNull::from(&*view).cast()), Kind::Normal, Rc::new(|_| {})).expect("it is a Mac window");
+    settle();
+    Shown { window: made.into_super(), panel }
+}
+
+pub(super) fn a_normal_window_joins_the_dock_like_settings_and_shares_it() {
+    DESK.with(|desk| {
+        desk.key.take();
+        desk.shown.take();
+        desk.other_desktop.set(false);
+        desk.active.set(false);
+    });
+    in_dock(false);
+    settle();
+    assert!(!DESK.with(|desk| desk.in_dock.get()));
+
+    let normal = adopted_normal();
+    assert_eq!(normal.window.level(), 0);
+    assert!(normal.window.hasShadow());
+    assert!(!DESK.with(|desk| desk.in_dock.get()));
+
+    normal.panel.show(true);
+    assert!(DESK.with(|desk| desk.in_dock.get()));
+    assert!(normal.panel.take_keyboard(Reason::Asked));
+    settle();
+    assert!(active() && types_in(&normal.window));
+
+    let settings = settings();
+    assert!(active() && types_in(&settings));
+    with_the_red_button(&settings);
+    settle();
+    assert!(DESK.with(|desk| desk.in_dock.get()));
+    assert!(active() && types_in(&normal.window));
+
+    normal.panel.give_back_keyboard(Reason::Asked);
+    normal.panel.show(false);
+    settle();
+    assert!(!DESK.with(|desk| desk.in_dock.get()));
+    assert!(!active() && key().is_none());
+}

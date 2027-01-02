@@ -299,3 +299,21 @@ fn turning_off_topmost_sends_only_the_island_to_the_bottom() {
     assert!(!order::is_topmost(island.0));
     assert!(is_below(island.0, behind.0));
 }
+
+#[test]
+fn a_normal_window_activates_stays_in_the_taskbar_and_keeps_its_frame() {
+    let window = Window::open();
+    unsafe { SetWindowLongPtrW(window.0, GWL_STYLE, WS_OVERLAPPEDWINDOW.0 as isize) };
+    let panel = Panel::adopt_raw(window.0, Kind::Normal, heard().1).unwrap();
+    pump();
+    let style = order::style(window.0);
+    assert!(style.contains(WS_EX_APPWINDOW));
+    assert!(!style.contains(WS_EX_TOOLWINDOW) && !style.contains(WS_EX_NOACTIVATE) && !order::is_topmost(window.0));
+    let plain = WINDOW_STYLE(unsafe { GetWindowLongPtrW(window.0, GWL_STYLE) } as u32);
+    assert!(plain.contains(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU));
+    assert_ne!(panel.frame(), panel.inside());
+    assert_eq!(window.send(WM_MOUSEACTIVATE, 0).0, MA_ACTIVATE as isize);
+    panel.0.0.typing.set(true);
+    window.send(WM_ACTIVATE, WA_INACTIVE as usize);
+    assert!(!order::style(window.0).contains(WS_EX_NOACTIVATE));
+}

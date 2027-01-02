@@ -7,7 +7,7 @@ use std::{
 use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
-    NSApplicationDidChangeScreenParametersNotification, NSEvent, NSView, NSWindow, NSWindowSharingType, NSWindowDidBecomeKeyNotification,
+    NSApplication, NSApplicationDidChangeScreenParametersNotification, NSEvent, NSView, NSWindow, NSWindowSharingType, NSWindowDidBecomeKeyNotification,
     NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification, NSWindowDidResizeNotification, NSWindowWillCloseNotification,
     NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidWakeNotification,
 };
@@ -48,6 +48,7 @@ struct Inner {
     level: isize,
     told: Told,
     alive: Cell<bool>,
+    in_dock: Cell<bool>,
     on_top: Cell<bool>,
     placed: Cell<Option<Pixels>>,
     through: Cell<bool>,
@@ -187,6 +188,9 @@ impl Inner {
 
     fn let_go(&self) {
         if self.alive.replace(false) {
+            if self.in_dock.replace(false) {
+                super::window::normal_in_dock(false);
+            }
             self.ears.replace(None);
             self.space.replace(None);
             self.glass.replace(None);
@@ -227,7 +231,8 @@ impl Panel {
             level,
             told,
             alive: Cell::new(true),
-            on_top: Cell::new(true),
+            in_dock: Cell::new(false),
+            on_top: Cell::new(kind != Kind::Normal),
             placed: Cell::new(None),
             through: Cell::new(false),
             catch: Cell::default(),
@@ -252,6 +257,9 @@ impl Panel {
     }
 
     fn reach_the_top_edge(&self) {
+        if self.0.inner.kind == Kind::Normal {
+            return;
+        }
         order::take_off_the_title_bar(&self.0.inner.window, &self.0.inner.view);
         if self.0.inner.kind != Kind::Popup || !self.visible() {
             return;
@@ -317,6 +325,9 @@ impl Panel {
 
     pub fn settle(&self) -> bool {
         let Inner { window, level, kind, .. } = &*self.0.inner;
+        if *kind == Kind::Normal {
+            return false;
+        }
         let spaces = order::spaces_of(*kind);
         if !self.alive() || (window.level() == *level && window.collectionBehavior() == spaces) {
             return false;
@@ -331,6 +342,14 @@ impl Panel {
             return;
         }
         if on {
+            if self.0.inner.kind == Kind::Normal {
+                if !self.0.inner.in_dock.replace(true) {
+                    super::window::normal_in_dock(true);
+                }
+                if self.0.inner.window.isMiniaturized() {
+                    self.0.inner.window.deminiaturize(None);
+                }
+            }
             self.0.inner.catch_afresh();
             self.0.inner.window.orderFrontRegardless();
             self.0.inner.pin_to_top_space();
@@ -340,6 +359,12 @@ impl Panel {
             self.0.inner.ears.replace(None);
             self.0.inner.on_brink.set(false);
             self.0.inner.keyboard.passing_it_on(|| self.0.inner.window.orderOut(None));
+            if self.0.inner.kind == Kind::Normal {
+                self.0.inner.keyboard.forget(&self.0.inner.window);
+                if self.0.inner.in_dock.replace(false) {
+                    super::window::normal_in_dock(false);
+                }
+            }
             self.0.inner.reset_catch();
             self.give_back_canvases();
         }
@@ -499,13 +524,30 @@ impl Panel {
         self.0.inner.sync_glass();
     }
 
+    fn make_key_window(&self) {
+        order::ensure_first_responder(&self.0.inner.window, &self.0.inner.view);
+        if self.0.inner.kind == Kind::Normal {
+            let app = NSApplication::sharedApplication(self.0.inner.marker);
+            if app.isHidden() {
+                app.unhide(None);
+            }
+            if self.0.inner.window.isMiniaturized() {
+                self.0.inner.window.deminiaturize(None);
+            }
+            super::window::activate_self(&app);
+            self.0.inner.window.makeKeyAndOrderFront(None);
+            self.0.inner.window.orderFrontRegardless();
+        } else {
+            self.0.inner.window.makeKeyAndOrderFront(None);
+        }
+    }
+
     pub fn take_keyboard(&self, why: Reason) -> bool {
         if !self.alive() || !self.visible() || (why == Reason::Hover && left_button_down()) {
             return false;
         }
         let previous = (!self.in_front()).then(order::external_front).flatten();
-        order::ensure_first_responder(&self.0.inner.window, &self.0.inner.view);
-        self.0.inner.window.makeKeyAndOrderFront(None);
+        self.make_key_window();
         let taken = self.in_front();
         if taken {
             self.0.inner.keyboard.taken_by(&self.0.inner.window);
@@ -525,7 +567,10 @@ impl Panel {
     }
 
     pub fn give_back_keyboard(&self, why: Reason) {
-        let process = self.0.inner.borrowed.borrow_mut().take(why);
+        let mut process = self.0.inner.borrowed.borrow_mut().take(why);
+        if self.0.inner.kind == Kind::Normal {
+            process = super::window::outside_process().or(process);
+        }
         let holds_asked = self.0.inner.borrowed.borrow().holds();
         order::give_back(&self.0.inner.window, self.0.inner.marker, holds_asked, why, process);
     }

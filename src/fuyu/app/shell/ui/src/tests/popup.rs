@@ -445,3 +445,9 @@ fn show_managed_respects_cancellation_without_owner_and_uses_resizable_edge_owne
         assert!(Popup::show_skipped(false, Some(&*edge_owner)));
     });
 }
+
+#[test]
+fn normal_plugin_windows_adopt_normal_kind_while_popups_keep_popup_kind() {
+    assert_eq!(crate::popup::panel_kind(true), app_shell_native::Kind::Normal);
+    assert_eq!(crate::popup::panel_kind(false), app_shell_native::Kind::Popup);
+}
