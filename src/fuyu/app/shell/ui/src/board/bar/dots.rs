@@ -126,6 +126,27 @@ impl Board {
         let row = div()
             .id("pages")
             .when(!self.is_picture(), |made| made.role(Role::TabList))
+            .when_some(focus.clone(), |made, current| {
+                made.on_key_down(cx.listener(move |board, event: &gpui::KeyDownEvent, window, cx| {
+                    if event.keystroke.modifiers.modified()
+                        || board.menu().is_some_and(|menu| menu.read(cx).is_open())
+                    {
+                        return;
+                    }
+                    let next = match event.keystroke.key.as_str() {
+                        "left" => board.page.checked_sub(1),
+                        "right" => (board.page + 1 < pages).then_some(board.page + 1),
+                        "home" => (board.page > 0).then_some(0),
+                        "end" => (board.page + 1 < pages).then_some(pages - 1),
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    if let Some(page) = next {
+                        board.turn_to(page, cx);
+                        window.focus(&current, cx);
+                    }
+                }))
+            })
             .flex()
             .flex_none()
             .children((start..start + count).map(|at| dot(at, cx)));

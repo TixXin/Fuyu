@@ -235,8 +235,18 @@ impl Board {
             }
             let ids = carry.lifted.pushed(&target, grid);
             if let Some(first) = ids.first().and_then(|id| target.layout.index(id)) {
-                let page = Plan::of(&target.layout, grid).page_of(first);
-                let names: Vec<_> = ids.iter().map(|id| self.name_of(id)).collect();
+                let after = Plan::of(&target.layout, grid);
+                let page = after.page_of(first);
+                let names: Vec<_> = ids
+                    .iter()
+                    .filter(|id| {
+                        target
+                            .layout
+                            .index(id)
+                            .is_some_and(|at| after.page_of(at) == page)
+                    })
+                    .map(|id| self.name_of(id))
+                    .collect();
                 return pushed(&names, page + 1, lang);
             }
             return self.describe_in(&scene.layout, &carry.id, lang);

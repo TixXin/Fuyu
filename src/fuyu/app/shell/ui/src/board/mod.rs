@@ -423,7 +423,14 @@ impl Board {
     }
 
     pub fn turn_to(&mut self, page: usize, cx: &mut Context<Self>) {
-        if self.is_picture() || page == self.page || page >= self.pages() {
+        if self.is_picture() {
+            return;
+        }
+        if self.hand.carry.is_some() {
+            self.carry_to(page, cx);
+            return;
+        }
+        if page == self.page || page >= self.pages() {
             return;
         }
         self.show_page(page);
