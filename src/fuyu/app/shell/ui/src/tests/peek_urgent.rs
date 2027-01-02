@@ -3,14 +3,14 @@ use app_shell_core::{
     arbiter::{
         attention::Demotion,
         lane::Lane,
-        notices::Notices,
+        notices::{Mode, Notices, Route},
     },
     open::collapse::Trigger,
     settings::IslandSettings,
 };
 use gpui::TestAppContext;
 
-use super::{AWAY, BAR, Bench, bench_with};
+use super::{AWAY, BAR, Bench, bench_with, notice, question_like};
 use crate::{Face, HoverButton, HoverEntry};
 
 fn preview_settings() -> IslandSettings {
@@ -204,4 +204,44 @@ fn restoring_a_demoted_plugin_syncs_its_existing_urgent_card(cx: &mut TestAppCon
     bench.ask(|island, window, cx| island.configure_notices(Notices::default(), Default::default(), window, cx));
     bench.wait(200);
     assert!(bench.shows("b：Urgent B"), "restoring demotion should let the urgent card lead");
+}
+
+#[gpui::test]
+fn pending_request_tags_keep_leading_now_page_after_thirty_seconds(cx: &mut TestAppContext) {
+    let mut settings = preview_settings();
+    settings.peek.order = vec!["a".to_owned()];
+    let mut bench = bench_with(cx, settings);
+    let mut notices = Notices {
+        mode: Mode::Glance,
+        missed: true,
+        routes: [("b#ask".to_owned(), Route { mode: Some(Mode::Tag), ..Route::default() })].into(),
+        ..Notices::default()
+    };
+    notices.wishes.order = vec!["a".to_owned(), "b".to_owned()];
+    bench.ask(|island, window, cx| {
+        island.configure_notices(notices, Default::default(), window, cx);
+        island.set_own_pages(1, window, cx);
+        island.set_hovers(vec![card("a", "Calm A", "normal")], cx);
+        island.notify_user(question_like("b", "ask"), window, cx);
+    });
+    for id in ["m1", "m2"] {
+        let mut chat = notice("b", id);
+        chat.banner.buttons.clear();
+        bench.ask(|island, window, cx| island.notify_user(chat, window, cx));
+    }
+    open_peek(&mut bench);
+    bench.ask(|island, window, cx| island.go_glance(1, window, cx));
+    bench.wait(200);
+    assert!(bench.shows("own page 0"));
+    bench.move_to(AWAY);
+    for _ in 0..7 {
+        bench.wait(5_000);
+    }
+
+    open_peek(&mut bench);
+    assert!(!bench.shows("own page 0"));
+    assert!(
+        bench.shows("title ask") && bench.shows("title m2"),
+        "pending request tag must stay ahead of missed alerts and normal cards after 30s"
+    );
 }

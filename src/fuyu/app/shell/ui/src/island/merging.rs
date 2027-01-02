@@ -173,8 +173,14 @@ impl Island {
             return self.hold_or_deliver(said, window, cx);
         }
         if let Some(told) = self.desk.rekey_banner(old_plugin, old_id, &said.banner.id) {
+            let new_id = said.banner.id.clone();
             self.hear(told, cx);
-            return self.deliver(said, window, cx);
+            let reply = self.deliver(said, window, cx);
+            if !matches!(reply, Reply::Shown | Reply::Queued { .. }) {
+                let told = self.desk.withdraw(old_plugin, &new_id, now(cx));
+                self.hear(told, cx);
+            }
+            return reply;
         }
         let told = self.desk.withdraw(old_plugin, old_id, now(cx));
         self.hear(told, cx);

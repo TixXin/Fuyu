@@ -249,3 +249,56 @@ fn turning_off_waiting_pointer_and_request_sources_reports_the_right_reason(cx: 
     bench.wait(500);
     assert_eq!(bench.face(), Face::Bar);
 }
+
+#[gpui::test]
+fn ambient_banners_are_refused_immediately_without_entering_waiting_merging_or_pointer(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(cx);
+    let settings = Notices { merges: true, waits: true, ..Notices::default() };
+    configure(&mut bench, settings);
+    bench.host.idle_ms.set(Some(0.0));
+    let queued = bench.ask(|island, window, cx| island.notify_user(plain_on("b", "one", "a"), window, cx));
+    assert_eq!(queued, Reply::Queued { ahead: 0 });
+
+    let mut ambient = plain_on("b", "two", "b");
+    ambient.banner.lane = Lane::Ambient;
+    let refused = bench.ask(|island, window, cx| island.notify_user(ambient, window, cx));
+    assert_eq!(refused, Reply::Refused(Refused::SwitchedOff));
+
+    bench.host.idle_ms.set(Some(2_500.0));
+    bench.wait(1_000);
+    assert!(bench.says("title one") && !bench.says("2 条新提醒") && !bench.says("title two"));
+
+    let mut ambient_merge = plain_on("b", "three", "c");
+    ambient_merge.banner.lane = Lane::Ambient;
+    let refused = bench.ask(|island, window, cx| island.notify_user(ambient_merge, window, cx));
+    assert_eq!(refused, Reply::Refused(Refused::SwitchedOff));
+    assert!(bench.says("title one") && !bench.says("2 条新提醒"));
+    bench.ask(|island, window, cx| island.withdraw("b", "one", window, cx));
+    bench.deeds();
+
+    let area = Area::new(0, 0, 1200, 800);
+    let ground = Ground {
+        screens: Rc::new(move || {
+            vec![Screen {
+                id: "main".into(),
+                area,
+                work: area,
+                primary: true,
+                scale: 1.0,
+                notch: None,
+            }]
+        }),
+        cursor: Rc::new(|| Some(Spot { x: 200, y: 200 })),
+    };
+    bench.ask(|island, _, cx| island.set_ground(ground, cx));
+    bench.host.idle_ms.set(Some(100.0));
+    configure(&mut bench, Notices { mode: Mode::Pointer, ..Notices::default() });
+    let mut ambient_tip = plain_on("b", "tip", "b");
+    ambient_tip.banner.lane = Lane::Ambient;
+    ambient_tip.banner.near_pointer = true;
+    let refused = bench.ask(|island, window, cx| island.notify_user(ambient_tip, window, cx));
+    assert_eq!(refused, Reply::Refused(Refused::SwitchedOff));
+    assert!(closed_deeds(&bench).is_empty());
+}

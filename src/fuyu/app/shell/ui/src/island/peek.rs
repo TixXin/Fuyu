@@ -123,7 +123,9 @@ impl Island {
         let before = self.peek_due_at(at);
         let mut next_since = HashMap::with_capacity(hovers.len());
         for entry in &hovers {
-            if self.desk.lane(&entry.plugin, entry.lane) != Lane::NeedsYou {
+            if super::tags::is_tag(&entry.key)
+                || self.desk.lane(&entry.plugin, entry.lane) != Lane::NeedsYou
+            {
                 continue;
             }
             let lasts = Part::UrgentCard
@@ -235,9 +237,11 @@ impl Island {
         let mut entries: Vec<&HoverEntry> = self.peek.entries.iter().collect();
         entries.sort_by(|a, b| {
             let rank = |entry: &HoverEntry| {
+                let pending_tag =
+                    super::tags::is_tag(&entry.key) && entry.lane == Lane::NeedsYou;
                 let raw = self.desk.lane(&entry.plugin, entry.lane);
                 let urgent = self.is_entry_urgent(entry, at).0;
-                let lane = if urgent {
+                let lane = if urgent || pending_tag {
                     Lane::NeedsYou
                 } else if raw == Lane::NeedsYou {
                     Lane::Ongoing
@@ -270,6 +274,8 @@ impl Island {
         self.sorted_hover_entries(at)
             .into_iter()
             .map(|entry| {
+                let pending_tag =
+                    super::tags::is_tag(&entry.key) && entry.lane == Lane::NeedsYou;
                 let items = self
                     .trail
                     .iter()
@@ -277,7 +283,7 @@ impl Island {
                     .map(|trail| trail.key.to_string())
                     .collect();
                 Peek {
-                    lead: super::missed::is_missed(&entry.key),
+                    lead: pending_tag || super::missed::is_missed(&entry.key),
                     plugin: entry.plugin.to_string(),
                     urgent: self.is_entry_urgent(entry, at).0,
                     items,

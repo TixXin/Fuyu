@@ -1,4 +1,4 @@
-use super::{attention::Cause, banner::Banner, notices::{Mode, Notices}};
+use super::{attention::Cause, banner::Banner, lane::Lane, notices::{Mode, Notices}};
 use crate::bar::closed::{ClosedBar, Content};
 
 pub const STILL_MS: f64 = 2_000.0;
@@ -66,7 +66,9 @@ pub fn just_acted(idle_ms: Option<f64>) -> bool {
 }
 
 pub fn is_ordinary(banner: &Banner) -> bool {
-    !banner.stays() && !banner.sealed && matches!(banner.cause, Cause::Plugin | Cause::Source(_))
+    banner.lane == Lane::Ongoing
+        && !banner.sealed
+        && matches!(banner.cause, Cause::Plugin | Cause::Source(_))
 }
 
 pub fn can_wait(settings: &Notices, banner: &Banner) -> bool {

@@ -119,7 +119,8 @@ impl Desk {
     }
 
     pub fn forbids(&self, banner: &Banner) -> bool {
-        self.forbids_source(&banner.plugin, &banner.id, &banner.cause)
+        banner.lane == Lane::Ambient
+            || self.forbids_source(&banner.plugin, &banner.id, &banner.cause)
     }
 
     pub fn forbids_source(&self, plugin: &str, id: &str, cause: &Cause) -> bool {
