@@ -45,7 +45,9 @@ fn belongs(name: &str) -> bool {
             | "settings-sync-meta.json" | "calendar-sources.json" | "network-proxy.json" | "ssh" | "mcp-servers.json"
             | "github-mirrors.json" | "agent-config-dirs.json" | "agent-providers.json" | "agent-third-party"
             | "media-custom-players.json" | "ui-language.json" | "notice-pause.json" | "quick-launch-network.json"
-            | "desktop-widget-media.json" | "webview-gpu.json" | "cc-connect")
+            | "desktop-widget-media.json" | "webview-gpu.json" | "cc-connect" | "local-api.json"
+            | "agent-token-history.json" | "sync-config.json" | "sync-device.json" | "sync-encrypted.json"
+            | "sync-lan-peers.json" | "sync-state")
 }
 
 fn inventory(home: &Path) -> io::Result<BTreeMap<String, PathBuf>> {
@@ -54,9 +56,16 @@ fn inventory(home: &Path) -> io::Result<BTreeMap<String, PathBuf>> {
     while let Some(folder) = folders.pop() {
         for item in fs::read_dir(&folder)? {
             let item = item?;
-            let name = item.file_name().into_string().map_err(|_| io::ErrorKind::InvalidData)?;
-            if (folder == home && !belongs(&name)) || matches!(name.as_str(), "node_modules" | "plugin-secrets.json") {
-                continue;
+            let raw = item.file_name();
+            if folder == home {
+                if raw.to_str().is_none_or(|name| !belongs(name) || matches!(name, "node_modules" | "plugin-secrets.json")) {
+                    continue;
+                }
+            } else {
+                let name = raw.into_string().map_err(|_| io::ErrorKind::InvalidData)?;
+                if matches!(name.as_str(), "node_modules" | "plugin-secrets.json") {
+                    continue;
+                }
             }
             let path = item.path();
             let kind = item.file_type()?;

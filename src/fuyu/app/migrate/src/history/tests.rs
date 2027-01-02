@@ -70,3 +70,49 @@ fn web_changes_are_kept_per_key_without_a_settings_file() {
     let hash = files::sha256(b"[2]");
     assert_eq!(fs::read_to_string(new.path().join("backups/legacy-sources/contents").join(hash)).unwrap(), "[2]");
 }
+
+#[test]
+fn top_level_sync_local_api_and_token_history_files_are_backed_up_and_tracked() {
+    let program = tempfile::tempdir().unwrap();
+    let install = Install { program: Some(program.path().to_owned()), knows_portable: true, ..Install::default() };
+    fs::write(program.path().join("fuyu-portable.txt"), "").unwrap();
+    let data = program.path().join("data");
+    fs::create_dir_all(data.join("sync-state")).unwrap();
+    let entries = [
+        ("local-api.json", r#"{"enabled":true}"#),
+        ("agent-token-history.json", r#"{"days":{}}"#),
+        ("sync-config.json", r#"{"mode":"folder"}"#),
+        ("sync-device.json", r#"{"id":"dev-1"}"#),
+        ("sync-encrypted.json", r#"{}"#),
+        ("sync-lan-peers.json", r#"[]"#),
+        ("sync-state/state.json", r#"{"v":1}"#),
+    ];
+    for (name, body) in entries {
+        fs::write(data.join(name), body).unwrap();
+    }
+    assert!(record(&install, &data).unwrap().is_empty());
+    let copy = saved(&data);
+    assert!(copy.portable);
+    for (name, _) in entries {
+        assert!(copy.original.contains_key(name), "{name}");
+    }
+    fs::write(data.join("sync-config.json"), r#"{"mode":"webdav"}"#).unwrap();
+    assert_eq!(record(&install, &data).unwrap(), BTreeSet::from(["sync-config.json".to_owned()]));
+}
+
+#[cfg(unix)]
+#[test]
+fn unrelated_non_utf8_top_level_entries_do_not_block_portable_backup() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let program = tempfile::tempdir().unwrap();
+    let install = Install { program: Some(program.path().to_owned()), knows_portable: true, ..Install::default() };
+    fs::write(program.path().join("fuyu-portable.txt"), "").unwrap();
+    let data = program.path().join("data");
+    fs::create_dir_all(&data).unwrap();
+    fs::write(data.join("todos.json"), "[]").unwrap();
+    fs::write(data.join(OsStr::from_bytes(b"unrelated-\xff.txt")), "x").unwrap();
+    assert!(record(&install, &data).unwrap().is_empty());
+    assert!(saved(&data).portable);
+}
