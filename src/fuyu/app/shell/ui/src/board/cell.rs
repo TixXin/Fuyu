@@ -241,7 +241,10 @@ impl Board {
             (_, Some(kind)) => kind.icon.clone(),
             (_, None) => IconSource::Name("unplug".into()),
         };
-        let is_starting = standing == Some(Standing::Starting);
+        let spin = standing == Some(Standing::Starting)
+            && !self.is_picture()
+            && !self.home_reduced()
+            && !cx.reduce_motion();
         let retry = kind
             .filter(|kind| !self.is_editing && kind.standing == Standing::Stuck)
             .and_then(|kind| match self.host.widget_retry(kind, cx) {
@@ -320,12 +323,7 @@ impl Board {
             .gap(gap)
             .text_center()
             .when(room >= with_icon + gap * 2.0, |made| {
-                made.child(
-                    Icon::new(icon)
-                        .size(Size::M)
-                        .paint(Tone::Dim)
-                        .spin(is_starting),
-                )
+                made.child(Icon::new(icon).size(Size::M).paint(Tone::Dim).spin(spin))
             })
             .when(!name.is_empty(), |made| {
                 made.child(div().max_w_full().truncate().child(name))

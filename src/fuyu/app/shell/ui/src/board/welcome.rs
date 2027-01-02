@@ -164,7 +164,7 @@ impl Board {
         {
             here.welcome = welcome;
             self.close_review();
-            cx.notify();
+            self.settle(cx);
         }
     }
 
@@ -175,7 +175,7 @@ impl Board {
             if inventory == Inventory::Loading {
                 self.close_review();
             }
-            cx.notify();
+            self.settle(cx);
         }
     }
 
@@ -198,8 +198,12 @@ impl Board {
         }
     }
 
+    pub(super) fn shows_board(&self) -> bool {
+        self.greeting().shows_board()
+    }
+
     pub(super) fn can_adjust(&self) -> bool {
-        !self.is_picture() && self.greeting().shows_board()
+        !self.is_picture() && self.shows_board()
     }
 
     pub(super) fn greeted(&mut self, board: AnyElement, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

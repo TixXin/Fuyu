@@ -335,3 +335,15 @@ fn page_dots_support_keyboard_and_drag_turn_to_and_multi_page_push_status(
     bench.keys("escape");
     bench.up(point(px(40.0), px(60.0)));
 }
+
+#[gpui::test]
+fn reduced_motion_turns_pages_without_fade_delay(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let mut bench = bench(cx, TWO_PAGES);
+    bench.edit();
+    bench.deeds();
+    bench.ask(|board, cx| board.turn_to(1, cx));
+    bench.keys("delete");
+    assert_eq!(bench.saved().len(), 1);
+    assert_eq!(bench.order(), "abce");
+}

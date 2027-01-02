@@ -676,7 +676,12 @@ impl Board {
         self.at = self.at.take().filter(|id| self.is_editing && seen.contains(id));
         let showing: Vec<_> = seen
             .iter()
-            .filter(|_| self.is_shown && self.room.width > 0.0 && self.room.height > 0.0)
+            .filter(|_| {
+                self.is_shown
+                    && self.shows_board()
+                    && self.room.width > 0.0
+                    && self.room.height > 0.0
+            })
             .filter_map(|id| self.piece(id))
             .collect();
         if showing != self.showing {

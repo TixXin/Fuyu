@@ -118,3 +118,17 @@ fn above_board_card_fits_multi_page_dots_and_keeps_long_press_aligned(cx: &mut T
     assert!(after_origin < before_origin - 40.0);
     assert!((after_origin + float_top - before_origin).abs() < 2.0);
 }
+
+#[gpui::test]
+fn full_screen_welcome_clears_showing_pieces_until_the_board_returns(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, &[("a", "s"), ("b", "s")]);
+    assert_eq!(bench.showing().unwrap().len(), 2);
+    bench.ask(|board, cx| {
+        board.on_welcome(|_| {});
+        board.inventory(Inventory::Active, false, cx);
+        board.welcome(Welcome::Failed, cx);
+    });
+    assert_eq!(bench.showing(), Some(Vec::new()));
+    bench.ask(|board, cx| board.welcome(Welcome::Idle, cx));
+    assert_eq!(bench.showing().unwrap().len(), 2);
+}

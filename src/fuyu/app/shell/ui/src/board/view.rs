@@ -262,7 +262,7 @@ impl Board {
             .float
             .as_ref()
             .map(|drawn| self.cell(drawn, &scene, is_walked, &theme, window, cx));
-        let fade = Animation::new(theme.motion.base).with_easing(gpui::ease_out_quint());
+        let still = self.is_picture() || self.home_reduced() || cx.reduce_motion();
         self.check_painted_menu(window, cx);
         let files = scene.files.clone();
         let is_cut = self.is_editing || self.deepest() > 0.0 || (moving && self.below() > 0.0);
@@ -276,13 +276,21 @@ impl Board {
             })
             .absolute()
             .size_full()
-            .children(cells)
-            .with_animation(("page", self.turned), fade, move |page, share| {
+            .children(cells);
+        let page = if still {
+            files.show(!moving);
+            page.when_some(watch.as_ref(), |page, watch| page.child(watch.finish(1.0)))
+                .into_any_element()
+        } else {
+            let fade = Animation::new(theme.motion.base).with_easing(gpui::ease_out_quint());
+            page.with_animation(("page", self.turned), fade, move |page, share| {
                 files.show(!moving && share >= 1.0);
                 page.opacity(share).when_some(watch.as_ref(), |page, watch| {
                     page.child(watch.finish(share))
                 })
-            });
+            })
+            .into_any_element()
+        };
         let window_on_page = div()
             .absolute()
             .w_full()
