@@ -126,7 +126,15 @@ fn favorite_text_comes_from_the_side_table_and_unrelated_history_and_settings_su
     let original = old.join("clipboard-history.db");
     Connection::open(&original).unwrap().execute_batch(r#"
         CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT);
-        INSERT INTO meta VALUES('schema','1'),('settings','{"enabled":true,"maxItems":81,"captureImages":false}');
+        INSERT INTO meta VALUES
+            ('schema','1'),
+            ('settings','{"enabled":true,"maxItems":81,"captureImages":false}'),
+            ('order','["old"]'),
+            ('backupSha256','stale-sha'),
+            ('backupHashes','["h"]'),
+            ('backupSnippets','["a"]'),
+            ('backupSince','1'),
+            ('backupOpenCount','1');
         CREATE TABLE items(id TEXT PRIMARY KEY,hash TEXT,copied_at INTEGER,body TEXT);
         INSERT INTO items VALUES('old','h',1,'{"id":"old","favorite":false}');
     "#).unwrap();
@@ -161,8 +169,18 @@ fn favorite_text_comes_from_the_side_table_and_unrelated_history_and_settings_su
     };
     assert_eq!(query("SELECT value FROM meta WHERE key='settings'")["maxItems"], 81);
     assert_eq!(query("SELECT value FROM meta WHERE key='snippets'")[0]["text"], "two");
+    assert_eq!(query("SELECT value FROM meta WHERE key='order'"), json!(["new", "old"]));
+    let backup_meta: i64 = db.query_row(
+        "SELECT count(*) FROM meta WHERE key IN ('backupSha256','backupHashes','backupSnippets','backupSince','backupOpenCount')",
+        [],
+        |row| row.get(0),
+    ).unwrap();
+    assert_eq!(backup_meta, 0);
     assert_eq!(query("SELECT body FROM items WHERE id='old'")["id"], "old");
-    assert_eq!(query("SELECT body FROM items WHERE id='new'")["text"], "the whole text");
+    let new_fav = query("SELECT body FROM items WHERE id='new'");
+    assert_eq!(new_fav["text"], "the whole text");
+    assert!(new_fav.get("long").is_none());
+    assert!(new_fav.get("html").is_none());
     assert_eq!(db.query_row("SELECT count(*) FROM items", [], |row| row.get::<_,i64>(0)).unwrap(), 2);
     assert_eq!(fs::read(original).unwrap(), before);
 }

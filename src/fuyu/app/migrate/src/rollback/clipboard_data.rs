@@ -112,8 +112,26 @@ impl Favorites {
                 let (text, html): (Option<String>, Option<String>) = db.query_row(
                     "SELECT text,html FROM texts WHERE id=?1", [&id], |row| Ok((row.get(0)?, row.get(1)?)),
                 ).map_err(io::Error::other)?;
-                item["text"] = text.into();
-                item["html"] = html.into();
+                let Some(fields) = item.as_object_mut() else {
+                    return Err(damaged());
+                };
+                fields.remove("long");
+                match text {
+                    Some(text) => {
+                        fields.insert("text".into(), text.into());
+                    }
+                    None => {
+                        fields.remove("text");
+                    }
+                }
+                match html {
+                    Some(html) => {
+                        fields.insert("html".into(), html.into());
+                    }
+                    None => {
+                        fields.remove("html");
+                    }
+                }
             }
             kept.items.push(item);
         }
@@ -158,6 +176,9 @@ pub(super) fn apply(copy: &Connection, snippets: Option<&Snippets>, favorites: O
     {
         return Err(damaged());
     }
+    for key in ["backupSha256", "backupHashes", "backupSnippets", "backupSince", "backupOpenCount"] {
+        db.execute("DELETE FROM meta WHERE key=?1", [key]).map_err(io::Error::other)?;
+    }
     if let Some(data) = snippets {
         for (key, items) in [("snippets", &data.phrases), ("snippetTombstones", &data.gone_phrases)] {
             db.execute("INSERT OR REPLACE INTO meta(key,value) VALUES(?1,?2)", params![key, serde_json::to_string(items)?])
@@ -166,6 +187,13 @@ pub(super) fn apply(copy: &Connection, snippets: Option<&Snippets>, favorites: O
     }
     if let Some(data) = favorites {
         data.apply(&db)?;
+        let order: Vec<String> = {
+            let mut query = db.prepare("SELECT id FROM items ORDER BY copied_at DESC, id ASC").map_err(io::Error::other)?;
+            let ids = query.query_map([], |row| row.get(0)).map_err(io::Error::other)?;
+            ids.collect::<rusqlite::Result<_>>().map_err(io::Error::other)?
+        };
+        db.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('order',?1)", [serde_json::to_string(&order)?])
+            .map_err(io::Error::other)?;
     }
     db.commit().map_err(io::Error::other)
 }
