@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { action, checkView, definePlugin, nodes, page, points, view } from '@fuyu-app/plugin'
+import { action, checkView, definePlugin, nodes, page, points, stringifyWire, view } from '@fuyu-app/plugin'
 import { fake } from '@fuyu-app/plugin/fake'
 
 const start = { start: { id: 1n, protocol: 1, settings: {}, locale: 'zh-CN', data_dir: '', utc_offset_min: 480 } }
@@ -196,4 +196,24 @@ test('a bound slider reaches drive and only the release redraws and saves', () =
     assert.deepEqual(released, [{ changed: { surface: page() } }, { state: { body: { level: 40 } } }])
     assert.deepEqual(seen, [['level', 30, false], ['level', 40, true]])
   } finally { app.dispose() }
+})
+
+test('对象里的 undefined 属性在保存状态和编码动作时自动忽略，顶层与数组内仍拒绝', () => {
+  assert.equal(stringifyWire({ id: 1, tag: undefined, nested: { a: undefined, b: null } }), '{"id":1,"nested":{"b":null}}')
+  assert.throws(() => stringifyWire(undefined), TypeError)
+  assert.throws(() => stringifyWire([1, undefined]), TypeError)
+  assert.equal(action({ id: 1, tag: undefined }), '{"id":1}')
+  const plugin = definePlugin({
+    initial: () => ({ selected: 'item-1', count: 1 }),
+    view: state => view.button('清空', { kind: 'clear', tag: undefined, prev: state.selected }),
+    act(state, act) {
+      if (act.kind === 'clear') state.selected = undefined
+    }
+  })
+  const host = fake(plugin).start()
+  host.show()
+  host.click(page(), '清空')
+  assert.deepEqual(host.problems, [])
+  assert.deepEqual(host.saved(), { count: 1 })
+  assert.deepEqual(host.stop(), { count: 1 })
 })
