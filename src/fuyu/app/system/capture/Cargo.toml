@@ -26,10 +26,15 @@ windows = { workspace = true, features = [
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
   "Win32_Graphics_Gdi",
+  "Win32_Media_Audio",
+  "Win32_Media_MediaFoundation",
   "Win32_Security",
+  "Win32_Storage_FileSystem",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
+  "Win32_System_LibraryLoader",
   "Win32_System_Ole",
+  "Win32_System_Performance",
   "Win32_System_Variant",
   "Win32_System_WinRT",
   "Win32_System_WinRT_Direct3D11",
@@ -49,4 +54,6 @@ block2.workspace = true
 libc.workspace = true
 
 [dev-dependencies]
+serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true

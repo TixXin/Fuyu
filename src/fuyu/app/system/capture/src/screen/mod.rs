@@ -13,10 +13,10 @@ mod color;
 mod controls;
 #[cfg(windows)]
 #[path = "gdi/win.rs"]
-mod gdi;
+pub(crate) mod gdi;
 #[cfg(windows)]
 #[path = "shown/win.rs"]
-mod shown;
+pub(crate) mod shown;
 #[cfg(windows)]
 #[path = "wgc/win.rs"]
 mod wgc;

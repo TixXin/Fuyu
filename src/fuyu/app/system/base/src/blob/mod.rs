@@ -215,6 +215,40 @@ impl Blobs {
         Ok(claim.keep(id, data))
     }
 
+    pub fn adopt(&self, owner: &str, source: &Path) -> Result<(u64, u64)> {
+        let size = fs::metadata(source)
+            .map_err(|error| place::failed(source, &error))?
+            .len();
+        let mut claim = self.claim(owner);
+        claim.cover(size)?;
+        let id = self.number();
+        let folder = &self.inner.folder;
+        fs::create_dir_all(folder).map_err(|error| place::failed(folder, &error))?;
+        let path = folder.join(format!("{}-{id}.{SUFFIX}", std::process::id()));
+        if fs::rename(source, &path).is_ok() {
+            let spilled = Spilled { path, size };
+            return Ok((claim.keep(id, Data::Spilled(Arc::new(spilled))), size));
+        }
+        let spilled = Spilled { path, size };
+        let failed = |error: io::Error| place::failed(&spilled.path, &error);
+        let mut reader = File::open(source).map_err(|error| place::failed(source, &error))?;
+        let mut writer = File::create(&spilled.path).map_err(failed)?;
+        let mut chunk = vec![0; CHUNK];
+        loop {
+            let got = match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(got) => got,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(unread(&error)),
+            };
+            writer.write_all(&chunk[..got]).map_err(failed)?;
+        }
+        writer.flush().map_err(failed)?;
+        drop(reader);
+        let _ = fs::remove_file(source);
+        Ok((claim.keep(id, Data::Spilled(Arc::new(spilled))), size))
+    }
+
     pub fn size(&self, owner: &str, id: u64) -> Result<u64> {
         Ok(self.visible(owner, id)?.size())
     }

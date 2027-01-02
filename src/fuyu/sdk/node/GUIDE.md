@@ -1401,6 +1401,65 @@ if (!installed.length && addable) await cx.service(OcrV1).open_language_settings
 - Windows 上带 `Shift` 的数字快捷键按小键盘数字也会触发。
 - 假主程序用 `host.serve(OcrV1, { languages: () => ({ installed: [], addable: true }), open_language_settings: () => null })` 接管。
 
+### 录屏
+
+从 `@fuyu-app/plugin` 导入 `ScreenRecordV1` 和 `BlobV1`，在 `fuyu.uses` 写入 `screen-record/v1`、`blob/v1`。把屏幕区域（`{ region: { x, y, width, height } }`，Windows 为物理像素、macOS 为逻辑点）或单个窗口（`{ window: id }`）录成 H.264 MP4，可选 `systemAudio: true` 附带系统声音。画面全程不进插件内存，边录边刷分片 MP4（主程序异常退出时已落盘部分也能打开），停录后返回 `blob` 句柄。每插件同时最多 1 路，帧率 1–60（默认 30），有效时长默认 600 秒、上限 1800 秒，单文件上限 480 MiB（在单插件 `blob/v1` 512 MiB 配额之内）。
+
+```ts
+import { BlobV1, ScreenRecordV1, definePlugin, view, type System } from '@fuyu-app/plugin'
+
+type Act =
+  | { started: bigint }
+  | { progress: System.CaptureRecordProgress | null }
+  | { done: System.CaptureRecordRecorded | null }
+  | { saved: string }
+  | { toggle: true }
+  | { pause: boolean }
+  | { failed: string }
+
+export default definePlugin<{ id: bigint | null; doneId: bigint | null; ms: bigint; paused: boolean; path: string; problem: string }, Act>({
+  initial: () => ({ id: null, doneId: null, ms: 0n, paused: false, path: '', problem: '' }),
+  start(_, cx) {
+    cx.onDispose(cx.watch(ScreenRecordV1.states.progress, null, progress => ({ progress })))
+    cx.onDispose(cx.watch(ScreenRecordV1.events.ended, null, ended => ({ done: ended.recorded ?? null })))
+  },
+  view: s => view.row([
+    view.button(s.id !== null ? `停止 (${s.ms / 1000n}s)` : '开始录屏', { toggle: true }),
+    ...(s.id !== null ? [view.button(s.paused ? '继续' : '暂停', { pause: !s.paused })] : [])
+  ]),
+  act(s, act, cx) {
+    if ('progress' in act) { s.ms = act.progress?.elapsedMs ?? 0n; s.paused = act.progress?.paused ?? false; return }
+    if ('started' in act) { s.id = act.started; s.problem = ''; return }
+    if ('saved' in act) { s.path = act.saved; return }
+    if ('failed' in act) { s.problem = act.failed; return }
+    const err = (e: unknown) => ({ failed: e instanceof Error && 'code' in e ? String(e.code) : 'failed' })
+    const rec = cx.service(ScreenRecordV1)
+    if ('pause' in act && s.id !== null) { cx.run(rec.pause({ id: s.id, paused: act.pause }), p => ({ progress: p }), err); return }
+    if ('done' in act) {
+      s.id = null; s.paused = false
+      const item = act.done
+      if (!item || s.doneId === item.id) return
+      s.doneId = item.id
+      cx.run(
+        cx.blobs.withOwned([item.blob], () => cx.service(BlobV1).save({ id: item.blob, path: 'screen.mp4' })),
+        saved => ({ saved: saved.path }),
+        err
+      )
+      return
+    }
+    if (s.id === null) {
+      cx.run(rec.start({ target: { region: { x: 0, y: 0, width: 1280, height: 720 } }, systemAudio: true }), r => ({ started: r.id }), err)
+    } else {
+      cx.run(rec.stop({ id: s.id }), r => ({ done: r }), err)
+    }
+  }
+})
+```
+
+- **取消与自动收尾**。放弃录制调 `rec.cancel({ id })`（删除临时 MP4，不建 blob）。达到时长或 480 MiB 大小上限（`'max-duration'` / `'max-size'`）、磁盘空间不足（`'disk-full'`）、睡眠（`'sleep'`）或目标窗口/显示器丢失（`'target-lost'`）时自动封尾并通过 `ScreenRecordV1.events.ended` 推送；插件停用时立即停止采集并清理临时文件。
+- **权限与错误码**。macOS 未授屏幕录制权限时 `err.code === 'os-permission'` 且 `err.permission === 'screen-recording'`；系统不支持录屏或请求了 `systemAudio: true` 但不支持系统声音回 `unsupported`，已在录回 `busy`。
+- **假主程序测试**。用 `host.serve(ScreenRecordV1, { start: …, pause: …, stop: …, cancel: … })` 接管调用，用 `host.emit(ScreenRecordV1.states.progress, { id: 1n, elapsedMs: 2000n, paused: false })` 和 `host.emit(ScreenRecordV1.events.ended, …)` 模拟进度与自动收尾。
+
 ### 放声音和 Windows N / KN 版
 
 到点提醒用 `TimerV1`，在 `fuyu.uses` 写入 `timer/v1`。下面这条提醒一分钟后响。它循环播放，20 秒内从静音连续升到原音量的 35%。下一遍接着升，不动设备总音量。

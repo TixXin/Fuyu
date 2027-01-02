@@ -20,7 +20,7 @@ fn ability(service: &str) -> Option<Word> {
         "fs" | "archive" | "scan" | "volumes" | "file-shelf" => Word::CanFiles,
         "dialog" => Word::CanPickFiles,
         "process" | "terminals" => Word::CanRun,
-        "screen" | "screen-pick" | "screenshots" | "ocr" | "pin-window" => Word::CanScreen,
+        "screen" | "screen-pick" | "screen-record" | "screenshots" | "ocr" | "pin-window" => Word::CanScreen,
         "keyboard" => Word::CanType,
         "hotkey" => Word::CanHotkey,
         "pointer-monitor" => Word::CanPointer,
@@ -109,5 +109,7 @@ mod tests {
         assert_eq!(partner_name("made.up/v1", Some("Calendar".into()), Lang::En).as_deref(), Some("Calendar"));
         assert_eq!(ability("audio-record/v1").map(|w| w.text(Lang::Zh)), Some("录制麦克风声音"));
         assert_eq!(ability("audio-record/v1").map(|w| w.text(Lang::En)), Some("Record from the microphone"));
+        assert_eq!(ability("screen-record/v1").map(|w| w.text(Lang::Zh)), Some("截取和读取屏幕内容"));
+        assert_eq!(ability("screen-record/v1").map(|w| w.text(Lang::En)), Some("Capture and read the screen"));
     }
 }

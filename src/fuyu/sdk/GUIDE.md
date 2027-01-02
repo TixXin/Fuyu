@@ -2192,6 +2192,7 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`set_outputs(Vec<Output>)`、`for_clicks()`、`default_output()`、`playing()` |
 | 录麦克风声音 | `sound`（`record`） | `AudioRecordV1` | `FakeAudioRecord`：`set_unsupported`、`set_permission_denied`、`set_recorded`、`finish`、`active()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
+| 录屏 | `capture`（`record`） | `ScreenRecordV1` | `FakeScreenRecord`：`set_unsupported`、`set_system_audio_unsupported`、`set_permission_denied`、`set_recorded`、`advance`、`finish`、`active()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)`、`set_peripherals(Vec<Peripheral>)` |
 | 运行程序、常驻程序 | `machine`（`process`） | `ProcessV1` | `FakeProcess`：`answer(…)`、`ran()`、`keeps()`、`let_go_of()`、`end_kept(名字, 码)` |
 | 睡眠、锁屏、空闲、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked`、`set_battery`、`set_idle_seconds`、`set_idle_millis`、`for_clicks()`、`actions()` |
@@ -2827,6 +2828,53 @@ cx.send(async move {
 - **框选时点单个窗口**：`ScreenPickV1::open` 传 `Open::new().with_isolate_window(true)`。用户点中一个窗口、没画任何东西时，单独抓那个窗口（抓的是点下去那一刻），回来的 `Shot.isolated` 是 `true`。画过东西、抓不到、窗口跨出屏幕时仍给冻结画面上裁的图，`isolated` 是 `false`。
 - **装了哪些识别语言**：`ocr/v1` 的 `languages` 返回 `Languages { installed: Vec<String>, addable: bool }`。`installed` 为空时 `recognize` 报 `unsupported`。`addable` 为真（只有 Windows）时可以调 `open_language_settings` 打开系统的语言设置；macOS 的识别语言是系统自带的，调它报 `unsupported`。测试里用 `FakeOcr::set_languages`、`opened_settings()`。
 - **小键盘数字**：Windows 上带 `Shift` 的数字快捷键（如 `Ctrl+Shift+1`）按小键盘的数字也会触发。
+
+### 录屏 `ScreenRecordV1`
+
+把一块屏幕区域或单个窗口录成 H.264 MP4（可选带 AAC 系统声音），画面和音频全程在主程序内编码并按分片 MP4（fMP4）持续刷盘，不进插件内存。每个插件同时最多录 1 路（`MAX_RECORDINGS = 1`），帧率 1 到 60（默认 `DEFAULT_FPS = 30`），最长有效时长默认 10 分钟（`DEFAULT_MAX_SECONDS = 600`）、可设 1 到 `MAX_SECONDS`（1800 秒），输出最长边上限 `MAX_SIDE`（4096，超出按比例缩成偶数），单文件上限 `MAX_BYTES`（480 MiB，留足单插件 `blob/v1` 512 MiB 配额余量）。Windows 走 WGC + Media Foundation，macOS 走 `SCStream` + `AVAssetWriter`（macOS 15.0+）；主程序异常退出时，磁盘上已刷出的分片仍可直接打开播放。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `start` | `Start::new(Target::Region(rect))` 或 `Target::Window(id)`（可选 `.with_fps(Some(30))`、`.with_system_audio(true)`、`.with_max_seconds(Some(300))`） | `Started { id, width, height, fps, system_audio, max_seconds }` |
+| `pause` | `Pause::new(id, true)` 暂停、`Pause::new(id, false)` 继续 | `Progress { id, elapsed_ms, paused }` |
+| `stop` | `Stop::new(id)`：封尾并转入 `blob/v1` | `Recorded { id, blob, size, duration_ms, width, height, system_audio, reason }` |
+| `cancel` | `Cancel::new(id)`：停录并删掉临时 MP4，不建 blob | `bool` |
+| `status` | `()` | `Option<Progress>` |
+
+订阅 `progress()` 收 `Option<Progress>`（`elapsed_ms` 扣除暂停区间，空闲时为 `None`）；订阅 `ended()` 收自动收尾 `Ended { id, reason, recorded, error }`（`MaxDuration`、`MaxSize`、`DiskFull`、`Sleep`、`TargetLost`、`Failed`）。macOS 缺录屏权限回 `os-permission`（`permission == Some("screen-recording")`），系统不支持录屏或开了 `system_audio` 但系统不支持录系统声音回 `unsupported`，已在录回 `busy`。拿到 `recorded.blob` 后用 `BlobV1` 另存并释放：
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::blob::{BlobV1, Save, with_owned};
+use fuyu_system_capture::{
+    record::{Pause, ScreenRecordV1, Start, Stop, Target},
+    screen::Rect,
+};
+
+let _progress = cx.watch(ScreenRecordV1::progress(), (), Act::Progress);
+let _ended = cx.watch(ScreenRecordV1::ended(), (), Act::Ended);
+
+let rec = cx.service::<ScreenRecordV1>();
+let req = Start::new(Target::Region(Rect::new(0, 0, 1280, 720))).with_system_audio(true);
+cx.run(async move { rec.start(Caller::default(), req).await }, Act::Started);
+
+let rec = cx.service::<ScreenRecordV1>();
+cx.run(async move { rec.pause(Caller::default(), Pause::new(id, true)).await }, Act::Paused);
+
+let (rec, blobs) = (cx.service::<ScreenRecordV1>(), cx.service::<BlobV1>());
+cx.run(
+    async move {
+        let done = rec.stop(Caller::default(), Stop::new(id)).await?;
+        with_owned(&*blobs, [done.blob], async {
+            blobs.save(Caller::default(), Save::new(done.blob, "clip.mp4".into())).await
+        })
+        .await
+    },
+    Act::Saved,
+);
+```
+
+测试里用 `FakeScreenRecord`：`set_unsupported(true)`、`set_system_audio_unsupported(true)`、`set_permission_denied(true)`、`advance(id, ms)`、`finish(id, StopReason::Sleep)`。
 
 ### 摄像头麦克风、大写键 `DeviceV1`
 

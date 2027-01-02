@@ -51,6 +51,7 @@
     "relay/v1",
     "scan/v1",
     "screen-pick/v1",
+    "screen-record/v1",
     "screen/v1",
     "secrets/v1",
     "selection/v1",

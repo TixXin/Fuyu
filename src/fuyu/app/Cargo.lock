@@ -499,7 +499,9 @@ dependencies = [
  "fuyu-system-capture",
  "image",
  "libc",
+ "serde",
  "serde_json",
+ "tempfile",
  "windows",
 ]
 

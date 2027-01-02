@@ -431,3 +431,33 @@ fn memory_reads_succeed_even_when_all_disk_slots_are_busy() {
         wait(job).unwrap();
     }
 }
+
+#[test]
+fn adopted_file_moves_into_spilled_blob_and_respects_quota() {
+    let dir = TestDir::new("blob-adopt");
+    let payload = b"fragmented-mp4-video-bytes";
+    let exact = payload.len() as u64;
+    let blobs = bounded(&dir, LEAST, LEAST);
+    let source = dir.join("recording.mp4");
+    fs::write(&source, payload).unwrap();
+
+    let (id, size) = blobs.adopt("a", &source).unwrap();
+    assert_eq!(size, exact);
+    assert!(!source.exists());
+    assert_eq!(spilled(&dir), 1);
+    assert_eq!(blobs.size("a", id).unwrap(), exact);
+    assert_eq!(blobs.read("a", id, 0, None).unwrap(), payload);
+
+    let extra = dir.join("extra.mp4");
+    fs::write(&extra, b"more").unwrap();
+    assert_eq!(blobs.adopt("a", &extra).unwrap_err().code, Code::Busy);
+    assert!(extra.exists());
+
+    assert!(blobs.remove("a", id));
+    assert_eq!(spilled(&dir), 0);
+    let (id2, _) = blobs.adopt("a", &extra).unwrap();
+    assert!(!extra.exists());
+    blobs.release("a");
+    assert_eq!(blobs.size("a", id2).unwrap_err().code, Code::NotFound);
+    assert_eq!(spilled(&dir), 0);
+}

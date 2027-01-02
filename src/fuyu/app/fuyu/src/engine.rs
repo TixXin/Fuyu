@@ -390,6 +390,10 @@ impl Engine {
         }
         if let Some(blobs) = &blobs {
             usable("microphone recording", system::record(&kernel, blobs.clone()));
+            usable(
+                "screen recording",
+                system::screen_record(&kernel, home.join("recordings"), blobs.clone()),
+            );
         }
         let screens = usable("screens", system::screen_keeping(&kernel, blobs.clone(), &levels));
         usable("pasting", system::paste(&kernel, leaves(setup.events.clone()), clipboard.clone()));
