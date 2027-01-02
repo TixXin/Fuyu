@@ -294,7 +294,7 @@ impl Blobs {
         self.save_for(owner, id, path, &Call::default())
     }
 
-    fn save_for(&self, owner: &str, id: u64, path: &str, call: &Call) -> Result<String> {
+    pub fn save_for(&self, owner: &str, id: u64, path: &str, call: &Call) -> Result<String> {
         let mut data = self.reader(owner, id)?;
         let place = self.inner.places.reach(owner, path, Touch::Write)?;
         replace::refuse_link(&place.path)?;

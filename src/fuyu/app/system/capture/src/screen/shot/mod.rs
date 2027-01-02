@@ -109,7 +109,9 @@ impl Screens {
                     blobs.remove(plugin, id);
                     return Err(error);
                 }
-                let saved = to.map(|to| blobs.save(plugin, id, to)).transpose();
+                let saved = to
+                    .map(|to| blobs.save_for(plugin, id, to, call))
+                    .transpose();
                 match saved {
                     Ok(path) => {
                         if let Err(error) = call.check() {

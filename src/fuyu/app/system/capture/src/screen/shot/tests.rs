@@ -427,4 +427,43 @@ fn releasing_a_plugin_cancels_its_capture_without_leaking_a_blob_or_writing_disk
     assert_eq!(failure.code, "gone");
     assert_eq!(std::fs::read(&target).unwrap(), b"old");
     assert!(blobs.size("@a/b", 1).is_err());
+
+    let save_dir = TestDir::new("shot-cancel-during-save");
+    let save_target = save_dir.join("kept.png");
+    std::fs::write(&save_target, b"old").unwrap();
+    let holder: Arc<std::sync::OnceLock<Arc<Screens>>> = Arc::default();
+    let release_screens = Arc::clone(&holder);
+    let data_root = save_dir.join("data");
+    let save_places = Places::new(
+        Arc::new(move |_| {
+            if let Some(screens) = release_screens.get() {
+                screens.release("@a/b");
+            }
+            data_root.clone()
+        }),
+        app_system_base::trace::silent(),
+    );
+    let save_blobs = Blobs::new(save_dir.join("held"), save_places);
+    let save_monitors = FakeMonitors::default();
+    save_monitors.set_displays(vec![Display::new(
+        "main".into(),
+        rect(0, 0, 10, 8),
+        rect(0, 0, 10, 7),
+        1.0,
+        true,
+    )]);
+    let save_screens = Arc::new(
+        Screens::new(Arc::new(save_monitors), Arc::new(FakeCamera::default()))
+            .keeping(save_blobs.clone()),
+    );
+    let _ = holder.set(Arc::clone(&save_screens));
+    let save_service = ScreenService(save_screens);
+    let failure = oneshot::wait(save_service.capture(
+        Caller::of(&Arc::from("@a/b")),
+        Capture::new(Source::Display("main".into())).with_to(Some(to_slash(&save_target))),
+    ))
+    .unwrap_err();
+    assert_eq!(failure.code, "gone");
+    assert_eq!(std::fs::read(&save_target).unwrap(), b"old");
+    assert!(save_blobs.size("@a/b", 1).is_err());
 }
