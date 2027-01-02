@@ -250,7 +250,8 @@ impl Bridge {
             self.places.taskbar_auto_tried.borrow_mut().clear();
         }
         let active: Vec<_> = self.popups.borrow().iter()
-            .filter_map(|(at, held)| matches!(held.native, Native::Strip(_)).then(|| at.clone()))
+            .filter(|(_, held)| matches!(held.native, Native::Strip(_)))
+            .map(|(at, _)| at.clone())
             .collect();
         for at in active {
             if !self.chosen(&at) {

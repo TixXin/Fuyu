@@ -117,11 +117,13 @@ impl Running {
     }
 }
 
+type Started = (Running, Box<dyn Write + Send>, Box<dyn Read + Send>);
+
 pub(super) fn start(
     program: &Path,
     folder: &Path,
     plugin: &str,
-) -> io::Result<(Running, Box<dyn Write + Send>, Box<dyn Read + Send>)> {
+) -> io::Result<Started> {
     let sender = {
         let all = FAKED.lock().unwrap_or_else(PoisonError::into_inner);
         all.as_ref().and_then(|map| map.get(program).cloned())
