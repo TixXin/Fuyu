@@ -488,3 +488,19 @@ async fn a_queued_file_transfer_can_finish_without_reopening_the_window_after_ex
         world.kernel.close().await;
     }
 }
+
+#[tokio::test]
+async fn open_settings_allows_disabled_installed_plugins_and_rejects_missing_ones() {
+    let world = crate::fake::World::new();
+    world.install(TARGET, "quiet", "").await;
+    world.kernel.turn_off(TARGET, crate::Why::User).await.unwrap();
+    lock(&world.news).clear();
+
+    assert!(world.kernel.open_settings(TARGET, false).unwrap_err().is(Failure::UNSUPPORTED));
+    world.kernel.open_settings(TARGET, true).unwrap();
+    assert!(lock(&world.news).iter().any(|news| matches!(news, News::Settings { plugin } if &**plugin == TARGET)));
+
+    world.kernel.uninstall(TARGET, false).await.unwrap();
+    assert!(world.kernel.open_settings(TARGET, true).unwrap_err().is(Failure::NOT_FOUND));
+    world.kernel.close().await;
+}
