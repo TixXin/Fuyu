@@ -333,6 +333,7 @@ impl Bridge {
                 Some((plugin.clone(), target.clone()))
             })
             .collect();
+        self.retries.borrow_mut().sync(&paired, self.locale());
         self.furnish_with(kernel, &paired, plugins, pages, headers, cx);
     }
 

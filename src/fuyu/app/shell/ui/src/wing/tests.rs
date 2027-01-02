@@ -914,6 +914,41 @@ fn stale_page_order_reopening_and_pending_tray_reject_turn_keys(cx: &mut TestApp
         bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
         Some("third".into())
     );
-    assert!(bench.cx.read(|cx| bench.wing.read(cx).has_tray_arrival()));
+    assert!(bench.cx.read(|cx| bench.wing.read(cx).awaits_tray_arrival()));
     assert!(bench.kept().is_none());
+
+    let pinned_first = Side {
+        on: true,
+        pinned: true,
+        last_page: Some("first".to_owned()),
+        ..Side::default()
+    };
+    let first = page("first");
+    bench.ask(|wing, cx| {
+        wing.set_settings(on(pinned_first), true, cx);
+        wing.set_pages(vec![first.clone(), page("second"), page("third")], Vec::new(), cx);
+        assert!(wing.open_tray_page(&first, None, Rc::new(()), cx));
+        assert!(!wing.check_tray_page(None, |_, _, _| false, cx));
+    });
+    assert!(bench.cx.read(|cx| {
+        let wing = bench.wing.read(cx);
+        wing.has_tray_arrival() && !wing.awaits_tray_arrival()
+    }));
+    let window = bench.drawer().expect("pinned drawer");
+    bench.draw();
+    bench.heard.deeds.take();
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("right");
+        there.run_until_parked();
+    }
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("second".into())
+    );
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).has_tray_arrival()));
+    assert_eq!(
+        bench.kept().and_then(|kept| kept.right.last_page).as_deref(),
+        Some("second")
+    );
 }

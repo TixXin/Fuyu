@@ -108,8 +108,13 @@ impl Bridge {
             layout.dock(key, self.wing_sides())
         };
         let kernel = self.kernel()?;
-        let plugins = kernel.plugins();
-        let mut pages: Vec<_> = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        let paired = kernel.plugins_with_switches();
+        self.retries.borrow_mut().sync(&paired, self.locale());
+        let plugins: Vec<_> = paired.iter().map(|(plugin, _)| plugin.clone()).collect();
+        let mut pages: Vec<_> = paired
+            .iter()
+            .flat_map(|(plugin, target)| self.entries_for(plugin, target))
+            .collect();
         if self.board().is_some() {
             pages.push(self.home_entry());
         }
@@ -157,8 +162,16 @@ impl Bridge {
         cards
     }
 
-    fn tray_pages(&self, kernel: &Kernel, plugins: &[Plugin], previous: &[TrayPage]) -> Vec<TrayPage> {
-        let mut entries: Vec<PageEntry> = plugins.iter().flat_map(|plugin| self.entries(kernel, plugin)).collect();
+    fn tray_pages(
+        &self,
+        paired: &[(Plugin, SwitchSnapshot)],
+        plugins: &[Plugin],
+        previous: &[TrayPage],
+    ) -> Vec<TrayPage> {
+        let mut entries: Vec<PageEntry> = paired
+            .iter()
+            .flat_map(|(plugin, target)| self.entries_for(plugin, target))
+            .collect();
         if self.board().is_some() {
             entries.insert(0, self.home_entry());
         }
@@ -192,9 +205,10 @@ impl Bridge {
     pub(super) fn sync_tray(&self, cx: &mut App) {
         let (Some(kernel), Some(tray)) = (self.kernel(), self.tray_card.borrow().clone()) else { return };
         let paired = kernel.plugins_with_switches();
+        self.retries.borrow_mut().sync(&paired, self.locale());
         let cards = self.tray_cards(&paired, cx);
-        let plugins: Vec<_> = paired.into_iter().map(|(plugin, _)| plugin).collect();
-        let pages = self.tray_pages(&kernel, &plugins, &tray.read(cx).state().pages);
+        let plugins: Vec<_> = paired.iter().map(|(plugin, _)| plugin.clone()).collect();
+        let pages = self.tray_pages(&paired, &plugins, &tray.read(cx).state().pages);
         let commands = self.tray_commands(&kernel);
         let deliver = self.tray_retry(tray.entity_id());
         tray.update(cx, |card, cx| {

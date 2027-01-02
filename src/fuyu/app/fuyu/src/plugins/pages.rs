@@ -386,6 +386,7 @@ impl Bridge {
         self.escape_forgotten(at);
     }
 
+    #[cfg(test)]
     pub(super) fn entries(&self, _kernel: &Kernel, plugin: &Plugin) -> Vec<PageEntry> {
         self.entries_with_standing(plugin, standing(&plugin.status))
     }

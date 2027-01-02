@@ -260,12 +260,21 @@ impl Board {
                 }
                 RetryOffer::Ready(action) => {
                     let board = cx.entity().downgrade();
+                    let (card_id, plugin) = (drawn.id.clone(), kind.plugin.clone());
                     Some(
                         Button::new(("retry", action.id()), Shared::Retry.text(theme.lang))
                             .size(Size::Xs)
                             .on_press(move |window, cx| {
                                 let live = board
-                                    .read_with(cx, |board, _| !board.is_picture() && board.is_shown)
+                                    .read_with(cx, |board, _| {
+                                        !board.is_picture()
+                                            && board.is_shown
+                                            && !board.is_editing
+                                            && board
+                                                .layout
+                                                .item(&card_id)
+                                                .is_some_and(|item| item.plugin == plugin.as_ref())
+                                    })
                                     .unwrap_or(false);
                                 if live {
                                     action.run(window, cx);

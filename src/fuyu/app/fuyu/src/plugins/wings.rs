@@ -97,7 +97,7 @@ struct Shown {
 #[derive(Default)]
 pub(super) struct Wings {
     settings: RefCell<WingSettings>,
-    sides: RefCell<HashMap<WingEdge, Entity<SideWing>>>,
+    pub(in crate::plugins) sides: RefCell<HashMap<WingEdge, Entity<SideWing>>>,
     selections: RefCell<HashMap<WingEdge, pending::Selection>>,
     shown: RefCell<HashMap<At, Shown>>,
     island_on: Cell<Option<WingEdge>>,
@@ -223,6 +223,13 @@ impl Wings {
 
     pub(super) fn all(&self) -> Vec<Entity<SideWing>> {
         self.sides.borrow().values().cloned().collect()
+    }
+
+    pub(super) fn shows_drawer_in(&self, window: AnyWindowHandle, cx: &App) -> bool {
+        self.sides
+            .borrow()
+            .values()
+            .any(|wing| wing.read(cx).shows_drawer_in(window))
     }
 
     pub(super) fn window_of(&self, at: &At) -> Option<AnyWindowHandle> {

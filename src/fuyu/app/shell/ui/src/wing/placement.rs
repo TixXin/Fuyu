@@ -82,6 +82,13 @@ impl Pane {
 }
 
 impl SideWing {
+    pub fn shows_drawer_in(&self, window: AnyWindowHandle) -> bool {
+        self.visible()
+            && self.drawer.visible()
+            && self.view.view() == View::Drawer
+            && self.drawer.window() == Some(window)
+    }
+
     pub(super) fn visible(&self) -> bool {
         self.on && !self.hidden && !(self.settings.hides_in_fullscreen && self.full.here)
     }

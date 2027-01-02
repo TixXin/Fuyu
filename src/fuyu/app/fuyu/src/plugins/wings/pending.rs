@@ -115,7 +115,11 @@ struct Attached {
 }
 
 impl Bridge {
-    pub(super) fn wing_host(&self, edge: WingEdge, cx: &mut Context<SideWing>) -> Rc<dyn WingHost> {
+    pub(in crate::plugins) fn wing_host(
+        &self,
+        edge: WingEdge,
+        cx: &mut Context<SideWing>,
+    ) -> Rc<dyn WingHost> {
         let bridge = self.me.clone();
         let entity = cx.entity();
         cx.observe(&entity, move |wing, _, cx| {
@@ -179,6 +183,9 @@ impl WingHost for Attached {
     }
 
     fn page_retry(&self, page: &PageEntry, cx: &App) -> app_shell_ui::RetryOffer {
+        if self.current().is_none() {
+            return app_shell_ui::RetryOffer::Unavailable;
+        }
         self.host.page_retry(page, cx)
     }
 

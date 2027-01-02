@@ -24,24 +24,32 @@ pub(in crate::plugins) struct Glance {
     arranging: bool,
 }
 
-struct Shelf(Weak<Bridge>);
+struct Shelf {
+    bridge: Weak<Bridge>,
+    board: EntityId,
+}
 
 impl BoardHost for Shelf {
     fn widget(&self, piece: &Piece, _: &mut Window, _: &mut App) -> AnyElement {
-        let inside = self.0.upgrade().and_then(|bridge| bridge.face_of(&in_glance(&piece.id)));
+        let inside = self.bridge.upgrade().and_then(|bridge| bridge.face_of(&in_glance(&piece.id)));
         div().size_full().overflow_hidden().children(inside).into_any_element()
     }
 
     fn face_drawn(&self, piece: &Piece, _: &App) -> bool {
-        self.0.upgrade().is_some_and(|bridge| bridge.face_drawn(&in_glance(&piece.id)))
+        self.bridge.upgrade().is_some_and(|bridge| bridge.face_drawn(&in_glance(&piece.id)))
     }
 
     fn widget_retry(&self, kind: &WidgetKind, _: &App) -> RetryOffer {
-        self.0.upgrade().map_or(RetryOffer::Unavailable, |bridge| bridge.retry_offer(&kind.plugin))
+        self.bridge
+            .upgrade()
+            .filter(|bridge| bridge.glance_board().is_some_and(|board| board.entity_id() == self.board))
+            .map_or(RetryOffer::Unavailable, |bridge| bridge.retry_offer(&kind.plugin))
     }
 
     fn told(&self, deed: BoardDeed, cx: &mut App) {
-        if let Some(bridge) = self.0.upgrade() {
+        if let Some(bridge) = self.bridge.upgrade()
+            && bridge.glance_board().is_some_and(|board| board.entity_id() == self.board)
+        {
             bridge.glance_told(deed, cx);
         }
     }
@@ -66,7 +74,11 @@ impl Bridge {
         let me = self.me.clone();
         let layout = layout.unwrap_or_default().within_rows(rows(room));
         let board = cx.new(|cx| {
-            let mut board = Board::new(Rc::new(Shelf(me)), layout, window, cx);
+            let host = Rc::new(Shelf {
+                bridge: me,
+                board: cx.entity_id(),
+            });
+            let mut board = Board::new(host, layout, window, cx);
             board.for_glance();
             board.set_shown(false, cx);
             board.set_room(room, cx);

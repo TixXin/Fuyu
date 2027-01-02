@@ -424,11 +424,25 @@ impl Panel<'_> {
                                 }),
                         )
                     }
-                    RetryOffer::Ready(action) => Some(
-                        Button::new(("retry", action.id()), Word::Retry.text(theme.lang))
-                            .style(ButtonStyle::Primary)
-                            .on_press(move |window, cx| action.run(window, cx)),
-                    ),
+                    RetryOffer::Ready(action) => {
+                        let (island, key) = (cx.entity().downgrade(), page.key.clone());
+                        Some(
+                            Button::new(("retry", action.id()), Word::Retry.text(theme.lang))
+                                .style(ButtonStyle::Primary)
+                                .on_press(move |window, cx| {
+                                    let current = island
+                                        .read_with(cx, |island, _| {
+                                            island.is_open()
+                                                && !island.is_hidden()
+                                                && island.active_page() == Some(&key)
+                                        })
+                                        .unwrap_or(false);
+                                    if current {
+                                        action.run(window, cx);
+                                    }
+                                }),
+                        )
+                    }
                     RetryOffer::Unavailable => None,
                 };
                 let mut empty = Empty::new("stuck", EmptyKind::Failed, Word::Stuck.text(theme.lang));

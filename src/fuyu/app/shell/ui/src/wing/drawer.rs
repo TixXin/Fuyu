@@ -256,7 +256,14 @@ impl Drawer {
         )
     }
 
-    fn not_ready(&self, page: &PageEntry, host: &dyn WingHost, theme: &Theme, cx: &App) -> AnyElement {
+    fn not_ready(
+        &self,
+        opening: usize,
+        page: &PageEntry,
+        host: &dyn WingHost,
+        theme: &Theme,
+        cx: &App,
+    ) -> AnyElement {
         if page.standing == Standing::Starting {
             let words = Word::Starting.text(theme.lang);
             return centered(Empty::new("starting", EmptyKind::Loading, words));
@@ -274,19 +281,22 @@ impl Drawer {
                 )
             }
             RetryOffer::Ready(action) => {
-                let wing = self.wing.clone();
+                let (wing, key, plugin) =
+                    (self.wing.clone(), page.key.clone(), page.plugin.clone());
                 Some(
                     Button::new(("retry", action.id()), Word::Retry.text(theme.lang))
                         .style(ButtonStyle::Primary)
                         .on_press(move |window, cx| {
-                            let visible = wing
+                            let current = wing
                                 .read_with(cx, |wing, _| {
-                                    wing.visible()
-                                        && wing.drawer.visible()
-                                        && wing.drawer.window() == Some(window.window_handle())
+                                    wing.shows_drawer_in(window.window_handle())
+                                        && wing.openings == opening
+                                        && wing.active().is_some_and(|now| {
+                                            now.key == key && now.plugin == plugin
+                                        })
                                 })
                                 .unwrap_or(false);
-                            if visible {
+                            if current {
                                 action.run(window, cx);
                             }
                         }),
@@ -341,7 +351,7 @@ impl Render for Drawer {
             let inside = match &page {
                 None => self.nothing(&theme),
                 Some(page) if page.standing != Standing::Ready => {
-                    self.not_ready(page, &*host, &theme, cx)
+                    self.not_ready(opening, page, &*host, &theme, cx)
                 }
                 Some(_) if waiting => div().into_any_element(),
                 Some(page) => host.page(page, room, window, cx),

@@ -71,10 +71,12 @@ impl Retries {
         self.entries = next;
     }
 
+    pub(super) fn current_title(&self, plugin: &str) -> Option<SharedString> {
+        self.entries.get(plugin).map(|entry| entry.title.clone())
+    }
+
     pub(super) fn title(&self, plugin: &str) -> SharedString {
-        self.entries
-            .get(plugin)
-            .map(|entry| entry.title.clone())
+        self.current_title(plugin)
             .unwrap_or_else(|| SharedString::from(plugin.to_owned()))
     }
 
@@ -143,10 +145,15 @@ impl Bridge {
     ) {
         let chinese = self.chinese.get();
         let reason = if chinese { notice.zh } else { notice.en };
-        let label = if notice.name.is_empty() {
+        let name = self
+            .retries
+            .borrow()
+            .current_title(&notice.plugin)
+            .unwrap_or(notice.name);
+        let label = if name.is_empty() {
             notice.plugin.as_str()
         } else {
-            notice.name.as_ref()
+            name.as_ref()
         };
         let words = if chinese {
             format!("{label}：{reason}")
@@ -156,10 +163,11 @@ impl Bridge {
         let toast = Toast::new(format!("retry-{}", notice.plugin), words)
             .tone(Tone::Warn)
             .icon("triangle-alert");
-        if notice
-            .origin
-            .is_some_and(|from| from != window.window_handle() && toast.clone().show_over(from, cx))
-        {
+        if notice.origin.is_some_and(|from| {
+            from != window.window_handle()
+                && self.wings.shows_drawer_in(from, cx)
+                && toast.clone().show_over(from, cx)
+        }) {
             return;
         }
         island.say(toast, window, cx);
@@ -223,7 +231,14 @@ fn failure_words(
         Err(SwitchError::Conflict) => {
             if matches!(
                 kernel.status(plugin),
-                Some(Status::Starting | Status::Running | Status::Idle)
+                Some(
+                    Status::Starting
+                        | Status::Running
+                        | Status::Idle
+                        | Status::NotNeeded
+                        | Status::Waiting { .. }
+                        | Status::Updating
+                )
             ) {
                 None
             } else {

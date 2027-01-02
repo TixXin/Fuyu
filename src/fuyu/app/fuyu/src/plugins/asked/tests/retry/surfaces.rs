@@ -321,3 +321,147 @@ fn unretryable_states_hide_buttons_and_failed_retries_show_the_reason(cx: &mut T
 
     rig.close();
 }
+
+#[gpui::test]
+fn closed_wing_drawer_falls_back_to_island_toast_and_tray_omits_disabled_cleanup(
+    cx: &mut TestAppContext,
+) {
+    use std::rc::Rc;
+
+    use app_shell_core::place::Rect;
+    use app_shell_core::wing::WingEdge;
+    use app_shell_ui::{
+        tray::TrayCard,
+        wing::{Ground, Seen, SideWing},
+    };
+    use gpui::AppContext;
+
+    let mut rig = setup(cx, true);
+    rig.world.fakes.node.store(false, SeqCst);
+    rig.sync_book();
+
+    let wing = rig.view.update(|_, cx| {
+        let mut layout = PageLayout::default();
+        layout.set_dock(PAGE_KEY, Dock::Right);
+        rig.bridge.set_tray_layout(layout, cx);
+        let bridge = rig.bridge.clone();
+        let wing = cx.new(|cx| {
+            let host = bridge.wing_host(WingEdge::Right, cx);
+            let eyes = Rc::new(|| {
+                let frame = Rect::new(0, 0, 1440, 900);
+                Seen {
+                    screens: vec![Ground {
+                        frame,
+                        work: frame,
+                        scale: 1.0,
+                    }],
+                    ..Seen::default()
+                }
+            });
+            SideWing::seeing(eyes, WingEdge::Right, host, cx)
+        });
+        rig.bridge
+            .wings
+            .sides
+            .borrow_mut()
+            .insert(WingEdge::Right, wing.clone());
+        let mut settings = WingSettings::default();
+        settings.right.on = true;
+        settings.right.pinned = true;
+        rig.bridge.set_wings(settings, cx);
+        wing
+    });
+    rig.view.run_until_parked();
+
+    let drawer_window = rig
+        .view
+        .cx
+        .windows()
+        .into_iter()
+        .find(|handle| rig.view.update(|island_window, _| *handle != island_window.window_handle()))
+        .expect("wing drawer window");
+    assert!(wing.read_with(&rig.view, |wing, _| wing.shows_drawer_in(drawer_window)));
+
+    let blocked = rig.view.update(|_, cx| match rig.bridge.page_retry(&page_entry(), cx) {
+        RetryOffer::Ready(action) => action,
+        _ => panic!("expected retry offer when node is missing"),
+    });
+    rig.open_page(crate::plugins::home::HOME);
+    rig.view.cx.update(|cx| {
+        drawer_window
+            .update(cx, |_, window, cx| blocked.run(window, cx))
+            .unwrap();
+        wing.update(cx, |wing, cx| wing.close(cx));
+    });
+    assert!(rig.view.cx.windows().contains(&drawer_window));
+    assert!(!wing.read_with(&rig.view, |wing, _| wing.shows_drawer_in(drawer_window)));
+    rig.view.executor().advance_clock(Duration::from_millis(50));
+    rig.view.run_until_parked();
+    let frame = rig.a11y_text();
+    assert!(frame.contains("南钟") && frame.contains("Node"), "{frame}");
+
+    rig.world.fakes.node.store(true, SeqCst);
+    rig.runtime.block_on(async {
+        let outcome = rig
+            .world
+            .kernel
+            .apply_plugin_switch(&snapshot(&rig.world, NODE), app_kernel::SwitchAction::Retry)
+            .await;
+        assert!(outcome.is_ok());
+        rig.world.up(NODE).await;
+    });
+    let fail_release = Arc::new(AtomicBool::new(true));
+    let flag = Arc::clone(&fail_release);
+    rig.world
+        .kernel
+        .system_with_result(
+            "timer",
+            move |plugin| {
+                if plugin == NODE && flag.load(SeqCst) {
+                    return Err("release failed".into());
+                }
+                Ok(())
+            },
+            |_| Ok(()),
+        )
+        .unwrap();
+    let disabled = rig
+        .runtime
+        .block_on(rig.world.kernel.apply_plugin_switch(&snapshot(&rig.world, NODE), Disable));
+    assert_eq!(disabled, Ok(DisabledCleanupFailed));
+    rig.sync_book();
+
+    rig.view.update(|window, cx| {
+        rig.bridge.set_tray_layout(PageLayout::default(), cx);
+        let tray = cx.new(|cx| TrayCard::headless(rig.bridge.clone(), Vec::new(), (0, 0), cx));
+        rig.bridge.set_tray(tray.clone(), cx);
+        assert!(
+            !tray
+                .read(cx)
+                .state()
+                .pages
+                .iter()
+                .any(|row| row.key == PAGE_KEY)
+        );
+        let home_deed = tray
+            .read(cx)
+            .state()
+            .pages
+            .iter()
+            .find(|row| row.key == crate::plugins::home::HOME)
+            .unwrap()
+            .deed();
+        rig.island.update(cx, |island, cx| {
+            let opened =
+                rig.bridge
+                    .open_tray_page(&home_deed, true, island, window, cx, |_, _, _| {});
+            assert_eq!(opened, Some(Dock::Top));
+        });
+        rig.bridge.tray_card.take();
+    });
+    rig.view.run_until_parked();
+    let after_tray = rig.a11y_text();
+    assert!(!after_tray.contains("钟页"), "{after_tray}");
+
+    rig.close();
+}
