@@ -12,7 +12,7 @@ mod windows;
 pub use edge::{EdgeSide, EdgeWindow};
 pub use page::{PAGE_MESSAGE_BYTES, PageMessage};
 pub use protocol::{Island, IslandV1, WidgetHost, WindowHost};
-pub use windows::{OpenInstance, UpdateWindow, WindowBounds, WindowInfo, WindowKind};
+pub use windows::{OpenInstance, TaskbarScreens, TaskbarWindow, UpdateWindow, WindowBounds, WindowInfo, WindowKind};
 
 /// The service name.
 pub const SERVICE: &str = "island/v1";
@@ -246,6 +246,8 @@ struct Asked {
     made: u64,
     keeps_widgets: bool,
     cannot_hide: bool,
+    no_taskbar: bool,
+    declared_kinds: BTreeMap<String, WindowKind>,
     said_to_pages: Vec<PageMessage>,
 }
 
@@ -309,6 +311,17 @@ impl FakeIsland {
         self.lock().cannot_hide = true;
     }
 
+    /// Declares the window kind for an id in tests, such as [`WindowKind::Taskbar`].
+    pub fn declare_window(&self, id: &str, kind: WindowKind) {
+        self.lock().declared_kinds.insert(id.to_owned(), kind);
+    }
+
+    /// Plays a system without Windows taskbar strips (such as macOS): from now on, opening a
+    /// [`WindowKind::Taskbar`] window returns `unsupported`.
+    pub fn without_taskbar(&self) {
+        self.lock().no_taskbar = true;
+    }
+
     /// Pretends the user changed the settings of a card, so that taking it off asks them first.
     pub fn configure_widget(&self, instance: &str) {
         let mut asked = self.lock();
@@ -353,6 +366,10 @@ impl Island for FakeIsland {
             let id = request.id();
             let key = (caller.plugin().unwrap_or_default().to_owned(), id.clone());
             let mut asked = self.lock();
+            let kind = asked.declared_kinds.get(&request.window).copied().unwrap_or(WindowKind::Normal);
+            if kind == WindowKind::Taskbar && asked.no_taskbar {
+                return Err(Failure::new(Failure::UNSUPPORTED, "taskbar strips are only supported on Windows"));
+            }
             if caller.by_user {
                 asked.quiet.remove(&key);
             } else if asked.limited {
@@ -371,9 +388,9 @@ impl Island for FakeIsland {
             let info = asked.live.entry(key).or_insert_with(|| WindowInfo {
                 title: request.window,
                 id,
-                kind: WindowKind::Normal,
+                kind,
                 bounds: WindowBounds { width: 760, height: 540, ..WindowBounds::default() },
-                topmost: false,
+                topmost: kind == WindowKind::Taskbar,
                 click_through: false,
                 visible: true,
                 closed: false,
@@ -582,5 +599,20 @@ mod tests {
             r#"{"handed":"file","name":"a.fuyuaction","text":"{}"}"#
         );
         assert_eq!(decode::<Handed>(&file_bytes).unwrap(), file);
+    }
+
+    #[test]
+    fn the_fake_rejects_taskbar_strips_where_unsupported() {
+        let island = FakeIsland::default();
+        island.declare_window("strip", WindowKind::Taskbar);
+        let caller = || Caller::of(&"one".into()).with_by_user(true);
+        answer(island.open_window(caller(), OpenWindow::new("strip".into()))).unwrap();
+        let list = answer(island.windows(caller(), ())).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].kind, WindowKind::Taskbar);
+        assert!(list[0].topmost);
+        island.without_taskbar();
+        let err = answer(island.open_window(caller(), OpenWindow::new("strip".into()))).unwrap_err();
+        assert!(err.is(Failure::UNSUPPORTED));
     }
 }

@@ -1,4 +1,4 @@
-use fuyu_api::{Failure, Point, PointEntry};
+use fuyu_api::{Failure, Json, Point, PointEntry};
 use serde::{Deserialize, Serialize};
 
 use crate::{OpenWindow, WindowAt};
@@ -64,7 +64,7 @@ pub enum WindowKind {
     Popup,
     /// 保持打开的小窗。
     Small,
-    /// Windows 任务栏上唯一的空位。
+    /// Windows 任务栏上的空位，每块屏幕各一个，同一块屏上互斥。只有 Windows 支持，macOS 返回 unsupported。
     Taskbar,
     /// 跟随主窗的侧预览。
     Side,
@@ -79,6 +79,123 @@ impl WindowKind {
         match point.extra.get("window") {
             None => Some(Self::Normal),
             Some(value) => Self::deserialize(value).ok(),
+        }
+    }
+}
+
+/// Windows 任务栏小条放哪几块屏幕。
+///
+/// 写在 `plugin-window/v1`（`window = "taskbar"`）的 `screen` 字段，或由 `screen_setting` 指向的字符串设置里：
+/// - 省略或 `"primary"`：只放主屏任务栏（默认）。
+/// - `"all"`：每块带横向任务栏的屏幕各放一条。拔掉屏幕时收起，插回来再出现。
+/// - Windows `screen/v1` 显示器 id（例如 `\\.\DISPLAY2`）：只放指定屏幕。拔掉该屏时收起，插回来再出现。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TaskbarScreens {
+    /// 只放主屏任务栏。默认选项。
+    #[default]
+    Primary,
+    /// 每块带横向任务栏的屏幕各放一条。
+    All,
+    /// 只放指定屏幕的任务栏，值为大写规范化后的 Windows `screen/v1` 显示器 id（例如 `\\.\DISPLAY2`）。
+    Display(String),
+}
+
+fn invalid_taskbar_screen() -> Failure {
+    Failure::new(
+        Failure::BAD_PARAMS,
+        "taskbar screen must be primary, all, or a Windows screen/v1 display id",
+    )
+}
+
+impl TaskbarScreens {
+    /// 从清单或设置值解析任务栏目标屏幕。
+    pub fn parse(value: &Json) -> Result<Self, Failure> {
+        let id = value.as_str().ok_or_else(invalid_taskbar_screen)?;
+        if id == "primary" {
+            return Ok(Self::Primary);
+        }
+        if id == "all" {
+            return Ok(Self::All);
+        }
+        let id = id.to_ascii_uppercase();
+        let number = id.strip_prefix(r"\\.\DISPLAY").ok_or_else(invalid_taskbar_screen)?;
+        if number.starts_with('0')
+            || !number.bytes().all(|b| b.is_ascii_digit())
+            || number.parse::<u32>().is_err()
+        {
+            return Err(invalid_taskbar_screen());
+        }
+        Ok(Self::Display(id))
+    }
+
+    /// 返回规范化后的字符串表示。
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Primary => "primary",
+            Self::All => "all",
+            Self::Display(id) => id,
+        }
+    }
+}
+
+/// 任务栏小条的清单声明。只对 `window = "taskbar"` 的 `plugin-window/v1` 生效。
+///
+/// 只有 Windows 有任务栏小条，macOS 返回 `unsupported`。
+/// 同一块屏的同一个任务栏位置互斥，不同屏幕互不冲突。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TaskbarWindow {
+    /// 放哪几块屏幕。省略 `screen` 时默认放主屏。
+    pub screens: TaskbarScreens,
+    /// 本插件的字符串设置键。设置值同样接受 `primary`、`all` 或 Windows 显示器 id，优先于 `screen`。
+    pub screen_setting: Option<String>,
+    /// 浮屿启动且插件就绪时是否自动出现。默认 `false`。用户关掉过的不再自己回来，直到用户再次手动打开。
+    pub auto_open: bool,
+}
+
+impl TaskbarWindow {
+    /// 从 `plugin-window/v1` 读取任务栏小条声明。不是任务栏小条时返回 `Ok(None)`。
+    pub fn of(point: &PointEntry) -> Result<Option<Self>, Failure> {
+        if WindowKind::of(point) != Some(WindowKind::Taskbar) {
+            return Ok(None);
+        }
+        let screens = match point.extra.get("screen") {
+            Some(value) => TaskbarScreens::parse(value)?,
+            None => TaskbarScreens::Primary,
+        };
+        let screen_setting = point
+            .extra
+            .get("screen_setting")
+            .map(|value| {
+                value
+                    .as_str()
+                    .filter(|key| {
+                        !key.is_empty()
+                            && key.len() <= 128
+                            && key.trim() == *key
+                            && !key.chars().any(char::is_control)
+                    })
+                    .map(str::to_owned)
+                    .ok_or_else(|| {
+                        Failure::new(Failure::BAD_PARAMS, "invalid taskbar screen_setting")
+                    })
+            })
+            .transpose()?;
+        let auto_open = match point.extra.get("auto_open") {
+            Some(value) => value
+                .as_bool()
+                .ok_or_else(|| Failure::new(Failure::BAD_PARAMS, "invalid taskbar auto_open"))?,
+            None => false,
+        };
+        Ok(Some(Self { screens, screen_setting, auto_open }))
+    }
+
+    /// 结合设置值计算实际目标屏幕。没传设置值时回退到清单里的 `screens`。
+    pub fn resolve_screens(&self, setting: Option<&Json>) -> Result<TaskbarScreens, Failure> {
+        match setting {
+            Some(value) => TaskbarScreens::parse(value),
+            None => Ok(self.screens.clone()),
         }
     }
 }
@@ -248,5 +365,43 @@ mod tests {
         assert!(!String::from_utf8_lossy(&encode(&keep).unwrap()).contains("hide_from_capture"));
         let back: UpdateWindow = decode(&encode(&off).unwrap()).unwrap();
         assert_eq!(back, off);
+    }
+
+    #[test]
+    fn taskbar_window_parses_screens_and_auto_open() {
+        let parse = |extra: &str| {
+            let text = format!(
+                r#"{{"kind":"plugin-window/v1","id":"strip","title":{{"zh":"条","en":"Strip"}},{extra}}}"#
+            );
+            TaskbarWindow::of(&decode(text.as_bytes()).unwrap())
+        };
+        assert_eq!(parse(r#""window":"small""#).unwrap(), None);
+        let default = parse(r#""window":"taskbar""#).unwrap().unwrap();
+        assert_eq!(default.screens, TaskbarScreens::Primary);
+        assert_eq!(default.screen_setting, None);
+        assert!(!default.auto_open);
+        let all = parse(r#""window":"taskbar","screen":"all","auto_open":true,"screen_setting":"display""#).unwrap().unwrap();
+        assert_eq!(all.screens, TaskbarScreens::All);
+        assert_eq!(all.screens.as_str(), "all");
+        assert_eq!(all.screen_setting.as_deref(), Some("display"));
+        assert!(all.auto_open);
+        let named = parse(r#""window":"taskbar","screen":"\\\\.\\display2""#).unwrap().unwrap();
+        assert_eq!(named.screens, TaskbarScreens::Display(r"\\.\DISPLAY2".into()));
+        assert_eq!(named.screens.as_str(), r"\\.\DISPLAY2");
+        assert_eq!(named.resolve_screens(None).unwrap(), TaskbarScreens::Display(r"\\.\DISPLAY2".into()));
+        assert_eq!(named.resolve_screens(Some(&Json::from("all"))).unwrap(), TaskbarScreens::All);
+        assert_eq!(named.resolve_screens(Some(&Json::from("primary"))).unwrap(), TaskbarScreens::Primary);
+        for bad in [
+            r#""window":"taskbar","screen":"left""#,
+            r#""window":"taskbar","screen":""#,
+            r#""window":"taskbar","screen":42"#,
+            r#""window":"taskbar","screen":"\\\\.\\DISPLAY0""#,
+            r#""window":"taskbar","screen_setting":false"#,
+            r#""window":"taskbar","screen_setting":" display""#,
+            r#""window":"taskbar","auto_open":"yes""#,
+            r#""window":"taskbar","auto_open":1"#,
+        ] {
+            assert!(parse(bad).unwrap_err().is(Failure::BAD_PARAMS), "{bad}");
+        }
     }
 }
