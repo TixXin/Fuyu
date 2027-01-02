@@ -73,7 +73,7 @@ pub fn check_public_url(url: &Url) -> Result<()> {
     let local_suffix = [".localhost", ".local", ".internal", ".lan", ".home.arpa"]
         .iter()
         .any(|suffix| host.ends_with(suffix));
-    if !host.contains('.') || local_suffix {
+    if !host.contains('.') || host == "home.arpa" || local_suffix {
         return Err(Error::protected(NOT_PUBLIC));
     }
     Ok(())
@@ -291,6 +291,7 @@ mod tests {
             "http://printer.local/",
             "http://router.lan/",
             "http://app.internal/",
+            "http://home.arpa/",
             "http://box.home.arpa/",
             "http://127.0.0.1./",
             "http://0x7f000001/",

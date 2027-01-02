@@ -64,7 +64,21 @@ fn port_of(url: &str) -> u16 {
 #[test]
 fn public_only_connects_to_checked_address_once_and_blocks_dns_rebinding() {
     let dir = TestDir::new("net-public-pin");
-    let server = serve(|_, socket| reply(socket, "200 OK", "", b"<title>Public</title>"));
+    let server = serve(|_, socket| {
+        let payload = b"<title>Public</title>";
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n",
+            payload.len()
+        );
+        loop {
+            if socket.write_all(head.as_bytes()).is_err() || socket.write_all(payload).is_err() {
+                break;
+            }
+            if read_request(socket).is_none() {
+                break;
+            }
+        }
+    });
     let port = port_of(&server);
     let calls = Arc::new(AtomicUsize::new(0));
     let count = Arc::clone(&calls);
@@ -207,7 +221,7 @@ fn public_only_bypasses_user_proxy_rejects_named_proxy_and_cancels_on_stop() {
     );
     assert!(at_proxy.lock().unwrap().is_empty());
 
-    let with_secret = get("http://stall.example/".into())
+    let with_secret = get("https://stall.example/".into())
         .with_public_only(true)
         .with_secret_headers(vec![SecretHeader::new(
             "Authorization".into(),

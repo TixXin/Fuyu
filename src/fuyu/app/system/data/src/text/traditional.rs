@@ -81,8 +81,8 @@ mod tests {
     #[test]
     fn a_line_with_kana_is_japanese_and_stays() {
         assert_eq!(
-            traditional("愛してる 図書館\n爱情故事\r\n麦克风"),
-            "愛してる 図書館\n愛情故事\r\n麥克風"
+            traditional("東京の会社で元気よく学ぶ\n爱情故事\r\n麦克风"),
+            "東京の会社で元気よく学ぶ\n愛情故事\r\n麥克風"
         );
     }
 
