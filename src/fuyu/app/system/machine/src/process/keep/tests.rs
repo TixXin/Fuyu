@@ -234,6 +234,21 @@ fn lines_are_put_together_from_pieces_and_long_ones_are_cut() {
     assert_eq!(told[5..], ["end"]);
 }
 
+#[test]
+fn utf16le_output_splits_lines_without_leading_nul_bytes() {
+    let mut raw = vec![0xFF, 0xFE];
+    for unit in "first\r\nsecond 浮屿\nthird".encode_utf16() {
+        raw.extend_from_slice(&unit.to_le_bytes());
+    }
+    let mut told = Vec::new();
+    let mut lines = Lines::default();
+    for piece in raw.chunks(5) {
+        lines.take(piece, |line| told.push(line));
+    }
+    lines.finish(|line| told.push(line));
+    assert_eq!(told, ["first", "second 浮屿", "third"]);
+}
+
 fn with(input: &str, keep: Keep) -> Keep {
     keep.with_input(Some(input.into()))
 }
