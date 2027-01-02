@@ -125,7 +125,8 @@ impl Island {
             },
             ScrollDelta::Lines(delta) => Scroll::Lines { x: -f64::from(delta.x), y: -f64::from(delta.y) },
         };
-        if let Some(step) = self.peek.wheel.feed(scroll, f64::from(window.scale_factor()), now(cx)) {
+        let phase = super::super::touch_phase(event.touch_phase);
+        if let Some(step) = self.peek.wheel.feed_phase(scroll, phase, f64::from(window.scale_factor()), now(cx)) {
             let moved = self.step_glance(step == Step::Forward, window, cx);
             if !moved && step == Step::Back && scroll.is_down_or_up() {
                 self.dismiss_peek(window, cx);

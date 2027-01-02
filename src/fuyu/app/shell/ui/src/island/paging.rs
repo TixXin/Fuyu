@@ -1,11 +1,23 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use app_shell_core::pages::{
-    hover::HoverGate, keys::Held, layout::Step, wheel::{Scroll, Wheel},
+    hover::HoverGate,
+    keys::Held,
+    layout::Step,
+    wheel::{Scroll, TouchPhase as CorePhase, Wheel},
 };
-use gpui::{Bounds, Context, Pixels, ScrollDelta, ScrollEvent, SharedString, Task, Window};
+use gpui::{Bounds, Context, Pixels, ScrollDelta, ScrollEvent, SharedString, Task, TouchPhase, Window};
 
 use super::{Island, now};
+
+pub(crate) fn touch_phase(phase: TouchPhase) -> CorePhase {
+    match phase {
+        TouchPhase::Started => CorePhase::Started,
+        TouchPhase::Moved => CorePhase::Moved,
+        TouchPhase::Ended => CorePhase::Ended,
+        TouchPhase::Cancelled => CorePhase::Cancelled,
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Paging {
@@ -130,20 +142,21 @@ impl Island {
         };
         let at = now(cx);
         let scale = f64::from(window.scale_factor());
+        let phase = touch_phase(event.touch_phase);
         if track_only {
-            self.paging.wheel.track_inertia(delta, scale, at);
+            self.paging.wheel.track_inertia_phase(delta, phase, scale, at);
             return false;
         }
         cx.stop_propagation();
         let horizontal = !keys.modified() && matches!(delta, Scroll::Pixels { x, y } if x.abs() > y.abs());
         self.swipe.discard_pending();
-        if horizontal && self.paging.swipe_live {
-            self.paging.swipe_live = self.swipe.track_inertia(delta.pixels(), at);
+        if (horizontal || phase != CorePhase::Moved) && self.paging.swipe_live {
+            self.paging.swipe_live = self.swipe.track_inertia_phase(delta.pixels(), phase, at);
             if self.paging.swipe_live {
                 return true;
             }
         }
-        if let Some(step) = self.paging.wheel.feed(delta, scale, at) {
+        if let Some(step) = self.paging.wheel.feed_phase(delta, phase, scale, at) {
             self.paging.horizontal_wheel = horizontal;
             self.paging.swipe_live = false;
             self.step(step == Step::Forward, window, cx);
@@ -151,17 +164,28 @@ impl Island {
         true
     }
 
-    pub(super) fn page_swipe(&mut self, x: f64, y: f64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn page_swipe(
+        &mut self,
+        x: f64,
+        y: f64,
+        phase: TouchPhase,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let at = now(cx);
+        let phase = touch_phase(phase);
         if self.resizing() {
             if self.paging.swipe_live {
-                self.paging.swipe_live = self.swipe.track_inertia(x, at);
+                self.paging.swipe_live = self.swipe.track_inertia_phase(x, phase, at);
             }
             return;
         }
-        if self.paging.horizontal_wheel && x.abs() > y.abs() {
+        if self.paging.horizontal_wheel && (x.abs() > y.abs() || phase != CorePhase::Moved) {
             let scale = f64::from(window.scale_factor());
-            self.paging.horizontal_wheel = self.paging.wheel.track_inertia(Scroll::Pixels { x, y }, scale, at);
+            self.paging.horizontal_wheel = self
+                .paging
+                .wheel
+                .track_inertia_phase(Scroll::Pixels { x, y }, phase, scale, at);
             if self.paging.horizontal_wheel {
                 self.paging.swipe_live = false;
                 return;
@@ -175,7 +199,7 @@ impl Island {
             self.swipe = Default::default();
             self.paging.swipe_live = true;
         }
-        if let Some(step) = self.swipe.feed(x, y, at) {
+        if let Some(step) = self.swipe.feed_phase(x, y, phase, at) {
             self.paging.horizontal_wheel = false;
             self.step(step == Step::Forward, window, cx);
         }

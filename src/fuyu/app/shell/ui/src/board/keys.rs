@@ -278,9 +278,10 @@ impl Board {
         if time < self.rests_until {
             return;
         }
+        let phase = crate::island::touch_phase(event.touch_phase);
         let step = self
             .wheel
-            .feed(scroll, f64::from(window.scale_factor()), time);
+            .feed_phase(scroll, phase, f64::from(window.scale_factor()), time);
         let page = match step {
             Some(Step::Back) => self.page.checked_sub(1),
             Some(Step::Forward) => Some(self.page + 1),

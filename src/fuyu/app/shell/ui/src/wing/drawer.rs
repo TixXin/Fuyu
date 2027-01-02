@@ -160,8 +160,9 @@ impl Drawer {
             return;
         };
         let (x, y) = (f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)));
+        let phase = crate::island::touch_phase(event.touch_phase);
         self.ask(cx, |wing, cx| {
-            if let Some(step) = wing.swipe.feed(-x, -y, crate::island::now(cx)) {
+            if let Some(step) = wing.swipe.feed_phase(-x, -y, phase, crate::island::now(cx)) {
                 wing.step(step, cx);
             }
         });

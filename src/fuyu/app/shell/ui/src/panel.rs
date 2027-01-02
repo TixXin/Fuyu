@@ -6,6 +6,7 @@ use app_kit::{
     Size, Theme, Tone,
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
+    glass::Glassed,
     icon::Icon,
     lively, scope, unit,
 };
@@ -29,8 +30,8 @@ use crate::{
 const INSETS: (f32, f32) = (6.0, 14.0);
 const GAP: f32 = 14.0;
 pub(crate) const BETWEEN: f32 = 6.0;
-const ARROW: f32 = 56.0;
-const CAPSULE: gpui::Size<f32> = size(14.0, 40.0);
+const CAPSULE: gpui::Size<f32> = size(18.0, 40.0);
+const ARROW_GAP: f32 = 4.0;
 const NEARBY: f32 = 0.6;
 const NUDGE: f32 = 4.0;
 const BESIDE_NOTCH: f32 = 8.0;
@@ -229,49 +230,52 @@ impl Panel<'_> {
             }
             None => sign.into_any_element(),
         };
-        let (hover, focus, over) = (
+        let scale = self.scale * self.share;
+        let width = CAPSULE.width * scale;
+        let height = CAPSULE.height * scale;
+        let offset = ARROW_GAP * scale - side;
+        let glass = self.glass && !theme.contrast;
+        let (hover, focus, edge, over) = (
             theme.colors.press,
             theme.colors.focus,
-            theme.colors.edge_over,
+            if theme.contrast { theme.colors.edge } else { theme.colors.line },
+            if theme.contrast { theme.colors.edge_over } else { theme.colors.line_strong },
         );
-        let capsule = div()
-            .w(px(CAPSULE.width * self.share))
-            .h(px(CAPSULE.height * self.share))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .border_1()
-            .border_color(transparent_black())
-            .group_hover(id, move |style| style.bg(hover).border_color(over))
-            .child(sign);
         let arrow = div()
             .id(id)
-            .group(id)
             .role(Role::Button)
             .aria_label(turn_to(forward, &page.title, theme.lang))
             .tab_index(0).tab_stop(lively(cx))
-            .border_1()
-            .border_color(transparent_black())
-            .rounded_full()
-            .focus_visible(move |style| style.opacity(1.0).border_color(focus))
             .absolute()
             .top(relative(0.5))
-            .mt(px(-ARROW / 2.0))
-            .w(px(side))
-            .h(px(ARROW))
+            .mt(px(-height / 2.0))
+            .w(px(width))
+            .h(px(height))
             .map(|made| {
                 if forward {
-                    made.right(px(-side))
+                    made.right(px(offset))
                 } else {
-                    made.left(px(-side))
+                    made.left(px(offset))
                 }
             })
             .flex()
             .items_center()
             .justify_center()
+            .rounded_full()
+            .border_1()
             .cursor_pointer()
-            .child(capsule)
+            .map(|made| {
+                if glass {
+                    made.border_color(transparent_black())
+                        .glassed(theme, app_kit::glass::pane(theme))
+                } else {
+                    made.bg(theme.colors.surface)
+                        .border_color(edge)
+                        .hover(move |style| style.bg(hover).border_color(over))
+                }
+            })
+            .focus_visible(move |style| style.opacity(1.0).border_color(focus))
+            .child(sign)
             .on_click(cx.listener(move |island, _, window, cx| {
                 cx.stop_propagation();
                 island.step(forward, window, cx);

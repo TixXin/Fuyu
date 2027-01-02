@@ -39,6 +39,7 @@ mod merging;
 mod missed;
 mod peek;
 mod paging;
+pub(crate) use paging::touch_phase;
 mod picture;
 pub mod pointed;
 pub use picture::{Backing, PictureSize, PictureSpots, material_picture, wear_size};

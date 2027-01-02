@@ -263,7 +263,7 @@ impl Island {
             return;
         }
         let (x, y) = (f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)));
-        self.page_swipe(-x, -y, window, cx);
+        self.page_swipe(-x, -y, event.touch_phase, window, cx);
     }
 }
 

@@ -13,6 +13,15 @@ const NOTCH_GAP_MS: f64 = 50.0;
 const NOTCH_LINE_PX: f64 = NOTCH_PX / 3.0;
 const EPSILON: f64 = 0.05;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TouchPhase {
+    Started,
+    #[default]
+    Moved,
+    Ended,
+    Cancelled,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Scroll {
     Pixels { x: f64, y: f64 },
@@ -102,6 +111,7 @@ pub struct Wheel {
     total: f64,
     last: Option<(f64, Step)>,
     settle: Option<Settle>,
+    phase_at: Option<f64>,
 }
 
 impl Wheel {
@@ -112,18 +122,122 @@ impl Wheel {
     }
 
     pub fn track_inertia(&mut self, scroll: Scroll, scale: f64, now: f64) -> bool {
-        self.update(scroll, scale, now, false);
+        self.track_inertia_phase(scroll, TouchPhase::Moved, scale, now)
+    }
+
+    pub fn track_inertia_phase(
+        &mut self,
+        scroll: Scroll,
+        phase: TouchPhase,
+        scale: f64,
+        now: f64,
+    ) -> bool {
+        self.update_phase(scroll, phase, scale, now, false);
         self.settle.is_some_and(|settle| now < settle.until)
     }
 
     pub fn feed(&mut self, scroll: Scroll, scale: f64, now: f64) -> Option<Step> {
-        self.update(scroll, scale, now, true)
+        self.feed_phase(scroll, TouchPhase::Moved, scale, now)
     }
 
-    fn update(&mut self, scroll: Scroll, scale: f64, now: f64, can_turn: bool) -> Option<Step> {
+    pub fn feed_phase(
+        &mut self,
+        scroll: Scroll,
+        phase: TouchPhase,
+        scale: f64,
+        now: f64,
+    ) -> Option<Step> {
+        self.update_phase(scroll, phase, scale, now, true)
+    }
+
+    fn update_phase(
+        &mut self,
+        scroll: Scroll,
+        phase: TouchPhase,
+        scale: f64,
+        now: f64,
+        can_turn: bool,
+    ) -> Option<Step> {
+        match phase {
+            TouchPhase::Started => {
+                if !can_turn {
+                    *self = Self::default();
+                    return None;
+                }
+                *self = Self {
+                    phase_at: Some(now),
+                    ..Self::default()
+                };
+                if scroll.pixels() == 0.0 {
+                    return None;
+                }
+            }
+            TouchPhase::Cancelled => {
+                if let Some(settle) = self.settle.as_mut() {
+                    self.phase_at = Some(now);
+                    settle.until = settle.until.max(now + SETTLE_MS);
+                } else {
+                    *self = Self::default();
+                }
+                return None;
+            }
+            TouchPhase::Ended => {
+                if self.phase_at.is_none() && self.settle.is_none() && self.total == 0.0 {
+                    return None;
+                }
+                self.phase_at = Some(now);
+                if let Some(settle) = self.settle.as_mut() {
+                    settle.until = settle.until.max(now + SETTLE_MS);
+                }
+                if scroll.pixels() == 0.0 {
+                    return None;
+                }
+            }
+            TouchPhase::Moved => {
+                if let Some(at) = self.phase_at
+                    && now - at > SETTLE_MS
+                {
+                    *self = Self::default();
+                }
+            }
+        }
         let delta = scroll.pixels();
         if !delta.is_finite() || delta == 0.0 {
             return None;
+        }
+        if self.phase_at.is_some() {
+            self.phase_at = Some(now);
+            if let Some(settle) = self.settle.as_mut() {
+                settle.notch = false;
+                settle.until = settle.until.max(now + SETTLE_MS);
+                self.total = 0.0;
+                return None;
+            }
+            if !can_turn {
+                *self = Self::default();
+                return None;
+            }
+            let direction = if delta > 0.0 {
+                Step::Forward
+            } else {
+                Step::Back
+            };
+            if self.total * delta < 0.0 {
+                self.total = 0.0;
+            }
+            self.last = Some((now, direction));
+            self.total += delta;
+            if self.total.abs() < THRESHOLD_PX {
+                return None;
+            }
+            self.total = 0.0;
+            self.settle = Some(Settle {
+                step: direction,
+                since: now,
+                until: now + SETTLE_MS,
+                notch: false,
+            });
+            return Some(direction);
         }
         let direction = if delta > 0.0 {
             Step::Forward
