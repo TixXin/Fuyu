@@ -42,9 +42,17 @@ pub(super) enum Said {
     Damaged,
 }
 
-type Shared = Arc<Mutex<Option<(Running, InUse)>>>;
+#[derive(Default)]
+enum Alive {
+    #[default]
+    Starting,
+    Running { running: Running, _held: InUse },
+    Left,
+}
 
-fn lock(child: &Shared) -> MutexGuard<'_, Option<(Running, InUse)>> {
+type Shared = Arc<Mutex<Alive>>;
+
+fn lock(child: &Shared) -> MutexGuard<'_, Alive> {
     child.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -54,8 +62,8 @@ pub(super) struct Process {
 }
 
 fn lets_come_up(child: &Shared) {
-    if let Some((child, _)) = lock(child).as_ref() {
-        child.lets_come_up();
+    if let Alive::Running { running, .. } = &*lock(child) {
+        running.lets_come_up();
     }
 }
 
@@ -107,11 +115,25 @@ fn read(from: impl Read, mut told: mpsc::Sender<Said>) -> io::Result<()> {
 }
 
 fn run(program: &PageProgram, path: &Path, folder: &Path, plugin: &str, lines: Receiver<String>, mut told: mpsc::Sender<Said>, shared: &Shared) -> io::Result<()> {
+    if matches!(*lock(shared), Alive::Left) {
+        return Ok(());
+    }
     is_plain(folder).inspect_err(|_| _ = told.try_send(Said::Unfit))?;
     let held = program.take(path).inspect_err(|_| _ = told.try_send(Said::Damaged))?;
-    let (child, input, output) = start(path, folder, plugin)?;
-    lock(shared).replace((child, held));
-    lets_come_up(shared);
+    if matches!(*lock(shared), Alive::Left) {
+        return Ok(());
+    }
+    let (mut child, input, output) = start(path, folder, plugin)?;
+    {
+        let mut slot = lock(shared);
+        if matches!(*slot, Alive::Left) {
+            drop(slot);
+            child.end();
+            return Ok(());
+        }
+        child.lets_come_up();
+        *slot = Alive::Running { running: child, _held: held };
+    }
     std::thread::Builder::new().name("page-tell".into()).spawn(move || write(input, &lines))?;
     read(output, told)
 }
@@ -119,16 +141,24 @@ fn run(program: &PageProgram, path: &Path, folder: &Path, plugin: &str, lines: R
 fn end(child: &Shared, by: Instant) {
     loop {
         let mut held = lock(child);
-        let Some((running, _)) = held.as_mut() else { return };
-        if running.is_over() {
-            held.take();
-            return;
-        }
-        if Instant::now() >= by {
-            log::info!("plugins: a page program did not leave and was ended");
-            running.end();
-            held.take();
-            return;
+        match &mut *held {
+            Alive::Starting => {
+                *held = Alive::Left;
+                return;
+            }
+            Alive::Left => return,
+            Alive::Running { running, .. } => {
+                if running.is_over() {
+                    *held = Alive::Left;
+                    return;
+                }
+                if Instant::now() >= by {
+                    log::info!("plugins: a page program did not leave and was ended");
+                    running.end();
+                    *held = Alive::Left;
+                    return;
+                }
+            }
         }
         drop(held);
         std::thread::sleep(LOOK_AGAIN);

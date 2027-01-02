@@ -287,7 +287,7 @@ impl WebPane {
 
     fn hear(&mut self, said: Said, cx: &mut Context<Self>) {
         let Some(host) = self.host.upgrade() else { return };
-        let Some(bridge) = host.callback(cx) else { return };
+        let Some(bridge) = host.page_callback(cx) else { return };
         match said {
             Said::Ready(()) => {
                 self.is_ready = true;
@@ -301,7 +301,7 @@ impl WebPane {
             Said::Close(()) => {
                 let host = self.host.clone();
                 cx.defer(move |cx| {
-                    if let Some(host) = host.upgrade() && let Some(bridge) = host.callback(cx) {
+                    if let Some(host) = host.upgrade() && let Some(bridge) = host.page_callback(cx) {
                         bridge.remove_window(&host.at, cx);
                     }
                 });

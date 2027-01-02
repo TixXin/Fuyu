@@ -86,7 +86,7 @@ impl NativePage {
             process.come_up();
             return Ok(());
         }
-        let bridge = host.bridge().ok_or_else(unsupported)?;
+        let bridge = host.page_callback(cx).ok_or_else(unsupported)?;
         let misfit = host.page.borrow().as_ref().and_then(|page| page.misfit);
         if let Some(why) = misfit {
             bridge.draws_itself(host, Some(Trouble::Misfit(why)), cx);
@@ -154,7 +154,7 @@ impl NativePage {
 
     fn fell(own: &Weak<Self>, host: &Weak<Inside>, round: u64, cx: &mut App) {
         let (Some(own), Some(host)) = (own.upgrade(), host.upgrade()) else { return };
-        if own.round.get() == round && let Some(bridge) = host.callback(cx) {
+        if own.round.get() == round && let Some(bridge) = host.page_callback(cx) {
             if own.cover_closed(cx) {
                 return host.close_covered(&bridge, &own, cx);
             }
@@ -214,7 +214,7 @@ impl NativePage {
 
 impl Inside {
     fn hear_page(self: &Rc<Self>, page: &NativePage, said: Said, cx: &mut App) {
-        let Some(bridge) = self.callback(cx) else { return };
+        let Some(bridge) = self.page_callback(cx) else { return };
         match said {
             Said::Hello { version, protocol } => {
                 log::info!("plugins: the page of {} runs in {version}, protocol {protocol}", self.at.plugin);

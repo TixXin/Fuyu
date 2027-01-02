@@ -106,6 +106,21 @@ impl Inside {
         Some(ActiveBridge { bridge, _guard: guard })
     }
 
+    pub(super) fn page_is_current(&self, bridge: &Bridge) -> bool {
+        match &*self.page_owner.borrow() {
+            Some(expected) => bridge.page_owner_is_current(&self.at.plugin, expected),
+            None => true,
+        }
+    }
+
+    pub(super) fn page_callback(&self, cx: &mut App) -> Option<ActiveBridge> {
+        let active = self.bridge().filter(|bridge| self.page_is_current(bridge));
+        if active.is_none() && let Some(bridge) = self.registered() {
+            bridge.remove_window(&self.at, cx);
+        }
+        active
+    }
+
     fn replaced_while_opening(&self, owner: Option<&Plugin>) -> bool {
         self.opening.borrow().as_ref().is_some_and(|target| !owner.is_some_and(|owner| target.belongs_to(owner)))
     }
@@ -129,7 +144,8 @@ impl Inside {
     }
 
     pub(super) fn confirm_popup(&self, bridge: &Bridge, cx: &mut App) -> bool {
-        if bridge.kernel().is_some_and(|kernel| self.stale(&kernel.plugins())) {
+        let stale = bridge.kernel().is_some_and(|kernel| self.stale(&kernel.plugins())) || !self.page_is_current(bridge);
+        if stale {
             bridge.remove_window(&self.at, cx);
             return false;
         }
@@ -138,6 +154,20 @@ impl Inside {
 }
 
 impl Bridge {
+    pub(super) fn page_owner_is_current(&self, plugin: &str, expected: &std::sync::Weak<fuyu_api::Manifest>) -> bool {
+        let Some(expected) = expected.upgrade() else { return false };
+        let Some(kernel) = self.kernel() else { return false };
+        let Some(app_kernel::PluginRecord::Installed(state)) = kernel.plugin_states().remove(plugin) else {
+            return false;
+        };
+        state.saved_on()
+            && !state.paused
+            && !state.runtime_blocked
+            && !state.update_pending
+            && !matches!(state.status, Some(Status::Updating | Status::Off { .. } | Status::Broken { .. } | Status::NotNeeded))
+            && state.matches_manifest(&expected) == Some(true)
+    }
+
     pub(crate) fn gesture_popup(&self, plugin: &str, target: OpenTarget, cx: &mut App) {
         if target.is_gesture_window() && !target.action_expired() {
             self.request_window(plugin, target, None, true, cx);
@@ -215,6 +245,7 @@ impl Bridge {
         let host = held.host;
         Self::drop_getting(&host, cx);
         let opening = host.opening.borrow().is_some();
+        let obsolete_page = host.page_owner.borrow().is_some() && !host.page_is_current(self);
         if let Native::Page(page) = &held.native {
             let info = host.info.borrow();
             let place = (info.bounds.x, info.bounds.y);
@@ -236,7 +267,18 @@ impl Bridge {
         self.hold_parent(&host, cx);
         host.info.borrow_mut().closed = true;
         host.answered(Err(closed()));
-        if host.info.borrow().visible {
+        if obsolete_page {
+            host.window.set(None);
+            let was_visible = std::mem::replace(&mut host.info.borrow_mut().visible, false);
+            if was_visible {
+                if let Some(pane) = host.pane.take() {
+                    pane.update(cx, |pane, _| pane.shut());
+                }
+                host.readers.take();
+                self.forget_surface(at, cx);
+            }
+            self.rooms.borrow_mut().remove(at);
+        } else if host.info.borrow().visible {
             host.seen(self, None, cx);
         } else {
             self.rooms.borrow_mut().remove(at);

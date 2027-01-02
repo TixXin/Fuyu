@@ -2,8 +2,9 @@ use std::{sync::Arc, time::Instant};
 
 use app_kernel::{Kernel, Patience};
 use app_kit::{Spec, install};
+use app_system_base::flow::{Heard, begin};
 use fuyu_api::{Inbound, PAGE_NSH, PageMisfit, Point};
-use fuyu_contracts_island::OpenInstance;
+use fuyu_contracts_island::{OpenInstance, WindowInfo};
 use gpui::TestAppContext;
 use tokio::runtime::{Builder, Runtime};
 
@@ -276,5 +277,62 @@ fn reinstalling_closes_a_fallback_notice_window_and_opens_the_new_package(cx: &m
     cx.update(|cx| bridge.sync_windows(cx));
     cx.run_until_parked();
     assert!(next.info.borrow().closed && bridge.popups.borrow().is_empty());
+    close(&runtime, &world.kernel);
+}
+
+#[gpui::test]
+fn reinstalling_while_a_page_is_starting_delivers_none_of_its_events_to_the_new_package(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    ensure_page_folder(&world, ID);
+    let temp = tempfile::tempdir().unwrap();
+    let fake = process::fake::FakeProgram::new(temp.path().join("fuyu-page"));
+    bridge.runs_native_pages_with(Arc::new(PageProgram::given(fake.path()).into()));
+
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let old_host = cx.update(|cx| bridge.show_window(ID, request.clone(), true, cx)).unwrap();
+    let old_page = fake.next();
+
+    let upgraded = world.package(ID, "2.0.0", "views", &POINTS.replace("NSH", PAGE_NSH));
+    std::fs::create_dir_all(upgraded.join("assets").join("board")).unwrap();
+    std::fs::write(upgraded.join("assets").join("board").join("main.js"), "").unwrap();
+    runtime.block_on(world.kernel.install(upgraded, false, Patience::User)).unwrap();
+
+    let said_heard = Heard::default();
+    let mut said_flow = bridge.places.said.listen(ID, said_heard.out());
+    assert!(begin(&mut said_flow).is_pending());
+    let changes_heard = Heard::default();
+    let mut changes_flow = bridge.places.changes.listen(ID, changes_heard.out());
+    assert!(begin(&mut changes_flow).is_pending());
+
+    old_page.say(&json!({ "send": { "from": "old" } }));
+    old_page.say(&json!({ "ready": null }));
+    cx.run_until_parked();
+    cx.update(|cx| bridge.sync_windows(cx));
+    cx.run_until_parked();
+
+    assert!(old_host.info.borrow().closed);
+    assert!(said_heard.take().is_empty());
+    assert!(changes_heard.take().is_empty());
+
+    let new_host = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
+    let new_page = fake.next();
+    new_page.say(&json!({ "ready": null }));
+    new_page.say(&json!({ "send": { "from": "new" } }));
+    old_page.exit();
+    let start = Instant::now();
+    while said_heard.take().is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
+    assert!(new_host.info.borrow().visible && !new_host.info.borrow().closed);
+    let changes: Vec<WindowInfo> = changes_heard.take().into_iter().map(|v| serde_json::from_value(v).unwrap()).collect();
+    assert_eq!(changes.len(), 1);
+    assert!(changes[0].visible && !changes[0].closed);
+
+    new_page.exit();
+    cx.update(|cx| bridge.close_popup(ID, "board", cx));
+    cx.run_until_parked();
     close(&runtime, &world.kernel);
 }

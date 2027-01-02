@@ -48,7 +48,7 @@ impl Bridge {
     }
 
     fn hears_of_program(&self, host: &Rc<Inside>, news: Fetched, cx: &mut App) {
-        if host.callback(cx).is_none() || host.trouble.get() != Some(Trouble::NoProgram) {
+        if host.page_callback(cx).is_none() || host.trouble.get() != Some(Trouble::NoProgram) {
             return;
         }
         match news {
@@ -115,7 +115,7 @@ impl Inside {
             let me = me.clone();
             cx.defer(move |cx| {
                 let Some(host) = me.upgrade() else { return };
-                if let Some(bridge) = host.callback(cx) {
+                if let Some(bridge) = host.page_callback(cx) {
                     press(&bridge, &host, cx);
                 }
             });

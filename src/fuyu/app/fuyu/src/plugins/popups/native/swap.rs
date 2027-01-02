@@ -63,7 +63,7 @@ impl Bridge {
                 cx.update(|cx| {
                     if went_back
                         && host.trouble.get() == Some(trouble)
-                        && let Some(bridge) = host.callback(cx)
+                        && let Some(bridge) = host.page_callback(cx)
                     {
                         bridge.tries_page(&host, cx);
                     }
@@ -188,7 +188,7 @@ impl Inside {
                 cx.defer(move |cx| {
                     let Some(host) = me.upgrade() else { return };
                     if host.trouble.get() == Some(trouble)
-                        && let Some(bridge) = host.callback(cx)
+                        && let Some(bridge) = host.page_callback(cx)
                     {
                         bridge.tries_page(&host, cx);
                     }
