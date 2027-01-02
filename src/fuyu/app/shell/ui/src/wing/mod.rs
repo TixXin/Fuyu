@@ -230,7 +230,10 @@ impl SideWing {
     }
 
     pub fn set_settings(&mut self, settings: WingSettings, on: bool, cx: &mut Context<Self>) {
-        let settings = settings.cleaned();
+        let mut settings = settings.cleaned();
+        if on && self.grab.is_some() {
+            settings.side_mut(self.edge).along = self.settings.side(self.edge).along;
+        }
         if on != self.on || self.settings != settings {
             self.retry_failed();
         }
@@ -695,11 +698,7 @@ impl SideWing {
 
     fn grab(&mut self, cx: &mut Context<Self>) {
         let along = self.settings.side(self.edge).along;
-        self.grab = self.eyes.pointer().map(|from| Grab {
-            from,
-            along,
-            moved: false,
-        });
+        self.grab = self.eyes.pointer().map(|from| Grab { from, along, moved: false });
         self.waiting = None;
         cx.notify();
     }
@@ -713,8 +712,7 @@ impl SideWing {
         grab.moved |= down.abs() >= DRAG_FROM * scale;
         self.grab = Some(grab);
         if grab.moved {
-            self.settings.side_mut(self.edge).along =
-                dragged(grab.along, down, f64::from(work.height));
+            self.settings.side_mut(self.edge).along = dragged(grab.along, down, f64::from(work.height));
             self.sync(cx);
         }
     }

@@ -952,3 +952,23 @@ fn stale_page_order_reopening_and_pending_tray_reject_turn_keys(cx: &mut TestApp
         Some("second")
     );
 }
+
+#[gpui::test]
+fn settings_sync_during_handle_drag_keeps_the_dragged_position(cx: &mut TestAppContext) {
+    let click = WingSettings {
+        opens: Opens::Click,
+        ..on(Side::default())
+    };
+    let mut bench = bench(click.clone(), cx);
+    bench.pointer.set(ON_HANDLE);
+    bench.ask(SideWing::grab);
+    bench.pointer.set((1915, 756));
+    bench.ask(SideWing::drag);
+    let synced = WingSettings { drawer_width: 460.0, ..click };
+    bench.ask(|wing, cx| wing.set_settings(synced, true, cx));
+    assert_eq!(bench.cx.read(|cx| bench.wing.read(cx).settings.right.along), 0.7);
+    bench.ask(SideWing::let_go);
+    let kept = bench.kept().expect("saved wing settings");
+    assert_eq!(kept.right.along, 0.7);
+    assert_eq!(kept.drawer_width, 460.0);
+}
