@@ -36,7 +36,7 @@ struct Record {
     portable: bool,
 }
 
-fn belongs(name: &str) -> bool {
+pub(crate) fn belongs(name: &str) -> bool {
     let name = name.strip_suffix(".bak").unwrap_or(name);
     backup::FILES.contains(&name) || backup::DIRS.contains(&name)
         || name.starts_with("todos.before-reimport-") || name.starts_with("todos-migration-backup")

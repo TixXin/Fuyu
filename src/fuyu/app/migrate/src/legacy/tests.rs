@@ -155,6 +155,28 @@ fn a_half_moved_folder_leaves_the_data_where_it_was() {
 }
 
 #[test]
+fn custom_home_recognizes_all_legacy_files_and_fuyu_home_never_falls_back_to_app_data() {
+    let computer = Computer::new();
+    computer.write("roaming/todos.json", "{}");
+    for file in ["calendar-sources.json", "sync-config.json", "local-api.json"] {
+        let custom = computer.at(&format!("custom-{file}"));
+        computer.write(&format!("custom-{file}/{file}"), "{}");
+        let install = Install { asked: Some(custom.to_string_lossy().into_owned()), ..computer.install() };
+        assert_eq!(install.home(), Some(custom), "{file}");
+    }
+    let pointed = computer.at("pointed-sync");
+    computer.write("pointed-sync/sync-config.json", "{}");
+    let pointer = serde_json::json!({ "home": pointed });
+    computer.write("roaming/home.json", &pointer.to_string());
+    assert_eq!(computer.install().home(), Some(pointed));
+
+    let empty = computer.at("empty-asked");
+    fs::create_dir_all(&empty).unwrap();
+    let install = Install { asked: Some(empty.to_string_lossy().into_owned()), ..computer.install() };
+    assert_eq!(install.home(), None);
+}
+
+#[test]
 fn a_portable_copy_never_takes_what_the_computer_has() {
     let computer = Computer::new();
     computer.write("me/.fuyu/todos.json", "{}");
