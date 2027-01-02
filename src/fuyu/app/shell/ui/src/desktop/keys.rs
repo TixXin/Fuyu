@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use app_kit::Theme;
+use app_kit::{Theme, input::{EditorFocus, editor_focus}};
 use app_shell_native::{Panel, Reason};
 use gpui::{App, Context, KeyDownEvent, Task, Window};
 
@@ -12,13 +12,16 @@ use crate::{NotBack, back};
 
 const FRESH: Duration = Duration::from_secs(1);
 
-fn is_writing(window: &Window) -> bool {
-    window.context_stack().iter().any(|on| on.contains("Input"))
+fn is_writing(window: &Window, cx: &App) -> bool {
+    matches!(
+        editor_focus(window, cx),
+        EditorFocus::Empty | EditorFocus::Filled | EditorFocus::Arrows | EditorFocus::Composing
+    )
 }
 
 impl Sheet {
     pub(super) fn pressed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if is_writing(window) {
+        if !self.popups.is_open() && is_writing(window, cx) {
             window.blur(cx);
         }
         self.pressed = Some(Instant::now());
@@ -26,7 +29,13 @@ impl Sheet {
     }
 
     pub(super) fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.key == "escape" && is_writing(window) {
+        if event.keystroke.key == "escape"
+            && !event.keystroke.modifiers.modified()
+            && matches!(
+                editor_focus(window, cx),
+                EditorFocus::Empty | EditorFocus::Filled | EditorFocus::Arrows
+            )
+        {
             cx.defer_in(window, |sheet, window, cx| {
                 window.blur(cx);
                 sheet.look_at_keys(window, cx);
@@ -34,14 +43,14 @@ impl Sheet {
         }
     }
 
-    pub(super) fn is_text(window: &Window) -> bool {
-        is_writing(window)
+    pub(super) fn is_text(window: &Window, cx: &App) -> bool {
+        is_writing(window, cx)
     }
 
     pub(super) fn look_at_keys(&self, window: &Window, cx: &mut Context<Self>) {
         cx.defer_in(window, |sheet, window, cx| {
             let is_fresh = sheet.pressed.is_some_and(|at| at.elapsed() < FRESH);
-            let wants = is_writing(window);
+            let wants = is_writing(window, cx);
             let id = sheet.shown.piece.id.clone();
             drop(sheet.desktop.update(cx, |desktop, cx| match wants {
                 true if is_fresh => desktop.write(&id, cx),

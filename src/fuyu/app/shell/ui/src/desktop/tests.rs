@@ -23,6 +23,8 @@ struct Heard {
     deeds: RefCell<Vec<DesktopDeed>>,
     drawn: RefCell<Vec<Piece>>,
     texts: RefCell<BTreeMap<String, FocusHandle>>,
+    context: Cell<Option<&'static str>>,
+    takes_escape: Cell<bool>,
     takes: Cell<bool>,
     dropped: RefCell<Vec<(String, Vec<PathBuf>)>>,
     hides: Cell<bool>,
@@ -33,7 +35,18 @@ impl DesktopHost for Heard {
         self.drawn.borrow_mut().push(piece.clone());
         let mut texts = self.texts.borrow_mut();
         let focus = texts.entry(piece.id.to_string()).or_insert_with(|| cx.focus_handle());
-        let text = div().key_context("Input").track_focus(focus).w(px(120.0)).h(px(40.0));
+        let context = self.context.get().unwrap_or("Input");
+        let takes_escape = self.takes_escape.get();
+        let text = div()
+            .key_context(context)
+            .track_focus(focus)
+            .on_key_down(move |event: &gpui::KeyDownEvent, _, cx| {
+                if takes_escape && event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                }
+            })
+            .w(px(120.0))
+            .h(px(40.0));
         text.into_any_element()
     }
 
@@ -815,4 +828,32 @@ fn an_added_card_waiting_for_screens_survives_external_settings_sync(cx: &mut Te
         matches!(deed, DesktopDeed::Changed(cards) if cards.get("2").is_some_and(|card| card.frame.is_good()))
     });
     assert!(saved);
+}
+
+#[gpui::test]
+fn typing_controls_take_keyboard_and_escape_respects_modifiers_and_bubbling(cx: &mut TestAppContext) {
+    let mut bench = two_cards(cx);
+    bench.heard.context.set(Some("Typing"));
+    bench.heard.takes_escape.set(true);
+    let window = bench.window("1");
+    window.update(bench.cx, |_, window, _| window.refresh()).unwrap();
+    bench.cx.run_until_parked();
+    bench.click("1", TEXT);
+    assert_eq!(bench.writing().as_deref(), Some("1"));
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("shift-escape");
+        there.simulate_keystrokes("escape");
+        there.run_until_parked();
+    }
+    assert!(bench.has_focus("1") && bench.writing().as_deref() == Some("1"));
+    bench.heard.takes_escape.set(false);
+    window.update(bench.cx, |_, window, _| window.refresh()).unwrap();
+    bench.cx.run_until_parked();
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("escape");
+        there.run_until_parked();
+    }
+    assert!(!bench.has_focus("1") && bench.writing().is_none());
 }

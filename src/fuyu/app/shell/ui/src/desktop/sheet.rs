@@ -1,7 +1,7 @@
 use std::{rc::Rc, time::Instant};
 
 use app_kit::{
-    Lang, Radius, Size, Theme, Tone,
+    Lang, PopupStack, Radius, Size, Theme, Tone,
     button::Button,
     icon::{Icon, IconSource},
     stage,
@@ -75,6 +75,7 @@ pub struct Sheet {
     host: Rc<dyn DesktopHost>,
     pub(super) shown: Shown,
     pub(super) pressed: Option<Instant>,
+    pub(super) popups: PopupStack,
 }
 
 const GRIPS: [(Option<Side>, Option<Side>, CursorStyle); 8] = {
@@ -125,6 +126,7 @@ impl Sheet {
             host,
             shown,
             pressed: None,
+            popups: PopupStack::default(),
         }
     }
 
@@ -287,7 +289,7 @@ impl Render for Sheet {
             colors.line
         };
         let press = cx.listener(|sheet, _: &MouseDownEvent, window, cx| {
-            if !Self::is_text(window) {
+            if !Self::is_text(window, cx) {
                 sheet.grab(Act::Move, cx);
             }
         });
@@ -296,6 +298,7 @@ impl Render for Sheet {
             drop(sheet.desktop.update(cx, |desktop, cx| desktop.touched(&id, cx)));
             sheet.pressed(window, cx);
         });
+        self.popups.clear();
         self.look_at_keys(window, cx);
         let shield = || {
             div()
@@ -323,7 +326,7 @@ impl Render for Sheet {
             .border_color(border)
             .bg(colors.card)
             .capture_any_mouse_down(touched)
-            .capture_key_down(cx.listener(Self::key))
+            .on_key_down(cx.listener(Self::key))
             .on_mouse_down(MouseButton::Left, press)
             .on_mouse_down(MouseButton::Right, cx.listener(Self::ask_menu))
             .when(takes, |made| {
@@ -337,6 +340,6 @@ impl Render for Sheet {
             .children(grips)
             .when(is_carried, |made| made.child(shield()))
             .child(followed(&self.desktop));
-        stage(theme, card)
+        stage(theme, card).track_popups(Some(self.popups.clone()))
     }
 }
