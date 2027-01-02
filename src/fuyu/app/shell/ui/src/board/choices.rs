@@ -317,12 +317,14 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(menu) = self.start_menu(true, window, cx) else {
+        let toggle = self.adding_menu;
+        let Some(menu) = self.start_menu(toggle, window, cx) else {
             return;
         };
         let Some(adding) = &self.menu_sources.adding else { return };
         let mut spec = MenuSpec::new(Word::Add.shared(Theme::of(cx).lang), vec![adding.group.clone()]);
         spec.search = adding.group.items.len() >= SEARCH_FROM;
+        self.adding_menu = true;
         menu.update(cx, |menu, cx| menu.toggle(spec, place, window, cx));
     }
 
@@ -339,6 +341,7 @@ impl Board {
             return;
         }
         let owner = self.menu_for.take();
+        self.adding_menu = false;
         let adding = self.menu_sources.adding.take();
         if !self.is_shown || !self.focus.is_rendered(window) {
             return;

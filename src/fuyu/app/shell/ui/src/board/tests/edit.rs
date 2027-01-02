@@ -781,3 +781,68 @@ fn deferred_change_keeps_same_turn_settings_and_drops_replaced_layout(cx: &mut T
     assert!(bench.saved().is_empty());
     assert_eq!(bench.order(), "b");
 }
+
+#[gpui::test]
+fn add_button_tracks_its_real_bounds_and_only_marks_expanded_for_add_menu(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(cx, THREE);
+    bench.cx.update(|_, cx| {
+        Theme::new(&app_kit::Spec {
+            lang: Lang::En,
+            font_scale: 1.25,
+            ..Default::default()
+        })
+        .install(cx);
+    });
+    bench.edit();
+    bench.cx.simulate_mouse_down(
+        point(px(740.0), px(10.0)),
+        gpui::MouseButton::Right,
+        gpui::Modifiers::default(),
+    );
+    bench.cx.simulate_mouse_up(
+        point(px(740.0), px(10.0)),
+        gpui::MouseButton::Right,
+        gpui::Modifiers::default(),
+    );
+    bench.redraw();
+    let add_expanded = |bench: &mut Bench<'_>| {
+        bench
+            .nodes()
+            .into_iter()
+            .find(|node| node.role() == Role::Button && node.label() == Some("Add widget"))
+            .and_then(|node| node.is_expanded())
+    };
+    assert_ne!(add_expanded(&mut bench), Some(true));
+    bench.keys("escape");
+
+    let scale = bench.cx.update(|window, _| f64::from(window.scale_factor()));
+    let right_edge = bench
+        .nodes()
+        .into_iter()
+        .find(|node| node.role() == Role::Button && node.label() == Some("Add widget"))
+        .and_then(|node| node.bounds())
+        .map(|bounds| {
+            point(
+                px((bounds.x1 / scale - 4.0) as f32),
+                px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32),
+            )
+        })
+        .unwrap();
+    assert!(right_edge.x > px(100.0));
+    bench.cx.simulate_click(right_edge, gpui::Modifiers::default());
+    bench.wait(500);
+    assert!(bench.shows("The a"));
+    assert_eq!(add_expanded(&mut bench), Some(true));
+    bench.cx.simulate_click(right_edge, gpui::Modifiers::default());
+    bench.wait(500);
+    assert!(!bench.shows("The a"));
+
+    bench.ask(|board, cx| board.set_room(size(380.0, 250.0), cx));
+    bench.keys("space");
+    bench.press("Add widget");
+    assert!(bench.shows("The a"));
+    bench.press("Undo");
+    assert!(!bench.shows("The a"));
+}

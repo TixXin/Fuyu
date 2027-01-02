@@ -38,8 +38,8 @@ use app_shell_core::{
     pages::wheel::Wheel,
 };
 use gpui::{
-    App, AppContext, Context, Entity, FocusHandle, Focusable, Pixels, Point, SharedString, Size,
-    Subscription, Window, size,
+    App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Point, SharedString,
+    Size, Subscription, Window, size,
 };
 
 pub use host::{BoardDeed, BoardHost, HomeSettingsCheck, HomeSettingsVisit, Piece, WidgetKind, WidgetSource};
@@ -97,6 +97,8 @@ pub struct Board {
     focus: FocusHandle,
     mode: Mode,
     menu_for: Option<choices::Owner>,
+    adding_menu: bool,
+    add_button: Option<Bounds<Pixels>>,
     hand: Hand,
     home_motion: Weak<Cell<bool>>,
     glides: Glides,
@@ -161,6 +163,8 @@ impl Board {
             focus: cx.focus_handle(),
             mode,
             menu_for: None,
+            adding_menu: false,
+            add_button: None,
             hand: Hand::default(),
             home_motion: Weak::new(),
             glides: Glides::default(),
@@ -235,6 +239,7 @@ impl Board {
             return None;
         };
         self.menu_for = None;
+        self.adding_menu = false;
         self.menu_sources.adding = None;
         *picked = None;
         cx.notify();
@@ -260,6 +265,7 @@ impl Board {
             return;
         };
         self.menu_for = None;
+        self.adding_menu = false;
         self.menu_sources.adding = None;
         *picked = None;
         if menu.read(cx).is_open() {
@@ -401,6 +407,9 @@ impl Board {
         }
         self.dismiss_menu(cx);
         self.is_editing = editing;
+        if !editing {
+            self.add_button = None;
+        }
         self.close_review();
         self.hand = Hand::default();
         self.past.clear();
