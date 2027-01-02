@@ -365,7 +365,7 @@ fn bar_width_choices_keep_their_starting_settings_and_revert_conflicting_preview
     desk.bench.redraw();
     let menus = desk.bench.host.menus.take();
     let command = menus.last().unwrap().iter().find_map(|row| match row {
-        Row::Command { id, label, .. } if label == "宽度跟随内容" => Some(id.clone()),
+        Row::Command { id, label, .. } if label == "宽度跟着内容" => Some(id.clone()),
         _ => None,
     }).unwrap();
     assert!(desk.bench.ask(|island, _, cx| island.menu_picked(&command, cx)));

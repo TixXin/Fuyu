@@ -34,7 +34,7 @@ fn reader_open_opens_the_island_even_when_a_line_covers_the_bar(cx: &mut TestApp
     });
     bench.wait(500);
     assert_eq!(bench.face(), Face::Bar);
-    assert!(has_clickable_button(&mut bench, "打开浮屿"));
+    assert!(has_clickable_button(&mut bench, "展开浮屿"));
     let open = Island::accessible_open(bench.island.downgrade());
     bench.cx.update(|window, cx| open(None, window, cx));
     bench.wait(500);
