@@ -587,7 +587,7 @@ impl Backend for System {
             return Err(Error::failed("cannot create dispatch queue"));
         };
 
-        let running = RunningStream {
+        let mut running = RunningStream {
             stream,
             output_obj,
             _queue: queue,
@@ -658,6 +658,7 @@ impl Backend for System {
             {
                 w.cancel();
             }
+            running.stop_capture();
             drop(running);
             return Err(error);
         }
