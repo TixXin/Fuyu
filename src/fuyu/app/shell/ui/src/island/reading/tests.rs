@@ -470,3 +470,52 @@ fn popups_in_another_window_do_not_block_the_island_and_switching_windows_closes
     assert!(bench.ask(|island, window, cx| island.press_card_hit(&next[1], fresh, window, cx)));
     assert_eq!(answers(&bench), [("node".into(), "deny".into())]);
 }
+
+#[gpui::test]
+fn header_more_actions_closing_on_deactivation_before_first_draw_and_idle_close_accepts_first_press(
+    cx: &mut TestAppContext,
+) {
+    let (mut bench, host) = recording(cx);
+    let step = bench.ask(|_, _, cx| Theme::of(cx).motion.press_gap);
+    let entries = ["one", "two", "three", "four", "five"].map(|key| HeaderEntry {
+        key: key.into(),
+        plugin: key.into(),
+        pages: Vec::new(),
+    });
+    bench.ask(|island, window, cx| {
+        island.unfold(OpenedBy::Click, window, cx);
+        island.set_headers(entries.to_vec(), cx);
+    });
+    show(&mut bench, request("rust", "short"));
+    let first = host.targets();
+
+    bench.cx.update(|window, _| window.activate_window());
+    bench.cx.run_until_parked();
+    let (left, top, right, bottom) = bench.sides("更多操作").unwrap();
+    let button = gpui::point(gpui::px(((left + right) / 2.0) as f32), gpui::px(((top + bottom) / 2.0) as f32));
+    bench.cx.simulate_click(button, gpui::Modifiers::default());
+    bench.cx.run_until_parked();
+    let before_switch = now(&mut bench);
+    bench.cx.executor().advance_clock(step);
+    bench.cx.deactivate_window();
+    assert!(!bench.shows("header five"));
+    assert!(!deliver(&mut bench, &first[1], before_switch));
+    assert!(answers(&bench).is_empty());
+
+    bench.cx.executor().advance_clock(step);
+    bench.cx.run_until_parked();
+    let after_switch = now(&mut bench);
+    assert!(bench.ask(|island, window, cx| island.press_card_hit(&first[1], after_switch, window, cx)));
+    assert_eq!(answers(&bench), [("rust".into(), "deny".into())]);
+
+    show(&mut bench, request("node", "short"));
+    let next = host.targets();
+    bench.press("更多操作");
+    assert!(bench.shows("header five"));
+    bench.keys("escape");
+    bench.cx.executor().advance_clock(step);
+    bench.cx.run_until_parked();
+    let fresh = now(&mut bench);
+    assert!(bench.ask(|island, window, cx| island.press_card_hit(&next[1], fresh, window, cx)));
+    assert_eq!(answers(&bench), [("node".into(), "deny".into())]);
+}

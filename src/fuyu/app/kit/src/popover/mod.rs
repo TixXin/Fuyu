@@ -3,7 +3,7 @@ use std::{rc::Rc, time::Duration};
 use gpui::{AnyElement, App, Bounds, Context, ElementId, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, anchored, div, prelude::FluentBuilder};
 use gpui_base::input::Escape;
 
-use crate::{reach::Reached, button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{give_back, notify_later, popup, raise, sheet, watch_bounds}, shortcut::{EditorFocus, editor_focus, has_active_confirmation, on_floor, picking::{Picking, interactive}, try_cancel_confirmation}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
+use crate::{reach::Reached, button::Button, control::{Choose, Draw, Ring, plain_key}, popup::{give_back, notify_later, popup, raise, sheet, watch_bounds}, shortcut::{EditorFocus, editor_focus, has_active_confirmation, is_measuring, on_floor, picking::{Picking, interactive}, try_cancel_confirmation}, stage::{NextField, PreviousField}, theme::{lively, Radius, Size, Theme, area, layer, pressed_layer, unit}};
 
 const WIDE: f32 = 320.0;
 
@@ -39,7 +39,7 @@ pub struct Popover {
 struct Shown {
     open: bool,
     takes: bool,
-    has_trigger: bool,
+    middle: bool,
     picking: Option<Rc<Picking>>,
     target: Bounds<Pixels>,
     inside: FocusHandle,
@@ -128,14 +128,14 @@ impl Shown {
             }
         });
         let activation = cx.observe_window_activation(window, |this, window, cx| {
-            if this.has_trigger && !window.is_window_active() {
+            if !this.middle && !window.is_window_active() {
                 this.set(false, window, cx);
             }
         });
         Self {
             open: false,
             takes: false,
-            has_trigger: false,
+            middle: false,
             picking: None,
             target: Bounds::default(),
             inside,
@@ -170,6 +170,9 @@ impl Shown {
     }
 
     fn sync_picking(&mut self, window: &Window, cx: &App) {
+        if is_measuring(window, cx) {
+            return;
+        }
         if self.open && self.takes && interactive(window, cx) {
             self.picking.get_or_insert_with(|| Picking::start(window, cx));
         } else {
@@ -224,21 +227,23 @@ impl RenderOnce for Popover {
         let theme = Theme::of(cx);
         let state = window.use_keyed_state((self.id.clone(), "popover"), cx, Shown::new);
         let takes = self.how == How::Click;
-        let has_trigger = !matches!(self.trigger, Trigger::None);
-        state.update(cx, |state, cx| {
-            state.tell = self.on_open;
-            state.held = self.open;
-            state.takes = takes;
-            state.has_trigger = has_trigger;
-            if let Some(open) = self.open.filter(|open| *open != state.open) {
-                state.turn(open, window, cx);
-                if open && takes {
-                    state.take_focus(window, cx);
+        let live = interactive(window, cx);
+        if !is_measuring(window, cx) {
+            state.update(cx, |state, cx| {
+                state.tell = self.on_open;
+                state.held = self.open;
+                state.takes = takes;
+                state.middle = self.middle;
+                if let Some(open) = self.open.filter(|open| *open != state.open) {
+                    state.turn(open, window, cx);
+                    if open && takes && live {
+                        state.take_focus(window, cx);
+                    }
+                } else {
+                    state.sync_picking(window, cx);
                 }
-            } else {
-                state.sync_picking(window, cx);
-            }
-        });
+            });
+        }
         let (open, target, inside, end, outside) = {
             let state = state.read(cx);
             (state.open, state.target, state.inside.clone(), state.end.clone(), state.outside.clone())
@@ -268,7 +273,7 @@ impl RenderOnce for Popover {
                 let _ = close.update(cx, |shown, cx| shown.set(false, window, cx));
             });
             let content = (self.content)(window, cx);
-            let content = if takes && self.own_shortcuts && interactive(window, cx) {
+            let content = if takes && self.own_shortcuts && live {
                 crate::theme::scope(Rc::clone(&theme), content).shortcut_layer(state.entity_id()).into_any_element()
             } else {
                 content

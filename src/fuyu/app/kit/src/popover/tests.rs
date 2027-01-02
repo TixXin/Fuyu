@@ -1,7 +1,7 @@
 use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
 
 use super::*;
-use crate::{control::Opt, input::{MenuActivity, MenuSample}, select::Select, testing::{Log, Seen, show}, text::Text};
+use crate::{control::Opt, input::{MenuActivity, MenuSample}, measuring, select::Select, testing::{Log, Seen, show}, text::Text};
 
 fn opened(cx: &mut TestAppContext, how: How) -> (Log<bool>, &mut VisualTestContext) {
     let log = Log::default();
@@ -250,4 +250,65 @@ fn click_popover_tracks_window_activity_isolates_shortcuts_and_closes_on_deactiv
 
     cx.keys("secondary-alt-n");
     assert_eq!(hits.take(), ["behind"]);
+}
+
+#[gpui::test]
+fn middle_button_popover_stays_open_on_deactivation_and_measuring_keeps_picking(cx: &mut TestAppContext) {
+    struct Wrap {
+        measure: bool,
+        child: AnyElement,
+    }
+    impl gpui::Element for Wrap {
+        type RequestLayoutState = ();
+        type PrepaintState = ();
+        fn id(&self) -> Option<ElementId> { None }
+        fn source_location(&self) -> Option<&'static std::panic::Location<'static>> { None }
+        fn request_layout(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, window: &mut Window, cx: &mut App) -> (gpui::LayoutId, ()) {
+            let id = if self.measure {
+                measuring(window, cx, |window, cx| self.child.request_layout(window, cx))
+            } else {
+                self.child.request_layout(window, cx)
+            };
+            (id, ())
+        }
+        fn prepaint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, _: Bounds<Pixels>, (): &mut (), window: &mut Window, cx: &mut App) {
+            self.child.prepaint(window, cx);
+        }
+        fn paint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, _: Bounds<Pixels>, (): &mut (), (): &mut (), window: &mut Window, cx: &mut App) {
+            self.child.paint(window, cx);
+        }
+    }
+
+    let measure = std::rc::Rc::new(std::cell::Cell::new(false));
+    let probe = std::rc::Rc::clone(&measure);
+    let cx = show(cx, move |_, _| {
+        let modal = Popover::button("modal", Button::new("open-modal", "详情"), |_, _| {
+            Text::plain("body", "内容").into_any_element()
+        })
+        .name("详情框")
+        .in_the_middle()
+        .into_any_element();
+        Wrap { measure: probe.get(), child: modal }
+    });
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let start = cx.update(|window, cx| MenuSample::take(window, cx));
+
+    cx.press(Role::Button, "详情");
+    cx.need(Role::Dialog, "详情框");
+    let opened = cx.update(|window, cx| MenuSample::take(window, cx));
+    assert_eq!(cx.update(|window, cx| start.check(window, cx)), MenuActivity::Open);
+
+    measure.set(true);
+    cx.redraw();
+    cx.update(|window, cx| {
+        assert_eq!(MenuSample::take(window, cx).sequence(), opened.sequence());
+        assert_eq!(start.check(window, cx), MenuActivity::Open);
+    });
+
+    measure.set(false);
+    cx.redraw();
+    cx.deactivate_window();
+    cx.need(Role::Dialog, "详情框");
+    assert_eq!(cx.update(|window, cx| start.check(window, cx)), MenuActivity::Open);
 }

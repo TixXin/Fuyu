@@ -6,7 +6,7 @@ use app_kit::{Lang, Size, Theme, button::Button, measuring, popover::Popover, un
 use app_shell_core::pages::layout::{Dock, Sides};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AvailableSpace, Context, InteractiveElement, IntoElement,
-    ParentElement, Pixels, SharedString, Styled, Window, canvas, div, point, prelude::FluentBuilder, px, size,
+    ParentElement, Pixels, SharedString, Styled, Subscription, Window, canvas, div, point, prelude::FluentBuilder, px, size,
 };
 
 use self::measure::Menu;
@@ -40,6 +40,7 @@ pub(super) struct Headers {
     metrics: Option<Metrics>,
     widths: Widths,
     menu: Option<Rc<Menu>>,
+    menu_activation: Option<Subscription>,
     menu_turn: u64,
     menu_at: Option<Instant>,
     generation: u64,
@@ -90,6 +91,7 @@ impl Island {
     fn reset_headers(&mut self, at: Option<Instant>) {
         self.headers.metrics = None;
         self.headers.widths = [None; MOST];
+        self.headers.menu_activation = None;
         if self.headers.menu.take().is_some() {
             self.headers.note_menu(at);
         }
@@ -97,6 +99,7 @@ impl Island {
     }
 
     fn close_header_menu(&mut self, at: Instant) {
+        self.headers.menu_activation = None;
         if let Some(menu) = self.headers.menu.take() {
             self.headers.widths = menu.measured.get();
             self.headers.note_menu(Some(at));
@@ -316,6 +319,14 @@ impl Island {
                     island.headers.generation += 1;
                     island.headers.menu = Some(Rc::new(Menu::new(count, island.headers.widths)));
                     island.headers.note_menu(Some(at));
+                    island.headers.menu_activation = Some(cx.observe_window_activation(window, |island, window, cx| {
+                        if !window.is_window_active() && island.headers.has_menu() {
+                            island.close_header_menu(cx.background_executor().now());
+                            island.report_headers(cx);
+                            window.refresh();
+                            cx.notify();
+                        }
+                    }));
                 } else {
                     island.close_header_menu(at);
                 }
