@@ -64,7 +64,6 @@ fn moment(message: u32, w: WPARAM, l: LPARAM) -> Option<Moment> {
         WM_POWERBROADCAST if w.0 == PBT_APMRESUMEAUTOMATIC as usize => Some(Moment::Resumed),
         WM_QUERYENDSESSION => Some(Moment::SessionEnding),
         WM_ENDSESSION if w.0 == 0 => Some(Moment::SessionStays),
-        WM_ENDSESSION if l.0 as u32 & ENDSESSION_CLOSEAPP != 0 => Some(Moment::AskedToClose),
         WM_ENDSESSION => Some(Moment::SessionOver),
         WM_CLOSE => Some(Moment::AskedToClose),
         FRONT_CHANGED => Some(Moment::FrontChanged),
@@ -78,6 +77,9 @@ fn listener(told: Told, presses: Rc<Presses>) -> Listener {
             if let Some((watch, target)) = presses.current() && pressed(l) && let Some(at) = cursor() {
                 told(watch.pressed(at, target));
             }
+        } else if message == WM_ENDSESSION && w.0 != 0 && l.0 as u32 & ENDSESSION_CLOSEAPP != 0 {
+            told(Moment::SessionOver);
+            told(Moment::AskedToClose);
         } else if let Some(moment) = moment(message, w, l) {
             told(moment);
         }
@@ -174,6 +176,30 @@ mod tests {
         send(WM_CLOSE, 0, 0);
         send(FRONT_CHANGED, 0, 0);
         assert!(unsafe { IsWindow(Some(signals.window)) }.as_bool());
-        assert_eq!(*heard.borrow(), [Moment::ScreensChanged, Moment::ScreensChanged, Moment::SessionEnding, Moment::SessionStays, Moment::AskedToClose, Moment::SessionOver, Moment::AskedToClose, Moment::FrontChanged]);
+        assert_eq!(
+            *heard.borrow(),
+            [
+                Moment::ScreensChanged,
+                Moment::ScreensChanged,
+                Moment::SessionEnding,
+                Moment::SessionStays,
+                Moment::SessionOver,
+                Moment::AskedToClose,
+                Moment::SessionOver,
+                Moment::AskedToClose,
+                Moment::FrontChanged,
+            ]
+        );
+    }
+
+    #[test]
+    fn installer_end_session_finishes_synchronously_before_asking_to_close() {
+        let heard = Rc::new(RefCell::new(Vec::new()));
+        let ears = Rc::clone(&heard);
+        let signals = Signals::listen(Rc::new(move |moment| ears.borrow_mut().push(moment))).unwrap();
+        let send = |w, l| unsafe { SendMessageW(signals.window, WM_ENDSESSION, Some(WPARAM(w)), Some(LPARAM(l))) };
+        send(0, ENDSESSION_CLOSEAPP as isize);
+        send(1, ENDSESSION_CLOSEAPP as isize);
+        assert_eq!(*heard.borrow(), [Moment::SessionStays, Moment::SessionOver, Moment::AskedToClose]);
     }
 }
