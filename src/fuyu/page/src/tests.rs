@@ -7,7 +7,7 @@ use nsh_core::{ApproxTextEngine, MountBatch};
 use nsh_engine::{AppError, AppErrorKind, Engine, EngineConfig, MountSink, Trial};
 use serde_json::json;
 
-use super::{SCRIPT_BYTES, Watch, bundle_source, channel_with};
+use super::{SCRIPT_BYTES, Watch, bundle_source, channel_with, ignores_show};
 
 struct QuietSink;
 
@@ -89,4 +89,12 @@ fn watch_only_fails_once_and_ignores_uncaught_errors() {
     watch.failed(&AppError::new(AppErrorKind::Stopped, "out of memory"));
     assert!(failed.load(Ordering::Acquire));
     assert_eq!(calls.load(Ordering::Acquire), 1);
+}
+
+#[test]
+fn show_is_ignored_when_stopped_visible_or_miniaturized() {
+    assert!(!ignores_show(false, false, false));
+    assert!(ignores_show(true, false, false));
+    assert!(ignores_show(false, true, false));
+    assert!(ignores_show(false, false, true));
 }

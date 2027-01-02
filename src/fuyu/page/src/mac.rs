@@ -86,7 +86,7 @@ fn obey(order: Order) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let Some(Shown { window, view }) = SHOWN.with_borrow(Clone::clone) else { return };
     match order {
-        Order::Show if crate::failed() || window.isVisible() => {}
+        Order::Show if crate::ignores_show(crate::failed(), window.isVisible(), window.isMiniaturized()) => {}
         Order::Show => {
             window.displayIfNeeded();
             flush_layers();

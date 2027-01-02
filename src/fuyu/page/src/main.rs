@@ -36,6 +36,10 @@ pub fn failed() -> bool {
     FAILED.load(Ordering::Acquire)
 }
 
+pub(crate) fn ignores_show(stopped: bool, visible: bool, miniaturized: bool) -> bool {
+    stopped || visible || miniaturized
+}
+
 struct Watch {
     failed: Arc<AtomicBool>,
     on_fail: Arc<dyn Fn() + Send + Sync>,

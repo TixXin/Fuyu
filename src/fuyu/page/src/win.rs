@@ -135,7 +135,7 @@ fn reveal(own: HWND, child: Option<HWND>, ready: impl FnOnce()) {
 fn obey_with(order: Order, own: HWND, child: Option<HWND>, ready: impl FnOnce()) {
     unsafe {
         match order {
-            Order::Show if crate::failed() || CLOSING.load(Ordering::Acquire) || IsWindowVisible(own).as_bool() => {}
+            Order::Show if crate::ignores_show(crate::failed() || CLOSING.load(Ordering::Acquire), IsWindowVisible(own).as_bool(), IsIconic(own).as_bool()) => {}
             Order::Show => reveal(own, child, ready),
             Order::Front if IsWindowVisible(own).as_bool() => {
                 if IsIconic(own).as_bool() {
