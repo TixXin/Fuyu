@@ -22,6 +22,7 @@ pub(crate) struct FormKept {
     listening: view::Action,
     hearing: Option<SharedString>,
     days: HashSet<SharedString>,
+    disabled: HashSet<SharedString>,
     browsing: Option<Task<()>>,
     _heard: [Subscription; 5],
 }
@@ -29,6 +30,7 @@ pub(crate) struct FormKept {
 pub(crate) struct Typed {
     pub form: FormKey,
     field: SharedString,
+    first: Option<Json>,
     now: Option<Json>,
     early: Option<Json>,
 }
@@ -90,6 +92,11 @@ fn field_key(key: &str) -> SharedString {
 fn days(made: &view::Form) -> HashSet<SharedString> {
     let fields = made.sections.iter().flat_map(|section| &section.rows);
     fields.filter(|field| matches!(field.control, view::Control::Weekdays { .. })).map(|field| field_key(&field.key)).collect()
+}
+
+fn disabled(made: &view::Form) -> HashSet<SharedString> {
+    let fields = made.sections.iter().flat_map(|section| &section.rows);
+    fields.filter(|field| !field.disabled.is_empty()).map(|field| field_key(&field.key)).collect()
 }
 
 fn weekdays(mut days: Vec<u64>) -> Vec<SharedString> {
@@ -185,6 +192,7 @@ impl Page {
                 kept.drives = drives;
                 kept.listening = made.listening.clone();
                 kept.days = days(made);
+                kept.disabled = disabled(made);
             }
             return kept.entity.clone();
         }
@@ -204,13 +212,13 @@ impl Page {
         };
         let typed = {
             let key = key.clone();
-            cx.subscribe(&entity, move |page, _, event: &FormTyped, _| page.note_typed(&key, event))
+            cx.subscribe(&entity, move |page, _, event: &FormTyped, cx| page.note_typed(&key, event, cx))
         };
         let browsed = {
             let key = key.clone();
             cx.subscribe(&entity, move |page, _, event: &FormBrowse, cx| page.browse(&key, event, cx))
         };
-        let kept = FormKept { entity: entity.clone(), on: made.on.clone(), at: at.clone(), drives, listening: made.listening.clone(), hearing: None, days: days(made), browsing: None, _heard: [heard, moved, listened, typed, browsed] };
+        let kept = FormKept { entity: entity.clone(), on: made.on.clone(), at: at.clone(), drives, listening: made.listening.clone(), hearing: None, days: days(made), disabled: disabled(made), browsing: None, _heard: [heard, moved, listened, typed, browsed] };
         self.kept.forms.insert(key, kept);
         entity
     }
@@ -233,15 +241,43 @@ impl Page {
         }));
     }
 
-    fn note_typed(&mut self, key: &FormKey, event: &FormTyped) {
+    fn note_typed(&mut self, key: &FormKey, event: &FormTyped, cx: &Context<Self>) {
         let now = event.value.as_ref().map(json);
-        let mut typed = self.shared.typed.borrow_mut();
-        match typed.iter_mut().find(|one| one.form == *key && one.field == event.key) {
-            Some(one) => one.now = now.filter(|now| one.early.as_ref() != Some(now)),
-            None if now.is_some() => typed.push(Typed { form: key.clone(), field: event.key.clone(), now, early: None }),
-            None => {}
+        let mut back = None;
+        {
+            let mut typed = self.shared.typed.borrow_mut();
+            match typed.iter().position(|one| one.form == *key && one.field == event.key) {
+                Some(at) if now.is_none() && typed[at].early.is_some() => {
+                    let one = typed.remove(at);
+                    if let Some(first) = one.first
+                        && one.early.as_ref() != Some(&first)
+                    {
+                        back = Some(first);
+                    }
+                }
+                Some(at) => {
+                    let one = &mut typed[at];
+                    one.now = now.filter(|now| one.early.as_ref() != Some(now));
+                }
+                None if now.is_some() => {
+                    let first = self.kept.forms.get(key)
+                        .and_then(|kept| kept.entity.read(cx).value(&event.key))
+                        .map(|value| json(&value));
+                    typed.push(Typed { form: key.clone(), field: event.key.clone(), first, now, early: None });
+                }
+                None => {}
+            }
+            typed.retain(|one| one.now.is_some() || one.early.is_some());
         }
-        typed.retain(|one| one.now.is_some() || one.early.is_some());
+        if let Some(back) = back
+            && let Some(kept) = self.kept.forms.get(key)
+            && !kept.at.still
+            && !kept.disabled.contains(&event.key)
+            && kept.entity.read(cx).value(&event.key).is_some_and(|value| discriminant(&json(&value)) == discriminant(&back))
+        {
+            let (list, row, value) = field_event(kept.at.row.as_ref(), &event.key, Some(back));
+            self.shared.act(&kept.on, list, row, value);
+        }
     }
 
     fn hear_listening(&mut self, key: &FormKey, event: &FormListening) {

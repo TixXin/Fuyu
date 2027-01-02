@@ -109,3 +109,25 @@ fn a_bound_slider_in_a_form_can_be_put_back_too(cx: &mut TestAppContext) {
     cx.press(Role::Button, "恢复默认 音量");
     assert!(told.take().contains(&json!({ "action": "\"changed\"", "row": "volume", "value": 50.0 })));
 }
+
+#[gpui::test]
+fn backspacing_to_the_original_form_text_after_an_early_hand_over_notifies_the_plugin(cx: &mut TestAppContext) {
+    let rows = vec![Field::new("name", "名字", Control::text("abc".into(), String::new()))];
+    let tree = column([
+        Node::from(form([Section::new(rows)]).on("changed")),
+        fuyu_view::button("保存").shortcut("Ctrl+Enter").on("save").into(),
+    ]);
+    let (_, told, cx) = show(cx, tree);
+    cx.press(Role::TextInput, "名字");
+    cx.keys("end");
+    cx.simulate_input("d");
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [
+        json!({ "action": "\"changed\"", "row": "name", "value": "abcd" }),
+        json!({ "action": "\"save\"" }),
+    ]);
+    cx.keys("backspace");
+    assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "name", "value": "abc" })]);
+    cx.wait(500);
+    assert!(told.take().is_empty());
+}
