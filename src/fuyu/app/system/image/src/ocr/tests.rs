@@ -480,6 +480,16 @@ fn a_long_picture_is_read_whole_with_every_line_once_and_in_place() {
         );
         assert_eq!(lines.into_iter().flat_map(|line| line.words).collect::<Vec<_>>(), words);
     }
+    let tall_words: Vec<Word> = (0..280).map(|index| at(&format!("row{index}"), 40, index * 50)).collect();
+    let lines: Vec<ReadLine> = read_in_tiles::<()>(1_080, 14_000, 2_048, |tile| {
+        assert!(tile.width <= 2_048 && tile.height <= 2_048);
+        Ok(page(&tall_words, tile))
+    })
+    .unwrap();
+    assert_eq!(
+        texts(&lines),
+        tall_words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>()
+    );
 }
 
 #[test]

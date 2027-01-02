@@ -4,7 +4,7 @@ mod layout;
 mod merge;
 mod qr;
 mod service;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 mod tiles;
 
 #[cfg(target_os = "macos")]
@@ -67,7 +67,7 @@ pub struct Word {
     pub height: f32,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ReadLine {
     pub text: String,
