@@ -287,7 +287,7 @@ impl ImageViewer {
                                 return Ok(Some(small));
                             }
                             Got::Failed(trouble) => return Err(trouble),
-                            Got::Coming => return Ok(any_size(&key, &token, cx)),
+                            Got::Coming => return Ok(self.hold_coming(&actual_base, None, reader, cx)),
                         }
                     }
                 }
@@ -301,16 +301,12 @@ impl ImageViewer {
                 match picture(&base, &token, reader, cx) {
                     Got::Here(shown) => shown,
                     Got::Failed(trouble) => return Err(trouble),
-                    Got::Coming => return Ok(any_size(&key, &token, cx).filter(|shown| drawn_side(shown) <= WIDEST)),
+                    Got::Coming => return Ok(self.hold_coming(&base, Some(WIDEST), reader, cx)),
                 }
             }
             Got::Here(shown) => shown,
             Got::Failed(trouble) => return Err(trouble),
-            Got::Coming => {
-                let token = Seen::holding(&self.seen, std::slice::from_ref(&base), cx);
-                let _ = picture(&base, &token, reader, cx);
-                return Ok(any_size(&key, &token, cx));
-            }
+            Got::Coming => return Ok(self.hold_coming(&base, None, reader, cx)),
         };
         let natural = (small.width as f32, small.height as f32);
         let room = Room { area: self.area, scale, picture: turned_size(natural, self.quarter) };
@@ -331,6 +327,19 @@ impl ImageViewer {
         let token = Seen::holding(&self.seen, std::slice::from_ref(&base), cx);
         let _ = picture(&base, &token, reader, cx);
         Ok(Some(small))
+    }
+
+    fn hold_coming(&self, base: &Wanted, max_side: Option<u32>, reader: gpui::EntityId, cx: &mut App) -> Option<Shown> {
+        if let Some((fallback, shown)) = any_size(&base.key, max_side, cx) {
+            let both = [base.clone(), fallback.clone()];
+            let token = Seen::holding(&self.seen, &both, cx);
+            let _ = picture(base, &token, reader, cx);
+            let _ = picture(&fallback, &token, reader, cx);
+            return Some(shown);
+        }
+        let token = Seen::holding(&self.seen, std::slice::from_ref(base), cx);
+        let _ = picture(base, &token, reader, cx);
+        None
     }
 
     fn take(&mut self, shown: Shown, window: &Window, cx: &mut Context<Self>) {

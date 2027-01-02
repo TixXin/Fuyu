@@ -258,11 +258,19 @@ pub fn forget_pictures(keys: &HashSet<SharedString>, cx: &mut App) {
     }
 }
 
-pub(crate) fn any_size(key: &SharedString, token: &Rc<()>, cx: &mut App) -> Option<Shown> {
-    let kept = cx.global_mut::<Pictures>().kept.iter_mut().filter(|((custom, wanted), _)| !custom && wanted.key == *key);
-    let (kept, shown) = kept.filter_map(|(_, kept)| if let Got::Here(shown) = &kept.got { let shown = shown.clone(); Some((kept, shown)) } else { None }).max_by_key(|(_, shown)| shown.image.size(0).width.0)?;
-    kept.hold(token);
-    Some(shown)
+pub(crate) fn any_size(key: &SharedString, max_side: Option<u32>, cx: &App) -> Option<(Wanted, Shown)> {
+    cx.try_global::<Pictures>()?
+        .kept
+        .iter()
+        .filter(|((custom, wanted), _)| !custom && wanted.key == *key)
+        .filter_map(|((_, wanted), kept)| match &kept.got {
+            Got::Here(shown) if max_side.is_none_or(|limit| {
+                let size = shown.image.size(0);
+                u32::try_from(size.width.0.max(size.height.0)).unwrap_or_default() <= limit
+            }) => Some((wanted.clone(), shown.clone())),
+            _ => None,
+        })
+        .max_by_key(|(_, shown)| shown.image.size(0).width.0)
 }
 
 pub(crate) fn left(cx: &mut App) {
