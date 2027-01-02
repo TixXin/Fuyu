@@ -1,5 +1,5 @@
 import { createAnswers } from './answer.mjs'
-import { decode, encode, error, failure, frames, json, messageLimit, parseWire, size, stringifyWire } from './codec.mjs'
+import { decode, encode, error, failure, frames, json, messageLimit, parseWire, size, stringifyWire, synced } from './codec.mjs'
 import { points, protocol } from './generated/services.mjs'
 import { createOutbox } from './outbox.mjs'
 import { Services, blobs, settingsWriter } from './service.mjs'
@@ -7,13 +7,6 @@ import { checkRows, checkView, surface } from './view.mjs'
 import { keyOf, Surfaces } from './widgets.mjs'
 
 const slots = { [points.Collapsed]: 'Trail', [points.Line]: 'Line', [points.Banner]: 'Banner', [points.Hover]: 'Hover', [points.SideDock]: 'WingAction' }
-const synced = result => {
-  if (typeof result?.then === 'function') {
-    Promise.resolve(result).catch(() => {})
-    throw TypeError('Use cx.run for asynchronous work')
-  }
-  return result
-}
 function snapshot(value) {
   const body = json(value, false)
   const text = JSON.stringify(body)
@@ -127,7 +120,7 @@ export function createRuntime(plugin, options = {}) {
         const finish = (callback, value) => {
           if (stopped) return
           if (!callback) return diagnostic(failure(value))
-          const act = callback(value)
+          const act = synced(callback(value))
           if (act !== undefined) post(act, during)
         }
         const image = images.get(during)

@@ -21,6 +21,14 @@ export function failure(reason, fallback = 'bad-result') {
   }
 }
 
+export function synced(result) {
+  if (typeof result?.then === 'function') {
+    Promise.resolve(result).catch(() => {})
+    throw TypeError('Use cx.run for asynchronous work')
+  }
+  return result
+}
+
 function real(value) {
   if (!Number.isFinite(value)) throw TypeError('Expected a finite number')
   const text = Object.is(value, -0) ? '-0' : String(value)

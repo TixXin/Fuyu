@@ -1,4 +1,4 @@
-import { decode, encode, error, failure, size } from './codec.mjs'
+import { decode, encode, error, failure, size, synced } from './codec.mjs'
 import { BlobV1, OwnSettingsV1 } from './generated/services.mjs'
 
 const cancelled = () => error('cancelled', 'Cancelled')
@@ -201,7 +201,7 @@ export class Services {
 
   watchError(watch, problem, meta) {
     if (!watch.failed) return this.diagnostic(problem)
-    const act = watch.failed(problem, meta)
+    const act = synced(watch.failed(problem, meta))
     if (act !== undefined) this.post(act)
   }
 
@@ -213,7 +213,7 @@ export class Services {
     })
     if (watch.gap) {
       try {
-        const act = watch.gap({ ...message })
+        const act = synced(watch.gap({ ...message }))
         if (act !== undefined) this.post(act)
       } catch (e) { this.diagnostic(failure(e)) }
     }
@@ -227,7 +227,7 @@ export class Services {
     try { value = decode(watch.spec.output, body) }
     catch (e) { this.watchError(watch, failure(e), { watch: id }); return }
     this.clock(watch.spec.output, value)
-    const act = watch.then(value, { watch: id, seq })
+    const act = synced(watch.then(value, { watch: id, seq }))
     if (act !== undefined) this.post(act, seq)
   }
 
