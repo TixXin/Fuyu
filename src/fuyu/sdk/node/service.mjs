@@ -331,7 +331,10 @@ export function blobs(cx) {
         }
         return data
       } finally {
-        if (release) await blob.release({ id })
+        if (release) {
+          try { await blob.release({ id }) }
+          catch (e) { console.warn('Could not release blob', e?.code) }
+        }
       }
     }
   }

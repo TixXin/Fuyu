@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { TimerV1, definePlugin, view } from '@fuyu-app/plugin'
+import { BlobV1, TimerV1, definePlugin, view } from '@fuyu-app/plugin'
 import { fake } from '@fuyu-app/plugin/fake'
 
 test('cx.run 和 cx.watch 拒绝 async 回调，不把 Promise 当动作投递也不产生未捕获拒绝', async () => {
@@ -61,4 +61,23 @@ test('借用图片命令经 cx.post 进 act 再读图时不会提前回 done', a
     assert.ok(pushed.some(m => m.done?.id === 2n && m.done.body === null))
     assert.equal(app.state.length, 3)
   } finally { app.dispose() }
+})
+
+test('cx.blobs.read 带 release 时释放报错不覆盖原始读取异常', async () => {
+  let blobs, released = 0
+  const host = fake(definePlugin({
+    initial: () => ({}),
+    view: () => view.text('ok'),
+    start(_, cx) { blobs = cx.blobs },
+    act() {}
+  })).serve(BlobV1, {
+    size: () => 10n,
+    release() {
+      released++
+      throw Object.assign(Error('gone'), { code: 'not-found' })
+    }
+  }).start()
+  await assert.rejects(blobs.read({ blob: 7n }, { release: true, limit: 4n }), { code: 'too-large' })
+  assert.equal(released, 1)
+  host.stop()
 })
