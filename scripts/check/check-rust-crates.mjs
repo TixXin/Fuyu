@@ -22,6 +22,7 @@ export const ON_CLICK_ALLOWED = {
   "app/shell/ui/src/island/lines/press.rs": 1,
   "app/shell/ui/src/island/look.rs": 1,
   "app/shell/ui/src/island/more/rows.rs": 1,
+  "app/shell/ui/src/island/stuck.rs": 1,
   "app/shell/ui/src/island/tags.rs": 1,
   "app/shell/ui/src/panel.rs": 1,
   "app/shell/ui/src/tray/retry.rs": 1,

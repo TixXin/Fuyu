@@ -1,6 +1,6 @@
 use std::{cell::{Cell, RefCell}, collections::BTreeMap, rc::Rc, time::Duration};
 
-use app_kit::{Reached, Size, Theme, Tone, button::Button, icon::{Icon, IconSource}, lively, unit};
+use app_kit::{Size, Theme, Tone, button::Button, icon::{Icon, IconSource}, lively, unit};
 use app_shell_core::arbiter::notices::Mode;
 use app_shell_native::{Kind, Panel, Pixels as Area, Point as Spot, Screen, left_button_down, nearest, window_at};
 use gpui::{
@@ -82,6 +82,14 @@ impl Sign {
     }
 }
 
+fn accessible_sign(
+    sign: WeakEntity<Sign>,
+) -> impl Fn(Option<&gpui::accesskit::ActionData>, &mut Window, &mut gpui::App) {
+    move |_, _, cx| {
+        drop(sign.update(cx, |sign, cx| sign.pressed(false, cx)));
+    }
+}
+
 impl Render for Sign {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
@@ -116,10 +124,11 @@ impl Render for Sign {
             .child(div().flex_1().min_w_0().truncate().child(self.said.title.clone()))
             .when(!more.is_empty(), |made| made.child(div().flex_none().text_color(colors.dim).child(more)))
             .child(put_off)
-            .on_activate(cx.listener(|sign, _, _, cx| sign.pressed(false, cx)))
+            .on_click(cx.listener(|sign, _, _, cx| sign.pressed(false, cx)))
+            .on_a11y_action(gpui::accesskit::Action::Click, accessible_sign(cx.weak_entity()))
             .child(measured(Rc::clone(&self.panel), Rc::clone(&self.cut)));
         let placed = div().size_full().py(px(PAD)).flex().justify_end().child(pill);
-        app_kit::scope(theme, placed)
+        app_kit::stage(theme, placed)
     }
 }
 
@@ -322,34 +331,91 @@ mod tests {
     }
 
     #[gpui::test]
-    fn sign_and_put_off_expose_focus_and_click_actions(cx: &mut gpui::TestAppContext) {
-        cx.update(|cx| app_kit::install(Theme::new(&app_kit::Spec::default()), cx));
-        let (_, view) = cx.add_window_view(|_, _| Sign {
-            window: 1,
+    fn sign_and_put_off_traverse_with_tab_and_activate_independently(cx: &mut gpui::TestAppContext) {
+        let mut sign_host = cx.clone();
+        let mut bench = crate::tests::bench(cx);
+        let key: Key = ("b".into(), "job".into());
+        let parked = key.clone();
+        bench.ask(|island, window, cx| {
+            island.configure_notices(
+                app_shell_core::arbiter::notices::Notices {
+                    mode: Mode::Tag,
+                    ..Default::default()
+                },
+                Default::default(),
+                window,
+                cx,
+            );
+            island.notify_user(crate::tests::notice("b", "job"), window, cx);
+            island.stuck.0.push(Label {
+                window: 7,
+                keys: vec![parked],
+                said: Said::default(),
+                seen: Some(true),
+                at: None,
+                moved: 0.0,
+                view: None,
+                panel: Rc::default(),
+                opening: None,
+                _follow: Task::ready(()),
+            });
+        });
+        let island = bench.island.downgrade();
+        let (sign, view) = sign_host.add_window_view(move |_, _| Sign {
+            window: 7,
             said: Said {
-                title: "Build done".into(),
+                title: SharedString::default(),
                 label: "Build done".into(),
                 icon: None,
                 others: 0,
             },
-            island: WeakEntity::new_invalid(),
+            island,
             panel: Rc::default(),
             cut: Rc::default(),
+        });
+        view.update(|_, cx| {
+            app_kit::install(
+                Theme::new(&app_kit::Spec {
+                    font_scale: 1.5,
+                    ..app_kit::Spec::default()
+                }),
+                cx,
+            );
         });
         view.simulate_resize(size(px(WIDE), px(TALL)));
         view.simulate_accessibility_activation();
         view.update(|window, _| window.refresh());
         view.run_until_parked();
-        view.update(|window, cx| {
-            let tree = window.last_a11y_tree_update().unwrap();
-            let put_off = Word::PutOff.text(Theme::of(cx).lang);
-            let buttons: Vec<_> = tree.nodes.iter().filter(|(_, node)| node.role() == Role::Button).collect();
-            for name in ["Build done", put_off] {
-                let (_, node) = buttons.iter().find(|(_, node)| node.label() == Some(name))
-                    .unwrap_or_else(|| panic!("missing button {name:?}"));
-                assert!(node.supports_action(gpui::accesskit::Action::Focus), "{name} focus");
-                assert!(node.supports_action(gpui::accesskit::Action::Click), "{name} click");
-            }
+        let focused_label = |view: &mut gpui::VisualTestContext| {
+            view.update(|window, _| {
+                let tree = window.last_a11y_tree_update().unwrap();
+                tree.nodes
+                    .iter()
+                    .find(|(id, _)| *id == tree.focus)
+                    .and_then(|(_, node)| node.label().map(str::to_owned))
+            })
+        };
+        view.simulate_keystrokes("tab");
+        view.run_until_parked();
+        assert_eq!(focused_label(view).as_deref(), Some("Build done"));
+        view.simulate_keystrokes("tab");
+        view.run_until_parked();
+        let put_off = view.update(|_, cx| Word::PutOff.text(Theme::of(cx).lang));
+        assert_eq!(focused_label(view).as_deref(), Some(put_off));
+        view.simulate_keystrokes("space");
+        view.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("space").unwrap(),
         });
+        view.run_until_parked();
+        bench.wait(500);
+        assert!(bench.ask(|island, _, _| island.put_off(&key)));
+        assert_eq!(bench.face(), crate::Face::Bar);
+
+        let reader_click = accessible_sign(sign.downgrade());
+        view.update(|window, cx| reader_click(None, window, cx));
+        view.run_until_parked();
+        bench.wait(500);
+        assert!(!bench.ask(|island, _, _| island.put_off(&key)));
+        assert_eq!(bench.face(), crate::Face::Card);
     }
 }

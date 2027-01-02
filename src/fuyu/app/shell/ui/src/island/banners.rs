@@ -277,6 +277,20 @@ impl Island {
         self.shown.scroll.serial
     }
 
+    pub(crate) fn accessible_open_banner(
+        island: gpui::WeakEntity<Self>,
+        plugin: String,
+        id: String,
+        revision: u64,
+        serial: u64,
+    ) -> impl Fn(Option<&gpui::accesskit::ActionData>, &mut Window, &mut gpui::App) {
+        move |_, window, cx| {
+            drop(island.update(cx, |island, cx| {
+                island.open_banner_from_reader(&plugin, &id, revision, serial, window, cx);
+            }));
+        }
+    }
+
     pub(crate) fn open_banner_from_reader(
         &mut self,
         plugin: &str,
@@ -286,7 +300,8 @@ impl Island {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.popups.is_open()
+        if !self.is_hidden()
+            && !self.popups.is_open()
             && !self.resize.menu
             && self.matches_banner(plugin, id, revision, serial)
         {
