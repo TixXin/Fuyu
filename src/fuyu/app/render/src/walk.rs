@@ -122,21 +122,24 @@ fn figure<'a>(figure: &'a Figure, found: &mut impl FnMut(Found<'a>)) {
 
 pub(crate) struct Popped {
     pub of: usize,
+    pub input_slot: Option<(String, bool)>,
     pub content: Rc<Node>,
 }
 
-fn copy(of: usize, node: &Node, out: &mut Vec<Popped>) {
+fn copy(of: usize, input_slot: Option<(String, bool)>, node: &Node, out: &mut Vec<Popped>) {
     let content = Rc::new(node.clone());
     walk(&content, &mut |found| pop(&found, out));
-    out.push(Popped { of, content });
+    out.push(Popped { of, input_slot, content });
 }
 
 pub(crate) fn pop(found: &Found, out: &mut Vec<Popped>) {
     match found {
-        Found::Popover(popover) => copy(std::ptr::from_ref(*popover).addr(), &popover.content, out),
+        Found::Popover(popover) => copy(std::ptr::from_ref(*popover).addr(), None, &popover.content, out),
         Found::Input(input) => {
-            for node in [&input.before, &input.after].into_iter().flatten() {
-                copy(std::ptr::from_ref(node.as_ref()).addr(), node, out);
+            for (after, node) in [(false, &input.before), (true, &input.after)] {
+                if let Some(node) = node {
+                    copy(std::ptr::from_ref(node.as_ref()).addr(), Some((input.key.clone(), after)), node, out);
+                }
             }
         }
         _ => {}

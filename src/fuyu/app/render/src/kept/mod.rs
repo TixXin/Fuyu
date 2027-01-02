@@ -108,6 +108,10 @@ impl Page {
             walk(&one.content, &mut |found| sources.push((found, row.clone(), *new)));
         }
         let popovers = popped.iter().map(|(one, _, _)| (one.of, Rc::clone(&one.content))).collect();
+        let input_slots = popped
+            .iter()
+            .filter_map(|(one, _, _)| Some((one.input_slot.clone()?, Rc::clone(&one.content))))
+            .collect();
         let mut toasts = Vec::new();
 
         let mut chats = HashSet::new();
@@ -208,6 +212,7 @@ impl Page {
         drawn.timelines = self.kept.timelines.iter().map(|(name, kept)| (name.clone(), kept.entity.clone())).collect();
         drawn.lives = self.kept.lives.clone();
         drawn.popovers = popovers;
+        drawn.input_slots = input_slots;
         drawn.areas = self.kept.areas.iter().map(|(key, kept)| (key.clone(), kept.entity.clone())).collect();
     }
 }

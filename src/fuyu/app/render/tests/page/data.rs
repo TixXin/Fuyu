@@ -191,3 +191,16 @@ fn selection_of_a_grid_hands_back_the_ids(cx: &mut TestAppContext) {
     cx.press(Role::GridCell, "图 2");
     assert_eq!(told.take(), [json!({ "action": "\"one\"", "list": "g", "value": ["p2"] }), of_row("open", "g", "p2")]);
 }
+
+#[gpui::test]
+fn an_empty_table_draws_embedded_forms_and_popovers(cx: &mut TestAppContext) {
+    let fields = form([Section::new(vec![Field::new("auto", "自动刷新", Control::Toggle(false))])]).on("changed");
+    let pop = fuyu_view::popover("帮助", button("查看帮助"), button("导入").on("import"));
+    let empty_table = table("empty", [table_column("name", "名字")]).empty(column([Node::from(fields), pop.into()]));
+    let (_, told, cx) = show(cx, column([empty_table]));
+    cx.press(Role::Switch, "自动刷新");
+    assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "auto", "value": true })]);
+    cx.press(Role::Button, "查看帮助");
+    cx.press(Role::Button, "导入");
+    assert_eq!(told.take(), [json!({ "action": "\"import\"" })]);
+}

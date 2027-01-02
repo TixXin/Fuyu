@@ -51,6 +51,7 @@ pub(crate) struct Drawn {
     pub lives: HashMap<String, Entity<Live>>,
     pub writers: Writers,
     pub popovers: HashMap<usize, Rc<Node>>,
+    pub input_slots: HashMap<(String, bool), Rc<Node>>,
     pub areas: HashMap<String, Entity<Textarea>>,
     pub viewers: HashMap<usize, Entity<ImageViewer>>,
 }

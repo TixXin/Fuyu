@@ -61,7 +61,7 @@ fn widths(made: &view::Table) -> HashMap<SharedString, f32> {
     made.columns.iter().filter_map(|column| Some((column.id.clone().into(), column.wide?))).collect()
 }
 
-fn spec(made: &view::Table, sort: Option<&view::Sort>, top: &At, tallest: f32) -> TableSpec {
+fn spec(made: &view::Table, sort: Option<&view::Sort>, empty: Option<&Rc<view::Node>>, top: &At, tallest: f32) -> TableSpec {
     let name = SharedString::from(made.id.clone());
     let lines = made.rows.iter().map(|row| {
         let at = At { row: Some((name.clone(), row.id.clone().into())), ..top.clone() };
@@ -76,8 +76,8 @@ fn spec(made: &view::Table, sort: Option<&view::Sort>, top: &At, tallest: f32) -
         sort: sort.map(|sort| Sort { column: sort.column.clone().into(), down: sort.down }),
         picks: !made.on_pick.is_empty(),
         tallest: Some(tallest),
-        empty: made.empty.as_deref().map(|node| {
-            let (node, at) = (Rc::new(node.clone()), top.clone());
+        empty: empty.map(|node| {
+            let (node, at) = (Rc::clone(node), top.clone());
             let draw: Draw = Rc::new(move |window, cx| draw::node(&node, "empty".into(), &at, window, cx));
             draw
         }),
@@ -123,7 +123,7 @@ impl Page {
                 return;
             }
             let sort = made.sort.as_ref().filter(|_| kept.made.sort != made.sort);
-            let spec = spec(made, sort, &top, tallest);
+            let spec = spec(made, sort, empty.as_ref(), &top, tallest);
             let wide = widths(made);
             let moved = wide != widths(&kept.made);
             kept.entity.update(cx, |table, cx| {
@@ -136,7 +136,7 @@ impl Page {
             kept.empty = empty;
             return;
         }
-        let given = spec(made, made.sort.as_ref(), &top, tallest);
+        let given = spec(made, made.sort.as_ref(), empty.as_ref(), &top, tallest);
         let entity = cx.new(|cx| Table::new(given, cx));
         let wide = widths(made);
         if !wide.is_empty() {

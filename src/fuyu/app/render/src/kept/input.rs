@@ -138,10 +138,11 @@ impl Shared {
     }
 }
 
-fn slot(node: Option<&view::Node>, id: &'static str, at: &At) -> Option<Draw> {
-    let (of, at) = (std::ptr::from_ref(node?).addr(), at.clone());
+fn slot(key: &str, after: bool, node: Option<&view::Node>, at: &At) -> Option<Draw> {
+    node?;
+    let (slot, id, at) = ((key.to_owned(), after), if after { "after" } else { "before" }, at.clone());
     Some(Rc::new(move |window, cx| {
-        let node = at.shared.drawn.borrow().popovers.get(&of).cloned();
+        let node = at.shared.drawn.borrow().input_slots.get(&slot).cloned();
         node.map_or_else(|| div().into_any_element(), |node| draw::node(&node, id.into(), &at, window, cx))
     }))
 }
@@ -171,8 +172,8 @@ fn spec(made: &view::Input, at: &At) -> InputSpec {
         escape_leaves: made.escape_leaves,
         max_chars: made.max_chars as usize,
         disabled: false,
-        before: slot(made.before.as_deref(), "before", at),
-        after: slot(made.after.as_deref(), "after", at),
+        before: slot(&made.key, false, made.before.as_deref(), at),
+        after: slot(&made.key, true, made.after.as_deref(), at),
     }
 }
 
