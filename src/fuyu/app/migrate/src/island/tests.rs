@@ -50,7 +50,7 @@ fn a_value_that_makes_no_sense_is_left_behind() {
         "islandMotion": "grow", "islandBounce": 3, "autoTuckSeconds": 0, "themeMode": "dark",
         "darkBackgroundColor": "red", "accentMode": "pick", "accentColor": "#12345", "fontScale": 400,
         "fontFamily": "installed", "installedFontName": "  ", "gameModeApps": [{ "process": "", "action": "tuck" }, { "process": "a.exe", "action": "eat" }],
-        "expandStartPageId": "agents", "gameAutoTuck": "yes",
+        "expandStartPageId": "nothing", "gameAutoTuck": "yes",
     });
     assert_eq!(changed(&old, &json!({ "order": ["nothing"], "names": { "todo": "" } })), Island::default());
 }
@@ -186,4 +186,61 @@ fn an_old_panel_fade_comes_over_with_the_floor_of_its_own_look() {
     assert_eq!(Value::Object(changed(&old, &Value::Null).look), fade);
     old["panelFade"] = json!(false);
     assert_eq!(changed(&old, &Value::Null).look.get("fade"), Some(&Value::Bool(false)));
+}
+
+#[test]
+fn home_agents_market_pages_icons_and_fixed_start_guard_come_over() {
+    let old = json!({ "expandStartPage": "fixed", "expandStartPageId": "agents" });
+    let pages = json!({
+        "version": 1,
+        "order": ["panel:fuyu", "agents", "@fuyu/stock"],
+        "hidden": ["agents"],
+        "icons": {
+            "panel:fuyu": "star",
+            "agents": "bot",
+            "@fuyu/stock": "book-open",
+            "todo": "image:abc123",
+            "music": "jellyfish"
+        },
+        "names": { "panel:fuyu": "Home", "agents": "AI" },
+        "placement": { "agents": "left" }
+    });
+    let got = changed(&old, &pages).island;
+    assert_eq!(got["start"], "fixed");
+    assert_eq!(got["fixed_page"], "@fuyu/agents#main");
+    assert_eq!(
+        got["layout"],
+        json!({
+            "order": ["fuyu#home", "@fuyu/agents#main", "@fuyu/stock#main"],
+            "hidden": ["@fuyu/agents#main"],
+            "icons": { "fuyu#home": "star", "@fuyu/agents#main": "bot", "@fuyu/stock#main": "book-open" },
+            "names": { "fuyu#home": "Home", "@fuyu/agents#main": "AI" },
+            "docks": { "@fuyu/agents#main": "left" }
+        })
+    );
+
+    let dangling = changed(&json!({ "expandStartPage": "fixed", "expandStartPageId": "missing" }), &Value::Null).island;
+    assert!(dangling.get("start").is_none());
+    assert!(dangling.get("fixed_page").is_none());
+
+    let newer = json!({ "version": 2, "order": ["todo"] });
+    assert!(changed(&Value::Null, &newer).island.get("layout").is_none());
+}
+
+#[test]
+fn session_count_maps_to_agents_status_and_visible_usage_keeps_its_own_position() {
+    let old = json!({ "version": 1, "items": [
+        { "id": "usage:claude", "zone": "right", "hidden": true },
+        { "id": "bar-clock", "zone": "left" },
+        { "id": "usage:codex", "zone": "center" },
+        { "id": "session-count", "zone": "right", "hidden": true }
+    ] });
+    assert_eq!(
+        super::bar::changed(&old),
+        Some(json!([
+            { "id": "@fuyu/world-clock#clock", "zone": "left", "hidden": false, "in_more": false },
+            { "id": "@fuyu/agent-usage#bar", "zone": "center", "hidden": false, "in_more": false },
+            { "id": "@fuyu/agents#status", "zone": "right", "hidden": true, "in_more": false }
+        ]))
+    );
 }
