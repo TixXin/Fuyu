@@ -30,3 +30,35 @@ test('cx.run 和 cx.watch 拒绝 async 回调，不把 Promise 当动作投递�
   assert.deepEqual(acts, [])
   assert.equal(host.problems.filter(p => /Use cx\.run/.test(p.message)).length, 5)
 })
+
+test('借用图片命令经 cx.post 进 act 再读图时不会提前回 done', async () => {
+  const pushed = []
+  const app = definePlugin({
+    initial: () => ({ length: 0 }),
+    view: state => view.text(String(state.length)),
+    command(_, _name, cx) {
+      cx.post({ kind: 'load', image: cx.value.image })
+    },
+    act(state, act, cx) {
+      if (act.kind === 'load') cx.run(cx.blobs.read({ blob: act.image }), data => ({ kind: 'done', length: data.length }))
+      if (act.kind === 'done') state.length = act.length
+    }
+  }).createRuntime({ push: frame => pushed.push(...frame) })
+  try {
+    app.turn([{ start: { id: 1n, protocol: 1, settings: {}, locale: 'zh-CN', data_dir: '', utc_offset_min: 480 } }])
+    const first = app.turn([{ command: { id: 2n, command: 'ocr', input: { image: 42n } } }])
+    assert.ok(!first.some(m => m.done?.id === 2n))
+    const sizeCall = first.find(m => m.call?.service === 'blob/v1' && m.call.method === 'size')
+    assert.equal(sizeCall.call.body.id, 42n)
+    assert.equal(sizeCall.call.during, 2n)
+    app.turn([{ done: { id: sizeCall.call.id, body: 3n } }])
+    await new Promise(resolve => setImmediate(resolve))
+    const readCall = pushed.find(m => m.call?.service === 'blob/v1' && m.call.method === 'read')
+    assert.ok(readCall)
+    assert.ok(!pushed.some(m => m.done?.id === 2n))
+    app.turn([{ done: { id: readCall.call.id, body: 'AQID' } }])
+    await new Promise(resolve => setImmediate(resolve))
+    assert.ok(pushed.some(m => m.done?.id === 2n && m.done.body === null))
+    assert.equal(app.state.length, 3)
+  } finally { app.dispose() }
+})

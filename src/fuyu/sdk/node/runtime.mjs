@@ -295,7 +295,10 @@ export function createRuntime(plugin, options = {}) {
           value.image = decode('u64', value.image)
           images.set(m.id, { pending: 0 })
         }
-        answers.during(m.id, () => update('command', [m.command], m.id, Object.hasOwn(m, 'input') ? { value } : {}))
+        answers.during(m.id, () => {
+          update('command', [m.command], m.id, Object.hasOwn(m, 'input') ? { value } : {})
+          drainPosted()
+        })
         if (answers.has(m.id) || images.get(m.id)?.pending) return
         images.delete(m.id)
         return done(m.id, null)
