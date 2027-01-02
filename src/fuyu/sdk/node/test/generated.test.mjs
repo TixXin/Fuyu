@@ -18,6 +18,10 @@ test('开发包的类型和消息表与现有 Rust 契约重新生成的结果�
   assert.deepEqual(encode('api.Edit', { set: '文字' }), { set: '文字' })
   assert.throws(() => decode('api.Edit', { set: 42 }))
   assert.throws(() => encode('api.Edit', { future: 42 }))
+  assert.throws(() => encode('contracts.island.windows.OpenInstance', {}))
+  assert.throws(() => encode('contracts.island.windows.UpdateWindow', {}))
+  assert.deepEqual(encode('contracts.island.windows.OpenInstance', { window: 'board' }), { window: 'board' })
+  assert.deepEqual(encode('contracts.island.windows.UpdateWindow', { id: 'board', title: 'Board' }), { id: 'board', title: 'Board' })
   assert.deepEqual(decode('api.LiveValue', [1, 2]), [1, 2])
 })
 

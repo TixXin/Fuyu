@@ -68,6 +68,9 @@ impl Inside {
         if request.bounds.is_some() && self.edge.is_some() {
             return Err(fixed());
         }
+        if self.page.borrow().is_some() && (request.click_through.is_some() || request.hide_from_capture.is_some()) {
+            return Err(unsupported());
+        }
         let next = self.info.borrow().updated(request, by_user)?;
         if !self.ready.get() {
             return Err(Failure::new("busy", "window is opening"));

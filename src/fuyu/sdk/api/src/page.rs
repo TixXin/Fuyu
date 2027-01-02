@@ -52,7 +52,10 @@ impl PointEntry {
     ///
     /// 只有普通窗口能放网页。写错时说明原因，那扇窗口打不开。
     pub fn web_page(&self) -> Result<Option<&str>, &'static str> {
-        let Some(value) = self.extra.get("page").filter(|_| self.kind == Point::Window) else { return Ok(None) };
+        let Some(value) = self.extra.get("page") else { return Ok(None) };
+        if self.kind != Point::Window {
+            return Err("只有普通窗口（plugin-window/v1）能放网页 / page requires plugin-window/v1");
+        }
         let path = value.as_str().ok_or("page 要写成路径 / page must be a path")?;
         if self.extra.get("window").is_some_and(|window| window.as_str() != Some("normal")) {
             return Err("只有普通窗口能放网页，删掉 window 或写 normal / page requires window = normal");
@@ -99,7 +102,10 @@ impl PointEntry {
     }
 
     fn native_page_path(&self) -> Result<Option<&str>, &'static str> {
-        let Some(value) = self.extra.get("native_page").filter(|_| self.kind == Point::Window) else { return Ok(None) };
+        let Some(value) = self.extra.get("native_page") else { return Ok(None) };
+        if self.kind != Point::Window {
+            return Err("只有普通窗口（plugin-window/v1）能放原生页面 / native_page requires plugin-window/v1");
+        }
         let path = value.as_str().ok_or("native_page 要写成路径 / native_page must be a path")?;
         if self.extra.contains_key("page") {
             return Err("一扇窗口只能写 page 或 native_page / use either page or native_page");
@@ -132,7 +138,9 @@ impl Manifest {
         self.points.iter().find(|point| matches!(point.native_page(), Ok(Some(_))))
     }
 
-    /// 插件是不是带着两套界面，让用户在设置里选。
+    /// 插件是不是带着网页窗口和普通界面两套界面，让用户在设置里选。
+    ///
+    /// 原生页面的双界面开关请结合 [`Self::native_page_window`] 与 [`PointEntry::page_by_choice`] 判断。
     pub fn has_page_choice(&self) -> bool {
         self.points.iter().any(|point| point.page_by_choice() && matches!(point.web_page(), Ok(Some(_))))
     }
@@ -143,9 +151,11 @@ impl Manifest {
         let mut pages = 0;
         for (index, point) in self.points.iter().enumerate() {
             if let Some(choice) = point.extra.get("page_by_choice")
-                && (!choice.is_boolean() || !["page", "native_page"].iter().any(|key| point.extra.contains_key(*key)))
+                && (point.kind != Point::Window
+                    || !choice.is_boolean()
+                    || !["page", "native_page"].iter().any(|key| point.extra.contains_key(*key)))
             {
-                found.push(format!("points[{index}].page_by_choice 要和 page 或 native_page 一起写，值是 true 或 false / page_by_choice needs page or native_page and a boolean"));
+                found.push(format!("points[{index}].page_by_choice 要写在 plugin-window/v1 上，和 page 或 native_page 一起写，值是 true 或 false / page_by_choice requires plugin-window/v1 with page or native_page and a boolean"));
             }
             let native = point.native_page_source().and_then(|source| if source.is_some() { Ok(source) } else { point.native_page() });
             for (key, page) in [("page", point.web_page()), ("native_page", native)] {
@@ -238,5 +248,32 @@ mod tests {
         assert!(choice(json!({ "page": "assets/page/index.html", "page_by_choice": true })));
         assert!(!choice(json!({ "page": "assets/page/index.html" })));
         assert!(!choice(json!({ "page": "assets/page/index.html", "page_by_choice": "yes" })));
+    }
+
+    #[test]
+    fn non_window_points_reject_page_and_native_page_fields() {
+        let make = |kind, extra: Value| {
+            let mut point = PointEntry::new(kind, "main".to_owned(), Words::default());
+            for (key, value) in extra.as_object().unwrap() {
+                point.extra.insert(key.clone(), value.clone());
+            }
+            point
+        };
+        let web = make(Point::IslandPage, json!({ "page": "assets/page/index.html" }));
+        assert!(web.web_page().is_err());
+        let native = make(Point::Widget, json!({ "native_page": "page/main.tsx" }));
+        assert!(native.native_page().is_err());
+        assert!(native.native_page_source().is_err());
+        let choice = make(Point::IslandPage, json!({ "page": "assets/page/index.html", "page_by_choice": true }));
+        let mut manifest: Manifest = serde_json::from_value(json!({
+            "id": "@a/demo", "version": "0.1.0", "license": "MIT",
+            "title": { "zh": "演示", "en": "Demo" }, "summary": { "zh": "说", "en": "Desc" },
+            "icon": "assets/icon.svg", "categories": ["tools"]
+        })).unwrap();
+        manifest.points = vec![web, native, choice];
+        let problems = manifest.page_problems(Path::new("."));
+        assert!(problems.iter().any(|p| p.contains("points[0].page")), "{problems:?}");
+        assert!(problems.iter().any(|p| p.contains("points[1].native_page")), "{problems:?}");
+        assert!(problems.iter().any(|p| p.contains("points[2].page_by_choice")), "{problems:?}");
     }
 }

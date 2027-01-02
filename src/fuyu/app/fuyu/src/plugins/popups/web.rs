@@ -454,6 +454,24 @@ impl Bridge {
             }
             host.readers.replace(readers);
         }
+        if page.is_some() {
+            let reset = {
+                let mut info = host.info.borrow_mut();
+                let changed = info.click_through || info.hide_from_capture;
+                info.click_through = false;
+                info.hide_from_capture = false;
+                changed
+            };
+            if reset {
+                if let Some(popup) = self.popup(at) {
+                    popup.update(cx, |popup, cx| {
+                        popup.click_through(false, cx);
+                        popup.hide_from_capture(false);
+                    });
+                }
+                host.publish(self);
+            }
+        }
         let owner = page.as_ref().and_then(|page| page.owner.clone());
         host.page_owner.replace(owner);
         host.page.replace(page);
@@ -554,5 +572,34 @@ mod tests {
     fn the_page_is_split_into_its_folder_and_its_name() {
         let page = PageFile::new(std::path::Path::new("p"), "assets/page/index.html").unwrap();
         assert_eq!((page.folder, page.name.as_str()), (std::path::Path::new("p").join("assets/page"), "index.html"));
+    }
+
+    #[test]
+    fn web_page_windows_refuse_click_through_and_hide_from_capture_updates() {
+        use std::cell::{Cell, RefCell};
+        use fuyu_contracts_island::{UpdateWindow, WindowBounds, WindowInfo, WindowKind};
+
+        let at = At::new("@a/demo", Point::Window, "page");
+        let page = PageFile::new(std::path::Path::new("p"), "assets/page/index.html");
+        let info = WindowInfo {
+            id: "page".into(), kind: WindowKind::Normal, title: "Page".into(),
+            bounds: WindowBounds::default(), topmost: false, click_through: false,
+            visible: true, closed: false, hide_from_capture: false,
+        };
+        let host = Rc::new_cyclic(|me| Inside {
+            me: me.clone(), bridge: Weak::new(), at, edge: None, taskbar: None,
+            window: Cell::default(), stays: app_shell_ui::Stays::UntilClosed, parent: None,
+            info: RefCell::new(info), hidden: Cell::default(), quiet: Cell::default(),
+            ready: Cell::new(true), auto_opened: Cell::default(), opening: RefCell::default(),
+            pending: RefCell::default(), page: RefCell::new(page), page_owner: RefCell::default(),
+            getting_seq: Cell::default(), getting: RefCell::default(), pane: RefCell::default(),
+            readers: RefCell::default(), trouble: Cell::default(),
+        });
+        let click = UpdateWindow { id: "page".into(), click_through: Some(true), ..Default::default() };
+        assert!(host.validate_change(&click, true).unwrap_err().is(Failure::UNSUPPORTED));
+        let hide = UpdateWindow { id: "page".into(), hide_from_capture: Some(true), ..Default::default() };
+        assert!(host.validate_change(&hide, true).unwrap_err().is(Failure::UNSUPPORTED));
+        let rename = UpdateWindow { id: "page".into(), title: Some("New".into()), ..Default::default() };
+        assert_eq!(host.validate_change(&rename, true).unwrap().title, "New");
     }
 }

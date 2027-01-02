@@ -1,5 +1,5 @@
-import { action, definePlugin, TimerV1, view } from '@fuyu-app/plugin'
-import type { Context, Plugin } from '@fuyu-app/plugin'
+import { action, definePlugin, IslandV1, TimerV1, view } from '@fuyu-app/plugin'
+import type { Client, Context, Plugin } from '@fuyu-app/plugin'
 
 type Reject<T extends false> = T
 type Async = () => Promise<void>
@@ -15,6 +15,12 @@ export type SynchronousHooks = [
 export type StoredActions = [
   Reject<{ id: bigint } extends Parameters<typeof action>[0] ? true : false>,
   Reject<{ id: bigint } extends Parameters<typeof view.button>[1] ? true : false>
+]
+
+type IslandClient = Client<typeof IslandV1>
+export type RequiredWindowFields = [
+  Reject<Record<string, never> extends Parameters<IslandClient['open_window']>[0] ? true : false>,
+  Reject<Record<string, never> extends Parameters<IslandClient['update_window']>[0] ? true : false>
 ]
 
 export default definePlugin<{ id: string }, string>({
