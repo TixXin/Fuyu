@@ -62,23 +62,29 @@ export function createRuntime(plugin, options = {}) {
   })
 
   function schedule() {
-    if (!busy && !queued && !stopped && push) {
+    if (!busy && !queued && !stopped && push && !outbox.waiting()) {
       queued = true
       queueMicrotask(() => {
         queued = false
-        if (stopped || (!out.length && !posted.length && !dirty)) return
+        if (stopped || outbox.waiting() || (!out.length && !posted.length && !dirty)) return
         const batch = turn([])
         for (const frame of frames(batch)) {
           if (!frame.length || outbox.deliver(frame)) continue
           if (frame.some(m => m.state)) {
             saved = undefined
             outbox.markMissed()
-            try { synced(plugin.stateSaved?.(state, false, context())) }
-            catch (problem) { diagnostic(failure(problem)) }
+            if (plugin.stateSaved) {
+              try { update('stateSaved', [false]) }
+              catch (problem) { diagnostic(failure(problem)) }
+            }
           }
           if (frame.some(m => m.memory)) {
             kept = undefined
             outbox.markMissed()
+          }
+          if (frame.some(m => m.changed)) {
+            outbox.markMissed()
+            for (const m of frame) if (m.changed) changed(m.changed.surface, m.changed.list)
           }
         }
       })
@@ -210,7 +216,7 @@ export function createRuntime(plugin, options = {}) {
       diagnostic(failure(e))
       if (plugin.stateSaved) {
         try {
-          synced(plugin.stateSaved(state, false, context()))
+          update('stateSaved', [false])
           if (!stopped) drainPosted()
           dirty = false
           try { saveState() } catch {}
@@ -302,8 +308,8 @@ export function createRuntime(plugin, options = {}) {
         return done(m.id, null)
       }
       case 'saved':
-        update('stateSaved', [m.saved])
-        retrySave = !m.saved
+        try { update('stateSaved', [m.saved]) }
+        finally { retrySave = !m.saved }
         return
       case 'stop':
         update('stop', [], m.id, {}, false)

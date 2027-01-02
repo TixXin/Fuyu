@@ -75,6 +75,7 @@ export function createOutbox({ push, diagnostic, live, onDrained }) {
     deliver,
     dropStale,
     hasMemory: () => pending.some(item => item.frame.some(m => m.memory)),
+    waiting: () => missedSave,
     markMissed() {
       missedSave = true
       if (live()) retry ??= setTimeout(flush, 20)

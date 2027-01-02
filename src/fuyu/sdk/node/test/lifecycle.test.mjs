@@ -138,3 +138,81 @@ test('异步积压未发出的 memory 在 stop 时随回包带走，且超限 me
     assert.ok(problems.some(p => p.code === 'too-large'))
   } finally { second.dispose() }
 })
+
+test('异步队列满 8 MiB 时 stateSaved(false) 里投递动作和改状态不会死循环，排空后补发重画与瘦身状态', async () => {
+  const pushed = [], problems = []
+  const page = { point: 'island.page/v2', id: 'main' }
+  let post, blocked = true, calls = 0
+  const drained = Promise.withResolvers()
+  const app = definePlugin({
+    initial: () => ({ tag: 'init', recovered: false }),
+    view: state => view.text(`${state.tag}:${state.recovered}`),
+    start(_, cx) { post = cx.post },
+    act(state, act, cx) {
+      if (act.kind === 'fill') cx.trail(act.id, { name: 'fill', text: 'x'.repeat(act.size) })
+      if (act.kind === 'save') state.tag = act.tag
+      if (act.kind === 'recover') state.recovered = true
+    },
+    stateSaved(state, ok, cx) {
+      if (ok) return
+      calls++
+      state.tag = 'trimmed'
+      cx.post({ kind: 'recover' })
+    }
+  }).createRuntime({
+    diagnostic: p => problems.push(p),
+    push(frame) {
+      if (blocked) throw Object.assign(Error('busy'), { code: 'busy' })
+      pushed.push(...frame)
+      if (frame.some(m => m.state?.body?.recovered === true)) drained.resolve()
+    }
+  })
+  try {
+    app.turn([
+      { start: { id: 1n, protocol: 1, settings: {}, locale: 'zh-CN', data_dir: '', utc_offset_min: 480 } },
+      { visible: { surface: page, visible: true } }
+    ])
+    const chunk = 4 * (1 << 20) - 256
+    post({ kind: 'fill', id: 'a', size: chunk })
+    await Promise.resolve()
+    post({ kind: 'fill', id: 'b', size: chunk })
+    await Promise.resolve()
+    post({ kind: 'save', tag: 'overflow' })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(calls, 1)
+    assert.ok(problems.some(p => p.code === 'busy'))
+    blocked = false
+    await drained.promise
+    assert.equal(calls, 1)
+    assert.ok(pushed.some(m => m.changed?.surface?.id === 'main'))
+    assert.deepEqual(pushed.findLast(m => m.state)?.state.body, { tag: 'trimmed', recovered: true })
+  } finally { app.dispose() }
+})
+
+test('visible 中超 1 MiB 在 stateSaved(false) 瘦身时通知可见页重画，且 stateSaved 抛错不丢写盘重试', () => {
+  const page = { point: 'island.page/v2', id: 'main' }
+  const host = fake(definePlugin({
+    initial: () => ({ label: 'ok' }),
+    view: state => view.text(state.label),
+    act() {},
+    visible(state, _s, shown) { if (shown) state.label = 'x'.repeat(1 << 20) },
+    stateSaved(state, ok) { if (!ok) state.label = 'trimmed-on-show' }
+  })).start()
+  host.show(page)
+  assert.deepEqual(host.saved(), { label: 'trimmed-on-show' })
+  assert.deepEqual(host.takeChanged(), [{ surface: page }])
+  host.stop()
+
+  const host2 = fake(definePlugin({
+    initial: () => ({ count: 0 }),
+    view: state => view.text(String(state.count)),
+    act(state, act) { if (act === 'inc') state.count++ },
+    stateSaved(_, ok) { if (!ok) throw Error('hook-boom') }
+  })).start()
+  host2.act(page, { action: '"inc"' })
+  host2.send({ saved: { saved: false } })
+  assert.ok(host2.problems.some(p => /hook-boom/.test(p.message)))
+  const retried = host2.send({ act: { surface: page, seq: 9n, act: { action: '"noop"' } } })
+  assert.deepEqual(retried, [{ state: { body: { count: 1 } } }])
+  host2.stop()
+})
