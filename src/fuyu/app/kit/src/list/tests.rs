@@ -744,7 +744,7 @@ fn renaming_keeps_edits_on_switch_and_returns_focus_after_blur_click(cx: &mut Te
     let other = row_middle(&list, 0, cx);
     cx.simulate_click(other, Modifiers::default());
     cx.redraw();
-    assert_eq!(log.take(), [Told::Done(ListDone::Rename { id: "r1".into(), name: "乙改".into() })]);
+    assert_eq!(log.take(), [Told::Done(ListDone::Rename { id: "r1".into(), name: "乙改".into() }), press(0)]);
     assert!(cx.update(|window, cx| list.focus_handle(cx).is_focused(window)));
     cx.keys("enter");
     assert_eq!(log.take(), [press(0)]);

@@ -393,7 +393,7 @@ fn undo_passes_to_the_page_only_from_a_clean_empty_box(cx: &mut TestAppContext) 
     assert!(undone.take().is_empty());
 
     cx.update(|window, cx| input.update(cx, |input, cx| input.set_text("", window, cx)));
-    cx.run_until_parked();
+    cx.wait(400);
     assert!(cx.update(|window, cx| undo_passes_to_page(window, cx)));
     cx.keys("secondary-z");
     assert_eq!(undone.take().len(), 1);
