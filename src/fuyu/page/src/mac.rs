@@ -4,7 +4,7 @@ use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use nsh_engine::{App, Bundle, HostChannel};
 use nsh_platform_macos::{AppOptions, AppView, Appearance, AssetBase};
-use objc2::{MainThreadMarker, MainThreadOnly, msg_send, rc::Retained, sel};
+use objc2::{MainThreadMarker, MainThreadOnly, msg_send, rc::Retained, runtime::AnyClass, sel};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSEvent, NSEventMask,
     NSMenu, NSMenuItem, NSScreen, NSWindow, NSWindowDidMoveNotification, NSWindowDidResizeNotification, NSWindowStyleMask, NSWindowWillCloseNotification,
@@ -76,6 +76,12 @@ fn come_up(window: &NSWindow, mtm: MainThreadMarker) {
     window.makeKeyAndOrderFront(None);
 }
 
+fn flush_layers() {
+    if let Some(transaction) = AnyClass::get(c"CATransaction") {
+        let _: () = unsafe { msg_send![transaction, flush] };
+    }
+}
+
 fn obey(order: Order) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let Some(Shown { window, view }) = SHOWN.with_borrow(Clone::clone) else { return };
@@ -83,8 +89,10 @@ fn obey(order: Order) {
         Order::Show if crate::failed() || window.isVisible() => {}
         Order::Show => {
             window.displayIfNeeded();
+            flush_layers();
             come_up(&window, mtm);
             window.displayIfNeeded();
+            flush_layers();
             report(&window, mtm);
             say(&Said::Ready(()));
         }
@@ -97,7 +105,8 @@ fn obey(order: Order) {
                 window.setFrame_display(frame, true);
             }
         }
-        Order::Close => window.performClose(None),
+        Order::Close if window.isVisible() => window.performClose(None),
+        Order::Close => leave(),
     }
 }
 
