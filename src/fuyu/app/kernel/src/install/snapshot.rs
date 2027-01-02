@@ -198,6 +198,7 @@ impl Shared {
         {
             let mut book = lock(&self.book);
             book.roster.paused.insert(id.to_string());
+            book.roster.suspended.remove(&**id);
             book.packages.remove(id);
             if let Some(unit) = unit {
                 lock(&unit.status).clone_from(&status);

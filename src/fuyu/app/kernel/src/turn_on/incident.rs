@@ -41,9 +41,15 @@ impl Shared {
         id: &str,
         status: &Arc<Mutex<Status>>,
         next: &Status,
+        suspended: bool,
     ) -> bool {
         let mut book = lock(&self.book);
-        if !matches!(next, Status::Broken { why } if why != Status::NODE_UNAVAILABLE) {
+        if suspended
+            && book.roster.missing_runtime.contains(id)
+            && matches!(next, Status::Broken { why } if why != Status::NODE_UNAVAILABLE)
+        {
+            book.roster.suspended.insert(id.to_owned());
+        } else {
             book.roster.suspended.remove(id);
         }
         let mut now = lock(status);

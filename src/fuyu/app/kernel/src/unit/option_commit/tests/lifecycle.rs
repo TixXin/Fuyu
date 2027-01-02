@@ -88,7 +88,7 @@ async fn rollback_and_reload_use_the_restored_file_even_for_the_same_owner_and_g
         assert_eq!(rig.unit.settings["screen"], "trial");
         fs::write(&file, br#"{"screen":"restored"}"#).unwrap();
         let (done, result) = oneshot::channel();
-        rig.unit.go_back(Some(original.clone()), None, Some(Status::Off { why: None }), done).await;
+        rig.unit.go_back(Some(original.clone()), None, Some((Status::Off { why: None }, false)), done).await;
         result.await.unwrap();
         assert_eq!(rig.unit.settings["screen"], "restored");
         rig.unit.turn_on(original.clone(), false);
