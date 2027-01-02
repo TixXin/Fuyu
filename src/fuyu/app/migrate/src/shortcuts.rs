@@ -177,21 +177,41 @@ fn configured(list: &str, plugin: &str, key: &str) -> Option<String> {
         let entry = items.iter().find(|entry| entry["id"] == plugin)?;
         return entry["config"][key].as_str().map(str::to_owned);
     }
-    let mut mine = false;
+    let mut current_id = None;
+    let mut found = None;
     let mut inside = false;
-    for line in list.lines() {
-        let line = line.trim_end();
-        if let Some(item) = line.strip_prefix("- ") {
-            mine = item.trim().strip_prefix("id:").and_then(unquoted).as_deref() == Some(plugin);
+    let mut block = false;
+    for line in list.lines().map(str::trim_end).chain(["-"]) {
+        if line.is_empty() || line.trim_start().starts_with('#') || line == "---" {
+            continue;
+        }
+        let field = if line == "-" || line.starts_with("- ") {
+            if block && current_id.as_deref() == Some(plugin) && found.is_some() {
+                return found;
+            }
+            block = true;
+            current_id = None;
+            found = None;
             inside = false;
-        } else if mine && line.starts_with("    ") && inside {
-            if let Some((name, value)) = line.trim_start().split_once(':')
+            line[1..].trim_start()
+        } else if block && line.starts_with("    ") {
+            if inside
+                && let Some((name, value)) = line.trim_start().split_once(':')
                 && name == key
             {
-                return unquoted(value);
+                found = unquoted(value);
             }
-        } else if mine {
-            inside = line.trim() == "config:";
+            continue;
+        } else if block && line.starts_with("  ") {
+            inside = false;
+            &line[2..]
+        } else {
+            continue;
+        };
+        if let Some(value) = field.strip_prefix("id:") {
+            current_id = unquoted(value);
+        } else if field == "config:" {
+            inside = true;
         }
     }
     None

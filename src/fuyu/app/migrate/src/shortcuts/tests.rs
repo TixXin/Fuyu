@@ -347,3 +347,30 @@ async fn window_snap_overrides_come_over_and_defaults_stay_behind() {
         })
     );
 }
+
+#[tokio::test]
+async fn non_leading_id_and_comments_or_blank_lines_in_config_still_bring_shortcuts() {
+    let computer = Computer::new();
+    let list = "\
+- disabled: false
+  id: timer
+  config:
+    # comment inside config
+
+    shortcut: \"Ctrl+Alt+M\"
+- config:
+    # another comment
+    quickAddShortcut: \"Alt+Shift+T\"
+  id: todos
+- id: calendar
+  config:
+
+    joinShortcut: \"Alt+Shift+J\"
+";
+    computer.write("me/.fuyu/plugins-v3/plugins.yml", list);
+    let kernel = computer.kernel();
+    assert_eq!(bring(&kernel, &computer.install()), Ok(3));
+    assert_eq!(computer.keys()["@fuyu/timer"]["open"], "Ctrl+Alt+M");
+    assert_eq!(computer.keys()["@fuyu/todos"]["add"], "Alt+Shift+T");
+    assert_eq!(computer.keys()["@fuyu/calendar"]["join"], "Alt+Shift+J");
+}
