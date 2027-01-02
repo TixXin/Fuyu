@@ -57,7 +57,7 @@ export function createOutbox({ push, diagnostic, live, onDrained }) {
         bytes += cost
       }
     }
-    if (!pending.length) {
+    if (!pending.length && !missedSave) {
       clearTimeout(retry)
       retry = undefined
     }
@@ -74,7 +74,11 @@ export function createOutbox({ push, diagnostic, live, onDrained }) {
   return {
     deliver,
     dropStale,
-    markMissed() { missedSave = true },
+    hasMemory: () => pending.some(item => item.frame.some(m => m.memory)),
+    markMissed() {
+      missedSave = true
+      if (live()) retry ??= setTimeout(flush, 20)
+    },
     clear
   }
 }

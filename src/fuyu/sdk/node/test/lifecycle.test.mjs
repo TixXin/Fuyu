@@ -81,3 +81,60 @@ test('cx.blobs.read 带 release 时释放报错不覆盖原始读取异常', asy
   assert.equal(released, 1)
   host.stop()
 })
+
+test('command 中 cx.post 进 act 误调 cx.answer 仍被拒绝并正常结束命令', async () => {
+  const host = fake(definePlugin({
+    initial: () => ({}),
+    view: () => view.text('ok'),
+    command(_, _name, cx) { cx.post('reply') },
+    act(_, act, cx) { if (act === 'reply') cx.answer('late') }
+  })).start()
+  assert.equal(await host.commandAnswer('ask', { text: 'hi' }), null)
+  assert.ok(host.problems.some(p => p.code === 'bad-params' && /inside command/.test(p.message)))
+  host.stop()
+})
+
+test('异步积压未发出的 memory 在 stop 时随回包带走，且超限 memory 不毁掉 stop 状态', async () => {
+  const pushed = [], problems = []
+  let remember, blocked = true
+  const start = { start: { id: 1n, protocol: 1, settings: {}, locale: 'zh-CN', data_dir: '', utc_offset_min: 480 } }
+  const first = definePlugin({
+    initial: () => ({ count: 5 }),
+    view: () => view.text('ok'),
+    start(_, cx) { remember = cx.remember },
+    act() {}
+  }).createRuntime({
+    diagnostic: p => problems.push(p),
+    push(frame) {
+      if (blocked) throw Object.assign(Error('busy'), { code: 'busy' })
+      pushed.push(frame)
+    }
+  })
+  try {
+    first.turn([start])
+    remember({ token: 'pending-mem' })
+    await Promise.resolve()
+    assert.equal(pushed.length, 0)
+    const stopped = first.turn([{ stop: { id: 2n } }])
+    assert.deepEqual(stopped.find(m => m.memory)?.memory.body, { token: 'pending-mem' })
+    assert.deepEqual(stopped.find(m => m.done?.id === 2n)?.done.body, { count: 5 })
+  } finally { first.dispose() }
+
+  const second = definePlugin({
+    initial: () => ({ count: 1 }),
+    view: () => view.text('ok'),
+    act(state, act, cx) {
+      if (act === 'bad-mem') {
+        state.count = 2
+        cx.remember('x'.repeat((1 << 20) + 10))
+      }
+    }
+  }).createRuntime({ diagnostic: p => problems.push(p) })
+  try {
+    second.turn([start])
+    second.turn([{ act: { surface: { point: 'island.page/v2', id: 'main' }, act: { action: '"bad-mem"' } } }])
+    const stopped = second.turn([{ stop: { id: 3n } }])
+    assert.deepEqual(stopped.find(m => m.done?.id === 3n)?.done.body, { count: 2 })
+    assert.ok(problems.some(p => p.code === 'too-large'))
+  } finally { second.dispose() }
+})
