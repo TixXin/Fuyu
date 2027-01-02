@@ -27,10 +27,11 @@ pub fn screen_keeping(kernel: &Kernel, blobs: Option<Blobs>, levels: &Levels) ->
     }
     let screens = Arc::new(screens);
     let kept = Arc::clone(&screens);
+    let released = Arc::clone(&screens);
     let levels = levels.clone();
     kernel.system(
         "screen",
-        |_| {},
+        move |plugin| released.release(plugin),
         move |ctx| {
             let (displays, brightness) = (Arc::clone(&screens), Arc::clone(&screens));
             ctx.provide::<ScreenV1>(Arc::new(ScreenService(screens)))

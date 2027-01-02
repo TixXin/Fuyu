@@ -1,6 +1,6 @@
 use std::{
     io::Write,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     time::{Duration, Instant},
 };
 
@@ -8,6 +8,7 @@ use app_system_base::{
     Error, Result,
     path::{from_slash, to_slash},
     place, replace,
+    reply::Call,
     trace::{Touch, record_file},
 };
 use fuyu_system_capture::screen::{
@@ -74,9 +75,23 @@ pub fn overlap(first: Rect, second: Rect) -> Option<Rect> {
 
 impl Screens {
     pub fn capture(&self, plugin: &str, request: Capture) -> Result<Captured> {
+        self.capture_for(plugin, request, &Call::default())
+    }
+
+    pub(crate) fn capture_for(
+        &self,
+        plugin: &str,
+        request: Capture,
+        call: &Call,
+    ) -> Result<Captured> {
+        call.check()?;
         let to = request.to.as_deref();
         let file = match (&self.blobs, to) {
-            (Some(_), _) => None,
+            (Some(_), Some(to)) => {
+                check_destination(to)?;
+                None
+            }
+            (Some(_), None) => None,
             (None, Some(to)) => Some(destination(to)?),
             (None, None) => return Err(Error::unsupported("name a file to save the picture to")),
         };
@@ -84,29 +99,50 @@ impl Screens {
             Source::Window(window) if request.window_shadow => self.camera.shadowed_window(window)?,
             source => self.take(source)?,
         };
+        call.check()?;
         let png = encode(&picture)?;
+        call.check()?;
         let (blob, path) = match &self.blobs {
             Some(blobs) => {
                 let id = blobs.put(plugin, png)?;
-                let saved = to.map(|to| blobs.save(plugin, id, to)).transpose();
-                if saved.is_err() {
+                if let Err(error) = call.check() {
                     blobs.remove(plugin, id);
+                    return Err(error);
                 }
-                (Some(id), saved?)
+                let saved = to.map(|to| blobs.save(plugin, id, to)).transpose();
+                match saved {
+                    Ok(path) => {
+                        if let Err(error) = call.check() {
+                            blobs.remove(plugin, id);
+                            return Err(error);
+                        }
+                        (Some(id), path)
+                    }
+                    Err(error) => {
+                        blobs.remove(plugin, id);
+                        return Err(error);
+                    }
+                }
             }
             None => (
                 None,
-                file.map(|file| self.write(plugin, &file, &png))
+                file.map(|file| self.write(plugin, &file, &png, call))
                     .transpose()?,
             ),
         };
         Ok(Captured::new(area).with_blob(blob).with_path(path))
     }
 
-    fn write(&self, plugin: &str, to: &Path, png: &[u8]) -> Result<String> {
+    fn write(&self, plugin: &str, to: &Path, png: &[u8], call: &Call) -> Result<String> {
         replace::refuse_link(to)?;
-        replace::whole(to, false, |file| file.write_all(png))
-            .map_err(|error| place::failed(to, &error))?;
+        replace::publish(to, false, true, call, |file| {
+            for chunk in png.chunks(64 * 1024) {
+                call.check_io()?;
+                file.write_all(chunk)?;
+            }
+            Ok(())
+        })
+        .map_err(|error| place::failed(to, &error))?;
         record_file(&self.trace, plugin, Touch::Write, &to_slash(to));
         Ok(to_slash(to))
     }
@@ -200,6 +236,9 @@ impl Screens {
 }
 
 fn destination(to: &str) -> Result<PathBuf> {
+    if to.is_empty() || to.contains('\0') {
+        return Err(Error::invalid("that is not a path"));
+    }
     let path = from_slash(to);
     if !path.is_absolute() {
         return Err(Error::invalid("give a full path to save to"));
@@ -210,7 +249,26 @@ fn destination(to: &str) -> Result<PathBuf> {
     if path.is_dir() {
         return Err(Error::invalid("the path to save to is a folder"));
     }
+    replace::refuse_link(&path)?;
     Ok(path)
+}
+
+fn check_destination(to: &str) -> Result<()> {
+    if to.is_empty() || to.contains('\0') {
+        return Err(Error::invalid("that is not a path"));
+    }
+    let path = from_slash(to);
+    if path.is_absolute() {
+        destination(to).map(drop)
+    } else if path.has_root()
+        || matches!(path.components().next(), Some(Component::Prefix(_)))
+    {
+        Err(Error::invalid(
+            "give a full path, or one relative to the data folder",
+        ))
+    } else {
+        Ok(())
+    }
 }
 
 pub(crate) fn encode(picture: &Picture) -> Result<Vec<u8>> {

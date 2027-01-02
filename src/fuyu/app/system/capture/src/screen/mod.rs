@@ -54,6 +54,7 @@ use app_system_base::{
     blob::Blobs,
     contract::Out,
     flow::{Flow, Latest, hold},
+    reply::Calls,
     subscription::Subscription,
     trace::{Tracer, silent},
 };
@@ -80,6 +81,7 @@ pub struct Screens {
     setting: Mutex<()>,
     blobs: Option<Blobs>,
     trace: Tracer,
+    calls: Calls,
 }
 
 impl Screens {
@@ -90,7 +92,12 @@ impl Screens {
             setting: Mutex::new(()),
             blobs: None,
             trace: silent(),
+            calls: Calls::new(4),
         }
+    }
+
+    pub fn release(&self, owner: &str) {
+        self.calls.release(owner);
     }
 
     pub fn keeping(mut self, blobs: Blobs) -> Self {

@@ -1,17 +1,19 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 
 use app_system_base::{
     Code,
     blob::Blobs,
+    contract::Caller,
+    oneshot,
     place::Places,
     test_dir::TestDir,
     trace::What,
     trace::{Trace, Tracer},
 };
-use fuyu_system_capture::screen::Display;
+use fuyu_system_capture::screen::{Display, Screen};
 
 use super::*;
-use crate::screen::tests::Fake as FakeMonitors;
+use crate::screen::{ScreenService, tests::Fake as FakeMonitors};
 
 #[derive(Default)]
 pub struct State {
@@ -333,4 +335,96 @@ fn rectangles_share_only_what_both_cover() {
     assert_eq!(overlap(rect(0, 0, 4, 4), rect(4, 0, 4, 4)), None);
     let huge = rect(i32::MAX - 1, 0, i32::MAX, 1);
     assert_eq!(overlap(huge, huge), Some(huge));
+}
+
+#[test]
+fn a_bad_destination_is_refused_before_taking_a_picture_even_with_blobs() {
+    let rig = rig(true);
+    let folder = to_slash(rig.dir.path());
+    for (to, code) in [
+        (String::new(), Code::Invalid),
+        ("a\0b.png".to_owned(), Code::Invalid),
+        (folder, Code::Invalid),
+        (rig.to("no/a.png"), Code::NotFound),
+    ] {
+        let error = rig
+            .shoot(Source::Display("main".into()), Some(to.clone()))
+            .unwrap_err();
+        assert_eq!(error.code, code, "{to}");
+    }
+    assert!(rig.camera.state().asked.is_empty());
+    assert!(rig.blobs.size("@a/b", 1).is_err());
+}
+
+#[test]
+fn releasing_a_plugin_cancels_its_capture_without_leaking_a_blob_or_writing_disk() {
+    struct Blocking {
+        entered: mpsc::Sender<()>,
+        resume: Mutex<mpsc::Receiver<()>>,
+    }
+
+    impl Camera for Blocking {
+        fn region(&self, _: Rect) -> Result<Picture> {
+            Err(Error::unsupported("unused"))
+        }
+
+        fn display(&self, display: &Display) -> Result<Picture> {
+            let _ = self.entered.send(());
+            let _ = self.resume.lock().unwrap().recv_timeout(Duration::from_secs(10));
+            Ok(Picture::blank(display.bounds.width as u32, display.bounds.height as u32))
+        }
+
+        fn window(&self, _: &str) -> Result<(Rect, Picture)> {
+            Err(Error::unsupported("unused"))
+        }
+
+        fn windows(&self) -> Result<Vec<(String, Rect)>> {
+            Ok(Vec::new())
+        }
+
+        fn parts(&self, _: &str, _: usize) -> Vec<Rect> {
+            Vec::new()
+        }
+    }
+
+    let monitors = FakeMonitors::default();
+    monitors.set_displays(vec![Display::new(
+        "main".into(),
+        rect(0, 0, 10, 8),
+        rect(0, 0, 10, 7),
+        1.0,
+        true,
+    )]);
+    let dir = TestDir::new("shot-cancel");
+    let target = dir.join("kept.png");
+    std::fs::write(&target, b"old").unwrap();
+    let data = dir.join("data");
+    let places = Places::new(Arc::new(move |_| data.clone()), app_system_base::trace::silent());
+    let blobs = Blobs::new(dir.join("held"), places);
+    let (enter, entered) = mpsc::channel();
+    let (resume, wait) = mpsc::channel();
+    let screens = Arc::new(
+        Screens::new(
+            Arc::new(monitors),
+            Arc::new(Blocking {
+                entered: enter,
+                resume: Mutex::new(wait),
+            }),
+        )
+        .keeping(blobs.clone()),
+    );
+    let service = ScreenService(screens);
+    let caller = Caller::of(&Arc::from("@a/b"));
+    let pending = service.capture(
+        caller,
+        Capture::new(Source::Display("main".into())).with_to(Some(to_slash(&target))),
+    );
+    entered.recv_timeout(Duration::from_secs(10)).unwrap();
+    service.release("@a/b");
+    blobs.release("@a/b");
+    resume.send(()).unwrap();
+    let failure = oneshot::wait(pending).unwrap_err();
+    assert_eq!(failure.code, "gone");
+    assert_eq!(std::fs::read(&target).unwrap(), b"old");
+    assert!(blobs.size("@a/b", 1).is_err());
 }

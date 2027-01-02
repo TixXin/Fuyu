@@ -18,12 +18,14 @@ pub fn media(kernel: &Kernel, blobs: Blobs, resources: Option<PathBuf>) -> Resul
 
 fn register(kernel: &Kernel, blobs: Blobs, device: Arc<dyn Device>) -> Result<(), String> {
     let media = Arc::new(Media::new(device));
+    let service = Arc::new(MediaService::new(Arc::clone(&media), blobs));
+    let released = Arc::clone(&service);
     kernel.system(
         "media-session",
-        |_| {},
+        move |plugin| released.release(plugin),
         move |ctx| {
             let watched = Arc::clone(&media);
-            ctx.provide::<MediaSessionV1>(Arc::new(MediaService::new(media, blobs)))
+            ctx.provide::<MediaSessionV1>(service)
                 .state(MediaSessionV1::sessions(), move |_, (), out| {
                     watched.watch(out)
                 });
