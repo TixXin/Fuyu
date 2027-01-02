@@ -16,9 +16,22 @@ const removeNote = (state: State, id: number) => {
   if (at >= 0) state.notes.splice(at, 1)
 }
 
+const migrateNotes = (state: State) => {
+  const existing = Array.isArray(state.notes) ? state.notes as Array<Note | string> : []
+  let next = typeof state.next === 'number' && Number.isInteger(state.next) && state.next > 0 ? state.next : 1
+  for (const note of existing) {
+    if (typeof note !== 'string' && typeof note?.id === 'number' && note.id >= next) next = note.id + 1
+  }
+  state.notes = existing
+    .map(note => typeof note === 'string' ? { id: next++, text: note } : note)
+    .filter(note => typeof note?.id === 'number' && typeof note?.text === 'string')
+  state.next = next
+}
+
 export default definePlugin<State, Action>({
   initial: () => ({ next: 1, notes: [] }),
-  start(_, cx) {
+  start(state, cx) {
+    migrateNotes(state)
     cx.watch(IslandV1.events.page_message, null, message => ({ page: message.data, window: message.window }))
   },
   view(state, surface, env) {

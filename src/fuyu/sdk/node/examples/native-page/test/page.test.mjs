@@ -24,6 +24,7 @@ test('撕掉便签按稳定 id 删除，连点两项或重复点击同一项不�
   const plugin = read('src/index.ts')
   const page = read('page/main.tsx')
   assert.match(plugin, /note\.id === id/)
+  assert.match(plugin, /migrateNotes/)
   assert.match(page, /remove:\s*props\.id/)
   assert.doesNotMatch(page, /\(note,\s*at\)/)
 

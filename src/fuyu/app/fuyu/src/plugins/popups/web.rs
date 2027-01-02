@@ -501,6 +501,10 @@ impl Bridge {
         }
         let held = self.popups.borrow().get(&At::new(plugin, Point::Window, &message.window)).cloned().ok_or_else(missing)?;
         let host = held.host;
+        if host.page_owner.borrow().is_some() && !host.page_is_current(self) {
+            self.remove_window(&host.at, cx);
+            return Err(missing());
+        }
         if let Native::Page(page) = held.native {
             return page.tell(&message.data);
         }

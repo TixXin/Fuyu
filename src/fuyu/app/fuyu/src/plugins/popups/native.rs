@@ -12,20 +12,22 @@ mod swap;
 use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},
+    sync::Arc,
     time::Duration,
 };
 
-use app_kernel::Plugin;
+use app_kernel::{Kernel, Plugin};
 use app_kit::{Look, Theme, on_theme};
 use app_shell_core::place::Rect;
 use app_shell_ui::{Popup, Stays};
+use app_system_base::flow::PerPlugin;
 use fuyu_api::{Failure, Json, Manifest, PointEntry};
 use fuyu_contracts_island::{PageMessage, UpdateWindow};
-use futures::{FutureExt, StreamExt, channel::{mpsc, oneshot}, select_biased};
-use gpui::{App, AppContext, AsyncApp, Entity, Rgba, Subscription, Task};
+use futures::{FutureExt, select_biased};
+use gpui::{App, AppContext, Entity, Rgba, Subscription, Task};
 use serde_json::json;
 
-use super::{At, Bridge, Inside, unsupported, web::{color, look}};
+use super::{At, Bridge, Inside, reconcile, unsupported, web::{color, look}};
 use process::{LEAVES_WITHIN, Process, Said};
 use crate::page_program::Slot;
 
@@ -66,20 +68,25 @@ fn dress(theme: &Theme) -> Json {
     })
 }
 
+type TailSlot = (process::Tail, At, Option<std::sync::Weak<Manifest>>);
+
 fn deliver_tail(
-    bridge: &Weak<Bridge>,
+    kernel: Option<&std::sync::Weak<Kernel>>,
+    said_bus: &PerPlugin<PageMessage>,
     at: &At,
     owner: Option<&std::sync::Weak<Manifest>>,
     said: Said,
-    cx: &mut AsyncApp,
 ) {
     let Said::Send(data) = said else { return };
-    cx.update(|_| {
-        let Some(bridge) = bridge.upgrade() else { return };
-        if owner.is_none_or(|expected| bridge.page_owner_is_current(&at.plugin, expected)) {
-            bridge.places.said.send(&at.plugin, &PageMessage::new(at.surface.id.clone(), data));
-        }
-    });
+    let allowed = match owner {
+        None => true,
+        Some(expected) => kernel
+            .and_then(std::sync::Weak::upgrade)
+            .is_some_and(|kernel| reconcile::page_owner_is_current_in(&kernel, &at.plugin, expected)),
+    };
+    if allowed {
+        said_bus.send(&at.plugin, &PageMessage::new(at.surface.id.clone(), data));
+    }
 }
 
 #[derive(Default)]
@@ -87,7 +94,7 @@ pub(super) struct NativePage {
     process: RefCell<Option<Process>>,
     hears: RefCell<Option<Task<()>>>,
     waits: RefCell<Option<Task<()>>>,
-    stopping: RefCell<Option<oneshot::Sender<()>>>,
+    tail: RefCell<Option<TailSlot>>,
     dresses: RefCell<Option<Subscription>>,
     look: RefCell<Json>,
     round: Cell<u64>,
@@ -98,7 +105,7 @@ pub(super) struct NativePage {
 impl NativePage {
     pub(super) fn open(self: &Rc<Self>, host: &Rc<Inside>, where_it_was: bool, cx: &mut App) -> Result<(), Failure> {
         if let Some(process) = &*self.process.borrow() {
-            if let Some(cover) = self.cover.borrow().clone().filter(|cover| cover.read(cx).is_open()) {
+            if let Some(cover) = self.cover.borrow().clone() {
                 cover.update(cx, Popup::open);
             }
             process.come_up();
@@ -128,47 +135,25 @@ impl NativePage {
             "width": info.bounds.width, "height": info.bounds.height, "place": place, "look": look,
         } });
         drop(info);
-        let (told, mut heard) = mpsc::channel(HEARD);
+        let (told, heard, tail) = process::channel(HEARD);
         let process = Process::start(program, path, page.folder, host.at.plugin.clone(), start.to_string(), told).map_err(|error| Failure::new(Failure::UNSUPPORTED, error.to_string()))?;
         self.process.replace(Some(process));
         self.look.replace(look);
         self.greeted.set(false);
         let round = self.round.get() + 1;
         self.round.set(round);
-        let (stop_tx, stop_rx) = oneshot::channel::<()>();
-        self.stopping.replace(Some(stop_tx));
         let (own, weak) = (Rc::downgrade(self), Rc::downgrade(host));
-        let (bridge_weak, at, owner) = (host.bridge.clone(), host.at.clone(), host.page_owner.borrow().clone());
+        self.tail.replace(Some((tail, host.at.clone(), host.page_owner.borrow().clone())));
         let hears = cx.spawn(async move |cx| {
-            let mut stop_rx = stop_rx.fuse();
-            let stopped = loop {
-                let next = select_biased! {
-                    _ = stop_rx => break true,
-                    said = heard.next().fuse() => said,
-                };
-                let Some(said) = next else { break false };
-                let (Some(host), Some(page)) = (weak.upgrade(), own.upgrade()) else {
-                    deliver_tail(&bridge_weak, &at, owner.as_ref(), said, cx);
-                    break true;
-                };
+            while let Some(said) = heard.next().await {
+                let (Some(host), Some(page)) = (weak.upgrade(), own.upgrade()) else { return };
                 if page.round.get() != round {
-                    deliver_tail(&bridge_weak, &at, owner.as_ref(), said, cx);
-                    break true;
+                    return;
                 }
                 cx.update(|cx| host.hear_page(&page, said, cx));
-            };
-            if !stopped {
-                cx.update(|cx| Self::fell(&own, &weak, round, cx));
-                return;
             }
-            let mut limit = cx.background_executor().timer(LEAVES_WITHIN).fuse();
-            loop {
-                let said = select_biased! {
-                    said = heard.next().fuse() => said,
-                    _ = limit => break,
-                };
-                let Some(said) = said else { break };
-                deliver_tail(&bridge_weak, &at, owner.as_ref(), said, cx);
+            if !heard.was_stopped() {
+                cx.update(|cx| Self::fell(&own, &weak, round, cx));
             }
         });
         let (own, weak) = (Rc::downgrade(self), Rc::downgrade(host));
@@ -249,22 +234,40 @@ impl NativePage {
         self.uncover(cx);
         self.round.set(self.round.get() + 1);
         self.dresses.take();
-        if let Some(stop) = self.stopping.take() {
-            _ = stop.send(());
-        }
         if let Some(waits) = self.waits.take() {
             cx.defer(move |_| drop(waits));
         }
-        let hears = self.hears.take();
+        let tail = self.tail.take();
+        if let Some((tail, _, _)) = &tail {
+            tail.begin_stop();
+        }
+        if let Some(hears) = self.hears.take() {
+            cx.defer(move |_| drop(hears));
+        }
         let left = self.process.take().map(|process| cx.background_spawn(process.leave()));
-        if hears.is_some() || left.is_some() {
-            let task = cx.spawn(async move |_| {
-                if let Some(hears) = hears {
-                    hears.await;
-                }
-                if let Some(left) = left {
-                    left.await;
-                }
+        if tail.is_some() || left.is_some() {
+            let kernel = bridge.kernel().map(|kernel| Arc::downgrade(&kernel));
+            let said_bus = bridge.places.said.clone();
+            let clock = cx.background_executor().clone();
+            let task = cx.background_executor().spawn(async move {
+                let drain = async {
+                    let Some((tail, at, owner)) = tail else { return };
+                    let mut limit = clock.timer(LEAVES_WITHIN).fuse();
+                    loop {
+                        let said = select_biased! {
+                            said = tail.next().fuse() => said,
+                            _ = limit => break,
+                        };
+                        let Some(said) = said else { break };
+                        deliver_tail(kernel.as_ref(), &said_bus, &at, owner.as_ref(), said);
+                    }
+                };
+                let leave = async {
+                    if let Some(left) = left {
+                        left.await;
+                    }
+                };
+                futures::future::join(drain, leave).await;
             });
             bridge.note_leaving_page(task, cx);
         }

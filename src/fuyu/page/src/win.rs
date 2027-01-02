@@ -98,12 +98,13 @@ fn obey(order: Order, own: HWND) {
                 _ = SetForegroundWindow(own);
                 say(&Said::Ready(()));
             }
-            Order::Front => {
+            Order::Front if IsWindowVisible(own).as_bool() => {
                 if IsIconic(own).as_bool() {
                     _ = ShowWindow(own, SW_RESTORE);
                 }
                 _ = SetForegroundWindow(own);
             }
+            Order::Front => {}
             Order::Look(look) => {
                 if let Some(shown) = shown() {
                     dress(own, &shown.view, &look);

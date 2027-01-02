@@ -50,6 +50,7 @@ pub(super) struct Inside {
     pub(super) pending: RefCell<Vec<Answer<()>>>,
     pub(super) page: RefCell<Option<web::PageFile>>,
     pub(super) page_owner: RefCell<Option<std::sync::Weak<fuyu_api::Manifest>>>,
+    pub(super) getting_seq: Cell<u64>,
     pub(super) getting: RefCell<Option<super::native::Getting>>,
     pub(super) pane: RefCell<Option<Entity<web::WebPane>>>,
     pub(super) readers: RefCell<Option<web::Readers>>,

@@ -60,6 +60,15 @@ fn drive(runtime: &Runtime, cx: &mut TestAppContext) {
     }
 }
 
+fn wait_until(cx: &mut TestAppContext, mut ready: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !ready() {
+        assert!(start.elapsed() < Duration::from_secs(5), "timed out waiting for native page");
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
+}
+
 #[gpui::test]
 fn without_the_page_program_the_plugin_draws_its_own_window(cx: &mut TestAppContext) {
     let (runtime, world, bridge) = setup(cx);
@@ -126,22 +135,18 @@ fn closing_the_opening_cover_stops_the_page_instead_of_popping_it_back_up(cx: &m
     ensure_page_folder(&world, ID);
     let temp = tempfile::tempdir().unwrap();
     let fake = process::fake::FakeProgram::new(temp.path().join("fuyu-page"));
-    bridge.runs_native_pages_with(Arc::new(PageProgram::given(fake.path()).into()));
+    let (program, download) = Controlled::new(fake.path(), runtime.handle());
+    bridge.runs_native_pages_with(Arc::new(program.into()));
 
     let request = OpenInstance { window: "board".into(), ..Default::default() };
     let at = At::new(ID, Point::Window, "board");
-    let host = cx.update(|cx| {
-        let host = bridge.show_window(ID, request, true, cx).unwrap();
-        bridge.draws_itself(&host, Some(Trouble::NoProgram), cx);
-        host
-    });
-    cx.run_until_parked();
-    let first = fake.next();
-    first.exit();
+    let host = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
+    drive(&runtime, cx);
     let cover = bridge.popup(&at).unwrap();
     assert!(cx.update(|cx| cover.read(cx).is_open()) && host.info.borrow().visible);
 
-    cx.update(|cx| bridge.tries_page(&host, cx));
+    download.finish(Ok(()));
+    drive(&runtime, cx);
     let page = bridge.page_at(&at).unwrap();
     assert!(page.has_cover() && !host.info.borrow().visible);
     let mut opening = fake.next();
@@ -152,9 +157,8 @@ fn closing_the_opening_cover_stops_the_page_instead_of_popping_it_back_up(cx: &m
     cx.update(|cx| cover.update(cx, Popup::close));
     opening.say(&json!({ "hello": { "version": "0.1.0", "protocol": 1 } }));
     opening.say(&json!({ "ready": null }));
-    cx.run_until_parked();
+    wait_until(cx, || bridge.popups.borrow().is_empty());
 
-    assert!(bridge.popups.borrow().is_empty());
     assert!(host.info.borrow().closed && !host.info.borrow().visible);
     let mut saw_quit = false;
     while let Some(told) = opening.read_line() {
@@ -207,8 +211,8 @@ fn cancelling_one_waiting_window_keeps_the_other_downloading_until_the_last_clos
     let second_page = fake.next();
     assert_eq!(second_page.plugin, OTHER);
     second_page.say(&json!({ "ready": null }));
-    drive(&runtime, cx);
-    assert!(second.info.borrow().visible && matches!(&*first.getting.borrow(), Some(Getting::Stopped)));
+    wait_until(cx, || second.info.borrow().visible);
+    assert!(matches!(&*first.getting.borrow(), Some(Getting::Stopped)));
     second_page.exit();
     cx.update(|cx| {
         bridge.close_popup(ID, "board", cx);
@@ -261,16 +265,10 @@ fn reinstalling_closes_a_fallback_notice_window_and_opens_the_new_package(cx: &m
     assert!(old.info.borrow().closed && bridge.runs_page(&at));
     let spawned = fake.next();
     spawned.say(&json!({ "ready": null }));
-    cx.run_until_parked();
-    assert!(next.info.borrow().visible);
+    wait_until(cx, || next.info.borrow().visible);
 
     spawned.exit();
-    let start = Instant::now();
-    while next.trouble.get().is_none() {
-        assert!(start.elapsed() < Duration::from_secs(5));
-        std::thread::sleep(Duration::from_millis(5));
-        cx.run_until_parked();
-    }
+    wait_until(cx, || next.trouble.get().is_some());
     assert!(matches!(next.trouble.get(), Some(Trouble::Fell { .. })) && next.page.borrow().is_none());
 
     let third = world.package(ID, "3.0.0", "views", &POINTS.replace("NSH", PAGE_NSH));
@@ -308,11 +306,10 @@ fn reinstalling_while_a_page_is_starting_delivers_none_of_its_events_to_the_new_
 
     old_page.say(&json!({ "send": { "from": "old" } }));
     old_page.say(&json!({ "ready": null }));
-    cx.run_until_parked();
+    wait_until(cx, || old_host.info.borrow().closed);
     cx.update(|cx| bridge.sync_windows(cx));
     cx.run_until_parked();
 
-    assert!(old_host.info.borrow().closed);
     assert!(said_heard.take().is_empty());
     assert!(changes_heard.take().is_empty());
 
@@ -321,12 +318,13 @@ fn reinstalling_while_a_page_is_starting_delivers_none_of_its_events_to_the_new_
     new_page.say(&json!({ "ready": null }));
     new_page.say(&json!({ "send": { "from": "new" } }));
     old_page.exit();
-    let start = Instant::now();
-    while said_heard.take().is_empty() {
-        assert!(start.elapsed() < Duration::from_secs(5));
-        std::thread::sleep(Duration::from_millis(5));
-        cx.run_until_parked();
-    }
+    let mut delivered = Vec::new();
+    wait_until(cx, || {
+        delivered.extend(said_heard.take());
+        !delivered.is_empty()
+    });
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0]["data"], json!({ "from": "new" }));
     assert!(new_host.info.borrow().visible && !new_host.info.borrow().closed);
     let changes: Vec<WindowInfo> = changes_heard.take().into_iter().map(|v| serde_json::from_value(v).unwrap()).collect();
     assert_eq!(changes.len(), 1);
@@ -357,44 +355,38 @@ fn switching_or_closing_right_after_an_edit_still_delivers_the_last_message(cx: 
     assert!(begin(&mut said_flow).is_pending());
 
     let request = OpenInstance { window: "board".into(), ..Default::default() };
-    cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
+    let host = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
     let page1 = fake.next();
     page1.say(&json!({ "ready": null }));
-    cx.run_until_parked();
+    wait_until(cx, || host.info.borrow().visible);
 
     page1.say(&json!({ "send": { "edit": 1 } }));
     page1.say(&json!({ "send": { "edit": 2 } }));
     cx.update(|cx| bridge.set_paged(BTreeSet::new(), cx));
     page1.exit();
 
-    let start = Instant::now();
     let mut received = Vec::new();
-    while received.len() < 2 {
-        assert!(start.elapsed() < Duration::from_secs(5));
-        std::thread::sleep(Duration::from_millis(5));
-        cx.run_until_parked();
+    wait_until(cx, || {
         received.extend(said_heard.take());
-    }
+        received.len() >= 2
+    });
     assert_eq!(received[0]["data"], json!({ "edit": 1 }));
     assert_eq!(received[1]["data"], json!({ "edit": 2 }));
 
     cx.update(|cx| bridge.set_paged(BTreeSet::from([ID.to_owned()]), cx));
     let page2 = fake.next();
     page2.say(&json!({ "ready": null }));
-    cx.run_until_parked();
+    wait_until(cx, || host.info.borrow().visible);
 
     page2.say(&json!({ "send": { "edit": 3 } }));
     cx.update(|cx| bridge.close_popup(ID, "board", cx));
     page2.exit();
 
-    let start = Instant::now();
     let mut tail = Vec::new();
-    while tail.is_empty() {
-        assert!(start.elapsed() < Duration::from_secs(5));
-        std::thread::sleep(Duration::from_millis(5));
-        cx.run_until_parked();
+    wait_until(cx, || {
         tail.extend(said_heard.take());
-    }
+        !tail.is_empty()
+    });
     assert_eq!(tail[0]["data"], json!({ "edit": 3 }));
     close(&runtime, &world.kernel);
 }
@@ -455,5 +447,81 @@ fn quitting_with_an_open_page_stops_a_stalled_process_and_saves_where_it_was_mov
     assert_eq!(events[0]["data"], json!({ "final": true }));
     let saved = flushed.lock().unwrap().clone().unwrap();
     assert_eq!(saved.get("@a/board#board"), Some(&(210, 340)));
+    close(&runtime, &world.kernel);
+}
+
+#[gpui::test]
+fn hiding_a_waiting_window_during_download_still_lets_it_open_later(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    ensure_page_folder(&world, ID);
+    let temp = tempfile::tempdir().unwrap();
+    let fake = process::fake::FakeProgram::new(temp.path().join("fuyu-page"));
+    let (program, download) = Controlled::new(fake.path(), runtime.handle());
+    bridge.runs_native_pages_with(Arc::new(program.into()));
+
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let host = cx.update(|cx| bridge.show_window(ID, request.clone(), true, cx)).unwrap();
+    drive(&runtime, cx);
+    assert!(host.info.borrow().visible);
+
+    let hide = UpdateWindow { id: "board".into(), visible: Some(false), ..Default::default() };
+    cx.update(|cx| bridge.change_window(ID, hide, true, cx)).unwrap();
+    drive(&runtime, cx);
+    assert!(host.hidden.get() && !host.info.borrow().visible);
+
+    download.finish(Ok(()));
+    drive(&runtime, cx);
+    let page = bridge.page_at(&At::new(ID, Point::Window, "board")).unwrap();
+    assert!(!page.has_cover());
+
+    cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
+    let spawned = fake.next();
+    spawned.say(&json!({ "ready": null }));
+    wait_until(cx, || host.info.borrow().visible);
+    assert!(!host.info.borrow().closed);
+
+    spawned.exit();
+    cx.update(|cx| bridge.close_popup(ID, "board", cx));
+    cx.run_until_parked();
+    close(&runtime, &world.kernel);
+}
+
+#[gpui::test]
+fn send_to_page_before_sync_does_not_reach_an_obsolete_package_page(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    ensure_page_folder(&world, ID);
+    let temp = tempfile::tempdir().unwrap();
+    let fake = process::fake::FakeProgram::new(temp.path().join("fuyu-page"));
+    bridge.runs_native_pages_with(Arc::new(PageProgram::given(fake.path()).into()));
+
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let old_host = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
+    let mut old_page = fake.next();
+    assert!(old_page.read_line().unwrap()["start"].is_object());
+    old_page.say(&json!({ "ready": null }));
+    wait_until(cx, || old_host.info.borrow().visible);
+
+    let upgraded = world.package(ID, "2.0.0", "views", &POINTS.replace("NSH", PAGE_NSH));
+    std::fs::create_dir_all(upgraded.join("assets").join("board")).unwrap();
+    std::fs::write(upgraded.join("assets").join("board").join("main.js"), "").unwrap();
+    runtime.block_on(world.kernel.install(upgraded, false, Patience::User)).unwrap();
+
+    let message = PageMessage::new("board".into(), json!({ "secret": "new" }));
+    let result = cx.update(|cx| bridge.tell_page(ID, &message, cx));
+    assert!(result.err().unwrap().is(Failure::NOT_FOUND));
+    assert!(old_host.info.borrow().closed && bridge.popups.borrow().is_empty());
+    let mut saw_data = false;
+    while let Some(line) = old_page.read_line() {
+        if line.get("data").is_some() {
+            saw_data = true;
+        }
+        if line.get("quit").is_some() {
+            break;
+        }
+    }
+    assert!(!saw_data);
+    old_page.exit();
     close(&runtime, &world.kernel);
 }

@@ -18,7 +18,7 @@ const MEGABYTE: f64 = 1_048_576.0;
 const WIDE: f32 = 260.0;
 
 pub(in super::super) enum Getting {
-    Now { at: Option<(u64, u64)>, _work: Task<()> },
+    Now { seq: u64, at: Option<(u64, u64)>, _work: Task<()> },
     Opening,
     Stopped,
     Failed(NodeFailure),
@@ -35,20 +35,25 @@ impl Bridge {
             return;
         }
         let Some(program) = self.places.page_program.borrow().get().cloned() else { return };
+        let seq = host.getting_seq.get().wrapping_add(1);
+        host.getting_seq.set(seq);
         let (mut told, me, weak) = (program.fetch(), self.me.clone(), host.me.clone());
         let work = cx.spawn(async move |cx| {
             while let Some(news) = told.recv().await {
                 let (Some(bridge), Some(host)) = (me.upgrade(), weak.upgrade()) else { return };
-                cx.update(|cx| bridge.hears_of_program(&host, news, cx));
+                cx.update(|cx| bridge.hears_of_program(&host, seq, news, cx));
             }
         });
-        let was = host.getting.replace(Some(Getting::Now { at: None, _work: work }));
+        let was = host.getting.replace(Some(Getting::Now { seq, at: None, _work: work }));
         cx.defer(move |_| drop(was));
         Self::refresh_waiting(host, cx);
     }
 
-    fn hears_of_program(&self, host: &Rc<Inside>, news: Fetched, cx: &mut App) {
+    fn hears_of_program(&self, host: &Rc<Inside>, seq: u64, news: Fetched, cx: &mut App) {
         if host.page_callback(cx).is_none() || host.trouble.get() != Some(Trouble::NoProgram) {
+            return;
+        }
+        if !matches!(&*host.getting.borrow(), Some(Getting::Now { seq: now, .. }) if *now == seq) {
             return;
         }
         match news {

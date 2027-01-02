@@ -98,7 +98,7 @@ impl Bridge {
 
     fn turns_to_page(&self, host: &Rc<Inside>, page: PageFile, cx: &mut App) {
         let native = Rc::<NativePage>::default();
-        let waited = host.trouble.get() == Some(Trouble::NoProgram);
+        let waited = host.trouble.get() == Some(Trouble::NoProgram) && !host.hidden.get();
         host.shown(self, false, cx);
         let window = host.window.take();
         if let Some(owner) = &page.owner {
@@ -110,12 +110,14 @@ impl Bridge {
             Self::drop_getting(host, cx);
         }
         if let Some(Native::Popup(popup)) = self.put_native(host, Native::Page(Rc::clone(&native))) {
-            if waited {
+            if waited && popup.read(cx).is_open() {
                 native.cover.replace(Some(popup));
                 if let Some(window) = window {
                     cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.refresh())));
                 }
             } else {
+                host.trouble.take();
+                Self::drop_getting(host, cx);
                 popup.update(cx, Popup::close);
             }
         }

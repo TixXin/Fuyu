@@ -56,7 +56,7 @@ pub(super) fn join(
     match (first, second) {
         (None, None) => None,
         (Some(task), None) | (None, Some(task)) => Some(task),
-        (Some(first), Some(second)) => Some(cx.spawn(async move |_| {
+        (Some(first), Some(second)) => Some(cx.background_executor().spawn(async move {
             futures::future::join(first, second).await;
         }).shared()),
     }

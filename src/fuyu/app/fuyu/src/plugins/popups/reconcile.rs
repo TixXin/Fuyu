@@ -153,19 +153,26 @@ impl Inside {
     }
 }
 
+pub(super) fn page_owner_is_current_in(
+    kernel: &app_kernel::Kernel,
+    plugin: &str,
+    expected: &std::sync::Weak<fuyu_api::Manifest>,
+) -> bool {
+    let Some(expected) = expected.upgrade() else { return false };
+    let Some(app_kernel::PluginRecord::Installed(state)) = kernel.plugin_states().remove(plugin) else {
+        return false;
+    };
+    state.saved_on()
+        && !state.paused
+        && !state.runtime_blocked
+        && !state.update_pending
+        && !matches!(state.status, Some(Status::Updating | Status::Off { .. } | Status::Broken { .. } | Status::NotNeeded))
+        && state.matches_manifest(&expected) == Some(true)
+}
+
 impl Bridge {
     pub(super) fn page_owner_is_current(&self, plugin: &str, expected: &std::sync::Weak<fuyu_api::Manifest>) -> bool {
-        let Some(expected) = expected.upgrade() else { return false };
-        let Some(kernel) = self.kernel() else { return false };
-        let Some(app_kernel::PluginRecord::Installed(state)) = kernel.plugin_states().remove(plugin) else {
-            return false;
-        };
-        state.saved_on()
-            && !state.paused
-            && !state.runtime_blocked
-            && !state.update_pending
-            && !matches!(state.status, Some(Status::Updating | Status::Off { .. } | Status::Broken { .. } | Status::NotNeeded))
-            && state.matches_manifest(&expected) == Some(true)
+        self.kernel().is_some_and(|kernel| page_owner_is_current_in(&kernel, plugin, expected))
     }
 
     pub(crate) fn gesture_popup(&self, plugin: &str, target: OpenTarget, cx: &mut App) {
@@ -275,7 +282,7 @@ impl Bridge {
                     pane.update(cx, |pane, _| pane.shut());
                 }
                 host.readers.take();
-                self.forget_surface(at, cx);
+                self.surface_seen(at, false, cx);
             }
             self.rooms.borrow_mut().remove(at);
         } else if host.info.borrow().visible {

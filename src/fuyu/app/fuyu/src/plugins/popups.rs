@@ -400,7 +400,8 @@ impl Bridge {
         let is_native = page.as_ref().is_some_and(|page| page.is_native);
         let page_owner = page.as_ref().and_then(|page| page.owner.clone());
         let host = Rc::new_cyclic(|me| Inside {
-            me: me.clone(), page: RefCell::new(page), page_owner: RefCell::new(page_owner), getting: RefCell::default(),
+            me: me.clone(), page: RefCell::new(page), page_owner: RefCell::new(page_owner),
+            getting_seq: Cell::default(), getting: RefCell::default(),
             pane: RefCell::default(), readers: RefCell::default(), trouble: Cell::default(),
             bridge: self.me.clone(), at: at.clone(), edge: edge.map(edge::Dock::new), window: Cell::default(), stays: plan.stays,
             parent: parent.as_ref().map(|(key, _)| key.clone()), info: RefCell::new(info),
@@ -432,7 +433,7 @@ impl Bridge {
         let seq = self.places.leaving_seq.get().wrapping_add(1);
         self.places.leaving_seq.set(seq);
         let prior = self.places.leaving.take();
-        let combined = cx.spawn(async move |_| {
+        let combined = cx.background_executor().spawn(async move {
             match prior {
                 Some(prior) => {
                     futures::future::join(prior, task).await;
@@ -462,7 +463,7 @@ impl Bridge {
         match (leaving, saving) {
             (None, None) => None,
             (Some(task), None) | (None, Some(task)) => Some(task),
-            (Some(leaving), Some(saving)) => Some(cx.spawn(async move |_| {
+            (Some(leaving), Some(saving)) => Some(cx.background_executor().spawn(async move {
                 futures::future::join(leaving, saving).await;
             }).shared()),
         }
