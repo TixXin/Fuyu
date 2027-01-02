@@ -358,6 +358,24 @@ fn only_the_user_can_reach_it_and_a_second_app_cannot_take_it() {
 }
 
 #[test]
+fn a_lingering_lock_let_go_shortly_after_does_not_fail_bind() {
+    let home = Home::new();
+    let (folder, socket) = home.place();
+    prepare_private_dir(&folder, current_uid()).unwrap();
+    let lock = lock_path(&socket);
+    let first = acquire_lock(&lock, current_uid()).unwrap();
+    let release = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(40));
+        drop(first);
+    });
+    let second = acquire_lock(&lock, current_uid()).unwrap();
+    release.join().unwrap();
+    let busy = acquire_lock(&lock, current_uid()).err().unwrap();
+    assert_eq!(busy.kind(), io::ErrorKind::AddrInUse);
+    drop(second);
+}
+
+#[test]
 fn a_long_home_with_an_odd_name_still_meets() {
     let odd = ["o'hare \u{ff06} \"co\" $HOME", "一个名字很长很长很长很长的文件夹", "\u{6d6e}\u{5c7f} \u{1f3dd}"];
     for folders in [&odd[..1], &odd[..]] {
