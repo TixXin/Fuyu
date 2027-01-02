@@ -1,3 +1,13 @@
+export type MachineSysinfoBaseReading = { cpuPercent?: number; cores?: Array<number>; cpuModel?: string; memoryUsedBytes?: bigint | null; memoryTotalBytes?: bigint; uptimeSec?: bigint; hostname?: string; arch?: string; network?: MachineSysinfoNetworkRate | null; cpuTemperature?: MachineSysinfoCpuTemperature | null }
+export type MachineSysinfoNetworkRate = { downBytesPerSec?: bigint; upBytesPerSec?: bigint }
+export type MachineSysinfoCpuTemperature = { sensorC?: number | null; zoneC?: number | null }
+export type MachineSysinfoGpuRequest = { detail?: boolean; memory?: boolean }
+export type MachineSysinfoGpuSource = { nvidia?: MachineSysinfoDedicatedGpu | null; adapters?: Array<MachineSysinfoGpuAdapter>; shared?: MachineSysinfoSharedGpu | null; pending?: boolean }
+export type MachineSysinfoDedicatedGpu = { name?: string | null; percent?: number | null; temperatureC?: number | null; memoryUsedBytes?: bigint | null; memoryTotalBytes?: bigint | null; powerW?: number | null }
+export type MachineSysinfoGpuAdapter = { id?: string; name?: string | null; memoryUsedBytes?: bigint | null; engines?: Array<MachineSysinfoGpuEngine> }
+export type MachineSysinfoGpuEngine = { kind?: string; percent?: number }
+export type MachineSysinfoSharedGpu = { name?: string | null; percent?: number; memoryUsedBytes?: bigint | null }
+export type MachineSysinfoTopProgramsRequest = { limit?: number }
 export type MachineSysinfoProgramUse = { name?: string; count?: number; cpuPercent?: number; memoryBytes?: bigint; path?: string | null; isSelf?: boolean }
 export type MachineSysinfoDiskInfo = { mount?: string; freeBytes?: bigint; totalBytes?: bigint }
 export type MachineSysinfoBatteryInfo = { percent?: number; charging?: boolean; pluggedIn?: boolean; remainingMinutes?: number | null; timeToFullMinutes?: number | null; rateMw?: number | null; healthPercent?: number | null }

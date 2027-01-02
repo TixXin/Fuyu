@@ -89,6 +89,7 @@ export const SERVICES = [
   ...services("media", MACHINE, [
     ["screen/v1", "显示器和截图", "列显示器，调亮度，截图，取色"],
     ["screen-pick/v1", "让用户选区", "冻住屏幕让用户框一块", {}],
+    ["screen-record/v1", "录屏", "把屏幕区域或单个窗口录成 MP4 临时句柄，可选带系统声音"],
     ["pin-window/v1", "贴图窗口", "把图片贴在屏幕上", {}],
     ["screenshots/v1", "交给截图插件", "把一张图当成截图处理", {}],
     ["screenshot.actions/v1", "截图上的按钮", "给截图加自己的操作", {}],

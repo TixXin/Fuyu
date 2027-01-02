@@ -2,4 +2,5 @@
 
 pub mod pick;
 pub mod pin_window;
+pub mod record;
 pub mod screen;
