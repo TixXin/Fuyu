@@ -449,7 +449,7 @@ fn cold_open_keeps_plugin_origin_across_initial_reload(cx: &mut TestAppContext) 
     both(cx, |f, cx| {
         let s = &f.settings;
         let given = app_shell_settings::OpenFresh { source: s.desk(), kept: s.kept().clone(), island: None };
-        let window = cx.add_window(move |window, cx| FreshSettings::new(given, window, cx));
+        let window = cx.add_window(move |window, cx| FreshSettings::new_offscreen(given, window, cx));
         let request = Opening::new(s.receive(Some(target()), None).unwrap());
         s.fresh.replace(Fresh::Opening(request));
         cx.update(|cx| assert!(!s.attach_opened(Ok(window), cx)));

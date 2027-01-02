@@ -138,7 +138,7 @@ impl FreshSettings {
         {
             return;
         }
-        if self.form.read(cx).focus_field(&target, window, cx) {
+        if self.form.update(cx, |form, cx| form.focus_field(&target, window, cx)) {
             return;
         }
         let before = window.focused(cx);

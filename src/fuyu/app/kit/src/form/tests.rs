@@ -777,8 +777,8 @@ fn temporarily_blocking_a_slider_keeps_its_slot_and_focus(cx: &mut TestAppContex
 #[gpui::test]
 fn focus_field_focuses_an_enabled_toggle_and_skips_a_blocked_one(cx: &mut TestAppContext) {
     let (form, log, cx) = form(cx);
-    assert!(!cx.update(|window, cx| form.read(cx).focus_field("again", window, cx)));
-    assert!(cx.update(|window, cx| form.read(cx).focus_field("sound", window, cx)));
+    assert!(!cx.update(|window, cx| form.update(cx, |form, cx| form.focus_field("again", window, cx))));
+    assert!(cx.update(|window, cx| form.update(cx, |form, cx| form.focus_field("sound", window, cx))));
     cx.redraw();
     cx.keys("space");
     assert_eq!(log.take(), [change("sound", Value::Flag(false))]);

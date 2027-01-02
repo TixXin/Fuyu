@@ -242,7 +242,7 @@ impl Form {
         self.sliders.contains_key(key) && self.reset_press.as_ref().is_some_and(|press| press.key == key && press.edit.is_some())
     }
 
-    pub fn focus_field(&self, key: &str, window: &mut Window, cx: &gpui::App) -> bool {
+    pub fn focus_field(&self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(field) = self.field(key).filter(|field| field.blocked.is_empty()) else {
             return false;
         };
