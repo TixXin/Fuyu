@@ -6,7 +6,7 @@ use std::{
 };
 
 use app_sandbox::Sandbox;
-use futures::{channel::oneshot, future::{Either, Shared, select}};
+use futures::{FutureExt, channel::oneshot, future::{Either, Shared, select}};
 use gpui::{App, AsyncApp, BackgroundExecutor, Task};
 
 use super::Running;
@@ -46,6 +46,20 @@ pub(super) fn goodbye(shut: Option<Step>, engine: &Running, sandbox: &Arc<Sandbo
     let steps: [Step; 6] = [Box::new(crate::update::closes_by_itself), Box::new(on_purpose), Box::new(questions), Box::new(plugins), Box::new(notifications), Box::new(guard)];
     let stop: Step = Box::new(move || recording.stop());
     Arc::new(Goodbye::new(std::iter::once(stop).chain(shut).chain(steps).collect()))
+}
+
+pub(super) fn join(
+    first: Option<Shared<Task<()>>>,
+    second: Option<Shared<Task<()>>>,
+    cx: &mut App,
+) -> Option<Shared<Task<()>>> {
+    match (first, second) {
+        (None, None) => None,
+        (Some(task), None) | (None, Some(task)) => Some(task),
+        (Some(first), Some(second)) => Some(cx.background_executor().spawn(async move {
+            futures::future::join(first, second).await;
+        }).shared()),
+    }
 }
 
 async fn wait_for_flush(flush: Option<Shared<Task<()>>>, clock: BackgroundExecutor, limit: Duration) {
@@ -90,9 +104,17 @@ pub(super) fn say_goodbye(
     let drained = Cell::new(Some(drained));
     cx.on_app_quit(move |cx| {
         if !goodbye.is_said() {
-            let flush = settings.get().and_then(|settings| settings.flush_for_quit(cx));
+            let (settings_flush, plugins_flush) = match settings.get() {
+                Some(settings) => (
+                    settings.flush_for_quit(cx),
+                    settings.plugins().and_then(|plugins| plugins.flush_for_quit(cx)),
+                ),
+                None => (None, None),
+            };
+            let limit = if plugins_flush.is_some() { FLUSH_TIMEOUT } else { QUIT_FLUSH_TIMEOUT };
+            let flush = join(settings_flush, plugins_flush, cx);
             let clock = cx.background_executor().clone();
-            cx.foreground_executor().block_on(wait_for_flush(flush, clock, QUIT_FLUSH_TIMEOUT));
+            cx.foreground_executor().block_on(wait_for_flush(flush, clock, limit));
             say_before_returning(&goodbye, QUIT_GOODBYE_TIMEOUT);
         }
         let (drained, restart) = (drained.take(), Arc::clone(&restart));
@@ -131,7 +153,6 @@ fn say_before_returning(goodbye: &Arc<Goodbye>, limit: Duration) {
 mod tests {
     use std::sync::Mutex;
 
-    use futures::FutureExt;
     use gpui::TestAppContext;
 
     use super::*;

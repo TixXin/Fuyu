@@ -1,6 +1,6 @@
 use std::{rc::Rc, time::{Duration, Instant}};
 
-use app_kit::{Lang, Theme, button::{Button, ButtonStyle}, empty::{Empty, EmptyKind}};
+use app_kit::{Lang, Size, Theme, button::{Button, ButtonStyle}, empty::{Empty, EmptyKind}, stack::{Align, Stack}};
 use app_shell_core::popup::Anchor;
 use app_shell_ui::Popup;
 use fuyu_api::{Failure, PageMisfit, PointEntry};
@@ -21,13 +21,20 @@ pub(in super::super) enum Trouble {
     Misfit(PageMisfit),
 }
 
-fn centred(notice: Empty, theme: &Theme) -> AnyElement {
+fn centred(notice: impl IntoElement, theme: &Theme) -> AnyElement {
     div().size_full().flex().items_center().justify_center().bg(theme.colors.base).child(notice).into_any_element()
 }
 
 impl Bridge {
+    pub(in super::super) fn page_at(&self, at: &At) -> Option<Rc<NativePage>> {
+        match &self.popups.borrow().get(at)?.native {
+            Native::Page(page) => Some(Rc::clone(page)),
+            Native::Popup(_) | Native::Strip(_) => None,
+        }
+    }
+
     pub(in super::super) fn runs_page(&self, at: &At) -> bool {
-        self.popups.borrow().get(at).is_some_and(|held| matches!(held.native, Native::Page(_)))
+        self.page_at(at).is_some()
     }
 
     fn may_fall_again(&self, plugin: &str, now: Instant) -> bool {
@@ -49,14 +56,23 @@ impl Bridge {
         self.draws_itself(host, Some(trouble), cx);
         let program = self.places.page_program.borrow().get().cloned();
         if let Some(program) = program.filter(|_| !greeted) {
-            let (me, host) = (self.me.clone(), Rc::downgrade(host));
+            let host = host.me.clone();
             cx.spawn(async move |cx| {
                 let went_back = program.goes_back().await.is_ok();
-                let (Some(bridge), Some(host)) = (me.upgrade(), host.upgrade()) else { return };
-                if went_back && host.trouble.get() == Some(trouble) {
-                    cx.update(|cx| bridge.tries_page(&host, cx));
-                }
+                let Some(host) = host.upgrade() else { return };
+                cx.update(|cx| {
+                    if host.trouble.get() != Some(trouble) {
+                        return;
+                    }
+                    if went_back && let Some(bridge) = host.page_callback(cx) {
+                        let _ = bridge.tries_page(&host, cx);
+                    } else {
+                        host.answered(Err(Failure::new("failed", "the page did not open")));
+                    }
+                });
             }).detach();
+        } else {
+            host.answered(Err(Failure::new("failed", "the page did not open")));
         }
     }
 
@@ -64,14 +80,38 @@ impl Bridge {
         if !self.paged.borrow().contains(host.at.plugin.as_ref()) {
             return self.draws_itself(host, None, cx);
         }
-        self.tries_page(host, cx);
+        let _ = self.tries_page(host, cx);
     }
 
-    pub(super) fn tries_page(&self, host: &Rc<Inside>, cx: &mut App) {
+    pub(in super::super) fn tries_page(&self, host: &Rc<Inside>, cx: &mut App) -> Result<(), Failure> {
         match self.declared_point(&host.at).and_then(|point| self.page_file(&host.at, &point)) {
             Ok(Some(page)) => self.turns_to_page(host, page, cx),
-            Ok(None) => self.draws_itself(host, None, cx),
-            Err(why) => log::info!("plugins: the window of {} stays as it was drawn: {why}", host.at.plugin),
+            Ok(None) => {
+                self.draws_itself(host, None, cx);
+                if host.info.borrow().visible {
+                    host.answered(Ok(()));
+                }
+                Ok(())
+            }
+            Err(why) => {
+                log::info!("plugins: the window of {} stays as it was drawn: {why}", host.at.plugin);
+                host.answered(Err(why.clone()));
+                Err(why)
+            }
+        }
+    }
+
+    pub(in super::super) fn has_regular_view(&self, at: &At) -> bool {
+        self.declared_point(at).is_ok_and(|point| point.page_by_choice())
+    }
+
+    pub(in super::super) fn use_regular_view(&self, host: &Rc<Inside>, cx: &mut App) {
+        if !self.has_regular_view(&host.at) {
+            return;
+        }
+        self.draws_itself(host, None, cx);
+        if host.info.borrow().visible {
+            host.answered(Ok(()));
         }
     }
 
@@ -84,31 +124,64 @@ impl Bridge {
         self.popups.borrow_mut().get_mut(&host.at).map(|held| std::mem::replace(&mut held.native, native))
     }
 
-    fn turns_to_page(&self, host: &Rc<Inside>, page: PageFile, cx: &mut App) {
+    fn turns_to_page(&self, host: &Rc<Inside>, page: PageFile, cx: &mut App) -> Result<(), Failure> {
         let native = Rc::<NativePage>::default();
-        let waited = host.trouble.get() == Some(Trouble::NoProgram);
+        let waited = host.trouble.get() == Some(Trouble::NoProgram) && !host.hidden.get();
+        let was_visible = host.info.borrow().visible;
+        let reset = {
+            let mut info = host.info.borrow_mut();
+            let changed = info.topmost || info.click_through || info.hide_from_capture;
+            info.topmost = false;
+            info.click_through = false;
+            info.hide_from_capture = false;
+            changed
+        };
         host.shown(self, false, cx);
+        if reset && !was_visible {
+            host.publish(self);
+        }
         let window = host.window.take();
+        if let Some(owner) = &page.owner {
+            host.page_owner.replace(Some(owner.clone()));
+        }
         host.page.replace(Some(page));
         if !waited {
             host.trouble.take();
+            Self::drop_getting(host, cx);
         }
         if let Some(Native::Popup(popup)) = self.put_native(host, Native::Page(Rc::clone(&native))) {
-            if waited {
+            if waited && popup.read(cx).is_open() {
+                if reset {
+                    popup.update(cx, |popup, cx| {
+                        popup.topmost(false);
+                        popup.click_through(false, cx);
+                        popup.hide_from_capture(false);
+                    });
+                }
                 native.cover.replace(Some(popup));
                 if let Some(window) = window {
                     cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.refresh())));
                 }
             } else {
+                host.trouble.take();
+                Self::drop_getting(host, cx);
                 popup.update(cx, Popup::close);
             }
         }
         if !host.hidden.get() && let Err(error) = native.open(host, true, cx) {
-            host.reject(self, error, cx);
+            host.reject(self, error.clone(), cx);
+            return Err(error);
         }
+        Ok(())
     }
 
     pub(super) fn draws_itself(&self, host: &Rc<Inside>, trouble: Option<Trouble>, cx: &mut App) {
+        if trouble != Some(Trouble::NoProgram) {
+            Self::drop_getting(host, cx);
+        }
+        if trouble.is_none() {
+            host.page_owner.take();
+        }
         if !self.runs_page(&host.at) {
             host.page.take();
             host.trouble.set(trouble);
@@ -128,7 +201,7 @@ impl Bridge {
             Err(error) => return host.reject(self, error, cx),
         };
         if let Some(Native::Page(page)) = self.put_native(host, Native::Popup(popup.clone())) {
-            page.stop(cx);
+            page.stop(self, cx);
         }
         if !host.hidden.get() {
             popup.update(cx, |popup, cx| popup.open_at(place, cx));
@@ -160,17 +233,21 @@ impl Inside {
         };
         let mut empty = Empty::new("page", EmptyKind::Failed, title).hint(hint);
         if can_retry {
-            let (bridge, at) = (self.bridge.clone(), self.at.clone());
+            let me = self.me.clone();
             empty = empty.action(Button::new("again", say("重新打开", "Open again")).style(ButtonStyle::Primary).on_press(move |_, cx| {
-                let (bridge, at) = (bridge.clone(), at.clone());
+                let me = me.clone();
                 cx.defer(move |cx| {
-                    let Some(bridge) = bridge.upgrade() else { return };
-                    let host = bridge.popups.borrow().get(&at).map(|held| Rc::clone(&held.host));
-                    if let Some(host) = host.filter(|host| host.trouble.get() == Some(trouble)) {
-                        bridge.tries_page(&host, cx);
+                    let Some(host) = me.upgrade() else { return };
+                    if host.trouble.get() == Some(trouble)
+                        && let Some(bridge) = host.page_callback(cx)
+                    {
+                        let _ = bridge.tries_page(&host, cx);
                     }
                 });
             }));
+        }
+        if let Some(fallback) = self.regular_view_button(theme.lang) {
+            return centred(Stack::new("page-fell").gap(Size::S).align(Align::Center).child(empty).child(fallback), &theme);
         }
         centred(empty, &theme)
     }

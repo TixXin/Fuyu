@@ -1,22 +1,30 @@
 use std::{
+    collections::VecDeque,
     io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc::{Receiver, SyncSender, sync_channel}},
+    sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc::{Receiver as LineReceiver, SyncSender, sync_channel}},
+    task::{Poll, Waker},
     time::{Duration, Instant},
 };
 
 use fuyu_api::Json;
 use fuyu_contracts_island::PAGE_MESSAGE_BYTES;
-use futures::channel::mpsc;
 use serde::Deserialize;
 use serde_json::json;
 
+#[cfg(test)]
+#[path = "fake_tests.rs"]
+pub(super) mod fake;
+
+#[cfg(test)]
+use fake::{Running, start};
+#[cfg(not(test))]
 use super::system::{Running, start};
 use crate::page_program::{InUse, PageProgram};
 
 const WAITING: usize = 64;
 const LINE_BYTES: u64 = PAGE_MESSAGE_BYTES as u64 + 128;
-const LEAVES_WITHIN: Duration = Duration::from_secs(1);
+pub(super) const LEAVES_WITHIN: Duration = Duration::from_secs(1);
 const LOOK_AGAIN: Duration = Duration::from_millis(20);
 const MOST_FILES: usize = 5_000;
 
@@ -35,9 +43,17 @@ pub(super) enum Said {
     Damaged,
 }
 
-type Shared = Arc<Mutex<Option<(Running, InUse)>>>;
+#[derive(Default)]
+enum Alive {
+    #[default]
+    Starting,
+    Running { running: Running, _held: InUse },
+    Left,
+}
 
-fn lock(child: &Shared) -> MutexGuard<'_, Option<(Running, InUse)>> {
+type Shared = Arc<Mutex<Alive>>;
+
+fn lock(child: &Shared) -> MutexGuard<'_, Alive> {
     child.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -47,8 +63,8 @@ pub(super) struct Process {
 }
 
 fn lets_come_up(child: &Shared) {
-    if let Some((child, _)) = lock(child).as_ref() {
-        child.lets_come_up();
+    if let Alive::Running { running, .. } = &*lock(child) {
+        running.lets_come_up();
     }
 }
 
@@ -70,7 +86,159 @@ fn is_plain(folder: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn write(mut to: impl Write, lines: &Receiver<String>) {
+struct Inbox {
+    items: VecDeque<Said>,
+    cap: usize,
+    eof: bool,
+    stopping: bool,
+    closed: bool,
+    waker: Option<Waker>,
+}
+
+type Pipe = Arc<(Mutex<Inbox>, Condvar)>;
+
+pub(super) struct Sender(Pipe);
+pub(super) struct Receiver(Pipe);
+pub(super) struct Tail(Pipe);
+
+pub(super) fn channel(cap: usize) -> (Sender, Receiver, Tail) {
+    let pipe = Arc::new((
+        Mutex::new(Inbox { items: VecDeque::new(), cap, eof: false, stopping: false, closed: false, waker: None }),
+        Condvar::new(),
+    ));
+    (Sender(Arc::clone(&pipe)), Receiver(Arc::clone(&pipe)), Tail(pipe))
+}
+
+impl Sender {
+    fn send(&self, said: Said, must_hear: bool) -> bool {
+        let (lock, signal) = &*self.0;
+        let mut inbox = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        if inbox.closed {
+            return false;
+        }
+        if inbox.items.len() >= inbox.cap {
+            if !must_hear {
+                log::warn!("plugins: a page speaks faster than it is heard");
+                return true;
+            }
+            while !inbox.closed && inbox.items.len() >= inbox.cap {
+                inbox = signal.wait(inbox).unwrap_or_else(PoisonError::into_inner);
+            }
+            if inbox.closed {
+                return false;
+            }
+        }
+        inbox.items.push_back(said);
+        let waker = inbox.waker.take();
+        drop(inbox);
+        signal.notify_all();
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+        true
+    }
+}
+
+impl Drop for Sender {
+    fn drop(&mut self) {
+        let (lock, signal) = &*self.0;
+        let mut inbox = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        inbox.eof = true;
+        let waker = inbox.waker.take();
+        drop(inbox);
+        signal.notify_all();
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
+
+impl Receiver {
+    pub(super) fn next(&self) -> impl Future<Output = Option<Said>> + '_ {
+        std::future::poll_fn(|cx| {
+            let (lock, signal) = &*self.0;
+            let mut inbox = lock.lock().unwrap_or_else(PoisonError::into_inner);
+            if inbox.stopping {
+                return Poll::Ready(None);
+            }
+            if let Some(said) = inbox.items.pop_front() {
+                drop(inbox);
+                signal.notify_one();
+                return Poll::Ready(Some(said));
+            }
+            if inbox.eof {
+                return Poll::Ready(None);
+            }
+            inbox.waker = Some(cx.waker().clone());
+            Poll::Pending
+        })
+    }
+
+    pub(super) fn was_stopped(&self) -> bool {
+        self.0.0.lock().unwrap_or_else(PoisonError::into_inner).stopping
+    }
+
+    #[cfg(test)]
+    fn try_recv(&self) -> Option<Said> {
+        self.0.0.lock().unwrap_or_else(PoisonError::into_inner).items.pop_front()
+    }
+}
+
+impl Drop for Receiver {
+    fn drop(&mut self) {
+        let (lock, signal) = &*self.0;
+        let mut inbox = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        if !inbox.stopping {
+            inbox.closed = true;
+            drop(inbox);
+            signal.notify_all();
+        }
+    }
+}
+
+impl Tail {
+    pub(super) fn begin_stop(&self) {
+        let (lock, _) = &*self.0;
+        let mut inbox = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        inbox.stopping = true;
+        let waker = inbox.waker.take();
+        drop(inbox);
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+
+    pub(super) fn next(&self) -> impl Future<Output = Option<Said>> + '_ {
+        std::future::poll_fn(|cx| {
+            let (lock, signal) = &*self.0;
+            let mut inbox = lock.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(said) = inbox.items.pop_front() {
+                drop(inbox);
+                signal.notify_one();
+                return Poll::Ready(Some(said));
+            }
+            if inbox.eof {
+                return Poll::Ready(None);
+            }
+            inbox.waker = Some(cx.waker().clone());
+            Poll::Pending
+        })
+    }
+}
+
+impl Drop for Tail {
+    fn drop(&mut self) {
+        let (lock, signal) = &*self.0;
+        let mut inbox = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        if inbox.stopping {
+            inbox.closed = true;
+            drop(inbox);
+            signal.notify_all();
+        }
+    }
+}
+
+fn write(mut to: impl Write, lines: &LineReceiver<String>) {
     while let Ok(line) = lines.recv() {
         if writeln!(to, "{line}").is_err() {
             return;
@@ -78,7 +246,7 @@ fn write(mut to: impl Write, lines: &Receiver<String>) {
     }
 }
 
-fn read(from: impl Read, mut told: mpsc::Sender<Said>) -> io::Result<()> {
+fn read(from: impl Read, told: Sender) -> io::Result<()> {
     let mut from = BufReader::new(from);
     let mut line = Vec::new();
     loop {
@@ -93,18 +261,33 @@ fn read(from: impl Read, mut told: mpsc::Sender<Said>) -> io::Result<()> {
             log::warn!("plugins: a page program said something unknown");
             continue;
         };
-        if told.try_send(said).is_err_and(|error| !error.is_disconnected()) {
-            log::warn!("plugins: a page speaks faster than it is heard");
+        let must_hear = matches!(said, Said::Send(_) | Said::Ready(()) | Said::Closed(()) | Said::Hello { .. });
+        if !told.send(said, must_hear) {
+            return Ok(());
         }
     }
 }
 
-fn run(program: &PageProgram, path: &Path, folder: &Path, plugin: &str, lines: Receiver<String>, mut told: mpsc::Sender<Said>, shared: &Shared) -> io::Result<()> {
-    is_plain(folder).inspect_err(|_| _ = told.try_send(Said::Unfit))?;
-    let held = program.take(path).inspect_err(|_| _ = told.try_send(Said::Damaged))?;
-    let (child, input, output) = start(path, folder, plugin)?;
-    lock(shared).replace((child, held));
-    lets_come_up(shared);
+fn run(program: &PageProgram, path: &Path, folder: &Path, plugin: &str, lines: LineReceiver<String>, told: Sender, shared: &Shared) -> io::Result<()> {
+    if matches!(*lock(shared), Alive::Left) {
+        return Ok(());
+    }
+    is_plain(folder).inspect_err(|_| _ = told.send(Said::Unfit, false))?;
+    let held = program.take(path).inspect_err(|_| _ = told.send(Said::Damaged, false))?;
+    if matches!(*lock(shared), Alive::Left) {
+        return Ok(());
+    }
+    let (mut child, input, output) = start(path, folder, plugin)?;
+    {
+        let mut slot = lock(shared);
+        if matches!(*slot, Alive::Left) {
+            drop(slot);
+            child.end();
+            return Ok(());
+        }
+        child.lets_come_up();
+        *slot = Alive::Running { running: child, _held: held };
+    }
     std::thread::Builder::new().name("page-tell".into()).spawn(move || write(input, &lines))?;
     read(output, told)
 }
@@ -112,16 +295,24 @@ fn run(program: &PageProgram, path: &Path, folder: &Path, plugin: &str, lines: R
 fn end(child: &Shared, by: Instant) {
     loop {
         let mut held = lock(child);
-        let Some((running, _)) = held.as_mut() else { return };
-        if running.is_over() {
-            held.take();
-            return;
-        }
-        if Instant::now() >= by {
-            log::info!("plugins: a page program did not leave and was ended");
-            running.end();
-            held.take();
-            return;
+        match &mut *held {
+            Alive::Starting => {
+                *held = Alive::Left;
+                return;
+            }
+            Alive::Left => return,
+            Alive::Running { running, .. } => {
+                if running.is_over() {
+                    *held = Alive::Left;
+                    return;
+                }
+                if Instant::now() >= by {
+                    log::info!("plugins: a page program did not leave and was ended");
+                    running.end();
+                    *held = Alive::Left;
+                    return;
+                }
+            }
         }
         drop(held);
         std::thread::sleep(LOOK_AGAIN);
@@ -129,7 +320,7 @@ fn end(child: &Shared, by: Instant) {
 }
 
 impl Process {
-    pub(super) fn start(program: PageProgram, path: PathBuf, folder: PathBuf, plugin: Arc<str>, first: String, told: mpsc::Sender<Said>) -> io::Result<Self> {
+    pub(super) fn start(program: PageProgram, path: PathBuf, folder: PathBuf, plugin: Arc<str>, first: String, told: Sender) -> io::Result<Self> {
         let (lines, waiting) = sync_channel(WAITING);
         _ = lines.try_send(first);
         let child = Shared::default();
@@ -165,9 +356,9 @@ mod tests {
     use super::*;
 
     fn heard(text: &[u8]) -> (io::Result<()>, Vec<Said>) {
-        let (told, mut hears) = mpsc::channel(8);
+        let (told, hears, _tail) = channel(8);
         let result = read(text, told);
-        (result, std::iter::from_fn(|| hears.try_recv().ok()).collect())
+        (result, std::iter::from_fn(|| hears.try_recv()).collect())
     }
 
     #[test]
@@ -196,5 +387,28 @@ mod tests {
     fn a_line_without_an_end_stops_the_page() {
         let (result, said) = heard(&vec![b'a'; LINE_BYTES as usize + 1]);
         assert!(result.is_err() && said.is_empty());
+    }
+
+    #[test]
+    fn tail_drains_queued_and_incoming_messages_without_the_foreground_receiver() {
+        let (sender, receiver, tail) = channel(4);
+        assert!(sender.send(Said::Send(json!(1)), true));
+        tail.begin_stop();
+        assert!(futures::executor::block_on(receiver.next()).is_none());
+        assert!(receiver.was_stopped());
+        drop(receiver);
+
+        let writer = std::thread::spawn(move || {
+            assert!(sender.send(Said::Send(json!(2)), true));
+        });
+        let drained = futures::executor::block_on(async move {
+            let mut got = Vec::new();
+            while let Some(said) = tail.next().await {
+                got.push(said);
+            }
+            got
+        });
+        writer.join().unwrap();
+        assert_eq!(drained, [Said::Send(json!(1)), Said::Send(json!(2))]);
     }
 }

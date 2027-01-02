@@ -246,9 +246,11 @@ impl Runtime {
         let inner = Arc::clone(&self.0);
         blocking(move || {
             let answer = inner.current();
-            if inner.job().is_none() {
+            let job = inner.job();
+            if job.is_none() {
                 inner.show(&answer);
             }
+            drop(job);
             answer
         }).await
     }
@@ -331,13 +333,18 @@ impl Runtime {
         tokio::spawn(async move {
             let worker = Arc::clone(&inner);
             let report = Reporter { state: inner.state.clone(), done: done.clone(), all: inner.pins[0].size };
-            let result = blocking(move || worker.install(action, &report)).await;
+            let (result, shown) = match blocking(move || worker.install(action, &report)).await {
+                Ok(pair) => pair,
+                Err(why) => {
+                    let existing = inner.active.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                    let shown = existing.ok_or_else(|| why.clone());
+                    (Err(why), shown)
+                }
+            };
             let mut slot = inner.job();
-            let pending = matches!(*inner.state.borrow(), State::Downloading(_));
-            if pending && let Err(why) = &result {
-                inner.show(&Err(why.clone()));
-            }
             *slot = None;
+            inner.show(&shown);
+            drop(slot);
             done.send_replace(Some(result));
         });
         Ok(answer)

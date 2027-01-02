@@ -24,6 +24,10 @@ impl Render for Root {
 pub struct Told(Rc<RefCell<Vec<Event>>>);
 
 impl Told {
+    pub fn push(&self, event: Event) {
+        self.0.borrow_mut().push(event);
+    }
+
     pub fn take(&self) -> Vec<Value> {
         self.events().into_iter().map(plain).collect()
     }

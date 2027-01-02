@@ -12,21 +12,23 @@ mod swap;
 use std::{
     cell::{Cell, RefCell},
     rc::{Rc, Weak},
+    sync::Arc,
     time::Duration,
 };
 
-use app_kernel::Plugin;
+use app_kernel::{Kernel, Plugin};
 use app_kit::{Look, Theme, on_theme};
 use app_shell_core::place::Rect;
 use app_shell_ui::{Popup, Stays};
-use fuyu_api::{Failure, Json, PointEntry};
+use app_system_base::flow::PerPlugin;
+use fuyu_api::{Failure, Json, Manifest, PointEntry};
 use fuyu_contracts_island::{PageMessage, UpdateWindow};
-use futures::{StreamExt, channel::mpsc};
+use futures::{FutureExt, select_biased};
 use gpui::{App, AppContext, Entity, Rgba, Subscription, Task};
 use serde_json::json;
 
-use super::{Bridge, Inside, unsupported, web::{color, look}};
-use process::{Process, Said};
+use super::{At, Bridge, Inside, reconcile, unsupported, web::{color, look}};
+use process::{LEAVES_WITHIN, Process, Said};
 use crate::page_program::Slot;
 
 pub(super) use {fetch::Getting, swap::Trouble};
@@ -66,10 +68,33 @@ fn dress(theme: &Theme) -> Json {
     })
 }
 
+type TailSlot = (process::Tail, At, Option<std::sync::Weak<Manifest>>);
+
+fn deliver_tail(
+    kernel: Option<&std::sync::Weak<Kernel>>,
+    said_bus: &PerPlugin<PageMessage>,
+    at: &At,
+    owner: Option<&std::sync::Weak<Manifest>>,
+    said: Said,
+) {
+    let Said::Send(data) = said else { return };
+    let allowed = match owner {
+        None => true,
+        Some(expected) => kernel
+            .and_then(std::sync::Weak::upgrade)
+            .is_some_and(|kernel| reconcile::page_owner_is_current_in(&kernel, &at.plugin, expected)),
+    };
+    if allowed {
+        said_bus.send(&at.plugin, &PageMessage::new(at.surface.id.clone(), data));
+    }
+}
+
 #[derive(Default)]
 pub(super) struct NativePage {
     process: RefCell<Option<Process>>,
-    hears: RefCell<Vec<Task<()>>>,
+    hears: RefCell<Option<Task<()>>>,
+    waits: RefCell<Option<Task<()>>>,
+    tail: RefCell<Option<TailSlot>>,
     dresses: RefCell<Option<Subscription>>,
     look: RefCell<Json>,
     round: Cell<u64>,
@@ -80,13 +105,17 @@ pub(super) struct NativePage {
 impl NativePage {
     pub(super) fn open(self: &Rc<Self>, host: &Rc<Inside>, where_it_was: bool, cx: &mut App) -> Result<(), Failure> {
         if let Some(process) = &*self.process.borrow() {
+            if let Some(cover) = self.cover.borrow().clone() {
+                cover.update(cx, Popup::open);
+            }
             process.come_up();
             return Ok(());
         }
-        let bridge = host.bridge().ok_or_else(unsupported)?;
+        let bridge = host.page_callback(cx).ok_or_else(unsupported)?;
         let misfit = host.page.borrow().as_ref().and_then(|page| page.misfit);
         if let Some(why) = misfit {
             bridge.draws_itself(host, Some(Trouble::Misfit(why)), cx);
+            host.answered(Err(unsupported()));
             return Ok(());
         }
         let program = bridge.places.page_program.borrow().get().cloned().ok_or_else(unsupported)?;
@@ -107,7 +136,7 @@ impl NativePage {
             "width": info.bounds.width, "height": info.bounds.height, "place": place, "look": look,
         } });
         drop(info);
-        let (told, mut heard) = mpsc::channel(HEARD);
+        let (told, heard, tail) = process::channel(HEARD);
         let process = Process::start(program, path, page.folder, host.at.plugin.clone(), start.to_string(), told).map_err(|error| Failure::new(Failure::UNSUPPORTED, error.to_string()))?;
         self.process.replace(Some(process));
         self.look.replace(look);
@@ -115,13 +144,18 @@ impl NativePage {
         let round = self.round.get() + 1;
         self.round.set(round);
         let (own, weak) = (Rc::downgrade(self), Rc::downgrade(host));
+        self.tail.replace(Some((tail, host.at.clone(), host.page_owner.borrow().clone())));
         let hears = cx.spawn(async move |cx| {
             while let Some(said) = heard.next().await {
-                let Some(host) = weak.upgrade() else { return };
-                let Some(page) = own.upgrade() else { return };
+                let (Some(host), Some(page)) = (weak.upgrade(), own.upgrade()) else { return };
+                if page.round.get() != round {
+                    return;
+                }
                 cx.update(|cx| host.hear_page(&page, said, cx));
             }
-            cx.update(|cx| Self::fell(&own, &weak, round, cx));
+            if !heard.was_stopped() {
+                cx.update(|cx| Self::fell(&own, &weak, round, cx));
+            }
         });
         let (own, weak) = (Rc::downgrade(self), Rc::downgrade(host));
         let waits = cx.spawn(async move |cx| {
@@ -130,7 +164,8 @@ impl NativePage {
                 cx.update(|cx| Self::fell(&own, &weak, round, cx));
             }
         });
-        self.hears.replace(vec![hears, waits]);
+        self.hears.replace(Some(hears));
+        self.waits.replace(Some(waits));
         let own = Rc::downgrade(self);
         self.dresses.replace(Some(on_theme(cx, move |cx| {
             if let Some(own) = own.upgrade() {
@@ -151,9 +186,20 @@ impl NativePage {
 
     fn fell(own: &Weak<Self>, host: &Weak<Inside>, round: u64, cx: &mut App) {
         let (Some(own), Some(host)) = (own.upgrade(), host.upgrade()) else { return };
-        if own.round.get() == round && let Some(bridge) = host.callback(cx) {
+        if own.round.get() == round && let Some(bridge) = host.page_callback(cx) {
+            if own.cover_closed(cx) {
+                return host.close_covered(&bridge, &own, cx);
+            }
             bridge.page_fell(&host, own.greeted.get(), cx);
         }
+    }
+
+    pub(in super::super) fn has_cover(&self) -> bool {
+        self.cover.borrow().is_some()
+    }
+
+    pub(in super::super) fn cover_closed(&self, cx: &App) -> bool {
+        self.cover.borrow().as_ref().is_some_and(|cover| !cover.read(cx).is_open())
     }
 
     pub(super) fn tell(&self, data: &Json) -> Result<(), Failure> {
@@ -162,7 +208,7 @@ impl NativePage {
         if process.say(&json!({ "data": data })) { Ok(()) } else { Err(Failure::new("busy", "too much is waiting for the page")) }
     }
 
-    pub(super) fn change(&self, request: &UpdateWindow, cx: &mut App) -> Result<(), Failure> {
+    pub(super) fn change(&self, bridge: &Bridge, request: &UpdateWindow, cx: &mut App) -> Result<(), Failure> {
         if request.topmost.is_some() || request.click_through.is_some() {
             return Err(unsupported());
         }
@@ -174,7 +220,7 @@ impl NativePage {
             }
         }
         if request.visible == Some(false) {
-            self.stop(cx);
+            self.stop(bridge, cx);
         }
         Ok(())
     }
@@ -185,29 +231,62 @@ impl NativePage {
         }
     }
 
-    pub(super) fn stop(&self, cx: &mut App) {
+    pub(super) fn stop(&self, bridge: &Bridge, cx: &mut App) {
         self.uncover(cx);
         self.round.set(self.round.get() + 1);
         self.dresses.take();
-        let hears = self.hears.take();
-        cx.defer(move |_| drop(hears));
-        if let Some(process) = self.process.take() {
-            let last = process.leave();
-            cx.background_spawn(last).detach();
+        if let Some(waits) = self.waits.take() {
+            cx.defer(move |_| drop(waits));
+        }
+        let tail = self.tail.take();
+        if let Some((tail, _, _)) = &tail {
+            tail.begin_stop();
+        }
+        if let Some(hears) = self.hears.take() {
+            cx.defer(move |_| drop(hears));
+        }
+        let left = self.process.take().map(|process| cx.background_spawn(process.leave()));
+        if tail.is_some() || left.is_some() {
+            let kernel = bridge.kernel().map(|kernel| Arc::downgrade(&kernel));
+            let said_bus = bridge.places.said.clone();
+            let clock = cx.background_executor().clone();
+            let task = cx.background_executor().spawn(async move {
+                let drain = async {
+                    let Some((tail, at, owner)) = tail else { return };
+                    let mut limit = clock.timer(LEAVES_WITHIN).fuse();
+                    loop {
+                        let said = select_biased! {
+                            said = tail.next().fuse() => said,
+                            _ = limit => break,
+                        };
+                        let Some(said) = said else { break };
+                        deliver_tail(kernel.as_ref(), &said_bus, &at, owner.as_ref(), said);
+                    }
+                };
+                let leave = async {
+                    if let Some(left) = left {
+                        left.await;
+                    }
+                };
+                futures::future::join(drain, leave).await;
+            });
+            bridge.note_leaving_page(task, cx);
         }
     }
 }
 
 impl Inside {
     fn hear_page(self: &Rc<Self>, page: &NativePage, said: Said, cx: &mut App) {
-        let Some(bridge) = self.callback(cx) else { return };
+        let Some(bridge) = self.page_callback(cx) else { return };
         match said {
             Said::Hello { version, protocol } => {
                 log::info!("plugins: the page of {} runs in {version}, protocol {protocol}", self.at.plugin);
                 page.greeted.set(true);
             }
             Said::Unfit => page.greeted.set(true),
+            Said::Damaged if page.cover_closed(cx) => self.close_covered(&bridge, page, cx),
             Said::Damaged => bridge.waits_for_program(self, cx),
+            Said::Ready(()) if page.cover_closed(cx) => self.close_covered(&bridge, page, cx),
             Said::Ready(()) => {
                 self.trouble.take();
                 page.uncover(cx);
@@ -219,6 +298,15 @@ impl Inside {
             Said::Log(text) => log::info!("plugins: the page of {} says: {text}", self.at.plugin),
             Said::Closed(()) => bridge.remove_window(&self.at, cx),
             Said::Frame([left, top, width, height]) => self.frame(&bridge, Rect::new(left, top, width, height), false, cx),
+        }
+    }
+
+    pub(in super::super) fn close_covered(&self, bridge: &Bridge, page: &NativePage, cx: &mut App) {
+        if self.hidden.get() {
+            page.stop(bridge, cx);
+            self.seen(bridge, None, cx);
+        } else {
+            bridge.remove_window(&self.at, cx);
         }
     }
 

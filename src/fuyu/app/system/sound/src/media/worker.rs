@@ -14,7 +14,7 @@ use app_system_base::{Error, Result, clock::wall_ms, flow::Latest, subscription:
 use fuyu_system_sound::media_session::Sessions;
 
 use super::{
-    Act, Device, Hear, Pace, Players, Signal, Trouble,
+    Act, Device, Hear, Pace, Players, Reported, Signal, Trouble,
     board::{Board, Stale},
     names::Names,
     retry::Retry,
@@ -471,9 +471,10 @@ impl Desk {
 
     pub(super) fn act(&mut self, id: &str, act: Act) -> Result<()> {
         let key = self.find(id)?;
-        let can = self.ask(|players| players.playing(key))?.can;
+        let playing = self.ask(|players| players.playing(key))?;
+        let can = playing.can;
         let act = match act {
-            Act::Seek(to) => Act::Seek(self.within(id, to)),
+            Act::Seek(to) => Act::Seek(within(playing.timeline, to)),
             other => other,
         };
         let takes = match act {
@@ -494,17 +495,15 @@ impl Desk {
         }
     }
 
-    fn within(&self, id: &str, to: u64) -> u64 {
-        self.board
-            .session(id)
-            .and_then(|session| session.timeline)
-            .map(|timeline| timeline.duration_ms)
-            .filter(|duration| *duration > 0)
-            .map_or(to, |duration| to.min(duration))
-    }
-
     pub(super) fn picture(&mut self, id: &str) -> Result<Option<Vec<u8>>> {
         let key = self.find(id)?;
         self.ask(|players| players.picture(key))
     }
+}
+
+fn within(timeline: Option<Reported>, to: u64) -> u64 {
+    timeline
+        .map(|timeline| timeline.duration_ms)
+        .filter(|duration| *duration > 0)
+        .map_or(to, |duration| to.min(duration))
 }

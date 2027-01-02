@@ -53,6 +53,10 @@ pub trait BoardHost {
         true
     }
 
+    fn widget_retry(&self, _kind: &WidgetKind, _cx: &App) -> crate::RetryOffer {
+        crate::RetryOffer::Legacy
+    }
+
     fn files_dropped(&self, _piece: &Piece, _paths: Vec<std::path::PathBuf>, _cx: &mut App) {}
 
     fn restoration(&self, _board: gpui::EntityId) -> Option<crate::restoration::Subscription> {

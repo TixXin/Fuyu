@@ -281,6 +281,53 @@ fn pictures_are_joined_and_scrolled_views_keep_each_row_once() {
         vec![Step::Stitch(Stitch::new(vec![inline(&page(120, 200, 5000))]).with_direction(Direction::Down).with_overlap(true))],
     );
     assert_eq!(lost, Code::NotFound);
+
+    let mut blinking = page(120, 200, 60);
+    for y in 80..85 {
+        for x in 55..58 {
+            blinking.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+        }
+    }
+    let steady = desk.run(
+        inline(&page(120, 200, 0)),
+        vec![Step::Stitch(
+            Stitch::new(vec![
+                inline(&page(120, 200, 60)),
+                inline(&blinking),
+                inline(&page(120, 200, 120)),
+            ])
+            .with_direction(Direction::Down)
+            .with_overlap(true),
+        )],
+    );
+    assert_eq!(steady, page(120, 320, 0));
+
+    let bordered = |scroll: u32| {
+        RgbaImage::from_fn(160, 240, |x, y| {
+            if y < 12 {
+                return Rgba([(x % 200) as u8, 20, 40, 255]);
+            }
+            if x == 40 {
+                return Rgba([90, 90, 90, 255]);
+            }
+            let at = y - 12 + scroll;
+            if (80..94).contains(&at) || (190..204).contains(&at) {
+                let shade = ((at * 41 + (x / 6) * 17) % 230) as u8;
+                Rgba([shade, 40, 255 - shade, 255])
+            } else {
+                Rgba([250, 250, 250, 255])
+            }
+        })
+    };
+    let sparse = desk.run(
+        inline(&bordered(0)),
+        vec![Step::Stitch(
+            Stitch::new(vec![inline(&bordered(40)), inline(&bordered(80))])
+                .with_direction(Direction::Down)
+                .with_overlap(true),
+        )],
+    );
+    assert_eq!(sparse.dimensions(), (160, 320));
 }
 
 #[test]
@@ -447,6 +494,26 @@ fn a_picture_with_deep_colours_shrinks_to_one_dot() {
     let request = Thumbnail::new(Source::Bytes(Bytes(deep)), 1).with_output(Output::Inline);
     let made = desk.pictures.thumbnail("a", request).unwrap();
     assert_eq!(read(made.bytes.unwrap().0), RgbaImage::from_pixel(1, 1, Rgba([255; 4])));
+}
+
+#[test]
+fn more_than_four_concurrent_image_calls_queue_instead_of_failing_busy() {
+    use app_system_base::{contract::Caller, oneshot};
+    use fuyu_system_image::image::Image;
+
+    let desk = desk();
+    let service = super::ImageService(Arc::new(desk.pictures));
+    let source = inline(&two_halves(64, 32));
+    let pending: Vec<_> = (0..8)
+        .map(|_| {
+            let request = Thumbnail::new(source.clone(), 16).with_output(Output::Inline);
+            service.thumbnail(Caller::default(), request)
+        })
+        .collect();
+    for call in pending {
+        let made = oneshot::wait(call).expect("queued thumbnail succeeds");
+        assert_eq!((made.width, made.height), (16, 8));
+    }
 }
 
 #[cfg(windows)]

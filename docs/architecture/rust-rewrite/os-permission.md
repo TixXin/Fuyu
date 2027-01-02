@@ -35,8 +35,9 @@ last_reviewed: 2026-12-25
 | `pasteboard` | `NSPasteboard.accessBehavior`（15.4 起，只在主线程）；只有「总是允许」算给了；更早的系统是 `not-needed`；一时看不了就照上一次看到的回 | 剪贴板历史 |
 | `notifications` | 现在回 `unknown`：通知中心的授权状态在外壳里，还没有给出读法 | 岛关着、全屏时的提醒 |
 | `keychain`、`files-and-folders` | 系统不给问，一问就会弹，所以一律 `unknown` | 读旧密码；读桌面、下载、文稿 |
+| `microphone` | `AVCaptureDevice.authorizationStatusForMediaType(AVMediaTypeAudio)`（不弹框；程序包没有 `NSMicrophoneUsageDescription` 时算 `missing`）；未问过、受限、拒绝都算 `missing` | 语音输入、用麦克风录音的插件 |
 
-定位、麦克风、摄像头、蓝牙：新版还没有功能用到，等用到时在同一个提交里加，现在不先占位置。
+定位、摄像头、蓝牙：新版还没有功能用到，等用到时在同一个提交里加，现在不先占位置。
 
 钥匙串逐条允许不在这个契约里：它要列条目、要真的弹框，是正式版之前的另一件活，归 `secrets`。
 

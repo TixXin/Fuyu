@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use app_system_base::contract::{BoxFuture, Caller, Failure};
 use app_system_base::reply::{in_background, owner};
@@ -9,7 +9,15 @@ use fuyu_system_capture::screen::{
 
 use super::Screens;
 
+const CAPTURE_BUDGET: Duration = Duration::from_secs(30);
+
 pub struct ScreenService(pub Arc<Screens>);
+
+impl ScreenService {
+    pub fn release(&self, owner: &str) {
+        self.0.release(owner);
+    }
+}
 
 impl Contract for ScreenService {
     fn displays(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Displays, Failure>> {
@@ -36,8 +44,12 @@ impl Contract for ScreenService {
         caller: Caller,
         request: Capture,
     ) -> BoxFuture<'_, Result<Captured, Failure>> {
-        let screens = Arc::clone(&self.0);
-        in_background(move || screens.capture(owner(&caller), request))
+        let (screens, who) = (Arc::clone(&self.0), owner(&caller).to_owned());
+        self.0
+            .calls
+            .run(owner(&caller), CAPTURE_BUDGET, move |call| {
+                screens.capture_for(&who, request, &call)
+            })
     }
 
     fn pixel(&self, _: Caller, request: Point) -> BoxFuture<'_, Result<Color, Failure>> {

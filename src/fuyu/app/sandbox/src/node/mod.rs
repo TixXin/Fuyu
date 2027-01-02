@@ -9,7 +9,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex, PoisonError,
         atomic::{AtomicBool, AtomicU32, Ordering},
         mpsc,
     },
@@ -23,7 +23,7 @@ use tokio::sync::oneshot;
 use crate::{
     frame::{Frame, TURN},
     lane::Note,
-    leftover::{Alive, Leftovers, SLOW},
+    leftover::{Alive, Leftovers, SLOW, wait_over},
     lock,
 };
 
@@ -52,6 +52,32 @@ pub struct NodeUsage {
 pub(crate) struct Host {
     usage: Mutex<Option<NodeUsage>>,
     events: mpsc::Sender<Event>,
+    done: (Mutex<bool>, Condvar),
+}
+
+impl Host {
+    pub(super) fn mark_done(&self) {
+        *lock(&self.done.0) = true;
+        self.done.1.notify_all();
+    }
+
+    fn wait_done(&self, by: Instant) {
+        let mut done = lock(&self.done.0);
+        while !*done {
+            let Some(room) = by.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let (guard, timeout) = self
+                .done
+                .1
+                .wait_timeout(done, room)
+                .unwrap_or_else(PoisonError::into_inner);
+            done = guard;
+            if timeout.timed_out() {
+                break;
+            }
+        }
+    }
 }
 
 struct Slot {
@@ -78,6 +104,7 @@ pub(crate) struct Manager {
 
 struct Request {
     plugin: Arc<str>,
+    memory_mb: u32,
     hears: Arc<dyn Hears>,
     stopped: Arc<AtomicBool>,
     ready: oneshot::Sender<Result<(), Refusal>>,
@@ -101,6 +128,7 @@ struct Instance {
     host: Arc<Host>,
     copy: u32,
     stopped: Arc<AtomicBool>,
+    gone: tokio::sync::watch::Receiver<()>,
 }
 
 impl Running for Instance {
@@ -124,6 +152,10 @@ impl Running for Instance {
             self.manager.leftovers.leaving(self.copy);
             drop(self.host.events.send(Event::Stop(self.copy)));
         }
+    }
+
+    fn stopped(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(wait_over(self.gone.clone()))
     }
 }
 
@@ -172,11 +204,24 @@ impl Manager {
     }
 
     pub(crate) fn shutdown(&self, permanently: bool) {
-        let mut registry = lock(&self.registry);
-        registry.closed |= permanently;
-        for slot in registry.hosts.values() {
-            let event = if permanently { Event::Close } else { Event::Lost };
-            drop(slot.host.events.send(event));
+        let hosts: Vec<Arc<Host>> = {
+            let mut registry = lock(&self.registry);
+            registry.closed |= permanently;
+            registry
+                .hosts
+                .values()
+                .map(|slot| {
+                    let event = if permanently { Event::Close } else { Event::Lost };
+                    drop(slot.host.events.send(event));
+                    Arc::clone(&slot.host)
+                })
+                .collect()
+        };
+        if permanently {
+            let by = Instant::now() + Duration::from_secs(3);
+            for host in hosts {
+                host.wait_done(by);
+            }
         }
     }
 
@@ -196,12 +241,13 @@ impl Manager {
         let data = std::path::absolute(launch.data).map_err(failed)?;
         let code = std::path::absolute(launch.code).map_err(failed)?;
         let root = location(&data, &plugin);
-        let load = serde_json::to_vec(&Load { code, data, memory_mb: launch.memory_mb })
+        let memory_mb = launch.memory_mb;
+        let load = serde_json::to_vec(&Load { code, data, memory_mb })
             .map_err(failed)?;
         let (ready, result) = oneshot::channel();
         let copy = self.next.fetch_add(1, Ordering::Relaxed);
         let stopped = Arc::new(AtomicBool::new(false));
-        let host = {
+        let (host, gone) = {
             let mut registry = lock(&self.registry);
             if let Some(done) = self.leftovers.pending(&plugin) {
                 return Err(Refusal::Later { why: Crowded::SamePlugin, room: done });
@@ -209,8 +255,10 @@ impl Manager {
             let slot = self.reserve(&mut registry, &plugin, program, root)?;
             let host = Arc::clone(&slot.host);
             let alive = self.leftovers.born(&plugin, copy, &host);
+            let gone = alive.until_gone();
             let request = Request {
                 plugin,
+                memory_mb,
                 hears,
                 stopped: Arc::clone(&stopped),
                 ready,
@@ -219,11 +267,37 @@ impl Manager {
             };
             host.events.send(Event::Load(copy, request)).map_err(failed)?;
             slot.count += 1;
-            host
+            (host, gone)
         };
-        let instance = Arc::new(Instance { manager: Arc::clone(self), host, copy, stopped });
+        let instance = Arc::new(Instance { manager: Arc::clone(self), host, copy, stopped, gone });
         result.await.map_err(|_| Refusal::Failed("Node stopped during startup".into()))??;
         Ok(instance)
+    }
+
+    fn select_group(registry: &mut Registry, plugin: &Arc<str>) -> Result<Group, Refusal> {
+        registry.isolated.retain(|_, at| at.elapsed() < PROBATION);
+        registry.losses.retain(|_, times| {
+            times.retain(|at| at.elapsed() < PROBATION);
+            !times.is_empty()
+        });
+        let shared_unstable = registry
+            .losses
+            .get(&None)
+            .is_some_and(|times| times.len() >= RESTART_LIMIT);
+        let group = (shared_unstable || registry.isolated.contains_key(plugin))
+            .then(|| Arc::clone(plugin));
+        if group.is_some()
+            && registry
+                .losses
+                .get(&group)
+                .is_some_and(|times| times.len() >= RESTART_LIMIT)
+        {
+            return Err(Refusal::Suspended(
+                "Node 多次退出，已暂停。请稍后重新启用 / Node stopped repeatedly. Enable again later."
+                    .into(),
+            ));
+        }
+        Ok(group)
     }
 
     fn reserve<'a>(
@@ -236,17 +310,7 @@ impl Manager {
         if registry.closed {
             return Err(Refusal::Failed("Fuyu is closing".into()));
         }
-        registry.isolated.retain(|_, at| at.elapsed() < PROBATION);
-        let group = registry.isolated.contains_key(plugin).then(|| Arc::clone(plugin));
-        registry.losses.retain(|_, times| {
-            times.retain(|at| at.elapsed() < PROBATION);
-            !times.is_empty()
-        });
-        if registry.losses.get(&group).is_some_and(|times| times.len() >= RESTART_LIMIT) {
-            return Err(Refusal::Suspended(
-                "Node 多次退出，已暂停。请稍后重新启用 / Node stopped repeatedly. Enable again later.".into(),
-            ));
-        }
+        let group = Self::select_group(registry, plugin)?;
         let entry = registry.hosts.entry(group.clone());
         match entry {
             std::collections::hash_map::Entry::Occupied(slot) => {
@@ -257,7 +321,11 @@ impl Manager {
             }
             std::collections::hash_map::Entry::Vacant(slot) => {
                 let (events, queue) = mpsc::channel();
-                let host = Arc::new(Host { events, usage: Mutex::default() });
+                let host = Arc::new(Host {
+                    events,
+                    usage: Mutex::default(),
+                    done: (Mutex::new(false), Condvar::new()),
+                });
                 let manager = Arc::clone(self);
                 let own = Arc::clone(&host);
                 let path = program.clone();
@@ -300,4 +368,33 @@ impl Manager {
 
 fn failed(error: impl std::fmt::Display) -> Refusal {
     Refusal::Failed(format!("Node 启动失败 / Node startup failed: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_host_losses_isolate_fresh_plugins_instead_of_suspending_them() {
+        let manager = Manager::new(Arc::new(|_| {}));
+        let fresh: Arc<str> = "@t/fresh".into();
+        let bad: Arc<str> = "@t/bad".into();
+        for _ in 0..RESTART_LIMIT {
+            manager.lost(&None, Vec::new(), std::iter::empty());
+        }
+        {
+            let mut registry = lock(&manager.registry);
+            let group = Manager::select_group(&mut registry, &fresh);
+            assert!(matches!(group, Ok(Some(id)) if id == fresh));
+        }
+        let isolated = Some(Arc::clone(&bad));
+        for _ in 0..RESTART_LIMIT {
+            manager.lost(&isolated, Vec::new(), std::iter::empty());
+        }
+        let mut registry = lock(&manager.registry);
+        assert!(matches!(
+            Manager::select_group(&mut registry, &bad),
+            Err(Refusal::Suspended(_))
+        ));
+    }
 }

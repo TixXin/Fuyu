@@ -98,3 +98,33 @@ fn larger_text_widens_the_column_heads(cx: &mut TestAppContext) {
     let wide = (head.x1 - head.x0) / scale;
     assert!((wide - 130.0).abs() < 1.0, "{wide}");
 }
+
+#[gpui::test]
+fn enter_and_space_toggle_a_switch_cell_once(cx: &mut TestAppContext) {
+    use crate::testing::Log;
+    let turned = Log::default();
+    let heard = turned.clone();
+    let made = Rc::new(RefCell::new(None));
+    let kept = Rc::clone(&made);
+    let cx = show(cx, move |_, cx| {
+        let heard = heard.clone();
+        let table = kept.borrow_mut().get_or_insert_with(|| {
+            let table = cx.new(|cx| SwitchTable::new(spec(), cx));
+            cx.subscribe(&table, move |_, event: &SwitchEvent, _| {
+                if let SwitchEvent::Turn { on, .. } = event {
+                    heard.add(*on);
+                }
+            }).detach();
+            table
+        }).clone();
+        div().size_full().child(table)
+    });
+    cx.simulate_resize(gpui::size(px(900.0), px(400.0)));
+    cx.redraw();
+    let table: Entity<SwitchTable> = made.borrow().clone().expect("the table was drawn");
+    cx.update(|window, cx| table.update(cx, |table, cx| table.focus_first(window, cx)));
+    cx.keys("right enter");
+    assert_eq!(turned.take(), [false]);
+    cx.keys("space");
+    assert_eq!(turned.take(), [true]);
+}

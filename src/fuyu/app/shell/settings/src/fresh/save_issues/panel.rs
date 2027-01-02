@@ -134,6 +134,7 @@ impl FreshSettings {
                 self.visit(crate::Target::Field {
                     page: crate::SHORTCUTS, plugin: None, key: change.field.key().into(),
                 }, window, cx);
+                self.expect_locate_focus(window, cx);
             }
             cx.notify();
             return;
@@ -162,6 +163,8 @@ impl FreshSettings {
             } else if matches!(action, Action::Locate) {
                 self.close_review(cx);
                 self.go(pages::GESTURES.into(), window, cx);
+                self.expect_locate_focus(window, cx);
+                self.arm_locate_focus(key.into());
                 let (row, scroll) = (gpui::SharedString::from(key), self.scroll.clone());
                 self.form.update(cx, |form, cx| form.point(row, Some(scroll), cx));
             }
@@ -188,6 +191,8 @@ impl FreshSettings {
             Action::Locate => {
                 self.close_review(cx);
                 self.go(GENERAL.into(), window, cx);
+                self.expect_locate_focus(window, cx);
+                self.arm_locate_focus(key.into());
                 self.point_general(key, cx);
             }
         }
@@ -198,7 +203,7 @@ impl FreshSettings {
 impl Review {
     fn live(&self, generation: u64, shown: &Arc<SaveSnapshot>) -> bool {
         self.open && generation == self.generation && Arc::ptr_eq(shown, &self.shown)
-            && self.log.showing(shown)
+            && self.log.try_showing(shown) != Ok(false)
     }
 
     fn panel(&self, known: &Known, theme: &Theme, view: &WeakEntity<FreshSettings>) -> AnyElement {

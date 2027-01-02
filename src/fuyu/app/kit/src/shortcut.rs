@@ -1,6 +1,6 @@
 pub(crate) mod picking;
 
-use std::{cell::RefCell, collections::HashMap, rc::Rc, time::Duration};
+use std::{cell::{Cell, RefCell}, collections::HashMap, rc::Rc, time::Duration};
 
 use gpui_base::input::{InputBaseState, InputModeKind};
 use gpui::{App, Context, Entity, EntityId, FocusHandle, Focusable, Global, KeyContext, KeyDownEvent, Keystroke, Modifiers, SharedString, Subscription, WeakEntity, Window, WindowId};
@@ -13,7 +13,7 @@ const EDITING: [&str; 13] = ["a", "c", "v", "x", "y", "z", "left", "right", "up"
 const MOVING: [&str; 10] = ["enter", "space", "tab", "escape", "left", "right", "up", "down", "home", "end"];
 const MISSING_KEY_UP: Duration = Duration::from_millis(1200);
 
-type Editing = Box<dyn Fn(&Window, &App) -> Option<EditorFocus>>;
+type Editing = Box<dyn Fn(&Window, &App) -> Option<(EditorFocus, bool)>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditorFocus {
@@ -236,6 +236,18 @@ pub fn measuring<R>(window: &mut Window, cx: &mut App, work: impl FnOnce(&mut Wi
 }
 
 pub(crate) fn input<M: InputModeKind>(state: &InputBaseState<M>, arrows: bool, window: &Window, cx: &mut Context<InputBaseState<M>>) {
+    register_input(state, arrows, None, window, cx);
+}
+
+pub(crate) fn input_with_history<M: InputModeKind>(
+    state: &InputBaseState<M>, arrows: bool, edited: Rc<Cell<bool>>, window: &Window, cx: &mut Context<InputBaseState<M>>,
+) {
+    register_input(state, arrows, Some(edited), window, cx);
+}
+
+fn register_input<M: InputModeKind>(
+    state: &InputBaseState<M>, arrows: bool, edited: Option<Rc<Cell<bool>>>, window: &Window, cx: &mut Context<InputBaseState<M>>,
+) {
     let id = cx.entity_id();
     if !crate::theme::lively(cx) || within(window, cx, |room| room.measuring || room.inputs.contains_key(&id)) != Some(false) {
         return;
@@ -248,7 +260,7 @@ pub(crate) fn input<M: InputModeKind>(state: &InputBaseState<M>, arrows: bool, w
         }
         let editor = editor.upgrade()?;
         let state = editor.read(cx);
-        Some(if state.is_composing() {
+        let focus = if state.is_composing() {
             EditorFocus::Composing
         } else if arrows {
             EditorFocus::Arrows
@@ -256,7 +268,9 @@ pub(crate) fn input<M: InputModeKind>(state: &InputBaseState<M>, arrows: bool, w
             EditorFocus::Empty
         } else {
             EditorFocus::Filled
-        })
+        };
+        let dirty = focus == EditorFocus::Empty && edited.as_ref().is_some_and(|flag| flag.get());
+        Some((focus, dirty))
     });
     within(window, cx, |room| room.inputs.insert(id, read));
     let window = window.window_handle().window_id();
@@ -269,18 +283,26 @@ pub(crate) fn input<M: InputModeKind>(state: &InputBaseState<M>, arrows: bool, w
     }).detach();
 }
 
-pub fn editor_focus(window: &Window, cx: &App) -> EditorFocus {
+fn editor_state(window: &Window, cx: &App) -> (EditorFocus, bool) {
     if on_floor(window, cx) {
-        return EditorFocus::Floor;
+        return (EditorFocus::Floor, false);
     }
-    if let Some(focus) = within(window, cx, |room| room.inputs.values().find_map(|read| read(window, cx))).flatten() {
-        return focus;
+    if let Some(state) = within(window, cx, |room| room.inputs.values().find_map(|read| read(window, cx))).flatten() {
+        return state;
     }
     if window.context_stack().iter().any(|context| context.contains(TYPING) || context.contains(PICKING) || context.contains("Input")) {
-        EditorFocus::Arrows
+        (EditorFocus::Arrows, false)
     } else {
-        EditorFocus::Control
+        (EditorFocus::Control, false)
     }
+}
+
+pub fn editor_focus(window: &Window, cx: &App) -> EditorFocus {
+    editor_state(window, cx).0
+}
+
+pub fn undo_passes_to_page(window: &Window, cx: &App) -> bool {
+    matches!(editor_state(window, cx), (EditorFocus::Floor | EditorFocus::Control, _) | (EditorFocus::Empty, false))
 }
 
 pub fn catch(owner: EntityId, catch: Option<Catch>, window: &Window, cx: &App) {
@@ -411,11 +433,34 @@ fn signs(mut word: &str) -> (Vec<Part>, &str) {
 impl Keys {
     fn parse(keys: &str, reach: Reach) -> Self {
         let mut parts = Vec::new();
-        for word in keys.split('+').map(str::trim) {
+        let mut rest = keys.trim();
+        while !rest.is_empty() {
+            if let Some(after) = rest.strip_prefix('+') {
+                parts.push(Part::Key("+".to_owned()));
+                rest = after.trim_start();
+                if let Some(next) = rest.strip_prefix('+') {
+                    rest = next.trim_start();
+                }
+                continue;
+            }
+            let (word, next) = match rest.find('+') {
+                Some(at) => (&rest[..at], Some(rest[at + 1..].trim_start())),
+                None => (rest, None),
+            };
+            let word = word.trim();
             let (held, word) = if reach == Reach::Window { signs(word) } else { (Vec::new(), word) };
+            let had_signs = !held.is_empty();
             parts.extend(held);
             if !word.is_empty() {
                 parts.push(Held::read(&word.to_ascii_lowercase(), reach).map_or_else(|| Part::Key(word.to_owned()), Part::Held));
+            }
+            match next {
+                Some("") if had_signs && word.is_empty() => {
+                    parts.push(Part::Key("+".to_owned()));
+                    break;
+                }
+                Some(next) => rest = next,
+                None => break,
             }
         }
         Self(parts)
@@ -550,13 +595,15 @@ pub fn with_digit(pressed: &Keystroke, _: &App) -> Keystroke {
     digit_put_back(pressed, &ABOVE_DIGITS).unwrap_or_else(|| pressed.clone())
 }
 
-fn belongs_elsewhere(pressed: &Keystroke, contexts: &[KeyContext], on_floor: bool) -> bool {
+fn belongs_elsewhere(pressed: &Keystroke, contexts: &[KeyContext], on_floor: bool, pass_undo: bool) -> bool {
     let typing = contexts.iter().any(|context| context.contains("Input") || context.contains(TYPING));
     let bare = !(pressed.modifiers.control || pressed.modifiers.alt || pressed.modifiers.platform);
     let key = pressed.key.as_str();
     let function = key.len() > 1 && key.starts_with('f') && key[1..].chars().all(|digit| digit.is_ascii_digit());
+    let command = if MAC { pressed.modifiers.platform } else { pressed.modifiers.control };
+    let is_undo = command && pressed.modifiers.number_of_modifiers() == 1 && key.eq_ignore_ascii_case("z");
     if typing {
-        return if bare { !function } else { EDITING.contains(&key) };
+        return if bare { !function } else { EDITING.contains(&key) && !(is_undo && pass_undo) };
     }
     if contexts.iter().any(|context| context.contains(PICKING)) {
         return bare && !function;
@@ -585,7 +632,8 @@ fn hear(pressed: &Keystroke, contexts: &[KeyContext], window: &mut Window, cx: &
     };
     let target = target.filter(|_| {
         let on_floor = floor.is_none_or(|floor| floor.is_focused(window)) || window.focused(cx).is_none();
-        !belongs_elsewhere(pressed, contexts, on_floor) && editor_focus(window, cx) != EditorFocus::Composing
+        let pass_undo = undo_passes_to_page(window, cx);
+        !belongs_elsewhere(pressed, contexts, on_floor, pass_undo) && editor_focus(window, cx) != EditorFocus::Composing
     });
     if pressed.is_modifier_key() || (target.is_none() && layer.is_none()) {
         return false;

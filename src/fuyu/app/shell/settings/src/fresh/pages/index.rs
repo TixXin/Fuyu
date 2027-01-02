@@ -200,7 +200,7 @@ impl Matches {
     }
 
     fn field(&mut self, page: &NavItem, row: &Row, key: &SharedString, rank: u8, hidden: Option<(&hits::Hidden, &hits::Hit)>, lang: Lang) {
-        let kind = if plugin_of(&page.id).is_some() { Rank::PluginField } else { Rank::SystemField };
+        let kind = if plugin_of(&page.id).is_some() || page.id == super::PLUGIN_KEYS { Rank::PluginField } else { Rank::SystemField };
         let (source, label, group, hint, redirect) = if let Some((origin, hit)) = hidden {
             let hint = match (row.off, lang) {
                 (true, Lang::Zh) => format!("先开启「{}」", row.title).into(),
@@ -617,8 +617,14 @@ impl Index {
     fn lead(&self, line: &hits::Line, rank: u8, found: &mut Matches) {
         let hit = &line.hit;
         if let Some(key) = &hit.field {
-            if let Some(row) = self.fields.get(&(hit.page, key.clone())) {
-                found.field(&self.pages[row.at], row, key, rank, line.hidden.as_ref().map(|origin| (origin, hit)), self.lang);
+            let block_key = (hit.page == PLUGINS)
+                .then(|| spec::parts(key))
+                .flatten()
+                .and_then(|(owner, name)| name.strip_prefix(spec::RESULT).map(|id| spec::key(owner, &format!("{}{id}", spec::BLOCK))))
+                .filter(|target| self.fields.contains_key(&(hit.page, target.clone())));
+            let target = block_key.as_ref().unwrap_or(key);
+            if let Some(row) = self.fields.get(&(hit.page, target.clone())) {
+                found.field(&self.pages[row.at], row, target, rank, line.hidden.as_ref().map(|origin| (origin, hit)), self.lang);
             }
         } else if let Some(plugin) = &hit.plugin {
             if hit.page == PLUGINS && let Some(&at) = self.plugins.get(plugin) {

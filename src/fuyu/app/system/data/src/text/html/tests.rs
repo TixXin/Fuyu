@@ -161,3 +161,15 @@ fn an_existing_provider_can_omit_html() {
     let failure = wait(client.html(Caller::default(), HtmlRequest::new("body"))).unwrap_err();
     assert!(failure.is(Failure::UNSUPPORTED));
 }
+
+#[test]
+fn preformatted_blocks_keep_line_breaks() {
+    let article = read("<pre><code>fn main() {\n    println!(\"hi\");\r\n}\n</code></pre><p>after\nline</p>");
+    assert_eq!(
+        article,
+        Article::new(vec![
+            ArticleBlock::new(ArticleKind::Paragraph, "fn main() {\nprintln!(\"hi\");\n}"),
+            ArticleBlock::new(ArticleKind::Paragraph, "after line"),
+        ])
+    );
+}

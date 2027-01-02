@@ -33,15 +33,20 @@ impl Outline {
         }
     }
 
+    fn is_valid(&self) -> bool {
+        [self.left, self.top, self.width, self.height].into_iter().all(f32::is_finite) && self.width > 0.0 && self.height > 0.0
+    }
+
     fn inset(&self, down: f32, on_right: bool) -> f32 {
         let most = (self.width / 2.0).min(self.height / 2.0).max(0.0);
-        let [top_left, top_right, bottom_right, bottom_left] = self.radii.map(|radius| radius.clamp(0.0, most));
+        let [top_left, top_right, bottom_right, bottom_left] = self.radii.map(|radius| if radius.is_finite() { radius.clamp(0.0, most) } else { 0.0 });
         let (above, below) = if on_right { (top_right, bottom_right) } else { (top_left, bottom_left) };
         let curve = |radius: f32, left: f32| radius - (radius * radius - left * left).max(0.0).sqrt();
-        let power = self.exponent.max(2.0);
+        let power = if self.exponent.is_finite() { self.exponent.max(2.0) } else { 2.0 };
         let corner = |radius: f32, left: f32| radius - (radius.powf(power) - left.powf(power)).max(0.0).powf(power.recip());
-        if self.shoulder > 0.0 && down < self.shoulder {
-            -curve(self.shoulder, self.shoulder - down)
+        let shoulder = if self.shoulder.is_finite() && self.shoulder > 0.0 { self.shoulder } else { 0.0 };
+        if shoulder > 0.0 && down < shoulder {
+            -curve(shoulder, shoulder - down)
         } else if down < above {
             corner(above, above - down)
         } else if down > self.height - below {
@@ -51,16 +56,25 @@ impl Outline {
         }
     }
 }
+
 fn whole(value: f32) -> i32 {
     value as i32
 }
+
 fn row_of(outline: &Outline, row: i32) -> Option<(i32, i32)> {
+    if !outline.is_valid() {
+        return None;
+    }
     let middle = row as f32 + 0.5 - outline.top;
     if middle < 0.0 || middle > outline.height {
         return None;
     }
     let (near, far) = (outline.inset(middle, false), outline.inset(middle, true));
-    let (left, right) = (whole((outline.left + near).floor()), whole((outline.left + outline.width - far).ceil()));
+    let (left_edge, right_edge) = (outline.left + near, outline.left + outline.width - far);
+    if !left_edge.is_finite() || !right_edge.is_finite() {
+        return None;
+    }
+    let (left, right) = (whole(left_edge.floor()), whole(right_edge.ceil()));
     (left < right).then_some((left, right))
 }
 
@@ -78,17 +92,37 @@ fn joined(mut spans: Vec<(i32, i32)>) -> Vec<(i32, i32)> {
 
 #[cfg_attr(all(not(windows), not(test)), expect(dead_code, reason = "only Windows cuts the window"))]
 pub(crate) fn rows(outlines: &[Outline]) -> Vec<Pixels> {
-    let top = outlines.iter().map(|outline| whole(outline.top.floor())).min().unwrap_or(0);
-    let bottom = outlines.iter().map(|outline| whole((outline.top + outline.height).ceil())).max().unwrap_or(0);
-    let mut out: Vec<Pixels> = Vec::new();
-    let mut open: Vec<(i32, i32)> = Vec::new();
-    let mut since = top;
-    for row in top..=bottom {
-        let spans = if row < bottom { joined(outlines.iter().filter_map(|outline| row_of(outline, row)).collect()) } else { Vec::new() };
-        if spans != open {
-            out.extend(open.iter().map(|&(left, right)| Pixels { left, top: since, right, bottom: row }));
-            (open, since) = (spans, row);
+    const MAX_ROWS: usize = 32_768;
+    let band = |outline: &Outline| -> Option<(i32, i32)> {
+        if !outline.is_valid() {
+            return None;
         }
+        let (top_edge, bottom_edge) = (outline.top.floor(), (outline.top + outline.height).ceil());
+        if !top_edge.is_finite() || !bottom_edge.is_finite() {
+            return None;
+        }
+        let top = whole(top_edge);
+        let bottom = whole(bottom_edge).min(top.saturating_add(MAX_ROWS as i32));
+        (top < bottom).then_some((top, bottom))
+    };
+    let bands = joined(outlines.iter().filter_map(band).collect());
+    let mut out: Vec<Pixels> = Vec::new();
+    let mut remaining = MAX_ROWS;
+    for (top, bottom) in bands {
+        if remaining == 0 {
+            break;
+        }
+        let stop = top.saturating_add(i32::try_from(remaining).unwrap_or(i32::MAX)).min(bottom);
+        let mut open: Vec<(i32, i32)> = Vec::new();
+        let mut since = top;
+        for row in top..=stop {
+            let spans = if row < stop { joined(outlines.iter().filter_map(|outline| row_of(outline, row)).collect()) } else { Vec::new() };
+            if spans != open {
+                out.extend(open.iter().map(|&(left, right)| Pixels { left, top: since, right, bottom: row }));
+                (open, since) = (spans, row);
+            }
+        }
+        remaining = remaining.saturating_sub(usize::try_from(stop.saturating_sub(top)).unwrap_or(remaining));
     }
     out
 }
@@ -165,5 +199,22 @@ mod tests {
         let rows = rows(&[Outline { radii: [500.0; 4], ..pill() }]);
         assert!(hit(&rows, 11, 20));
         assert!(!hit(&rows, 11, 1));
+    }
+
+    #[test]
+    fn non_finite_and_huge_outlines_do_not_hang_or_match() {
+        let bad = [
+            Outline { height: f32::INFINITY, ..pill() },
+            Outline { top: f32::NEG_INFINITY, height: 100.0, ..pill() },
+            Outline { width: f32::NAN, ..pill() },
+            Outline { left: f32::INFINITY, ..pill() },
+            Outline { height: -10.0, ..pill() },
+        ];
+        assert!(rows(&bad).is_empty());
+        assert!(!covers(&bad, Point { x: 20, y: 10 }));
+
+        let huge = Outline { left: 0.0, top: 0.0, width: 100.0, height: 1e9, ..Outline::default() };
+        let clipped = rows(&[huge]);
+        assert_eq!(clipped, vec![Pixels::new(0, 0, 100, 32_768)]);
     }
 }

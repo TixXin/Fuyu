@@ -36,7 +36,7 @@ pub fn tone_at(value: f64, steps: &[(f64, Tone)]) -> Option<Tone> {
 }
 
 pub fn cells_on(value: f64, cells: u8) -> u8 {
-    if value <= 0.0 {
+    if !value.is_finite() || value <= 0.0 || cells == 0 {
         return 0;
     }
     ((value * f64::from(cells)).round() as u8).clamp(1, cells)
@@ -118,7 +118,7 @@ impl Progress {
         }
     }
 
-    fn cells(&self, cells: u8, value: Option<f64>, color: gpui::Hsla, theme: &Theme) -> gpui::AnyElement {
+    fn cells(&self, cells: u8, value: Option<f64>, color: gpui::Hsla, still: bool, theme: &Theme) -> gpui::AnyElement {
         let cells = cells.clamp(1, 60);
         let on = value.map_or(0, |value| cells_on(value, cells));
         let height = match self.size {
@@ -131,10 +131,16 @@ impl Progress {
         let row = div().w_full().flex().gap(unit(if cells > 24 { 1.0 } else { 2.0 })).children((0..cells).map(|cell| {
             div().flex_1().min_w_0().h(unit(height)).rounded(unit(2.0)).bg(if cell < on { color } else { theme.colors.track }).when(cell >= on, |made| made.outlined(theme.colors.edge))
         }));
-        if value.is_none() { row.with_animation("unknown", theme.motion.pulse(), |row, at| row.opacity(0.4 + 0.6 * at)).into_any_element() } else { row.into_any_element() }
+        if value.is_none() && still {
+            row.opacity(0.65).into_any_element()
+        } else if value.is_none() {
+            row.with_animation("unknown", theme.motion.pulse(), |row, at| row.opacity(0.4 + 0.6 * at)).into_any_element()
+        } else {
+            row.into_any_element()
+        }
     }
 
-    fn ring(&mut self, value: Option<f64>, color: gpui::Hsla, theme: &Theme) -> gpui::AnyElement {
+    fn ring(&mut self, value: Option<f64>, color: gpui::Hsla, still: bool, theme: &Theme) -> gpui::AnyElement {
         let (side, thick, letters) = match self.size {
             Size::None | Size::Xs => (16.0, 2.5, Size::Xs),
             Size::S => (24.0, 3.0, Size::Xs),
@@ -164,6 +170,7 @@ impl Progress {
         let whole = div().relative().flex_none().size(unit(side));
         let whole = match value {
             _ if !many.is_empty() => whole.child(draw(0.0, 0.0, many)),
+            None if still => whole.child(draw(0.28, 0.0, Vec::new())),
             None => whole.child(div().absolute().size_full().with_animation("unknown", theme.motion.turn(), move |holder, at| holder.child(draw(0.28, at, Vec::new())))),
             Some(value) if matches!(self.amount, Amount::Span { .. }) => whole.child(draw(value as f32, 0.0, many)),
             Some(value) => whole.child(div().absolute().size_full().with_spring("fill", SpringAnimation::new(theme.motion.glide()).to(value as f32), move |holder, at| holder.child(draw(at.clamp(0.0, 1.0), 0.0, Vec::new())))),
@@ -182,10 +189,11 @@ impl RenderOnce for Progress {
         let value = self.amount.read((self.id.clone(), "wake"), window, cx);
         let color = theme.paint(value.and_then(|value| tone_at(value, &self.steps)).map_or(self.paint, Paint::Tone));
         let ring = self.style == ProgressStyle::Ring;
+        let still = cx.reduce_motion() || !crate::theme::lively(cx);
         let drawing = match self.style {
-            ProgressStyle::Bar => self.bar(value, color, cx.reduce_motion(), &theme),
-            ProgressStyle::Ring => self.ring(value, color, &theme),
-            ProgressStyle::Cells(cells) => self.cells(cells, value, color, &theme),
+            ProgressStyle::Bar => self.bar(value, color, still, &theme),
+            ProgressStyle::Ring => self.ring(value, color, still, &theme),
+            ProgressStyle::Cells(cells) => self.cells(cells, value, color, still, &theme),
         };
         div()
             .id(self.id)

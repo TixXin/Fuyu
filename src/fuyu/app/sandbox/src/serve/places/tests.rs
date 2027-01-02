@@ -179,6 +179,34 @@ fn a_full_path_starts_with_disk() {
     assert_eq!(resolve(data, "//server/share"), Err(INVAL));
 }
 
+#[cfg(not(windows))]
+#[test]
+fn native_data_dir_path_maps_back_to_the_plugin_folder() {
+    let data = Path::new("/home/one");
+    assert_eq!(
+        resolve(data, "home/one/a.json"),
+        Ok(PathBuf::from("/home/one/a.json"))
+    );
+    assert_eq!(
+        resolve(data, "/home/one/sub/b.json"),
+        Ok(PathBuf::from("/home/one/sub/b.json"))
+    );
+    assert_eq!(resolve(data, "home/one"), Ok(PathBuf::from("/home/one")));
+    assert_eq!(resolve(data, "home/one/../secret"), Err(OUTSIDE));
+    assert_eq!(
+        resolve(data, "home/one2/a.json"),
+        Ok(PathBuf::from("/home/one/home/one2/a.json"))
+    );
+    assert_eq!(
+        resolve_own(
+            Path::new("/private/var/app/data"),
+            Path::new("/var/app/data"),
+            "var/app/data/a.json"
+        ),
+        Ok(PathBuf::from("/private/var/app/data/a.json"))
+    );
+}
+
 #[test]
 fn a_folder_of_someone_else_keeps_the_names_its_system_allows() {
     let base = Path::new("theirs");

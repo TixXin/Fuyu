@@ -325,9 +325,11 @@ impl Kernel {
     }
 
     pub fn open_settings(&self, plugin: &str, by_user: bool) -> Result<(), Failure> {
-        let (plugin, _) = self
-            .manifest_of(plugin)
-            .ok_or_else(|| missing(format!("{plugin} is not there or is off")))?;
+        let plugin = lock(&self.0.book)
+            .packages
+            .get(plugin)
+            .map(|package| Arc::clone(&package.id))
+            .ok_or_else(|| missing(format!("{plugin} is not there")))?;
         if !recent(user_at(by_user)) {
             let refused = "settings open only when the user asked for it";
             return Err(Failure::new(Failure::UNSUPPORTED, refused));

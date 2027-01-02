@@ -292,8 +292,12 @@ impl Players for Sessions {
                 .with_repeat(yes(takes.IsRepeatEnabled())),
         );
         let repeat = info.AutoRepeatMode().and_then(|mode| mode.Value()).ok();
+        let rate = info
+            .PlaybackRate()
+            .and_then(|rate| rate.Value())
+            .unwrap_or(1.0);
         Ok(Playing {
-            playback: watched.playback,
+            playback: effective_playback(watched.playback, rate),
             can,
             shuffle: info.IsShuffleActive().and_then(|on| on.Value()).ok(),
             repeat: repeat.and_then(|mode| match mode {
@@ -302,10 +306,7 @@ impl Players for Sessions {
                 RepeatMode::List => Some(Repeat::All),
                 _ => None,
             }),
-            rate: info
-                .PlaybackRate()
-                .and_then(|rate| rate.Value())
-                .unwrap_or(1.0),
+            rate,
             timeline: timeline(&watched.session),
         })
     }
@@ -321,6 +322,14 @@ impl Players for Sessions {
     fn act(&mut self, key: u64, act: Act) -> Answer<bool, Trouble> {
         let session = &self.find(key)?.session;
         control(session, act).map_err(trouble)
+    }
+}
+
+fn effective_playback(playback: Playback, rate: f64) -> Playback {
+    if playback == Playback::Playing && rate == 0.0 {
+        Playback::Paused
+    } else {
+        playback
     }
 }
 
@@ -419,4 +428,18 @@ fn control(session: &Session, act: Act) -> Result<bool> {
         })?,
     };
     wait(CONTROL, |done| asked.when(done))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zero_playback_rate_pauses_a_playing_session_while_buffering() {
+        assert_eq!(effective_playback(Playback::Playing, 0.0), Playback::Paused);
+        assert_eq!(effective_playback(Playback::Playing, 1.0), Playback::Playing);
+        assert_eq!(effective_playback(Playback::Playing, 1.5), Playback::Playing);
+        assert_eq!(effective_playback(Playback::Paused, 0.0), Playback::Paused);
+        assert_eq!(effective_playback(Playback::Stopped, 0.0), Playback::Stopped);
+    }
 }

@@ -33,7 +33,7 @@ pub use rules::{focus::Reason, front::{Front, FrontApp, FrontKind, OpenApp}, ful
 pub use rules::fullscreen::SceneSample;
 pub use screen::{Pixels, Point, Screen, Spot, nearest};
 pub use shape::Outline;
-pub use system::{Panel, Signals, comfort, covered, cursor, desks, front, front_spot, give_back_canvases, in_dock, keeps_out_of_pictures, left_button_down, open_apps, screens, shift_down, taskbars, to_front, window_at};
+pub use system::{Panel, Signals, comfort, covered, cursor, desks, front, front_spot, give_back_canvases, in_dock, keeps_out_of_pictures, left_button_down, open_apps, screens, screens_with_backing, shift_down, taskbars, to_front, window_at};
 #[cfg(windows)]
 pub use win::taskbar_at_top;
 pub use taskbar::{Taskbar, TaskbarPart};

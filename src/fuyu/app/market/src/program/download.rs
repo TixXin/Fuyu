@@ -1,6 +1,7 @@
 use std::{
     fs::File,
     io::{self, Read, Seek, SeekFrom, Write},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
     path::Path,
     sync::{Arc, Mutex, PoisonError},
 };
@@ -55,12 +56,143 @@ pub(super) fn import(
     Ok(kept)
 }
 
+const MAX_REDIRECTS: usize = 10;
+
+fn is_plain_url(url: &str) -> bool {
+    !url.is_empty() && url.bytes().all(|byte| byte.is_ascii_graphic() && !b"\"\\<>^`{|}".contains(&byte))
+}
+
+fn is_local_host(host: &str) -> bool {
+    let host = host.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')).unwrap_or(host);
+    let host = host.trim_end_matches('.');
+    if host.eq_ignore_ascii_case("localhost") || host.to_ascii_lowercase().ends_with(".localhost") {
+        return true;
+    }
+    let Ok(address) = host.parse::<IpAddr>() else {
+        return false;
+    };
+    let address = address.to_canonical();
+    let link_local = match address {
+        IpAddr::V4(v4) => v4.is_link_local(),
+        IpAddr::V6(v6) => v6.is_unicast_link_local(),
+    };
+    address.is_loopback() || address.is_unspecified() || link_local
+}
+
+fn is_nonstandard_ipv4(host: &str) -> bool {
+    let host = host.trim_end_matches('.');
+    let Some(last) = host.rsplit('.').next().filter(|part| !part.is_empty()) else {
+        return false;
+    };
+    let numeric_tail = last.bytes().all(|b| b.is_ascii_digit())
+        || last
+            .strip_prefix("0x")
+            .or_else(|| last.strip_prefix("0X"))
+            .is_some_and(|hex| !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()));
+    numeric_tail && host.parse::<Ipv4Addr>().is_err()
+}
+
+fn host_of(url: &str) -> Option<&str> {
+    let (_, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    if let Some(after_open) = authority.strip_prefix('[') {
+        let (inside, tail) = after_open.split_once(']')?;
+        if inside.parse::<Ipv6Addr>().is_err()
+            || (!tail.is_empty() && tail.strip_prefix(':').and_then(|port| port.parse::<u16>().ok()).is_none())
+        {
+            return None;
+        }
+        return Some(&authority[..inside.len() + 2]);
+    }
+    let (host, port) = match authority.split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (authority, None),
+    };
+    if host.is_empty()
+        || host.contains(['[', ']'])
+        || is_nonstandard_ipv4(host)
+        || port.is_some_and(|port| port.parse::<u16>().is_err())
+    {
+        return None;
+    }
+    Some(host)
+}
+
+fn normalize_path(path: &str) -> String {
+    let trailing = path.ends_with('/') || path.ends_with("/.") || path.ends_with("/..");
+    let mut parts = Vec::new();
+    for segment in path.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    let mut out = format!("/{}", parts.join("/"));
+    if trailing && !out.ends_with('/') {
+        out.push('/');
+    }
+    out
+}
+
+pub(super) fn redirect_target(from: &str, location: &str) -> Option<String> {
+    let location = location.trim();
+    if !is_plain_url(location) {
+        return None;
+    }
+    let (from_scheme, rest) = from.split_once("://")?;
+    let scheme = from_scheme.to_ascii_lowercase();
+    let (authority, path_and_query) = match rest.find(['/', '?', '#']) {
+        Some(index) => (&rest[..index], &rest[index..]),
+        None => (rest, "/"),
+    };
+    let path = path_and_query.split(['?', '#']).next().unwrap_or("/");
+    let head = location.split(['/', '?', '#']).next().unwrap_or("");
+    let resolved = if head.ends_with(':') && location[head.len()..].starts_with("//") {
+        let loc_scheme = head.trim_end_matches(':').to_ascii_lowercase();
+        format!("{loc_scheme}://{}", &location[head.len() + 2..])
+    } else if location.starts_with("//") {
+        format!("{scheme}:{location}")
+    } else if location.starts_with('/') {
+        format!("{scheme}://{authority}{location}")
+    } else if location.starts_with('?') {
+        format!("{scheme}://{authority}{path}{location}")
+    } else if head.contains(':') {
+        return None;
+    } else {
+        let dir = path.rsplit_once('/').map_or("", |(prefix, _)| prefix);
+        let (rel_path, suffix) = match location.find(['?', '#']) {
+            Some(index) => (&location[..index], &location[index..]),
+            None => (location, ""),
+        };
+        let joined = normalize_path(&format!("{dir}/{rel_path}"));
+        format!("{scheme}://{authority}{joined}{suffix}")
+    };
+    let resolved = resolved.split('#').next().unwrap_or(&resolved);
+    if !is_plain_url(resolved) || !resolved.starts_with("https://") {
+        return None;
+    }
+    let target_host = host_of(resolved)?;
+    if is_local_host(target_host) && !host_of(from).is_some_and(is_local_host) {
+        return None;
+    }
+    Some(resolved.to_owned())
+}
+
 struct Transfer {
     file: File,
     have: u64,
     all: u64,
     report: Reporter,
     source: String,
+    current: String,
+    redirects: bool,
+    redirect: Option<String>,
     failed: Option<Failure>,
 }
 
@@ -70,6 +202,16 @@ impl Transfer {
     }
 
     fn head(&mut self, status: u16, headers: &[(String, String)]) -> Result<(), Failure> {
+        if self.redirects && matches!(status, 301 | 302 | 303 | 307 | 308) {
+            let location = headers
+                .iter()
+                .find(|(key, _)| key.eq_ignore_ascii_case("location"))
+                .map(|(_, value)| value.as_str());
+            if let Some(next) = location.and_then(|value| redirect_target(&self.current, value)) {
+                self.redirect = Some(next);
+            }
+            return Err(Failure::Status(status));
+        }
         let mut ranges = headers.iter().filter(|(key, _)| key.eq_ignore_ascii_case("content-range"));
         match status {
             200 if ranges.next().is_none() => {
@@ -118,39 +260,58 @@ impl Transfer {
     }
 }
 
-fn request(net: &Net, url: String, redirects: bool, transfer: Transfer) -> Result<(), Failure> {
-    let mut headers = vec![("Accept-Encoding".to_owned(), "identity".to_owned())];
-    if transfer.have > 0 {
-        headers.push(("Range".into(), format!("bytes={}-", transfer.have)));
-    }
-    let request = Request::new(url)
-        .with_headers(headers)
-        .with_receive(Receive::Base64)
-        .with_no_redirect(!redirects)
-        .with_connect_timeout_ms(10_000)
-        .with_idle_timeout_ms(20_000)
-        .with_total_timeout_ms(1_200_000);
-    transfer.tell();
-    let done = transfer.report.done.clone();
-    let slot = Arc::new(Mutex::new(Some(transfer)));
-    let sink = Arc::clone(&slot);
-    let send = move |chunk| {
-        let mut guard = sink.lock().unwrap_or_else(PoisonError::into_inner);
-        let transfer = guard.as_mut().ok_or_else(|| Error::gone("the download was cancelled"))?;
-        transfer.take(chunk).map_err(|why| {
-            transfer.failed = Some(why);
-            Error::failed("the archive did not arrive")
-        })
-    };
-    let result = tokio::runtime::Handle::current().block_on(async {
-        tokio::select! {
-            biased;
-            _ = done.closed() => Err(Failure::Cancelled),
-            received = net.request("fuyu", request, send) => received.map_err(|error| Failure::Network(error.to_string())),
+fn request(net: &Net, mut url: String, mut transfer: Transfer) -> Result<(), Failure> {
+    for hop in 0..=MAX_REDIRECTS {
+        transfer.report.interested()?;
+        let mut headers = vec![("Accept-Encoding".to_owned(), "identity".to_owned())];
+        if transfer.have > 0 {
+            headers.push(("Range".into(), format!("bytes={}-", transfer.have)));
         }
-    });
-    let transfer = slot.lock().unwrap_or_else(PoisonError::into_inner).take().ok_or(Failure::Cancelled)?;
-    transfer.failed.map_or(result, Err)
+        let request = Request::new(url.clone())
+            .with_headers(headers)
+            .with_receive(Receive::Base64)
+            .with_no_redirect(true)
+            .with_connect_timeout_ms(10_000)
+            .with_idle_timeout_ms(20_000)
+            .with_total_timeout_ms(1_200_000);
+        transfer.tell();
+        transfer.current = url;
+        transfer.redirect = None;
+        transfer.failed = None;
+        let done = transfer.report.done.clone();
+        let slot = Arc::new(Mutex::new(Some(transfer)));
+        let sink = Arc::clone(&slot);
+        let send = move |chunk| {
+            let mut guard = sink.lock().unwrap_or_else(PoisonError::into_inner);
+            let transfer = guard.as_mut().ok_or_else(|| Error::gone("the download was cancelled"))?;
+            transfer.take(chunk).map_err(|why| {
+                if transfer.redirect.is_none() {
+                    transfer.failed = Some(why);
+                }
+                Error::failed("the archive did not arrive")
+            })
+        };
+        let result = tokio::runtime::Handle::current().block_on(async {
+            tokio::select! {
+                biased;
+                _ = done.closed() => Err(Failure::Cancelled),
+                received = net.request("fuyu", request, send) => received.map_err(|error| Failure::Network(error.to_string())),
+            }
+        });
+        transfer = slot.lock().unwrap_or_else(PoisonError::into_inner).take().ok_or(Failure::Cancelled)?;
+        if matches!(result, Err(Failure::Cancelled)) {
+            return Err(Failure::Cancelled);
+        }
+        if let Some(next) = transfer.redirect.take() {
+            if hop == MAX_REDIRECTS {
+                return Err(Failure::Network("the server redirected too many times".into()));
+            }
+            url = next;
+            continue;
+        }
+        return transfer.failed.map_or(result, Err);
+    }
+    Err(Failure::Network("the server redirected too many times".into()))
 }
 
 pub(super) fn fetch(
@@ -181,9 +342,10 @@ pub(super) fn fetch(
             }
             let file = copied(package.kind, home, part, have)?.persist(part).map_err(|error| error.error)?;
             let transfer = Transfer {
-                file, have, all, report: report.clone(), source: source.clone(), failed: None,
+                file, have, all, report: report.clone(), source: source.clone(),
+                current: String::new(), redirects: package.kind.redirects, redirect: None, failed: None,
             };
-            match request(net, url.clone(), package.kind.redirects, transfer).and_then(|()| verify(package, part, report)) {
+            match request(net, url.clone(), transfer).and_then(|()| verify(package, part, report)) {
                 Ok(()) => return Ok(()),
                 Err(why @ (Failure::Range | Failure::ArchiveHash | Failure::Size)) => {
                     files::remove(part)?;

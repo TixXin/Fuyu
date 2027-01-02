@@ -18,6 +18,8 @@ pub use cards::{CardOffer, MAX_CARDS, TooManyCards, shown_cards, turn_card};
 pub use commands::{Command, MAX_COMMANDS, listed};
 pub use icon::{Click, KEPT_MS, REOPEN_GUARD_MS, Reopened, clicked, icon_shown, reopened};
 pub use menu::{MenuPick, MenuRow, menu_rows};
-pub use place::{Display, System, display_for, icon_in_points, place_beside, place_card};
+pub use place::{
+    Display, System, display_for, icon_in_points, mac_icon_in_points, place_beside, place_card,
+};
 pub use settings::{TraySettings, TrayStyle};
 pub use walk::neighbours;

@@ -3,7 +3,7 @@ mod pasted;
 use std::rc::Rc;
 
 use gpui::{App, AppContext, Context, Entity, EventEmitter, ExternalPaths, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
-use gpui_base::input::{Enter, InputAccessibility, InputEvent, MoveDown, MoveUp, Paste, Textarea as Editor, TextareaState};
+use gpui_base::input::{Enter, Escape, InputAccessibility, InputEvent, MoveDown, MoveUp, Paste, Textarea as Editor, TextareaState};
 
 use crate::{button::Button, control::{Draw, Edged, FADED, Lettered, ring_width}, icon::Icon, image::{Image, Source, Trouble}, input::{Autofocus, Past, SendWhen, keeps_arrows, looks, shut}, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
@@ -84,6 +84,8 @@ pub struct Textarea {
     applied: (bool, bool, usize, usize),
     good: (SharedString, usize),
     offered: Option<SharedString>,
+    focused_dirty: bool,
+    setting: bool,
     tail: String,
     _heard: Vec<Subscription>,
 }
@@ -126,16 +128,26 @@ impl Textarea {
         ];
         let sent = spec.value.clone();
         let good = (spec.value.clone(), spec.value.len());
-        Self { spec, autofocus: None, state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, offered: None, tail: String::new(), _heard: heard }
+        Self { spec, autofocus: None, state, past: Past::default(), sent, waiting: None, pictures: Vec::new(), count: 0, eager: false, full: false, applied, good, offered: None, focused_dirty: false, setting: false, tail: String::new(), _heard: heard }
     }
 
     pub fn text(&self, cx: &App) -> SharedString {
         self.state.read(cx).value()
     }
 
+    pub(crate) fn sent(&self) -> &SharedString {
+        &self.sent
+    }
+
+    pub(crate) fn tidied(&self, cx: &App) -> Option<SharedString> {
+        if self.spec.disabled || self.spec.send == SendWhen::Enter {
+            return None;
+        }
+        self.settled(cx)
+    }
+
     pub(crate) fn unsent(&self, cx: &App) -> Option<SharedString> {
-        let text = self.text(cx);
-        (!self.spec.disabled && self.spec.send != SendWhen::Enter && !self.state.read(cx).is_composing() && text != self.sent).then_some(text)
+        self.tidied(cx).filter(|text| *text != self.sent)
     }
 
     pub fn pictures(&self) -> Vec<SharedString> {
@@ -149,7 +161,11 @@ impl Textarea {
         self.good = (text.clone(), text.len());
         self.offered = None;
         self.tail.clear();
+        self.setting = true;
+        self.focused_dirty = false;
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
+        self.setting = false;
+        self.focused_dirty = false;
         cx.notify();
     }
 
@@ -218,6 +234,12 @@ impl Textarea {
         (!self.state.read(cx).is_composing()).then(|| self.text(cx))
     }
 
+    #[cfg(test)]
+    pub(crate) fn mark_composing(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui::EntityInputHandler;
+        self.state.update(cx, |state, cx| state.replace_and_mark_text_in_range(None, text, None, window, cx));
+    }
+
     pub fn with_autofocus(mut self, request: Autofocus) -> Self {
         self.autofocus = Some(request);
         self
@@ -227,9 +249,17 @@ impl Textarea {
         self.spec.autofocus && !self.spec.disabled
     }
 
-    pub(crate) fn offer(&mut self, text: SharedString, cx: &App) {
+    pub(crate) fn offer(&mut self, text: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.text(cx);
-        self.offered = (now == self.sent && now != text).then_some(text);
+        if now == self.sent && now != text {
+            if !self.focused_dirty && !self.state.read(cx).is_composing() {
+                self.set_text(text, window, cx);
+            } else {
+                self.offered = Some(text);
+            }
+        } else {
+            self.offered = None;
+        }
     }
 
     fn accept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -246,6 +276,9 @@ impl Textarea {
     fn hear(&mut self, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             InputEvent::Change => {
+                if !self.setting {
+                    self.focused_dirty = true;
+                }
                 if let Some(request) = &self.autofocus && self.state.focus_handle(cx).is_focused(window) {
                     request.cancel(window);
                 }
@@ -260,12 +293,16 @@ impl Textarea {
             }
             InputEvent::Blur if self.spec.disabled || self.state.read(cx).is_composing() => {}
             InputEvent::Blur => {
+                self.focused_dirty = false;
                 if self.spec.send != SendWhen::Enter {
                     self.hand_over(cx);
                 }
                 self.accept(window, cx);
             }
-            InputEvent::Focus => cx.notify(),
+            InputEvent::Focus => {
+                self.focused_dirty = false;
+                cx.notify();
+            }
         }
     }
 
@@ -389,6 +426,7 @@ impl Textarea {
         if found.is_empty() || self.spec.disabled {
             return false;
         }
+        self.pictures.retain(|held| !matches!(held.kept, Kept::Failed(_)));
         let room = self.spec.pictures.saturating_sub(self.pictures.len());
         self.full = found.len() > room;
         for one in found.into_iter().take(room) {
@@ -538,6 +576,15 @@ impl Render for Textarea {
             }))
             .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {
                 if this.walk(false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                if this.state.read(cx).is_composing() {
+                    this.state.update(cx, |state, cx| {
+                        use gpui::EntityInputHandler;
+                        state.unmark_text(window, cx);
+                    });
                     cx.stop_propagation();
                 }
             }))

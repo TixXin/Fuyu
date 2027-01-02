@@ -7,16 +7,17 @@ use std::{
 
 use app_kit::{Spec, Theme, install};
 use app_shell_core::{
+    pages::layout::Step,
     place::Rect,
     wing::{Opens, Side, WingEdge, WingSettings},
 };
 use app_shell_native::{Fullscreen, Moment};
 use gpui::{
-    AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, Pixels, SharedString, Size,
-    TestAppContext, VisualTestContext, Window, div,
+    AnyElement, AnyWindowHandle, App, AppContext, Entity, IntoElement, ParentElement, Pixels,
+    SharedString, Size, TestAppContext, VisualTestContext, Window, div,
 };
 
-use super::{Ground, Seen, SideWing, Which, WingButton, WingDeed, WingHost};
+use super::{source::Source, Ground, Seen, SideWing, Which, WingButton, WingDeed, WingHost};
 use crate::{PageEntry, Standing};
 
 const SCREEN: Rect = Rect::new(0, 0, 1920, 1080);
@@ -33,6 +34,7 @@ struct Heard {
     deeds: RefCell<Vec<WingDeed>>,
     takes_escape: Cell<bool>,
     select: Cell<bool>,
+    hover_popover: Cell<bool>,
     writes: Cell<bool>,
     input: RefCell<Option<Entity<app_kit::input::Input>>>,
 }
@@ -47,6 +49,14 @@ impl WingHost for Rc<Heard> {
         }
         if self.select.get() {
             return app_kit::select::Select::new("pick", "选择", [app_kit::Opt::new("a", "甲")]).into_any_element();
+        }
+        if self.hover_popover.get() {
+            return app_kit::popover::Popover::new("tip-more", div().child("提示"), |_, _| {
+                div().child("浮层详情").into_any_element()
+            })
+            .name("更多提示")
+            .how(app_kit::popover::How::Hover)
+            .into_any_element();
         }
         div().into_any_element()
     }
@@ -790,4 +800,420 @@ fn a_page_that_is_not_ready_takes_the_keyboard_when_asked_and_not_again_later(cx
         bench.draw();
         assert!(bench.cx.read(|cx| !bench.wing.read(cx).wants_keyboard), "{standing:?}");
     }
+}
+
+#[gpui::test]
+fn consecutive_arrows_and_digits_turn_across_pages_before_repaint(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| {
+        wing.set_pages(vec![page("first"), page("second"), page("third")], Vec::new(), cx);
+        wing.open_page(&"first".into(), true, cx);
+    });
+    bench.draw();
+    bench.heard.deeds.take();
+    let window = bench.drawer().expect("no drawer");
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("right");
+        there.simulate_keystrokes("right");
+        there.run_until_parked();
+    }
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("third".into())
+    );
+    assert_eq!(
+        bench.kept().and_then(|kept| kept.right.last_page).as_deref(),
+        Some("third")
+    );
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("alt-1");
+        there.simulate_keystrokes("alt-2");
+        there.run_until_parked();
+    }
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("second".into())
+    );
+    assert_eq!(
+        bench.kept().and_then(|kept| kept.right.last_page).as_deref(),
+        Some("second")
+    );
+}
+
+#[gpui::test]
+fn stale_page_order_reopening_and_pending_tray_reject_turn_keys(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| {
+        wing.set_pages(vec![page("first"), page("second"), page("third")], Vec::new(), cx);
+        wing.open_page(&"first".into(), true, cx);
+    });
+    bench.draw();
+    bench.heard.deeds.take();
+    let window = bench.drawer().expect("no drawer");
+    window
+        .update(bench.cx, |_, window, cx| {
+            let drawn = Source::new(bench.wing.read(cx), window);
+            bench.wing.update(cx, |wing, cx| {
+                wing.set_pages(vec![page("first"), page("third"), page("second")], Vec::new(), cx);
+                drawn.turn_to(2, wing, window, cx);
+                drawn.step(Step::Forward, wing, window, cx);
+            });
+        })
+        .unwrap();
+    bench.cx.run_until_parked();
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("first".into())
+    );
+    assert!(bench.kept().is_none());
+
+    bench.draw();
+    bench.key("alt-2");
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("third".into())
+    );
+    assert_eq!(
+        bench.kept().and_then(|kept| kept.right.last_page).as_deref(),
+        Some("third")
+    );
+
+    bench.draw();
+    bench.heard.deeds.take();
+    window
+        .update(bench.cx, |_, window, cx| {
+            let drawn = Source::new(bench.wing.read(cx), window);
+            bench.wing.update(cx, |wing, cx| {
+                wing.close(cx);
+                wing.open_page(&"second".into(), true, cx);
+                drawn.turn_to(1, wing, window, cx);
+                drawn.step(Step::Forward, wing, window, cx);
+            });
+        })
+        .unwrap();
+    bench.cx.run_until_parked();
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("second".into())
+    );
+    assert_eq!(
+        bench.kept().and_then(|kept| kept.right.last_page).as_deref(),
+        Some("second")
+    );
+
+    let pending = PageEntry { standing: Standing::Starting, ..page("third") };
+    bench.ask(|wing, cx| {
+        wing.set_pages(vec![page("first"), page("second"), pending.clone()], Vec::new(), cx);
+        assert!(wing.open_tray_page(&pending, None, Rc::new(()), cx));
+    });
+    assert!(bench.cx.read(|cx| {
+        let wing = bench.wing.read(cx);
+        wing.has_tray_arrival() && wing.wants_keyboard == !cfg!(target_os = "macos")
+    }));
+    bench.draw();
+    bench.heard.deeds.take();
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("alt-1");
+        there.simulate_keystrokes("right");
+        there.run_until_parked();
+    }
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("third".into())
+    );
+    assert!(bench.cx.read(|cx| bench.wing.read(cx).awaits_tray_arrival()));
+    assert!(bench.kept().is_none());
+
+    let pinned_first = Side {
+        on: true,
+        pinned: true,
+        last_page: Some("first".to_owned()),
+        ..Side::default()
+    };
+    let first = page("first");
+    bench.ask(|wing, cx| {
+        wing.set_settings(on(pinned_first), true, cx);
+        wing.set_pages(vec![first.clone(), page("second"), page("third")], Vec::new(), cx);
+        wing.show_page(&first.key, cx);
+        assert!(wing.open_tray_page(&first, None, Rc::new(()), cx));
+        assert!(!wing.check_tray_page(None, |_, _, _| false, cx));
+    });
+    assert!(bench.cx.read(|cx| {
+        let wing = bench.wing.read(cx);
+        wing.has_tray_arrival() && !wing.awaits_tray_arrival()
+    }));
+    let window = bench.drawer().expect("pinned drawer");
+    bench.draw();
+    bench.heard.deeds.take();
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_keystrokes("right");
+        there.run_until_parked();
+    }
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
+        Some("second".into())
+    );
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).has_tray_arrival()));
+    assert_eq!(
+        bench.kept().and_then(|kept| kept.right.last_page).as_deref(),
+        Some("second")
+    );
+}
+
+#[gpui::test]
+fn settings_sync_during_handle_drag_keeps_the_dragged_position(cx: &mut TestAppContext) {
+    let click = WingSettings {
+        opens: Opens::Click,
+        ..on(Side::default())
+    };
+    let mut bench = bench(click.clone(), cx);
+    bench.pointer.set(ON_HANDLE);
+    bench.ask(SideWing::grab);
+    bench.pointer.set((1915, 756));
+    bench.ask(SideWing::drag);
+    let synced = WingSettings { drawer_width: 460.0, ..click };
+    bench.ask(|wing, cx| wing.set_settings(synced, true, cx));
+    assert_eq!(bench.cx.read(|cx| bench.wing.read(cx).settings.right.along), 0.7);
+    bench.ask(SideWing::let_go);
+    let kept = bench.kept().expect("saved wing settings");
+    assert_eq!(kept.right.along, 0.7);
+    assert_eq!(kept.drawer_width, 460.0);
+}
+
+#[gpui::test]
+fn hover_drawer_stays_open_while_a_popup_or_drag_is_active(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.heard.select.set(true);
+    bench.ask(|wing, cx| {
+        wing.set_pages(vec![page("first"), page("second")], Vec::new(), cx);
+    });
+    bench.point(ON_HANDLE);
+    bench.after(700);
+    assert!(bench.open());
+    let window = bench.drawer().expect("no drawer");
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_accessibility_activation();
+        there.update(|window, _| window.refresh());
+        there.run_until_parked();
+        for _ in 0..20 {
+            there.simulate_keystrokes("tab");
+            there.run_until_parked();
+            if there.update(|window, _| {
+                let tree = window.last_a11y_tree_update().unwrap();
+                tree.nodes.iter().any(|(id, node)| *id == tree.focus && node.role() == gpui::Role::ComboBox)
+            }) {
+                there.simulate_keystrokes("space");
+                there.update(|window, _| window.refresh());
+                there.run_until_parked();
+                break;
+            }
+        }
+    }
+    assert!(bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    bench.ask(|wing, cx| {
+        let mut hover_item = wing.settings.clone();
+        hover_item.reveals = app_shell_core::wing::Reveals::HoverItem;
+        wing.set_settings(hover_item, true, cx);
+    });
+    bench.draw();
+    assert!(bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    bench.ask(|wing, cx| wing.over_item(Some(&"second".into()), cx));
+    bench.point(MIDDLE);
+    bench.after(2_000);
+    assert!(bench.open());
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("first".to_owned())
+    );
+    bench.key("escape");
+    bench.draw();
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    let (done, wait) = futures::channel::oneshot::channel::<bool>();
+    let wait = std::cell::RefCell::new(Some(wait));
+    bench.cx.update(|cx| {
+        app_kit::DragOut::drive(
+            move |_, _, cx| {
+                let wait = wait.borrow_mut().take()?;
+                Some(cx.background_executor().spawn(async move { wait.await.unwrap_or(false) }))
+            },
+            cx,
+        );
+    });
+    window
+        .update(bench.cx, |_, window, cx| {
+            assert!(app_kit::DragOut::send(vec![PathBuf::from("a.txt")], window, cx, |_, _| {}));
+        })
+        .unwrap();
+    bench.after(2_000);
+    assert!(bench.open());
+    let _ = done.send(true);
+    bench.cx.run_until_parked();
+    bench.after(2_000);
+    assert!(!bench.open());
+}
+
+#[gpui::test]
+fn strip_tab_activates_once_from_the_keyboard(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.ask(|wing, cx| wing.open_page(&"notes".into(), true, cx));
+    bench.draw();
+    bench.heard.seen.take();
+    let window = bench.drawer().unwrap();
+    let mut there = VisualTestContext::from_window(window, bench.cx);
+    there.simulate_accessibility_activation();
+    there.update(|window, _| window.refresh());
+    there.run_until_parked();
+    let mut found = false;
+    for _ in 0..25 {
+        there.simulate_keystrokes("tab");
+        there.run_until_parked();
+        if there.update(|window, _| {
+            let tree = window.last_a11y_tree_update().unwrap();
+            tree.nodes.iter().any(|(id, node)| {
+                *id == tree.focus
+                    && node.role() == gpui::Role::Tab
+                    && node.label() == Some("todo")
+            })
+        }) {
+            found = true;
+            break;
+        }
+    }
+    assert!(found, "strip tab for todo was skipped");
+    there.simulate_keystrokes("space");
+    there.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("space").unwrap(),
+    });
+    there.run_until_parked();
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("todo".to_owned())
+    );
+}
+
+#[gpui::test]
+fn open_drawer_popups_and_pending_tray_block_turning_and_close_on_hide_or_switch(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(on(pinned()), cx);
+    bench.heard.hover_popover.set(true);
+    bench.draw();
+
+    let swipe = |bench: &mut Bench<'_>| {
+        let window = bench.drawer().expect("no drawer");
+        for (phase, dx) in [
+            (gpui::TouchPhase::Started, 0.0),
+            (gpui::TouchPhase::Started, -25.0),
+            (gpui::TouchPhase::Moved, -40.0),
+            (gpui::TouchPhase::Moved, -40.0),
+            (gpui::TouchPhase::Ended, 0.0),
+        ] {
+            let mut there = VisualTestContext::from_window(window, bench.cx);
+            there.simulate_event(gpui::ScrollEvent {
+                position: gpui::point(gpui::px(200.0), gpui::px(200.0)),
+                delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(dx), gpui::px(0.0))),
+                touch_phase: phase,
+                ..gpui::ScrollEvent::default()
+            });
+            bench.after(16);
+        }
+    };
+    swipe(&mut bench);
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("notes".to_owned())
+    );
+    swipe(&mut bench);
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("todo".to_owned())
+    );
+
+    let open_popover = |bench: &mut Bench<'_>| {
+        let window = bench.drawer().expect("no drawer");
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_accessibility_activation();
+        there.update(|window, _| window.refresh());
+        there.run_until_parked();
+        let mut found = false;
+        for _ in 0..25 {
+            there.simulate_keystrokes("tab");
+            there.run_until_parked();
+            if there.update(|window, _| {
+                let tree = window.last_a11y_tree_update().unwrap();
+                tree.nodes.iter().any(|(id, node)| {
+                    *id == tree.focus
+                        && node.role() == gpui::Role::Button
+                        && node.label() == Some("更多提示")
+                })
+            }) {
+                found = true;
+                break;
+            }
+        }
+        assert!(found, "hover popover trigger was skipped");
+        there.simulate_keystrokes("space");
+        there.update(|window, cx| {
+            window.blur(cx);
+            window.refresh();
+        });
+        there.run_until_parked();
+        assert!(bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    };
+
+    open_popover(&mut bench);
+    bench.key("right");
+    bench.key("alt-1");
+    swipe(&mut bench);
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("todo".to_owned())
+    );
+
+    bench.key("escape");
+    bench.draw();
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    assert!(bench.open());
+    assert!(bench.cx.read(|cx| bench.wing.read(cx).settings.right.pinned));
+
+    open_popover(&mut bench);
+    bench.ask(|wing, cx| wing.pick(&"notes".into(), true, cx));
+    bench.draw();
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    bench.ask(|wing, cx| wing.pick(&"todo".into(), true, cx));
+    bench.draw();
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+
+    open_popover(&mut bench);
+    bench.ask(SideWing::close);
+    bench.after(1_000);
+    bench.ask(|wing, cx| wing.open_page(&"todo".into(), true, cx));
+    bench.draw();
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+
+    bench.heard.hover_popover.set(false);
+    let pending = PageEntry {
+        standing: Standing::Starting,
+        ..page("third")
+    };
+    bench.ask(|wing, cx| {
+        wing.set_pages(
+            vec![page("notes"), page("todo"), pending.clone()],
+            Vec::new(),
+            cx,
+        );
+        assert!(wing.open_tray_page(&pending, None, Rc::new(()), cx));
+    });
+    bench.draw();
+    swipe(&mut bench);
+    assert_eq!(
+        bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.to_string())),
+        Some("third".to_owned())
+    );
+    assert!(bench.cx.read(|cx| bench.wing.read(cx).awaits_tray_arrival()));
 }

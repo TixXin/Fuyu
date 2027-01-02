@@ -224,3 +224,55 @@ fn settings_from_anywhere_can_be_read() {
     assert_eq!(read(r#"{"picked":""}"#), TaskbarSettings::default());
     assert_eq!(read(r#"{"picked":"a/b"}"#).picked.as_deref(), Some("a/b"));
 }
+
+#[test]
+fn non_finite_width_or_broken_scale_is_never_reported_as_shown() {
+    for bad_width in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let result = seat(&[left_aligned()], want(bad_width));
+        assert_eq!((result.state, result.at, result.logical), (State::NoRoom, None, None));
+    }
+    for bad_scale in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let bar = Bar {
+            scale: bad_scale,
+            ..left_aligned()
+        };
+        let result = seat(&[bar], want(200.0));
+        assert_eq!((result.state, result.at, result.logical), (State::NoRoom, None, None));
+    }
+}
+
+#[test]
+fn select_bars_handles_primary_all_and_named() {
+    let second_screen = Rect::new(-1920, 0, 1920, 1080);
+    let second = Bar {
+        id: 8,
+        screen: second_screen,
+        area: Rect::new(-1920, 1032, 1920, 48),
+        primary: false,
+        parts: Some(Vec::new()),
+        ..left_aligned()
+    };
+    let bars = [second, left_aligned()];
+    let ids = |target| select_bars(&bars, target).into_iter().map(|bar| bar.id).collect::<Vec<_>>();
+    assert_eq!(ids(Target::Primary), [7]);
+    assert_eq!(ids(Target::All), [7, 8]);
+    assert_eq!(ids(Target::Screen(second_screen)), [8]);
+    assert_eq!(ids(Target::Screen(Rect::new(9999, 0, 100, 100))), Vec::<isize>::new());
+}
+
+#[test]
+fn slots_are_exclusive_per_screen_and_released_when_unplugged_or_closed() {
+    let a = SCREEN;
+    let b = Rect::new(3840, 0, 1920, 1080);
+    let mut slots = Slots::default();
+    assert_eq!(slots.claim("one", &[a]), [a]);
+    assert_eq!(slots.claim("two", &[a]), Vec::<Rect>::new());
+    assert!(slots.taken_by_other("two", a));
+    assert_eq!(slots.claim("two", &[a, b]), [b]);
+    assert_eq!(slots.owned_by("two"), [b]);
+    assert_eq!(slots.claim("two", &[a]), Vec::<Rect>::new());
+    assert_eq!(slots.owned_by("two"), Vec::<Rect>::new());
+    assert_eq!(slots.claim("three", &[b]), [b]);
+    slots.release("one");
+    assert_eq!(slots.claim("two", &[a, b]), [a]);
+}

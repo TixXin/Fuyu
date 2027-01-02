@@ -270,18 +270,24 @@ impl Sandbox {
     pub fn stand_down(&self) {
         self.0.guarded.store(false, Ordering::SeqCst);
         self.0.leaving.store(true, Ordering::SeqCst);
-        for (key, lane) in lock(&self.0.lanes).iter() {
-            lane.greet(&self.0.hello(key));
+        let lanes: Vec<(Key, Arc<Lane>)> = lock(&self.0.lanes)
+            .iter()
+            .map(|(key, lane)| (key.clone(), Arc::clone(lane)))
+            .collect();
+        for (key, lane) in lanes {
+            lane.greet_sync(&self.0.hello(&key), Duration::from_millis(500));
         }
     }
 
     pub fn close(&self) {
-        self.0.nodes.shutdown(true);
         self.0.guarded.store(false, Ordering::SeqCst);
         self.0.leaving.store(true, Ordering::SeqCst);
-        for (_, lane) in lock(&self.0.lanes).drain() {
+        let lanes: Vec<Arc<Lane>> = lock(&self.0.lanes).drain().map(|(_, lane)| lane).collect();
+        for lane in lanes {
             lane.close();
         }
+        self.0.nodes.shutdown(true);
+        self.0.dying.wait_empty(Duration::from_secs(4));
     }
 
     pub fn kill_all(&self) {
@@ -313,7 +319,21 @@ impl Runner for Sandbox {
 
     fn wait_stopped<'a>(&'a self, plugin: &'a str) -> fuyu_api::BoxFuture<'a, ()> {
         Box::pin(async move {
-            if let Some(done) = self.0.nodes.leftovers.pending(plugin) {
+            while let Some(mut pending) = self.0.leftovers.pending_process(plugin) {
+                if tokio::time::timeout(SLOW, &mut pending.done).await.is_err() {
+                    if let Some(lane) = pending.leaving.and_then(|lane| lane.upgrade())
+                        && !lane.dead()
+                    {
+                        lock(&self.0.alone).insert(plugin.into(), Instant::now());
+                        (self.0.options.note)(format!(
+                            "{plugin} did not exit, restarting its process"
+                        ));
+                        lane.recycle();
+                    }
+                    pending.done.await;
+                }
+            }
+            while let Some(done) = self.0.nodes.leftovers.pending(plugin) {
                 done.await;
             }
         })
@@ -325,7 +345,9 @@ impl Runner for Sandbox {
             if launch.runtime == PluginRuntime::Node {
                 return shared.nodes.launch(launch, hears).await;
             }
-            self.wait_stopped(&launch.plugin).await;
+            while let Some(done) = shared.nodes.leftovers.pending(&launch.plugin) {
+                done.await;
+            }
             let tidy = || shared.tidy();
             shared.leftovers.room_for(&launch.plugin, tidy).await;
             if shared.dying.full().await {

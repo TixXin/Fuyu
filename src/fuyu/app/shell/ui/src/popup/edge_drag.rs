@@ -8,7 +8,7 @@ use gpui::{AnyWindowHandle, Context, Task, Window};
 use super::{Popup, look::rect};
 
 pub(super) struct Resize {
-    owner: Rc<dyn Fn(bool) -> EdgeOwner>,
+    pub(super) owner: Rc<dyn Fn(bool) -> EdgeOwner>,
     chosen: Option<u32>,
     drag: Option<Drag>,
     pending: Option<Rc<Cell<Rect>>>,
@@ -46,7 +46,7 @@ impl Popup {
         edge.resize.as_ref().map(|_| edge.current().side)
     }
 
-    fn edge_resize(&self) -> Option<&Resize> {
+    pub(super) fn edge_resize(&self) -> Option<&Resize> {
         self.edge.as_ref()?.resize.as_ref()
     }
 

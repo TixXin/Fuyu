@@ -2,6 +2,7 @@ use app_kit::{
     Radius, Theme,
     button::{Button, ButtonStyle},
     empty::{Empty, EmptyKind},
+    input::MenuSample,
     preview::Preview,
     unit,
 };
@@ -140,13 +141,14 @@ impl Board {
         let measured = board.clone();
         canvas(
             move |bounds: Bounds<gpui::Pixels>, _, cx| {
-                drop(measured.update(cx, |board, _| board.origin = bounds.origin));
+                drop(measured.update(cx, |board, cx| board.set_origin(bounds.origin, cx)));
             },
             move |_, (), window, _| {
                 let pressing = board.clone();
-                window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, _, cx| {
+                window.on_mouse_event(move |event: &gpui::MouseDownEvent, phase, window, cx| {
                     if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        drop(pressing.update(cx, |board, _| board.hand.cancel_press()));
+                        let menu = MenuSample::take(window, cx);
+                        drop(pressing.update(cx, |board, _| board.hand.begin_press(menu)));
                     }
                 });
                 let moving = board.clone();
@@ -155,9 +157,9 @@ impl Board {
                         drop(moving.update(cx, |board, cx| board.pointer_moved(event, cx)));
                     }
                 });
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                     if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        drop(board.update(cx, |board, cx| board.let_go(cx)));
+                        drop(board.update(cx, |board, cx| board.let_go(window, cx)));
                     }
                 });
             },
@@ -183,7 +185,8 @@ impl Board {
                 .icon("plus")
                 .on_press(move |window, cx| {
                     drop(board.update(cx, |board, cx| {
-                        let (wide, tall) = (board.room.width as f32, board.room.height as f32);
+                        let room = board.board_room();
+                        let (wide, tall) = (room.width as f32, room.height as f32);
                         let middle = board.origin + point(px(wide / 2.0), px(tall / 2.0));
                         let place = Bounds::new(middle, size(px(1.0), px(1.0)));
                         board.open_adding(place, window, cx);
@@ -227,6 +230,7 @@ impl Board {
         self.track_cards(window, cx);
         let theme = Theme::of(cx);
         let lang = theme.lang;
+        self.sync_above(&theme, window, cx);
         let scene = self.scene(cx);
         let moving = self.glides.settle(self.length(cx), now(cx));
         if moving {
@@ -258,7 +262,7 @@ impl Board {
             .float
             .as_ref()
             .map(|drawn| self.cell(drawn, &scene, is_walked, &theme, window, cx));
-        let fade = Animation::new(theme.motion.base).with_easing(gpui::ease_out_quint());
+        let still = self.is_picture() || self.home_reduced() || cx.reduce_motion();
         self.check_painted_menu(window, cx);
         let files = scene.files.clone();
         let is_cut = self.is_editing || self.deepest() > 0.0 || (moving && self.below() > 0.0);
@@ -272,13 +276,21 @@ impl Board {
             })
             .absolute()
             .size_full()
-            .children(cells)
-            .with_animation(("page", self.turned), fade, move |page, share| {
+            .children(cells);
+        let page = if still {
+            files.show(!moving);
+            page.when_some(watch.as_ref(), |page, watch| page.child(watch.finish(1.0)))
+                .into_any_element()
+        } else {
+            let fade = Animation::new(theme.motion.base).with_easing(gpui::ease_out_quint());
+            page.with_animation(("page", self.turned), fade, move |page, share| {
                 files.show(!moving && share >= 1.0);
                 page.opacity(share).when_some(watch.as_ref(), |page, watch| {
                     page.child(watch.finish(share))
                 })
-            });
+            })
+            .into_any_element()
+        };
         let window_on_page = div()
             .absolute()
             .w_full()
@@ -320,7 +332,7 @@ impl Board {
             })
             .relative()
             .w(px(self.room.width as f32))
-            .h(px(self.room.height as f32))
+            .h(px(self.board_room().height as f32))
             .when(interactive, |made| {
                 if self.stands_still() {
                     return made.track_focus(&self.focus).child(self.eyes(cx));

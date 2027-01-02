@@ -4,7 +4,7 @@ use app_shell_core::{
     place::Rect,
     wing::{WingEdge, screen_for},
 };
-use app_shell_native::{Pixels, cursor, screens};
+use app_shell_native::{Pixels, cursor, left_button_down, screens};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ground {
@@ -32,6 +32,10 @@ pub(super) enum Source {
 }
 
 impl Source {
+    pub fn button_down(&self) -> bool {
+        matches!(self, Self::System) && left_button_down()
+    }
+
     pub fn pointer(&self) -> Option<(i32, i32)> {
         match self {
             Self::System => cursor().map(|at| (at.x, at.y)),

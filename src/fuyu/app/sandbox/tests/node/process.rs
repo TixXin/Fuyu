@@ -336,6 +336,149 @@ async fn stopping_a_pending_push_does_not_touch_the_replacement() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn closing_sandbox_removes_node_host_scripts_and_cleans_stale_ones() {
+    let Some(bench) = bench() else { return };
+    let runtime = bench.folder.path().join("runtime");
+    fs::create_dir_all(&runtime).unwrap();
+    let stale = runtime.join("node-host-99999999-0-0.mjs");
+    fs::write(&stale, "// stale").unwrap();
+    let mut one = bench.node("@t/cleanup", ECHO, 64).await;
+    assert_eq!(one.ask(ASK).await, answer(REPLY));
+    assert!(!stale.exists());
+    bench.sandbox.close();
+    let scripts: Vec<_> = fs::read_dir(&runtime)
+        .unwrap()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with("node-host-") && name.ends_with(".mjs"))
+        })
+        .collect();
+    assert!(scripts.is_empty(), "leftover scripts: {scripts:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stopping_a_node_copy_waits_for_worker_exit_in_stopped() {
+    let Some(bench) = bench() else { return };
+    let mut one = bench.node("@t/node-stopped", ECHO, 64).await;
+    assert_eq!(one.ask(ASK).await, answer(REPLY));
+    one.copy.stop();
+    tokio::time::timeout(Duration::from_secs(8), one.copy.stopped())
+        .await
+        .expect("Instance::stopped timed out");
+    assert_eq!(bench.sandbox.left_behind(), 0);
+    assert!(bench.sandbox.node_usage().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn non_empty_turn_answer_is_not_deadlocked_behind_queued_pushes() {
+    let Some(bench) = bench() else { return };
+    let script = r#"
+export default (_, push) => {
+  for (let id = 1; id <= 3; id++) push([{done:{id, body:"x".repeat(3000000)}}])
+  return [{done:{id:99, body:"ok"}}]
+}
+"#;
+    let (send, mut receipts) = mpsc::unbounded_channel();
+    let mut one = bench.listen(bench.folder.path(), "@t/nonempty", script, 128, Some(send)).await;
+    one.copy.turn(1, ASK.as_bytes().to_vec());
+    let mut ids = Vec::new();
+    let mut held = Vec::new();
+    let mut answered = false;
+    for _ in 0..4 {
+        let Heard::Answer(bytes, last) = one.next().await else { panic!("worker stopped") };
+        let receipt = receipts.try_recv().unwrap();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        if last {
+            assert!(!answered);
+            assert_eq!(body[0]["done"]["id"].as_u64(), Some(99));
+            answered = true;
+        } else {
+            ids.push(body[0]["done"]["id"].as_u64().unwrap());
+        }
+        held.push(receipt);
+        if answered {
+            for consumed in held.drain(..) {
+                consumed();
+            }
+        }
+    }
+    assert!(answered);
+    assert_eq!(ids, [1, 2, 3]);
+    stop(&bench, "@t/nonempty", &one).await;
+
+    let mut large = bench.node("@t/large-turn", r#"
+export default () => [1, 2, 3, 4].map(id => ({done:{id, body:"x".repeat(3500000)}}))
+"#, 128).await;
+    large.copy.turn(1, ASK.as_bytes().to_vec());
+    for id in 1..=4 {
+        let Heard::Answer(bytes, last) = large.next().await else { panic!("missing piece {id}") };
+        assert_eq!(last, id == 4);
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(body[0]["done"]["id"].as_u64(), Some(id));
+    }
+    stop(&bench, "@t/large-turn", &large).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn node_errors_preserve_message_and_multibyte_logs_avoid_replacement_char() {
+    let Some(bench) = bench() else { return };
+    let mut bad_load = bench
+        .node("@t/err-load", "throw new Error('boom-load-detail')", 64)
+        .await;
+    let Heard::Ended(Ending::Fault { fault, detail }) = bad_load.ask(ASK).await else {
+        panic!("expected load fault");
+    };
+    assert_eq!(fault, Fault::Load);
+    assert!(detail.contains("boom-load-detail"), "{detail}");
+
+    let mut bad_turn = bench
+        .node(
+            "@t/err-turn",
+            "export default () => { throw new Error('boom-turn-detail') }",
+            64,
+        )
+        .await;
+    let Heard::Ended(Ending::Fault { fault, detail }) = bad_turn.ask(ASK).await else {
+        panic!("expected turn fault");
+    };
+    assert_eq!(fault, Fault::Code);
+    assert!(detail.contains("boom-turn-detail"), "{detail}");
+
+    let mut loud = bench
+        .node(
+            "@t/utf8-log",
+            "export default () => { console.log('中'.repeat(1000)); return [] }",
+            64,
+        )
+        .await;
+    assert_eq!(loud.ask(ASK).await, answer("[]"));
+    let line = tokio::time::timeout(Duration::from_secs(5), loud.lines.recv())
+        .await
+        .expect("timed out waiting for log")
+        .expect("missing log line");
+    assert!(!line.contains('\u{FFFD}'), "{line}");
+    assert!(line.contains('中'), "{line}");
+    stop(&bench, "@t/utf8-log", &loud).await;
+
+    let mut split_surrogate = bench
+        .node(
+            "@t/err-surrogate",
+            "export default () => { const e = new Error('x'); e.stack = 'a'.repeat(2047) + '😀'; throw e }",
+            64,
+        )
+        .await;
+    let Heard::Ended(Ending::Fault { fault, detail }) = split_surrogate.ask(ASK).await else {
+        panic!("expected code fault");
+    };
+    assert_eq!(fault, Fault::Code);
+    assert_ne!(detail, "bad Node failure");
+    assert!(detail.starts_with(&"a".repeat(64)), "{detail}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "1000 Worker restarts with a shared host"]
 async fn repeated_stops_release_workers_and_the_last_process() {
     let Some(bench) = bench() else { return };

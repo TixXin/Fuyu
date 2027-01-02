@@ -155,6 +155,28 @@ fn a_half_moved_folder_leaves_the_data_where_it_was() {
 }
 
 #[test]
+fn custom_home_recognizes_all_legacy_files_and_fuyu_home_never_falls_back_to_app_data() {
+    let computer = Computer::new();
+    computer.write("roaming/todos.json", "{}");
+    for file in ["calendar-sources.json", "sync-config.json", "local-api.json"] {
+        let custom = computer.at(&format!("custom-{file}"));
+        computer.write(&format!("custom-{file}/{file}"), "{}");
+        let install = Install { asked: Some(custom.to_string_lossy().into_owned()), ..computer.install() };
+        assert_eq!(install.home(), Some(custom), "{file}");
+    }
+    let pointed = computer.at("pointed-sync");
+    computer.write("pointed-sync/sync-config.json", "{}");
+    let pointer = serde_json::json!({ "home": pointed });
+    computer.write("roaming/home.json", &pointer.to_string());
+    assert_eq!(computer.install().home(), Some(pointed));
+
+    let empty = computer.at("empty-asked");
+    fs::create_dir_all(&empty).unwrap();
+    let install = Install { asked: Some(empty.to_string_lossy().into_owned()), ..computer.install() };
+    assert_eq!(install.home(), None);
+}
+
+#[test]
 fn a_portable_copy_never_takes_what_the_computer_has() {
     let computer = Computer::new();
     computer.write("me/.fuyu/todos.json", "{}");
@@ -650,6 +672,28 @@ async fn names_the_old_index_held_are_known_where_the_store_cannot_list_them() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn purging_a_plugin_does_not_revive_ghost_secret_names_after_restart() {
+    let computer = Computer::new();
+    let same = "@fuyu/image-host";
+    let vault = Arc::new(MemoryVault::new(2560, false));
+    vault.write("test.new.plugin.@fuyu/image-host", "token", "t").unwrap();
+    computer.write("me/.fuyu/home-migration.json", "{}");
+    computer.write("me/.fuyu/plugin-secrets.json", r#"{ "@fuyu/image-host": ["token"] }"#);
+    let start = || {
+        let new = Secrets::new(vault.clone(), &computer.at("new/secrets"), "test.new.", Arc::new(|_| {}));
+        let keys = Keys { old: Arc::new(MemoryVault::default()), new: new.clone(), space: SPACE.into() };
+        let kernel = computer.kernel();
+        provide(&kernel, computer.install(), Some(keys)).unwrap();
+        (kernel, new)
+    };
+    let (_first, new) = start();
+    assert_eq!(new.list(same, None).unwrap(), ["token"]);
+    new.purge(same).unwrap();
+    let (_second, new) = start();
+    assert!(new.list(same, None).unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_damaged_list_is_said_where_the_store_cannot_name_what_it_holds() {
     let computer = Computer::new();
     computer.write("me/.fuyu/home-migration.json", "{}");
@@ -789,4 +833,101 @@ async fn the_mail_passwords_come_over_under_names_that_do_not_show_the_address()
         let noted = kernel.trail().of(MAIL);
         assert!(!noted.is_empty() && noted.iter().all(|trace| !trace.what.contains('@') && !trace.what.contains("FAKE")));
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sync_secrets_move_only_to_the_sync_plugin() {
+    use app_system_machine::crypto::{Crypto, CryptoService};
+    use fuyu_system_machine::crypto::{Check, Crypto as _, Erase, LoadSecret};
+    use sha2::{Digest, Sha256};
+
+    const SYNC: &str = "@fuyu/sync";
+    let computer = Computer::new();
+    let old = Arc::new(MemoryVault::default());
+    let service = format!("{SPACE}sync");
+    let raw_key = [0x42u8; 32];
+    let hex_key: String = raw_key.iter().map(|byte| format!("{byte:02x}")).collect();
+    old.write(&service, "webdav-password", "FAKE-SECRET-DAV").unwrap();
+    old.write(&service, "encryption-data-key", &hex_key).unwrap();
+    old.write(&service, "unrelated", "FAKE-SECRET-OTHER").unwrap();
+    computer.write("me/.fuyu/home-migration.json", "{}");
+    let (keys_arg, new) = keys(&computer, Arc::clone(&old));
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), Some(keys_arg)).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+    let crypto = CryptoService(Crypto::new(new.clone()));
+
+    assert!(legacy.adopt_secrets(caller("@someone/sync"), ()).await.unwrap().is_empty());
+    assert_eq!(
+        legacy.adopt_secrets(caller(SYNC), ()).await.unwrap(),
+        ["webdav-password", "encryption-data-key"]
+    );
+    assert_eq!(new.get(SYNC, None, "webdav-password").unwrap(), "FAKE-SECRET-DAV");
+    assert!(new.get(SYNC, None, "encryption-data-key").is_err());
+    assert!(new.get(SYNC, None, "unrelated").is_err());
+    let handle = crypto
+        .load_secret(caller(SYNC), LoadSecret::new("encryption-data-key".into()))
+        .await
+        .unwrap()
+        .expect("migrated symmetric encryption key");
+    let check = crypto
+        .check_value(caller(SYNC), Check::new().with_key(handle).with_domain("fuyu-sync-key-check-v1:".into()))
+        .await
+        .unwrap();
+    let mut expected = Sha256::new();
+    expected.update(b"fuyu-sync-key-check-v1:");
+    expected.update(raw_key);
+    assert_eq!(check.0, expected.finalize().as_slice());
+
+    crypto.erase(caller(SYNC), Erase::new("encryption-data-key".into())).await.unwrap();
+    assert!(legacy.adopt_secrets(caller(SYNC), ()).await.unwrap().is_empty());
+    assert!(crypto.load_secret(caller(SYNC), LoadSecret::new("encryption-data-key".into())).await.unwrap().is_none());
+    let noted = kernel.trail().of(SYNC);
+    assert_eq!(noted.len(), 2);
+    assert!(noted.iter().all(|trace| !trace.what.contains("FAKE") && !trace.what.contains(&hex_key)));
+
+    let broken_computer = Computer::new();
+    let broken_old = Arc::new(MemoryVault::default());
+    broken_old.write(&service, "encryption-data-key", "not-a-hex-key").unwrap();
+    broken_computer.write("me/.fuyu/home-migration.json", "{}");
+    let (broken_keys, _) = keys(&broken_computer, broken_old);
+    let broken_kernel = broken_computer.kernel();
+    provide(&broken_kernel, broken_computer.install(), Some(broken_keys)).unwrap();
+    let err = broken_kernel.service::<LegacyV1>().adopt_secrets(caller(SYNC), ()).await.unwrap_err();
+    assert_eq!(err.code, "damaged");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn community_copy_cache_is_readable_for_about_but_excluded_from_backup_snapshots() {
+    let computer = Computer::new();
+    let payload = r#"{"groups":[{"name":"Fuyu"}]}"#;
+    computer.web(&[("fuyu-community-copy", payload), ("fuyu-locale", "zh-CN")]);
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), None).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+
+    let got = legacy.settings(caller("@fuyu/about"), wanted(&["fuyu-community-copy"])).await.unwrap();
+    assert!(got.complete);
+    assert_eq!(got.values.get("fuyu-community-copy").map(String::as_str), Some(payload));
+
+    let local_storage = BTreeMap::from([
+        ("fuyu-community-copy".to_owned(), payload.to_owned()),
+        ("fuyu-locale".to_owned(), "zh-CN".to_owned()),
+    ]);
+    let id = crate::backup::create(
+        &computer.at("me/.fuyu"),
+        &crate::backup::Request {
+            from_version: "0.4.2",
+            to_version: "0.5.0",
+            now_ms: 1000,
+            local_storage: &local_storage,
+            replaced: &[],
+            limits: crate::backup::Limits::default(),
+        },
+    ).unwrap();
+    let saved: BTreeMap<String, String> = serde_json::from_slice(
+        &fs::read(computer.at(&format!("me/.fuyu/backups/{id}/local-storage.json"))).unwrap(),
+    ).unwrap();
+    assert!(!saved.contains_key("fuyu-community-copy"));
+    assert_eq!(saved.get("fuyu-locale").map(String::as_str), Some("zh-CN"));
 }

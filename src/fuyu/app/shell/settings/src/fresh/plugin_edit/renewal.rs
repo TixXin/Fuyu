@@ -34,6 +34,7 @@ impl State {
             }
         }
         self.typing = kept_typing;
+        self.submitted.retain(|key| self.typing.contains_key(key));
         self.released.retain(|_, target| {
             let plugin = target.plugin();
             if stale.contains(plugin) || self.failed.contains_key(plugin) {

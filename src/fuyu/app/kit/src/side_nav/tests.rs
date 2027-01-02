@@ -224,3 +224,62 @@ fn rows_grow_with_larger_words_and_never_shrink_with_smaller_ones(cx: &mut TestA
     assert_eq!(small, usual);
     assert!((usual - ROW).abs() < 1.0 && (large - ROW * 1.25).abs() < 1.0, "{usual} {large}");
 }
+
+#[gpui::test]
+fn a_group_page_fold_arrow_toggles_once_with_enter_and_space(cx: &mut TestAppContext) {
+    let (state, log) = listen("home", cx);
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let cx = show(cx, move |_, _| {
+        SideNav::new("nav", &state)
+            .section(NavSection::new([NavItem::new("home", "首页")]))
+            .section(NavSection::new([NavItem::new("child", "子页")]).titled("插件").picks("plugins"))
+    });
+    assert_eq!(cx.need(Role::Button, "插件").is_expanded(), Some(true));
+    cx.keys("tab tab enter");
+    assert_eq!(cx.need(Role::Button, "插件").is_expanded(), Some(false));
+    cx.keys("space");
+    assert_eq!(cx.need(Role::Button, "插件").is_expanded(), Some(true));
+    assert!(log.take().is_empty());
+}
+
+#[gpui::test]
+fn the_picked_row_action_button_is_reached_by_keyboard_and_screen_reader(cx: &mut TestAppContext) {
+    let (state, _) = listen("row-0", cx);
+    let actions = Log::default();
+    let heard = actions.clone();
+    let cx = show(cx, move |_, _| {
+        let heard = heard.clone();
+        let rows = (0..8).map(|i| NavItem::new(format!("row-{i}"), format!("项 {i}")).act("rotate-ccw", format!("恢复 项 {i}")));
+        div().w(px(200.0)).h(px(140.0)).child(
+            SideNav::new("nav", &state)
+                .section(NavSection::new(rows))
+                .on_act(move |id, _, _| heard.add(id.to_string())),
+        )
+    });
+    cx.keys("tab tab enter");
+    assert_eq!(actions.take(), ["row-0"]);
+    cx.keys("space");
+    assert_eq!(actions.take(), ["row-0"]);
+    cx.reader_press(Role::Button, "恢复 项 7");
+    assert_eq!(actions.take(), ["row-7"]);
+}
+
+#[gpui::test]
+fn the_first_row_action_button_is_reachable_when_no_row_is_picked(cx: &mut TestAppContext) {
+    let (state, _) = listen("", cx);
+    let actions = Log::default();
+    let heard = actions.clone();
+    let cx = show(cx, move |_, _| {
+        let heard = heard.clone();
+        let rows = [
+            NavItem::new("plain", "无按钮"),
+            NavItem::new("first-act", "甲").act("rotate-ccw", "恢复 甲"),
+            NavItem::new("second-act", "乙").act("rotate-ccw", "恢复 乙"),
+        ];
+        SideNav::new("nav", &state)
+            .section(NavSection::new(rows))
+            .on_act(move |id, _, _| heard.add(id.to_string()))
+    });
+    cx.keys("tab tab enter");
+    assert_eq!(actions.take(), ["first-act"]);
+}

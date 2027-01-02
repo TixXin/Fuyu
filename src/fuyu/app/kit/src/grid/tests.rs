@@ -444,3 +444,24 @@ fn a_reader_press_on_a_tick_not_yet_shown_ticks_it(cx: &mut TestAppContext) {
     cx.reader_press(Role::CheckBox, "第 2 张");
     assert_eq!(log.take(), [picks(&["c2"])]);
 }
+
+#[gpui::test]
+fn renaming_keeps_edits_on_switch_and_returns_focus_after_blur_click(cx: &mut TestAppContext) {
+    let (grid, log, cx) = drawn(cx, by(3, 5), Ways { renames: true, ..Ways::default() }, 330.0);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    cx.keys("f2");
+    cx.redraw();
+    cx.simulate_input("甲改");
+    cx.update(|window, cx| grid.update(cx, |grid, cx| grid.rename(&"c1".into(), window, cx)));
+    cx.redraw();
+    assert_eq!(log.take(), [Told::Done(ListDone::Rename { id: "c0".into(), name: "甲改".into() })]);
+    cx.simulate_input("乙改");
+    let other = inside(cx, "第 2 张", 0.5);
+    cx.simulate_click(other, Modifiers::default());
+    cx.redraw();
+    assert_eq!(log.take(), [Told::Done(ListDone::Rename { id: "c1".into(), name: "乙改".into() }), pressed(2)]);
+    assert!(cx.update(|window, cx| grid.focus_handle(cx).is_focused(window)));
+    cx.keys("enter");
+    assert_eq!(log.take(), [pressed(2)]);
+}

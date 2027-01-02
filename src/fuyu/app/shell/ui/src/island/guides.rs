@@ -9,7 +9,7 @@ use app_shell_core::{
 use app_shell_native::Outline;
 use app_kit::corner::turn;
 use gpui::{
-    AnyElement, Bounds, Context, Div, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, SharedString, Styled, Task, Window, canvas, div,
+    AnyElement, Bounds, Context, Hsla, InteractiveElement, IntoElement, ParentElement, PathBuilder, Pixels, Role, SharedString, StatefulInteractiveElement, Styled, Task, Window, canvas, div,
     point, px, size,
 };
 
@@ -267,8 +267,11 @@ fn badge(words: SharedString, shown: f32, theme: &Theme) -> AnyElement {
     div().absolute().left_0().bottom(unit(16.0)).w_full().flex().justify_center().opacity(shown).child(label).into_any_element()
 }
 
-pub(super) fn label(words: SharedString, theme: &Theme) -> Div {
+pub(super) fn label(words: SharedString, theme: &Theme) -> impl IntoElement {
     div()
+        .id("size-note")
+        .role(Role::Status)
+        .aria_label(words.clone())
         .h(unit(26.0))
         .px(theme.space(Size::M))
         .flex()

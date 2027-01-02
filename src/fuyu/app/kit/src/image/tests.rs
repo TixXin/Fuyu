@@ -141,3 +141,26 @@ fn a_url_uses_the_dedicated_loader_only_once_and_keeps_the_keyboard_action(cx: &
     assert_eq!(urls.take().len(), 1);
     assert!(files.take().is_empty());
 }
+
+#[gpui::test]
+fn a_picture_that_failed_with_no_room_retries_once_space_frees_up(cx: &mut TestAppContext) {
+    let one = plain(128).frames[0].bgra.len();
+    cx.update(|cx| serve_pictures(Rc::new(|_, cx| cx.background_spawn(async { Ok(plain(128)) })), one, cx));
+    let (show_first, show_second) = (Rc::new(Cell::new(true)), Rc::new(Cell::new(false)));
+    let (first, second) = (Rc::clone(&show_first), Rc::clone(&show_second));
+    let cx = show(cx, move |_, _| {
+        div()
+            .flex()
+            .when(first.get(), |made| made.child(Image::new("a", Source::Key("p1".into()), "图一").width(100.0)))
+            .when(second.get(), |made| made.child(Image::new("b", Source::Key("p2".into()), "图二").width(100.0)))
+    });
+    cx.redraw();
+    show_second.set(true);
+    cx.redraw();
+    cx.redraw();
+    assert_eq!(cx.need(Role::Image, "图二").description(), Some(Trouble::NoRoom.word().text(crate::Lang::Zh)));
+    show_first.set(false);
+    cx.redraw();
+    cx.redraw();
+    assert_eq!(cx.need(Role::Image, "图二").description(), None);
+}

@@ -68,7 +68,7 @@ fn spec(width: f64) -> StripSpec {
     StripSpec {
         name: "歌词".into(),
         width,
-        screen: None,
+        target: Target::Primary,
     }
 }
 
@@ -302,7 +302,7 @@ fn the_selected_screen_keeps_physical_position_and_reports_logical_size(cx: &mut
     let mut bench = bench(vec![bar(), second.clone()], cx);
     let _ = bench.heard.placements.take();
     bench.cx.update(|cx| bench.strip.update(cx, |strip, cx| {
-        strip.set_spec(StripSpec { screen: Some(screen), ..spec(100.0) }, cx);
+        strip.set_spec(StripSpec { target: Target::Screen(screen), ..spec(100.0) }, cx);
     }));
     bench.cx.run_until_parked();
     assert_eq!(bench.at(), Some(Rect::new(-162, -120, 150, 72)));
@@ -322,7 +322,7 @@ fn the_screen_watch_only_lives_while_the_strip_is_wanted(cx: &mut TestAppContext
     use futures::{StreamExt, channel::mpsc};
 
     #[derive(Default)]
-    struct Displays(RefCell<Vec<mpsc::UnboundedSender<Option<Rect>>>>);
+    struct Displays(RefCell<Vec<mpsc::UnboundedSender<Target>>>);
 
     impl StripHost for Displays {
         fn content(&self, _: &mut Window, _: &mut App) -> AnyElement {
@@ -333,8 +333,8 @@ fn the_screen_watch_only_lives_while_the_strip_is_wanted(cx: &mut TestAppContext
             let (send, mut next) = mpsc::unbounded();
             self.0.borrow_mut().push(send);
             Some(cx.spawn(async move |strip, cx| {
-                while let Some(screen) = next.next().await {
-                    drop(strip.update(cx, |strip, cx| strip.select_screen(screen, cx)));
+                while let Some(target) = next.next().await {
+                    drop(strip.update(cx, |strip, cx| strip.select_target(target, cx)));
                 }
             }))
         }
@@ -352,7 +352,7 @@ fn the_screen_watch_only_lives_while_the_strip_is_wanted(cx: &mut TestAppContext
     });
     cx.run_until_parked();
     assert!(cx.windows().is_empty());
-    host.0.borrow()[0].unbounded_send(Some(screen)).unwrap();
+    host.0.borrow()[0].unbounded_send(Target::Screen(screen)).unwrap();
     cx.run_until_parked();
     cx.update(|cx| strip.update(cx, |strip, cx| {
         strip.set_spec(StripSpec { name: "New".into(), ..spec(120.0) }, cx);
@@ -370,11 +370,150 @@ fn the_screen_watch_only_lives_while_the_strip_is_wanted(cx: &mut TestAppContext
     cx.run_until_parked();
     assert!(cx.windows().is_empty());
     assert_eq!(host.0.borrow().len(), 2);
-    host.0.borrow()[1].unbounded_send(None).unwrap();
+    host.0.borrow()[1].unbounded_send(Target::Primary).unwrap();
     cx.run_until_parked();
     assert_eq!(cx.read(|cx| strip.read(cx).seat.bar), Some(7));
     cx.update(|_| drop(strip));
     cx.run_until_parked();
     assert!(host.0.borrow()[1].is_closed());
     assert!(cx.windows().is_empty());
+}
+
+#[gpui::test]
+fn all_screens_opens_a_window_per_display_and_hides_only_the_unplugged_one(cx: &mut TestAppContext) {
+    let second_screen = Rect::new(1920, 0, 1920, 1080);
+    let second = Bar {
+        id: 11,
+        primary: false,
+        screen: second_screen,
+        area: Rect::new(1920, 1032, 1920, 48),
+        parts: Some(vec![]),
+        ..bar()
+    };
+    let bars = Arc::new(Mutex::new(vec![bar(), second.clone()]));
+    let seen = Arc::clone(&bars);
+    let heard = Rc::new(Heard::default());
+    let host = Rc::clone(&heard);
+    let strip = cx.update(|cx| {
+        install(Theme::new(&Spec::default()), cx);
+        let eyes: Bars = Arc::new(move || seen.lock().unwrap().clone());
+        cx.new(|cx| Strip::seeing(eyes, StripSpec { target: Target::All, ..spec(160.0) }, host, cx))
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 2);
+    assert_eq!(cx.read(|cx| strip.read(cx).windows().len()), 2);
+    *bars.lock().unwrap() = vec![bar()];
+    cx.executor().advance_clock(Duration::from_secs_f64(LOOK_AGAIN_MS / 1000.0));
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 1);
+    assert_eq!(cx.read(|cx| strip.read(cx).windows().len()), 1);
+    *bars.lock().unwrap() = vec![bar(), second];
+    cx.executor().advance_clock(Duration::from_secs_f64(LOOK_AGAIN_MS / 1000.0));
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 2);
+    cx.update(|_| drop(strip));
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty());
+}
+
+#[gpui::test]
+fn unplugging_a_named_screen_borrows_the_primary_one_until_it_is_back(cx: &mut TestAppContext) {
+    let second_screen = Rect::new(1920, 0, 1920, 1080);
+    let second = Bar {
+        id: 14,
+        primary: false,
+        screen: second_screen,
+        area: Rect::new(1920, 1032, 1920, 48),
+        parts: Some(vec![]),
+        ..bar()
+    };
+    let mut bench = bench(vec![bar(), second], cx);
+    bench.cx.update(|cx| {
+        bench.strip.update(cx, |strip, cx| strip.select_target(Target::Screen(second_screen), cx))
+    });
+    bench.cx.run_until_parked();
+    assert_eq!(bench.windows(), 1);
+    assert_eq!(bench.cx.read(|cx| bench.strip.read(cx).seat.bar), Some(14));
+    bench.cx.update(|cx| {
+        bench.strip.update(cx, |strip, cx| strip.select_target(Target::Primary, cx))
+    });
+    bench.cx.run_until_parked();
+    assert_eq!(bench.windows(), 1);
+    assert_eq!(bench.cx.read(|cx| bench.strip.read(cx).seat.bar), Some(bar().id));
+    bench.cx.update(|cx| {
+        bench.strip.update(cx, |strip, cx| strip.select_target(Target::Screen(second_screen), cx))
+    });
+    bench.cx.run_until_parked();
+    assert_eq!(bench.windows(), 1);
+    assert_eq!(bench.cx.read(|cx| bench.strip.read(cx).seat.bar), Some(14));
+}
+
+#[gpui::test]
+fn two_strips_share_different_screens_and_contend_only_on_the_same_screen(cx: &mut TestAppContext) {
+    use app_shell_core::taskbar::Slots;
+
+    struct Shared {
+        owner: &'static str,
+        slots: Rc<RefCell<Slots>>,
+    }
+
+    impl StripHost for Shared {
+        fn content(&self, _: &mut Window, _: &mut App) -> AnyElement {
+            div().into_any_element()
+        }
+
+        fn claim(&self, screens: &[Rect]) -> Vec<Rect> {
+            self.slots.borrow_mut().claim(self.owner, screens)
+        }
+
+        fn release_slots(&self) {
+            self.slots.borrow_mut().release(self.owner);
+        }
+    }
+
+    let second_screen = Rect::new(1920, 0, 1920, 1080);
+    let second = Bar {
+        id: 21,
+        primary: false,
+        screen: second_screen,
+        area: Rect::new(1920, 1032, 1920, 48),
+        parts: Some(vec![]),
+        ..bar()
+    };
+    let bars = vec![bar(), second];
+    let eyes: Bars = Arc::new(move || bars.clone());
+    let slots = Rc::new(RefCell::new(Slots::default()));
+    let make = |owner, target, cx: &mut App| {
+        let host = Rc::new(Shared { owner, slots: Rc::clone(&slots) });
+        let eyes = Arc::clone(&eyes);
+        cx.new(|cx| Strip::seeing(eyes, StripSpec { target, ..spec(140.0) }, host, cx))
+    };
+    let (primary, all, rival) = cx.update(|cx| {
+        install(Theme::new(&Spec::default()), cx);
+        (
+            make("a", Target::Primary, cx),
+            make("b", Target::All, cx),
+            make("c", Target::Primary, cx),
+        )
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.read(|cx| primary.read(cx).windows().len()), 1);
+    assert_eq!(cx.read(|cx| all.read(cx).windows().len()), 1);
+    assert_eq!(cx.read(|cx| rival.read(cx).state()), State::NoRoom);
+    assert_eq!(cx.windows().len(), 2);
+    cx.update(|cx| {
+        primary.update(cx, |strip, cx| strip.stop_now(cx));
+        all.update(cx, |strip, cx| strip.resit(cx));
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.read(|cx| all.read(cx).windows().len()), 2);
+    cx.update(|_| {
+        drop(primary);
+        drop(all);
+        drop(rival);
+    });
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty());
+    assert!(slots.borrow().owned_by("a").is_empty());
+    assert!(slots.borrow().owned_by("b").is_empty());
 }

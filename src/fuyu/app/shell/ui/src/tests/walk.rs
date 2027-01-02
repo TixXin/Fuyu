@@ -100,3 +100,27 @@ fn page_down_and_page_up_scroll_a_long_page(cx: &mut TestAppContext) {
     assert_eq!(end, -most);
     assert!(top(&mut bench, "pageup") > end);
 }
+
+#[gpui::test]
+fn space_and_enter_on_hover_arrows_and_tabs_activate_once(cx: &mut TestAppContext) {
+    let mut bench = opened(&[("a", "one"), ("b", "two"), ("c", "three")], cx);
+    let mut step = 0;
+    while focused(&mut bench).as_deref() != Some("下一页：two") && step < 30 {
+        bench.keys("tab");
+        step += 1;
+    }
+    assert_eq!(focused(&mut bench).as_deref(), Some("下一页：two"));
+    assert_eq!(bench.active().as_deref(), Some("a"));
+    bench.press_key("space");
+    assert_eq!(bench.active().as_deref(), Some("b"));
+    bench.press_key("enter");
+    assert_eq!(bench.active().as_deref(), Some("c"));
+    let mut step = 0;
+    while focused(&mut bench).as_deref() != Some("one") && step < 30 {
+        bench.keys("tab");
+        step += 1;
+    }
+    assert_eq!(focused(&mut bench).as_deref(), Some("one"));
+    bench.press_key("space");
+    assert_eq!(bench.active().as_deref(), Some("a"));
+}

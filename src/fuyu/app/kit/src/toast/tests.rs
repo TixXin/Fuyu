@@ -150,3 +150,24 @@ fn one_taken_away_under_the_mouse_leaves_the_clock_running(cx: &mut TestAppConte
     cx.wait(6_100);
     assert_eq!(log.take(), [ToastEvent::Gone("b".into())]);
 }
+
+#[gpui::test]
+fn words_over_two_windows_stay_independent(cx: &mut TestAppContext) {
+    cx.update(|cx| crate::install(Theme::new(&crate::Spec::default()), cx));
+    let mut make = || {
+        let handle = cx.add_window(|_, _| crate::testing::Shown::of(|_, _| div().size_full()));
+        let mut view = VisualTestContext::from_window(handle.into(), cx);
+        view.simulate_resize(gpui::size(gpui::px(360.0), gpui::px(400.0)));
+        view.simulate_accessibility_activation();
+        view.run_until_parked();
+        handle.into()
+    };
+    let (first, second): (gpui::AnyWindowHandle, gpui::AnyWindowHandle) = (make(), make());
+    assert!(cx.update(|cx| Toast::new("a", "first toast").stay(Duration::from_millis(1_500)).show_over(first, cx)));
+    assert!(cx.update(|cx| Toast::new("b", "second toast").stay(Duration::from_millis(500)).show_over(second, cx)));
+    VisualTestContext::from_window(first, cx).need(Role::Status, "first toast");
+    VisualTestContext::from_window(second, cx).need(Role::Status, "second toast");
+    VisualTestContext::from_window(second, cx).wait(600);
+    assert!(VisualTestContext::from_window(second, cx).node(Role::Status, "second toast").is_none());
+    VisualTestContext::from_window(first, cx).need(Role::Status, "first toast");
+}

@@ -38,8 +38,8 @@ use app_shell_core::{
     pages::wheel::Wheel,
 };
 use gpui::{
-    App, AppContext, Context, Entity, FocusHandle, Focusable, Pixels, Point, SharedString, Size,
-    Subscription, Window, size,
+    App, AppContext, Bounds, Context, Entity, FocusHandle, Focusable, Pixels, Point, SharedString,
+    Size, Subscription, Window, size,
 };
 
 pub use host::{BoardDeed, BoardHost, HomeSettingsCheck, HomeSettingsVisit, Piece, WidgetKind, WidgetSource};
@@ -77,11 +77,13 @@ pub struct Board {
     restoration: Option<welcome::Restoration>,
     host: Rc<dyn BoardHost>,
     layout: Layout,
+    layout_generation: u64,
     kinds: Vec<WidgetKind>,
     absent: Absent,
     menu_sources: menu_source::Sources,
     is_ready: bool,
     room: Room,
+    above: f64,
     is_shown: bool,
     is_editing: bool,
     is_glance: bool,
@@ -95,6 +97,8 @@ pub struct Board {
     focus: FocusHandle,
     mode: Mode,
     menu_for: Option<choices::Owner>,
+    adding_menu: bool,
+    add_button: Option<Bounds<Pixels>>,
     hand: Hand,
     home_motion: Weak<Cell<bool>>,
     glides: Glides,
@@ -139,11 +143,13 @@ impl Board {
             restoration: None,
             host,
             layout,
+            layout_generation: 0,
             kinds: Vec::new(),
             absent: Absent::default(),
             menu_sources: menu_source::Sources::default(),
             is_ready: false,
             room: Room::default(),
+            above: 0.0,
             is_shown: matches!(mode, Mode::Island { .. }),
             is_editing: false,
             is_glance: false,
@@ -157,6 +163,8 @@ impl Board {
             focus: cx.focus_handle(),
             mode,
             menu_for: None,
+            adding_menu: false,
+            add_button: None,
             hand: Hand::default(),
             home_motion: Weak::new(),
             glides: Glides::default(),
@@ -215,22 +223,43 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Entity<Menu>> {
-        let Mode::Island { menu, bound, picked, .. } = &mut self.mode else {
+        let can_open = matches!(&self.mode, Mode::Island { bound, .. } if *bound == window.window_handle())
+            && self.is_shown
+            && self.focus.is_rendered(window);
+        if !can_open {
+            return None;
+        }
+        let was_carrying = self.hand.carry.is_some();
+        if let Some(spot) = self.float()
+            && let Some(carry) = &self.hand.carry
+        {
+            self.spots.insert(carry.id.clone(), spot);
+        }
+        self.hand = Hand::default();
+        self.menu_for = None;
+        self.adding_menu = false;
+        self.menu_sources.adding = None;
+        let was_open = if let Mode::Island { menu, picked, .. } = &mut self.mode {
+            *picked = None;
+            let open = menu.read(cx).is_open();
+            if open {
+                menu.update(cx, |menu, cx| menu.close(window, cx));
+            }
+            open
+        } else {
             return None;
         };
-        if !self.is_shown || *bound != window.window_handle() || !self.focus.is_rendered(window) {
+        if was_carrying {
+            self.settle(cx);
+        } else {
+            cx.notify();
+        }
+        if was_open && toggle {
             return None;
         }
-        self.menu_for = None;
-        self.menu_sources.adding = None;
-        *picked = None;
-        cx.notify();
-        if menu.read(cx).is_open() {
-            menu.update(cx, |menu, cx| menu.close(window, cx));
-            if toggle {
-                return None;
-            }
-        }
+        let Mode::Island { menu, picked, .. } = &mut self.mode else {
+            return None;
+        };
         *menu = cx.new(Menu::new);
         *picked = Some(cx.subscribe_in(menu, window, |board, source, MenuPicked(id, _), window, cx| {
             if board.menu() == Some(source) {
@@ -247,6 +276,7 @@ impl Board {
             return;
         };
         self.menu_for = None;
+        self.adding_menu = false;
         self.menu_sources.adding = None;
         *picked = None;
         if menu.read(cx).is_open() {
@@ -327,6 +357,7 @@ impl Board {
             self.layout.items = layout.cleaned().items;
             self.hand.refresh(&self.layout);
         } else {
+            self.layout_generation = self.layout_generation.wrapping_add(1);
             self.hand = Hand::default();
             self.past.clear();
             self.said = SharedString::default();
@@ -379,11 +410,17 @@ impl Board {
     }
 
     pub fn edit(&mut self, editing: bool, cx: &mut Context<Self>) {
+        if !editing {
+            self.hand.cancel_press();
+        }
         if self.is_picture() || editing == self.is_editing || editing && !self.is_shown {
             return;
         }
         self.dismiss_menu(cx);
         self.is_editing = editing;
+        if !editing {
+            self.add_button = None;
+        }
         self.close_review();
         self.hand = Hand::default();
         self.past.clear();
@@ -397,7 +434,14 @@ impl Board {
     }
 
     pub fn turn_to(&mut self, page: usize, cx: &mut Context<Self>) {
-        if self.is_picture() || page == self.page || page >= self.pages() {
+        if self.is_picture() {
+            return;
+        }
+        if self.hand.carry.is_some() {
+            self.carry_to(page, cx);
+            return;
+        }
+        if page == self.page || page >= self.pages() {
             return;
         }
         self.show_page(page);
@@ -426,6 +470,25 @@ impl Board {
         cx.defer(move |cx| host.told(deed, cx));
     }
 
+    pub(super) fn tell_change(&self, mut layout: Layout, cx: &mut Context<Self>) {
+        if self.is_picture() {
+            return;
+        }
+        let host = Rc::clone(&self.host);
+        let board = cx.weak_entity();
+        let generation = self.layout_generation;
+        cx.defer(move |cx| {
+            if let Some(board) = board.upgrade() {
+                let current = board.read(cx);
+                if current.layout_generation != generation {
+                    return;
+                }
+                history::keep_latest(&current.layout, &mut layout);
+            }
+            host.told(BoardDeed::Changed(layout), cx);
+        });
+    }
+
     pub fn for_glance(&mut self) {
         self.is_glance = true;
     }
@@ -438,8 +501,30 @@ impl Board {
         if self.is_glance { Word::Glance } else { Word::Board }
     }
 
+    pub(super) fn board_room(&self) -> Room {
+        if self.above > 0.0 {
+            self.room.less(self.above)
+        } else {
+            self.room
+        }
+    }
+
+    pub(super) fn set_origin(&mut self, origin: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.origin == origin {
+            return;
+        }
+        let dx = f64::from(f32::from(origin.x - self.origin.x));
+        let dy = f64::from(f32::from(origin.y - self.origin.y));
+        self.origin = origin;
+        if let Some(carry) = &mut self.hand.carry {
+            carry.shift(-dx, -dy);
+            self.carry_on(cx);
+        }
+    }
+
     fn whole_grid(&self) -> Grid {
-        let room = if self.is_glance && self.is_editing { self.room.less(TOOLS) } else { self.room };
+        let base = self.board_room();
+        let room = if self.is_glance && self.is_editing { base.less(TOOLS) } else { base };
         Grid::of(room, &self.layout)
     }
 
@@ -457,7 +542,7 @@ impl Board {
 
     fn grid(&self) -> Grid {
         let whole = self.whole_grid();
-        let squeezed = whole.within(self.room.less(self.below()));
+        let squeezed = whole.within(self.board_room().less(self.below()));
         if squeezed.scale < SMALLEST {
             whole
         } else {
@@ -466,7 +551,7 @@ impl Board {
     }
 
     fn view_height(&self) -> f64 {
-        (self.room.height - self.below()).max(0.0)
+        (self.board_room().height - self.below()).max(0.0)
     }
 
     fn deepest(&self) -> f64 {
@@ -579,7 +664,11 @@ impl Board {
                 self.show_page(last);
             }
         }
-        self.down = self.down.min(self.deepest());
+        let next_down = self.down.min(self.deepest());
+        if let Some(carry) = &mut self.hand.carry {
+            carry.pointer.1 -= self.down - next_down;
+        }
+        self.down = next_down;
         self.check_menu(cx);
         if self.is_picture() {
             cx.notify();
@@ -599,7 +688,12 @@ impl Board {
         self.at = self.at.take().filter(|id| self.is_editing && seen.contains(id));
         let showing: Vec<_> = seen
             .iter()
-            .filter(|_| self.is_shown && self.room.width > 0.0 && self.room.height > 0.0)
+            .filter(|_| {
+                self.is_shown
+                    && self.shows_board()
+                    && self.room.width > 0.0
+                    && self.room.height > 0.0
+            })
             .filter_map(|id| self.piece(id))
             .collect();
         if showing != self.showing {

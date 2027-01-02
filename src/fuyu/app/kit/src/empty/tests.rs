@@ -26,3 +26,17 @@ fn waiting_has_words_even_when_none_are_given(cx: &mut TestAppContext) {
     let cx = show(cx, |_, _| div().child(Empty::new("one", EmptyKind::Loading, "")).child(Empty::new("two", EmptyKind::Loading, "").rows(3)));
     assert_eq!(cx.nodes().iter().filter(|node| node.role() == Role::Status && node.label() == Some("加载中")).count(), 2);
 }
+
+#[gpui::test]
+fn loading_skeleton_stands_still_in_a_still_preview(cx: &mut TestAppContext) {
+    let draws = std::rc::Rc::new(std::cell::Cell::new(0_usize));
+    let count = std::rc::Rc::clone(&draws);
+    let cx = show(cx, move |_, cx| {
+        count.set(count.get() + 1);
+        crate::theme::scope(Theme::of(cx), Empty::new("bones", EmptyKind::Loading, "").rows(3)).still()
+    });
+    cx.redraw();
+    let settled = draws.get();
+    cx.wait(500);
+    assert_eq!(draws.get(), settled);
+}

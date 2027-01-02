@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { edgeProblem, expectedName, lockProblems, nodeKitProblems, NSH_OF_PROTOCOL, packageProblems, pageNshProblem, sourceProblems, wasmProblems } from "../../../scripts/check/check-rust-crates.mjs";
+import { edgeProblem, expectedName, lockProblems, nodeKitProblems, NSH_OF_PROTOCOL, ON_CLICK_ALLOWED, packageProblems, pageNshProblem, sourceProblems, wasmProblems } from "../../../scripts/check/check-rust-crates.mjs";
 
 test("package names follow the folder, and the command line keeps clear of the old fuyu-cli", () => {
   assert.equal(expectedName("plugins/system-indicators"), "system-indicators");
@@ -74,6 +74,23 @@ test("new code does not reach into the old tree, name a plugin in the app, or us
   assert.deepEqual(check("src/fuyu/app/kit/src/code.rs", 'const WORDS: &str = "type unsafe use";'), []);
   assert.match(check("src/fuyu/app/system/input/src/wheel.rs", "go();")[0], /UNSAFE_LEFT/);
   assert.match(check("src/fuyu/app/render/src/lib.rs", "let c = rgb(0xff0000);")[0], /颜色/);
+});
+
+test("direct on_click outside app/kit is refused except for the allowlist and tests", () => {
+  const options = { packageDir: "src/fuyu/app/shell/ui", plugins: [] };
+  const check = (file, text) => sourceProblems(file, text, options);
+  assert.match(check("src/fuyu/app/shell/ui/src/tabs.rs", "div().on_click(|_, _, _| {})")[0], /on_activate/);
+  assert.match(check("src/fuyu/app/shell/settings/src/fresh/home/samples.rs", "div().on_click(|_, _, _| {})")[0], /on_activate/);
+  assert.match(check("src/fuyu/app/render/src/lib.rs", "div().on_click(|_, _, _| {})")[0], /on_activate/);
+  assert.deepEqual(check("src/fuyu/app/kit/src/button/mod.rs", "div().on_click(|_, _, _| {})"), []);
+  assert.deepEqual(check("src/fuyu/app/shell/ui/src/board/tests/mod.rs", "div().on_click(|_, _, _| {})"), []);
+  assert.deepEqual(check("src/fuyu/app/shell/ui/src/tabs.rs", "fn a() {}\n#[cfg(test)]\nmod tests { fn b() { div().on_click(|_, _, _| {}); } }"), []);
+  assert.match(check("src/fuyu/app/shell/ui/src/tabs.rs", "fn a() {\n  #[cfg(test)]\n  count();\n  div().on_click(|_, _, _| {});\n}")[0], /on_activate/);
+  const one = "div().on_click(|_, _, _| {})";
+  assert.equal(ON_CLICK_ALLOWED["app/shell/ui/src/panel.rs"], 1);
+  assert.deepEqual(check("src/fuyu/app/shell/ui/src/panel.rs", one), []);
+  assert.match(check("src/fuyu/app/shell/ui/src/panel.rs", `${one}\n${one}`)[0], /on_activate/);
+  assert.match(check("src/fuyu/app/shell/ui/src/panel.rs", "div()")[0], /ON_CLICK_ALLOWED/);
 });
 
 test("a Node kit left behind by a changed contract is reported with the command that brings it up to date", (context) => {

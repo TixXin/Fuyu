@@ -1,6 +1,6 @@
 use app_system_base::{Error, Result};
 use fuyu_system_image::ocr::Languages;
-use image::RgbaImage;
+use image::{RgbaImage, imageops};
 use objc2::{AllocAnyThread, rc::Retained, rc::autoreleasepool};
 use objc2_core_foundation::{CFData, CFRetained, CGRect};
 use objc2_core_graphics::{
@@ -12,20 +12,17 @@ use objc2_vision::{
     VNRequest, VNRequestTextRecognitionLevel,
 };
 
-use super::{Reading, Word};
+use super::{ReadLine, Reading, Word, tiles::read_in_tiles};
 
 const MIN_SIDE: u32 = 3;
 const MAX_SIDE: u32 = 16_384;
-const LANGUAGES: [&str; 4] = ["zh-Hans", "zh-Hant", "en-US", "ja-JP"];
+const TILE_MAX: u32 = 2_048;
+const LANGUAGES: [&str; 5] = ["zh-Hans", "zh-Hant", "en-US", "ja-JP", "ko-KR"];
 
 struct Line {
     text: Retained<VNRecognizedText>,
     string: String,
     bounds: CGRect,
-}
-
-fn is_cjk(c: char) -> bool {
-    matches!(c, '\u{3000}'..='\u{303F}' | '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{AC00}'..='\u{D7AF}' | '\u{FF00}'..='\u{FFEF}')
 }
 
 fn word_spans(line: &str) -> Vec<(String, usize, usize)> {
@@ -36,7 +33,7 @@ fn word_spans(line: &str) -> Vec<(String, usize, usize)> {
         let width = c.len_utf16();
         if c.is_whitespace() {
             open = false;
-        } else if is_cjk(c) {
+        } else if super::is_cjk_wide(c) {
             spans.push((c.to_string(), at, width));
             open = false;
         } else if let Some(last) = spans.last_mut().filter(|_| open) {
@@ -101,17 +98,23 @@ fn to_image(picture: &RgbaImage) -> Option<CFRetained<CGImage>> {
     }
 }
 
-fn lines(picture: &RgbaImage) -> Result<Vec<Line>> {
-    let image =
-        to_image(picture).ok_or_else(|| Error::failed("the picture could not be handed over"))?;
+fn text_request() -> Retained<VNRecognizeTextRequest> {
     let request = VNRecognizeTextRequest::new();
     request.setRecognitionLevel(VNRequestTextRecognitionLevel::Accurate);
     request.setUsesLanguageCorrection(true);
+    request.setAutomaticallyDetectsLanguage(true);
     let languages: Vec<Retained<NSString>> = LANGUAGES
         .iter()
         .map(|language| NSString::from_str(language))
         .collect();
     request.setRecognitionLanguages(&NSArray::from_retained_slice(&languages));
+    request
+}
+
+fn lines(picture: &RgbaImage) -> Result<Vec<Line>> {
+    let image =
+        to_image(picture).ok_or_else(|| Error::failed("the picture could not be handed over"))?;
+    let request = text_request();
     let handler = unsafe {
         VNImageRequestHandler::initWithCGImage_options(
             VNImageRequestHandler::alloc(),
@@ -159,6 +162,34 @@ pub(super) fn languages() -> Result<Languages> {
     })
 }
 
+fn read_tile(picture: &RgbaImage) -> Result<Vec<ReadLine>> {
+    let (width, height) = picture.dimensions();
+    if width < MIN_SIDE || height < MIN_SIDE {
+        return Ok(Vec::new());
+    }
+    let size = (f64::from(width), f64::from(height));
+    autoreleasepool(|_| {
+        let found = lines(picture)?
+            .into_iter()
+            .filter_map(|line| {
+                let words: Vec<Word> = word_spans(&line.string)
+                    .into_iter()
+                    .map(|(text, start, length)| {
+                        let rect = word_box(&line.text, start, length).unwrap_or(line.bounds);
+                        to_pixels(text, rect, size)
+                    })
+                    .filter(|word| word.width > 0.0 && word.height > 0.0)
+                    .collect();
+                (!words.is_empty()).then_some(ReadLine {
+                    text: line.string,
+                    words,
+                })
+            })
+            .collect();
+        Ok(found)
+    })
+}
+
 pub(crate) fn read(picture: &RgbaImage) -> Result<Reading> {
     let (width, height) = picture.dimensions();
     if width > MAX_SIDE || height > MAX_SIDE {
@@ -169,26 +200,18 @@ pub(crate) fn read(picture: &RgbaImage) -> Result<Reading> {
     if width < MIN_SIDE || height < MIN_SIDE {
         return Ok(Reading::default());
     }
-    let size = (f64::from(width), f64::from(height));
-    autoreleasepool(|_| {
-        let found = lines(picture)?
-            .into_iter()
-            .map(|line| {
-                word_spans(&line.string)
-                    .into_iter()
-                    .map(|(text, start, length)| {
-                        let rect = word_box(&line.text, start, length).unwrap_or(line.bounds);
-                        to_pixels(text, rect, size)
-                    })
-                    .filter(|word| word.width > 0.0 && word.height > 0.0)
-                    .collect::<Vec<_>>()
-            })
-            .filter(|words| !words.is_empty())
-            .collect();
-        Ok(Reading {
-            lines: found,
-            latin_missing: false,
-        })
+    let found = if width <= TILE_MAX && height <= TILE_MAX {
+        read_tile(picture)?
+    } else {
+        read_in_tiles(width, height, TILE_MAX, |tile| {
+            let cut =
+                imageops::crop_imm(picture, tile.x, tile.y, tile.width, tile.height).to_image();
+            read_tile(&cut)
+        })?
+    };
+    Ok(Reading {
+        lines: found.into_iter().map(|line| line.words).collect(),
+        latin_missing: false,
     })
 }
 
@@ -298,5 +321,21 @@ mod tests {
                 "{first:?}"
             );
         }
+    }
+
+    #[test]
+    fn vision_request_enables_automatic_language_detection_and_tiles_long_images() {
+        autoreleasepool(|_| {
+            let request = text_request();
+            assert!(request.automaticallyDetectsLanguage());
+        });
+        let stamp = draw_letters([255, 255, 255, 255]);
+        let mut tall = RgbaImage::from_pixel(800, 3_000, image::Rgba([255, 255, 255, 255]));
+        imageops::overlay(&mut tall, &stamp, 0, 0);
+        imageops::overlay(&mut tall, &stamp, 0, 2_700);
+        let reading = read(&tall).unwrap();
+        let found = crate::ocr::layout::lay_out(&reading.lines);
+        let upper = found.text.to_uppercase();
+        assert!(upper.matches("HELLO").count() >= 2, "{found:?}");
     }
 }

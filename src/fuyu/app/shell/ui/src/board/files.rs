@@ -87,7 +87,7 @@ impl Frame {
             && !menu.read(cx).is_open()
             && self.viewport == window.fully_visible_bounds()
             && self.scale == window.scale_factor()
-            && self.room == board.room
+            && self.room == board.board_room()
             && self.down == board.down
             && self.turn == board.turned
             && self.layout == board.layout
@@ -155,7 +155,7 @@ impl Board {
             radius: Theme::of(cx)
                 .radius(Radius::Large)
                 .to_pixels(window.rem_size()),
-            room: self.room,
+            room: self.board_room(),
             down: self.down,
             turn: self.turned,
             layout: scene.layout,

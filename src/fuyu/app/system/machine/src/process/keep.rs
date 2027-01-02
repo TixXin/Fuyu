@@ -25,6 +25,7 @@ use fuyu_system_machine::process::{
 };
 
 use super::{pipes::Pipes, run, system, which::Search};
+use crate::turns::Turns;
 
 const LONGEST_NAME: usize = 128;
 const REMEMBERED_BYTES: usize = 256 * 1024;
@@ -71,7 +72,7 @@ struct Resident {
 pub(super) struct Residents {
     all: Mutex<HashMap<Name, Arc<Resident>>>,
     turns: Mutex<HashMap<String, u64>>,
-    one_at_a_time: Mutex<()>,
+    each: Turns,
     last_run: AtomicU64,
 }
 
@@ -103,7 +104,8 @@ impl Residents {
         if input.as_ref().is_some_and(|text| text.len() > MAX_INPUT) {
             return Err(Error::invalid("the text for the input is too long"));
         }
-        let _alone = lock(&self.one_at_a_time);
+        let alone = self.each.of(plugin);
+        let _alone = alone.take();
         let turns = self.current(plugin, turn)?;
         let name = (plugin.to_owned(), keep.id.clone());
         let before = lock(&self.all).get(&name).cloned();
@@ -173,7 +175,8 @@ impl Residents {
     }
 
     pub(super) fn let_go(&self, plugin: &str, turn: u64, id: &str) -> Result<bool> {
-        let _alone = lock(&self.one_at_a_time);
+        let alone = self.each.of(plugin);
+        let _alone = alone.take();
         let turns = self.current(plugin, turn)?;
         let removed = lock(&self.all).remove(&(plugin.to_owned(), id.to_owned()));
         drop(turns);
@@ -246,10 +249,21 @@ impl Residents {
         lock(&self.all).keys().filter(|(owner, _)| owner == plugin).count()
     }
 
-    fn next_run(&self) -> u64 {
-        let next = now_ms().max(self.last_run.load(Ordering::SeqCst) + 1);
-        self.last_run.store(next, Ordering::SeqCst);
-        next
+    pub(super) fn next_run(&self) -> u64 {
+        let now = now_ms();
+        let mut last = self.last_run.load(Ordering::SeqCst);
+        loop {
+            let next = now.max(last + 1);
+            match self.last_run.compare_exchange_weak(
+                last,
+                next,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => return next,
+                Err(seen) => last = seen,
+            }
+        }
     }
 }
 
@@ -487,10 +501,51 @@ impl Told {
 pub(super) struct Lines {
     held: Vec<u8>,
     cut: bool,
+    wide: Option<bool>,
+    pending: Vec<u8>,
 }
 
 impl Lines {
     pub(super) fn take(&mut self, bytes: &[u8], mut told: impl FnMut(String)) {
+        match self.wide {
+            Some(true) => self.take_wide(bytes, &mut told),
+            Some(false) => self.take_narrow(bytes, &mut told),
+            None => {
+                if self.pending.is_empty() && bytes.first().is_some_and(|&byte| byte != 0xFF) {
+                    self.wide = Some(false);
+                    self.take_narrow(bytes, &mut told);
+                    return;
+                }
+                let need = 2usize.saturating_sub(self.pending.len()).min(bytes.len());
+                self.pending.extend_from_slice(&bytes[..need]);
+                if self.pending.len() < 2 {
+                    return;
+                }
+                let rest = &bytes[need..];
+                if self.pending == [0xFF, 0xFE] {
+                    self.wide = Some(true);
+                    self.pending.clear();
+                    self.take_wide(rest, &mut told);
+                } else {
+                    self.wide = Some(false);
+                    let head = std::mem::take(&mut self.pending);
+                    self.take_narrow(&head, &mut told);
+                    self.take_narrow(rest, &mut told);
+                }
+            }
+        }
+    }
+
+    pub(super) fn finish(mut self, told: impl FnOnce(String)) {
+        match self.wide {
+            Some(true) if !self.held.is_empty() => told(self.wide_line()),
+            None if !self.pending.is_empty() => told(run::text(&self.pending, false)),
+            Some(false) if !self.held.is_empty() => told(self.line()),
+            _ => {}
+        }
+    }
+
+    fn take_narrow(&mut self, bytes: &[u8], told: &mut impl FnMut(String)) {
         for part in bytes.split_inclusive(|byte| *byte == b'\n') {
             let whole = part.ends_with(b"\n");
             let part = part.strip_suffix(b"\n").unwrap_or(part);
@@ -503,9 +558,32 @@ impl Lines {
         }
     }
 
-    pub(super) fn finish(mut self, told: impl FnOnce(String)) {
-        if !self.held.is_empty() {
-            told(self.line());
+    fn take_wide(&mut self, mut bytes: &[u8], told: &mut impl FnMut(String)) {
+        if let Some(first) = self.pending.pop() {
+            if let Some((&second, rest)) = bytes.split_first() {
+                self.push_unit([first, second], told);
+                bytes = rest;
+            } else {
+                self.pending.push(first);
+                return;
+            }
+        }
+        let (pairs, tail) = bytes.as_chunks::<2>();
+        for &pair in pairs {
+            self.push_unit(pair, told);
+        }
+        self.pending.extend_from_slice(tail);
+    }
+
+    fn push_unit(&mut self, pair: [u8; 2], told: &mut impl FnMut(String)) {
+        if pair == [b'\n', 0] {
+            told(self.wide_line());
+            return;
+        }
+        if self.held.len() + 2 <= MAX_LINE {
+            self.held.extend_from_slice(&pair);
+        } else {
+            self.cut = true;
         }
     }
 
@@ -514,6 +592,24 @@ impl Lines {
         let cut = std::mem::take(&mut self.cut);
         let line = held.strip_suffix(b"\r").unwrap_or(&held);
         run::text(line, cut)
+    }
+
+    fn wide_line(&mut self) -> String {
+        let held = std::mem::take(&mut self.held);
+        let cut = std::mem::take(&mut self.cut);
+        let line = held.strip_suffix(&[b'\r', 0]).unwrap_or(&held);
+        let mut units: Vec<u16> = line
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        if cut && units.last().is_some_and(|unit| (0xD800..=0xDBFF).contains(unit)) {
+            units.pop();
+        }
+        char::decode_utf16(units)
+            .map(|letter| letter.unwrap_or(char::REPLACEMENT_CHARACTER))
+            .collect()
     }
 }
 

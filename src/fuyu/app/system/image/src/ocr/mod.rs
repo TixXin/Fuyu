@@ -4,7 +4,7 @@ mod layout;
 mod merge;
 mod qr;
 mod service;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 mod tiles;
 
 #[cfg(target_os = "macos")]
@@ -13,14 +13,18 @@ mod mac;
 mod win;
 
 use std::{
+    collections::VecDeque,
     sync::{
-        Arc, Mutex, PoisonError, Weak,
+        Arc, Condvar, Mutex, PoisonError, Weak,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
 };
 
-use app_system_base::{Error, Result};
+use app_system_base::{
+    Error, Result,
+    reply::{Call, Calls},
+};
 use fuyu_system_image::{
     Rect,
     ocr::{Codes, Languages, Look, Recognized},
@@ -36,8 +40,23 @@ pub use helper::{OCR_HELPER, read_picture};
 pub use service::OcrService;
 
 const TEXT: Duration = Duration::from_secs(30);
+const MAX_QUEUED: usize = 8;
+const WAIT_STEP: Duration = Duration::from_millis(50);
 const MAX_PIXELS: u64 = 16_000_000;
 const MAX_LONG_SIDE: u32 = 16_000;
+
+pub(crate) fn is_cjk_wide(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x1100..=0x11FF
+            | 0x2E80..=0x9FFF
+            | 0xAC00..=0xD7AF
+            | 0xF900..=0xFAFF
+            | 0xFE30..=0xFE4F
+            | 0xFF00..=0xFFEF
+            | 0x20000..=0x3FFFF
+    )
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Word {
@@ -48,7 +67,7 @@ pub struct Word {
     pub height: f32,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ReadLine {
     pub text: String,
@@ -107,13 +126,54 @@ impl Engine for System {
     }
 }
 
+#[derive(Default)]
+struct Queue {
+    running: Option<(u64, Weak<Job>)>,
+    waiting: VecDeque<(u64, Weak<Job>)>,
+    next: u64,
+}
+
+impl Queue {
+    fn prune(&mut self) {
+        if self
+            .running
+            .as_ref()
+            .is_some_and(|(_, job)| job.strong_count() == 0)
+        {
+            self.running = None;
+        }
+        self.waiting.retain(|(_, job)| {
+            job.upgrade()
+                .is_some_and(|job| !job.cancelled.load(Ordering::Acquire))
+        });
+    }
+
+    fn promote(&mut self) {
+        self.prune();
+        if self.running.is_none() {
+            self.running = self.waiting.pop_front();
+        }
+    }
+
+    fn remove(&mut self, id: u64) {
+        if self.running.as_ref().is_some_and(|(at, _)| *at == id) {
+            self.running = None;
+        }
+        self.waiting.retain(|(at, _)| *at != id);
+        self.promote();
+    }
+}
+
 pub struct Reader {
     loader: Loader,
     engine: Option<Box<dyn Engine>>,
-    active: Mutex<Weak<Job>>,
+    queue: Mutex<Queue>,
+    ready: Condvar,
+    qr_calls: Calls,
 }
 
 struct Job {
+    id: u64,
     owner: String,
     until: Instant,
     cancelled: AtomicBool,
@@ -135,6 +195,23 @@ impl Job {
     }
 }
 
+struct Slot<'a> {
+    reader: &'a Reader,
+    id: u64,
+}
+
+impl Drop for Slot<'_> {
+    fn drop(&mut self) {
+        let mut queue = self
+            .reader
+            .queue
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        queue.remove(self.id);
+        self.reader.ready.notify_all();
+    }
+}
+
 struct Part {
     picture: RgbaImage,
     x: u32,
@@ -143,7 +220,13 @@ struct Part {
 
 impl Reader {
     pub fn new(loader: Loader) -> Self {
-        Self { loader, engine: None, active: Mutex::default() }
+        Self {
+            loader,
+            engine: None,
+            queue: Mutex::default(),
+            ready: Condvar::new(),
+            qr_calls: Calls::new(4),
+        }
     }
 
     pub fn with_engine(loader: Loader, engine: Box<dyn Engine>) -> Self {
@@ -166,24 +249,75 @@ impl Reader {
     }
 
     fn reserve(&self, owner: &str) -> Result<Arc<Job>> {
-        let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
-        if active.upgrade().is_some() {
-            return Err(Error::busy("text recognition is already in progress"));
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        queue.promote();
+        if queue.running.is_some() && queue.waiting.len() >= MAX_QUEUED {
+            return Err(Error::busy("too many text recognition requests are queued"));
         }
+        queue.next += 1;
+        let id = queue.next;
         let job = Arc::new(Job {
+            id,
             owner: owner.to_owned(),
             until: Instant::now() + TEXT,
             cancelled: AtomicBool::new(false),
         });
-        *active = Arc::downgrade(&job);
+        let entry = (id, Arc::downgrade(&job));
+        if queue.running.is_none() {
+            queue.running = Some(entry);
+        } else {
+            queue.waiting.push_back(entry);
+        }
         Ok(job)
     }
 
+    fn cancel_job(&self, job: &Job) {
+        job.cancel();
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        queue.waiting.retain(|(id, _)| *id != job.id);
+        queue.promote();
+        self.ready.notify_all();
+    }
+
+    fn acquire(&self, job: &Job) -> Result<Slot<'_>> {
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            if let Err(error) = job.check() {
+                queue.remove(job.id);
+                self.ready.notify_all();
+                return Err(error);
+            }
+            queue.promote();
+            if queue.running.as_ref().is_some_and(|(id, _)| *id == job.id) {
+                return Ok(Slot {
+                    reader: self,
+                    id: job.id,
+                });
+            }
+            let left = job.until.saturating_duration_since(Instant::now());
+            let (guard, _) = self
+                .ready
+                .wait_timeout(queue, left.min(WAIT_STEP))
+                .unwrap_or_else(PoisonError::into_inner);
+            queue = guard;
+        }
+    }
+
     pub fn release(&self, owner: &str) {
-        let active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(job) = active.upgrade().filter(|job| job.owner == owner) {
+        self.qr_calls.release(owner);
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, active)) = &queue.running
+            && let Some(job) = active.upgrade().filter(|job| job.owner == owner)
+        {
             job.cancel();
         }
+        for (_, queued) in &queue.waiting {
+            if let Some(job) = queued.upgrade().filter(|job| job.owner == owner) {
+                job.cancel();
+            }
+        }
+        queue.promote();
+        self.ready.notify_all();
     }
 
     pub fn recognize(&self, owner: &str, request: Look) -> Result<Recognized> {
@@ -192,6 +326,7 @@ impl Reader {
     }
 
     fn run(&self, job: &Job, request: Look) -> Result<Recognized> {
+        let _slot = self.acquire(job)?;
         job.check()?;
         let bytes = self.loader.bytes(&job.owner, &request.source)?;
         job.check()?;
@@ -227,8 +362,15 @@ impl Reader {
     }
 
     pub fn read_qr(&self, owner: &str, request: Look) -> Result<Codes> {
+        self.read_qr_for(owner, request, &Call::default())
+    }
+
+    fn read_qr_for(&self, owner: &str, request: Look, call: &Call) -> Result<Codes> {
+        call.check()?;
         let part = Self::part(self.loader.picture(owner, &request.source)?, request.region)?;
+        call.check()?;
         let mut codes = qr::read(&part.picture);
+        call.check()?;
         for code in &mut codes {
             code.bounds = code.bounds.with_x(code.bounds.x + part.x as i32).with_y(code.bounds.y + part.y as i32);
         }

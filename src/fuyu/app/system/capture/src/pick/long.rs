@@ -67,12 +67,22 @@ impl Picks {
     }
 
     fn over(&self, session: u64, what: What) {
-        let ended = self.end(session);
-        if let Some(ended) = &ended {
-            self.stage.order(Order::Close { session });
-            self.tell(&ended.owner, session, what);
-        }
+        self.over_with_blob(session, what, None);
+    }
+
+    fn over_with_blob(&self, session: u64, what: What, orphan: Option<(&str, u64)>) {
+        let Some(ended) = self.end(session) else {
+            if let Some((owner, blob)) = orphan {
+                self.blobs.remove(owner, blob);
+            }
+            return;
+        };
+        let sent = self.tell(&ended.owner, session, what);
         drop(ended);
+        if !sent && let Some((owner, blob)) = orphan {
+            self.blobs.remove(owner, blob);
+        }
+        self.stage.order(Order::Close { session });
     }
 
     fn roll(&self, session: u64, area: Rect, orders: &Receiver<Steer>) {
@@ -81,7 +91,8 @@ impl Picks {
             return;
         }
         let Some(mut roll) = self.grab(area).and_then(Roll::new) else {
-            return self.over(session, What::failed("the area could not be read".to_owned(), false));
+            self.over(session, What::failed("the area could not be read".to_owned(), false));
+            return;
         };
         self.show(session, roll.progress(true));
         let centre = (area.x + area.width / 2, area.y + area.height / 2);
@@ -96,7 +107,10 @@ impl Picks {
                 }
                 Ok(Steer::Copy) => break false,
                 Ok(Steer::Save) => break true,
-                Ok(Steer::Cancel) => return self.over(session, What::Cancelled),
+                Ok(Steer::Cancel) => {
+                    self.over(session, What::Cancelled);
+                    return;
+                }
                 Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) if roll.full() => continue,
                 Err(RecvTimeoutError::Timeout) => {
@@ -123,7 +137,10 @@ impl Picks {
         let blob = encode(&picture).and_then(|png| self.blobs.put(&owner, png));
         let blob = match blob {
             Ok(blob) => blob,
-            Err(error) => return self.over(session, What::failed(error.message, false)),
+            Err(error) => {
+                self.over(session, What::failed(error.message, false));
+                return;
+            }
         };
         let middle = (area.x + area.width / 2, area.y + area.height / 2);
         let display = self.screens.displays().ok().and_then(|found| {
@@ -132,10 +149,6 @@ impl Picks {
         });
         let shot = Shot::new(blob, area, display.unwrap_or_default()).with_window(None);
         let what = if save { What::button(SAVE.to_owned(), shot) } else { What::Done(shot) };
-        if self.lock().of(session).is_none() {
-            self.blobs.remove(&owner, blob);
-            return;
-        }
-        self.over(session, what);
+        self.over_with_blob(session, what, Some((&owner, blob)));
     }
 }

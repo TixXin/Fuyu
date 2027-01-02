@@ -22,6 +22,8 @@ use gpui::{
 };
 
 pub(crate) use look::Looked;
+#[cfg(test)]
+pub(crate) use window::panel_kind;
 use look::{look, spot};
 use sheet::Sheet;
 use window::{Made, pixels};
@@ -87,6 +89,8 @@ pub struct Popup {
     quiet: bool,
     private: bool,
     hiding: Rc<Cell<bool>>,
+    put_seq: Rc<Cell<u64>>,
+    put_done: Rc<Cell<u64>>,
     style: Option<WindowStyle>,
     parent: Option<Rect>,
     making: bool,
@@ -125,6 +129,8 @@ impl Popup {
             quiet: false,
             private: false,
             hiding: Rc::default(),
+            put_seq: Rc::default(),
+            put_done: Rc::default(),
             style: None,
             parent: None,
             making: false,
@@ -217,10 +223,16 @@ impl Popup {
         if self.is_open() && self.through() {
             self.click_through(false, cx);
             self.report(cx);
-            return self.take_keyboard(cx);
+            if !self.making {
+                self.take_keyboard(cx);
+            }
+            return;
         }
         if self.is_open() && self.spec.stays != Stays::WhileUsed && !self.in_front() {
-            return self.take_keyboard(cx);
+            if !self.making {
+                self.take_keyboard(cx);
+            }
+            return;
         }
         let seen = (self.eyes)();
         let front = if self.fitted.is_some() {
@@ -230,7 +242,8 @@ impl Popup {
         };
         match pressed(self.hold, front, seen.window) {
             Press::Open(hold) => self.begin(hold, &seen, cx),
-            Press::TakeKeyboard => self.take_keyboard(cx),
+            Press::TakeKeyboard if !self.making => self.take_keyboard(cx),
+            Press::TakeKeyboard => {}
             Press::Close => self.close(cx),
         }
     }
@@ -398,14 +411,22 @@ impl Popup {
     fn put(&mut self, _: &mut Context<Self>) {
         if let (Some(panel), Some(at)) = (&self.panel, self.at) {
             let normal = self.style.is_some_and(|style| style.normal);
+            let seq = self.put_seq.get().wrapping_add(1);
+            self.put_seq.set(seq);
+            let done = Rc::clone(&self.put_done);
             panel.soon(move |panel| {
                 if normal {
                     panel.place(pixels(at));
                 } else {
                     Self::fit_panel(panel, at);
                 }
+                done.set(seq);
             });
         }
+    }
+
+    fn put_pending(&self) -> bool {
+        self.put_seq.get() != self.put_done.get()
     }
 
     fn fit_panel(panel: &Panel, at: Rect) {
@@ -421,6 +442,9 @@ impl Popup {
     }
 
     fn frame(&self) -> Option<Rect> {
+        if self.put_pending() && self.at.is_some() {
+            return self.at;
+        }
         let normal = self.style.is_some_and(|style| style.normal);
         let frame = self.panel.as_ref().map(|panel| if normal { panel.frame() } else { panel.inside() });
         frame.map(look::rect).or(self.at)
@@ -436,7 +460,7 @@ impl Popup {
             Some(panel) => panel.soon(move |panel| {
                 _ = sender.send(panel.take_keyboard(Reason::Asked));
             }),
-            None => drop(sender.send(true)),
+            None => drop(sender.send(!self.making && self.window.is_some() && !self.needs_panel)),
         }
         cx.spawn(async move |popup, cx| {
             let took = answer.await.unwrap_or(false);
@@ -595,7 +619,11 @@ impl Popup {
         if self.needs_panel && (self.panel.is_none() || unplaced) {
             self.failed(cx);
         } else if self.is_open() {
-            self.appear(cx);
+            if self.fitted.is_some() {
+                Self::draw_first(made.window, cx);
+            } else {
+                self.appear(cx);
+            }
         } else {
             self.leave_later(cx);
         }
@@ -633,6 +661,7 @@ impl Popup {
 
     fn drop_window(&mut self, cx: &mut App) {
         self.stop_reveal();
+        self.put_done.set(self.put_seq.get());
         self.panel = None;
         if let Some(window) = self.window.take() {
             cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.remove_window())));

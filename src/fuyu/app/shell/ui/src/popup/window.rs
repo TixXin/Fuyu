@@ -18,6 +18,10 @@ pub fn pixels(at: Rect) -> Pixels {
     Pixels::new(at.left, at.top, at.width, at.height)
 }
 
+pub(crate) fn panel_kind(normal: bool) -> Kind {
+    if normal { Kind::Normal } else { Kind::Popup }
+}
+
 fn options(spec: &PopupSpec, normal: bool, docked: bool) -> WindowOptions {
     let bounds = Bounds::new(
         point(px(0.0), px(0.0)),
@@ -73,6 +77,7 @@ impl Popup {
         let (told, popup) = (Self::ears(cx), cx.weak_entity());
         let (host, name) = (Rc::clone(&self.host), self.spec.name.clone());
         let normal = self.style.is_some_and(|style| style.normal);
+        let kind = panel_kind(normal);
         let docked = self.is_edge();
         let edge_handle = self.edge_handle();
         let (barred, stays) = (self.fitted.is_none() && !normal && !docked, self.spec.stays);
@@ -81,7 +86,7 @@ impl Popup {
         let slot = Rc::clone(&kept);
         let opening = cx.open_window(options(&self.spec, normal, docked), move |window: &mut Window, cx| {
             window.set_window_title(&name);
-            let panel = Panel::adopt(window, Kind::Popup, told);
+            let panel = Panel::adopt(window, kind, told);
             *slot.borrow_mut() = panel
                 .inspect_err(|error| log::error!("nobody can look after the pop-up: {error}"))
                 .ok();

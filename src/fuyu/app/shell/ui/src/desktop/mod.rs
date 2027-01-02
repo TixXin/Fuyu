@@ -76,6 +76,7 @@ pub struct Desktop {
     reporting: bool,
     looking: Option<Task<()>>,
     awaiting_desks: bool,
+    pending_adds: Vec<String>,
     writing: Option<String>,
     temporary: Option<String>,
 }
@@ -109,6 +110,7 @@ impl Desktop {
             reporting: false,
             looking: None,
             awaiting_desks: false,
+            pending_adds: Vec::new(),
             writing: None,
             temporary: None,
         }
@@ -126,7 +128,34 @@ impl Desktop {
         &self.kinds
     }
 
-    pub fn set(&mut self, settings: DesktopSettings, cards: Cards, cx: &mut Context<Self>) {
+    pub fn set(&mut self, settings: DesktopSettings, mut cards: Cards, cx: &mut Context<Self>) {
+        if !self.pending_adds.is_empty() {
+            let mut kept = Vec::new();
+            for id in std::mem::take(&mut self.pending_adds) {
+                let Some(card) = self.cards.get(&id).filter(|card| !card.frame.is_good()).cloned() else {
+                    continue;
+                };
+                match cards.get(&id) {
+                    None if !cards.is_full() => {
+                        if let Ok(number) = card.id.parse::<u64>() {
+                            cards.made = cards.made.max(number);
+                        }
+                        cards.items.push(card);
+                        kept.push(id);
+                    }
+                    Some(same) if !same.frame.is_good() && same.plugin == card.plugin && same.widget == card.widget => {
+                        kept.push(id);
+                    }
+                    Some(_) if !cards.is_full() => {
+                        if let Some(new_id) = cards.add(&card.plugin, &card.widget, card.home, Frame::default()) {
+                            kept.push(new_id);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            self.pending_adds = kept;
+        }
         if self.settings == settings && self.cards == cards {
             return;
         }
@@ -158,12 +187,14 @@ impl Desktop {
             .map(Ground::home)
             .unwrap_or_default();
         let added = self.cards.add(plugin, widget, home, Frame::default());
-        if added.is_some() {
+        if let Some(id) = added {
+            self.pending_adds.push(id);
             self.wake(cx);
         }
     }
 
     pub fn remove(&mut self, card: &str, cx: &mut Context<Self>) {
+        self.pending_adds.retain(|id| id != card);
         if self.cards.remove(card).is_some() {
             self.hold.take_if(|hold| hold.now.id == card);
             self.changed(cx);

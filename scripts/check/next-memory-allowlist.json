@@ -46,6 +46,11 @@
     "reason": "只有显示器变化和电脑唤醒才发，不带数据，窗口关掉就一起没了"
   },
   {
+    "file": "src/fuyu/app/fuyu/src/plugins/popups/native/win.rs",
+    "rule": "global-growth",
+    "reason": "开着原生页面的插件各一条，只记页数，最后一页关掉时从表里删"
+  },
+  {
     "file": "src/fuyu/app/fuyu/src/plugins/popups/taskbar.rs",
     "rule": "unbounded",
     "reason": "只有显示器列表变化才发，一条是几块屏的信息，窗口关掉就一起没了"

@@ -16,12 +16,12 @@ use std::{
     sync::{self, Arc},
 };
 
-use app_kernel::{Kernel, Plugin, Preferences, Status, Why};
+use app_kernel::{Kernel, Plugin, Preferences, Status, SwitchSnapshot, Why};
 use app_kit::icon::IconSource;
 use app_shell_core::board::{layout::Layout, old::OldBoard, size::WidgetSize};
 use app_shell_settings::widget_target::Place as WidgetPlace;
 use app_shell_ui::{
-    HeaderEntry, Island, PageEntry, Standing,
+    HeaderEntry, Island, PageEntry, RetryOffer, Standing,
     board::{Absent, Board, BoardDeed, BoardHost, Piece, WidgetKind, welcome::{Action, Inventory, Welcome}},
     restoration::Subscription,
 };
@@ -36,7 +36,7 @@ use super::{
     bridge::{At, Bridge, Msg},
     faces::Place,
     onboarding::{self, Steps},
-    pages::{pictured, standing},
+    pages::{pictured, standing_for},
 };
 
 pub(super) const HOME: &str = "fuyu#home";
@@ -140,6 +140,13 @@ impl BoardHost for Shelf {
 
     fn face_drawn(&self, piece: &Piece, _: &App) -> bool {
         self.bridge.upgrade().is_some_and(|bridge| bridge.face_drawn(&piece.id))
+    }
+
+    fn widget_retry(&self, kind: &WidgetKind, _: &App) -> RetryOffer {
+        self.bridge
+            .upgrade()
+            .filter(|bridge| bridge.board().is_some_and(|board| board.entity_id() == self.board))
+            .map_or(RetryOffer::Unavailable, |bridge| bridge.retry_offer(&kind.plugin))
     }
 
     fn files_dropped(&self, piece: &Piece, paths: Vec<PathBuf>, cx: &mut App) {
@@ -279,11 +286,11 @@ impl Bridge {
         self.home.borrow().as_ref().map(|home| home.board.clone())
     }
 
-    fn kinds(&self, _kernel: &Kernel, plugins: &[Plugin]) -> Vec<WidgetKind> {
+    fn kinds(&self, plugins: &[(Plugin, SwitchSnapshot)]) -> Vec<WidgetKind> {
         let locale = self.locale();
         let mut kinds = Vec::new();
-        for plugin in plugins {
-            let (Some(standing), Some(manifest)) = (standing(&plugin.status), &plugin.manifest) else { continue };
+        for (plugin, target) in plugins {
+            let (Some(standing), Some(manifest)) = (standing_for(&plugin.status, target), &plugin.manifest) else { continue };
             let assets = self.svgs.of(plugin);
             let replaced = matches!(plugin.status, Status::Updating | Status::Starting);
             for point in manifest.points.iter().filter(|point| point.kind == Point::Widget) {
@@ -304,10 +311,10 @@ impl Bridge {
         kinds
     }
 
-    fn absent(&self, plugins: &[Plugin]) -> Absent {
+    fn absent(&self, plugins: &[(Plugin, SwitchSnapshot)]) -> Absent {
         let locale = self.locale();
         let mut names = std::collections::BTreeMap::new();
-        for plugin in plugins.iter().filter(|plugin| standing(&plugin.status).is_none()) {
+        for (plugin, _) in plugins.iter().filter(|(plugin, target)| standing_for(&plugin.status, target).is_none()) {
             let Some(manifest) = &plugin.manifest else { continue };
             for point in manifest.points.iter().filter(|point| point.kind == Point::Widget) {
                 names.insert((plugin.id.to_string(), point.id.clone()), point.title.get(locale).to_owned().into());
@@ -316,8 +323,22 @@ impl Bridge {
         Absent { names, unnamed: if self.chinese.get() { "组件" } else { "Widget" }.into() }
     }
 
+    #[cfg(test)]
     pub(super) fn furnish(&self, kernel: &Arc<Kernel>, plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
-        let kinds = self.kinds(kernel, plugins);
+        let switches = kernel.plugins_with_switches();
+        let paired: Vec<_> = plugins
+            .iter()
+            .filter_map(|plugin| {
+                let (_, target) = switches.iter().find(|(one, _)| one.id == plugin.id)?;
+                Some((plugin.clone(), target.clone()))
+            })
+            .collect();
+        self.retries.borrow_mut().sync(&paired, self.locale());
+        self.furnish_with(kernel, &paired, plugins, pages, headers, cx);
+    }
+
+    pub(super) fn furnish_with(&self, kernel: &Arc<Kernel>, paired: &[(Plugin, SwitchSnapshot)], plugins: &[Plugin], pages: &mut Vec<PageEntry>, headers: &mut Vec<HeaderEntry>, cx: &mut App) {
+        let kinds = self.kinds(paired);
         self.note_hidden_widgets(plugins);
         self.furnish_desktop(&kinds, cx);
         self.resume_desktop(plugins, cx);
@@ -333,7 +354,7 @@ impl Bridge {
         let check = menu_source::check(&self.me, board.entity_id(), kernel, plugins);
         board.update(cx, |board, cx| {
             board.inventory(inventory(plugins), chosen, cx);
-            board.set_absent(self.absent(plugins), cx);
+            board.set_absent(self.absent(paired), cx);
             board.set_kinds_checked(kinds, check, cx);
             if let Some(first) = first.filter(|_| !board.is_editing()) {
                 board.set_layout(first, cx);

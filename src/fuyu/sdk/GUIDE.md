@@ -214,6 +214,20 @@ Rust 插件从 `fuyu_plugin::view` 引入节点。Node 插件用 `@fuyu-app/plug
 
 **`column` 和 `row` 里放不同种类的节点时**，第一个写 `Node::from(…)`，后面的写 `.into()`，否则编不过。同一种的直接放。
 
+### 画界面的四种办法
+
+插件界面按**谁来画**分四种，拿不准就用组件：
+
+| 办法 | 给什么 | 谁来画 | 能放哪 | 开着多占内存 | 怎么写 |
+|---|---|---|---|---|---|
+| 填内容 | 文字、图标、按钮、设置项 | 浮屿 | 收起条、浮条、悬停卡、横幅、侧边翼、菜单、设置页 | 几乎没有 | `cx.trail` / `cx.banner` / `cx.hover` / `cx.put_line` / `cx.wing_action`、清单 `commands` / `settings`（见第 5、7 节） |
+| 组件 | 一棵组件树（含自定义配色、动效和画布） | 浮屿 | 岛页、页头按钮、收起条正中、首页和桌面组件、托盘卡、引导步骤、所有窗口、自画设置块 | 几乎没有 | `Plugin::view` + `fuyu_plugin::view::*`（本节） |
+| 原生页面（试用） | TSX 页面（`nsh` / `nsh/base`） | 单独小程序，系统控件 | 只有普通窗口 | Mac 约 27 MB，Windows 约 69 MB | 清单 `native_page`（见[用原生页面画窗口](#用原生页面画窗口)） |
+| 网页窗口 | HTML、CSS、JS | 系统网页控件 | 只有普通窗口 | Mac 约 52 MB，Windows 约 165 MB | 清单 `page`（见[用自己的网页画窗口](#用自己的网页画窗口)） |
+
+- 原生页面目前在试用：仅官方插件和开发者模式（`FUYU plugin dev`）可用，且仅支持 Windows x64 和 Apple 芯片 Mac，其余情况退回画 `view`。
+- 网页和原生页面都支持加 `page_by_choice = true` 与 `view` 并存，由用户在插件设置里切换。
+
 ### 排版
 
 ```rust
@@ -878,6 +892,7 @@ points = [
 | 接入点 | 怎么放 | 每个插件最多 |
 |---|---|---|
 | `island.page/v2` | `view` 返回内容。`height` 是默认高度 | 2 页 |
+| `island.header/v2` | `view` 返回页头按钮；`pages` 指定出现在哪几页，省略则不限页 | 1 个 |
 | `island.collapsed/v2` | `cx.trail(id, &trail)` | 2 项 |
 | `island.banner/v2` | `cx.banner(id, &banner)` | 声明数不限，同时最多保留 50 个不同的 id |
 | `widget/v2` | `view` 返回内容，见「首页组件」 | 8 个 |
@@ -1320,7 +1335,7 @@ cx.watch(IslandV1::page_message(), (), Act::Page);
 
 let island = cx.service::<IslandV1>();
 cx.send(async move {
-    island.send_to_page(Caller::default(), PageMessage { window: said.window, data }).await
+    island.send_to_page(Caller::default(), PageMessage::new(said.window, data)).await
 });
 ```
 
@@ -1344,7 +1359,7 @@ cx.send(async move {
 | 联网 | 外网的请求、图片、脚本都会被拦，也不能用 `eval`。要联网让插件去取，库打包进文件夹 |
 | 设备 | 摄像头、麦克风、定位和下载一律拒绝。外部链接交给系统浏览器 |
 | 存数据 | 关掉、隐藏窗口或停用插件，页面立刻销毁，`localStorage` 也不留 |
-| 文件 | 单个不超过 64 MB，文件名用字母、数字、`-`、`_`、`.` |
+| 文件 | 单个不超过 64 MB，支持中文等 UTF-8 文件名，不要含 `?`、`#`、`%`、`:`、`\` |
 
 写错 `FUYU plugin check` 会报。Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
 
@@ -1354,7 +1369,7 @@ A normal window can show an HTML page from your package. Set `page` on the point
 
 要自己的布局和交互，又不想为一个浏览器付内存，就用原生页面：用 TSX 写，由 [NSH](https://nsh.dev) 换成系统控件画。普通的列表页开着时，Mac 约多占 27 MB，Windows 约 69 MB，是网页窗口的一半左右。**用得上现成网页库就选网页，其余选原生页面。**
 
-**还在试用**：只有官方插件和用开发者模式加载的插件能用，从市场或文件装的照旧画 `view`，所以两套界面都要给。Fuyu Next 0.1.5 起支持：在「设置 → 更多 → 开发者」打开「开发者模式」，再用 `FUYU plugin dev` 加载插件就能看到。用户第一次打开页面时，浮屿会下载一个小程序，Mac 约 8 MB，Windows 约 13 MB，只下这一次。
+**还在试用**：只有官方插件和用开发者模式加载的插件能用，且目前只支持 Windows x64 和 Apple 芯片 Mac；从市场或本地 `.fuyu` 文件装的第三方插件，以及其他系统，都会退回画 `view`，所以窗口的 `view` 也要写好。Fuyu Next 0.1.5 起支持：在「设置 → 更多 → 开发者」打开「开发者模式」，再用 `FUYU plugin dev` 加载插件就能看到。用户第一次打开页面时，浮屿会下载一个小程序，Mac 约 8 MB，Windows 约 13 MB，只下这一次；带 `page_by_choice = true` 的窗口在离线下载失败、取消或打开失败时，用户可在窗口里直接点「改用普通界面」切回 `view`。
 
 ##### 准备
 
@@ -1437,7 +1452,9 @@ fuyu.send({ hello: true })
 | `fuyu.look`、`fuyu.onLook(外观 => {})` | 深浅、对比度、语言、颜色、字体。`look` 会变，要在界面里直接读 |
 | `fuyu.close()` | 关掉这扇窗口 |
 
-插件那头和网页窗口一模一样：`page_message` 收，`send_to_page` 回，见[用自己的网页画窗口](#用自己的网页画窗口)。
+插件那头和网页窗口一模一样：`page_message` 收，`send_to_page` 回，见[用自己的网页画窗口](#用自己的网页画窗口)。页面脚本按普通 JSON 解析数字，超过 `2^53 - 1` 的整数请转成十进制字符串再发。
+
+- 第一次打开要先下载小程序时，`open_window` 在下载进度窗显示出来后就回成功，不等下载完。页面能收消息之前，`send_to_page` 报 `not-ready`（下载中、用户取消、没下载成都是它）；页面启动失败或意外关闭，两个调用都报 `failed`；版本不合或当前画的是普通界面，`send_to_page` 报 `unsupported`。窗口还开着时再调一次 `open_window`，会重新下载或重新打开页面。等页面自己发来第一条 `page_message` 再回话最稳。
 
 ##### 颜色、图片和输入
 
@@ -1517,7 +1534,7 @@ points = [
 - 省略 `window` 或写 `"normal"` 是普通窗口，默认 760 × 540，可缩放，默认不置顶。`"popup"` 是弹窗，点别处就收，能用图钉固定。`"small"` 是小窗，持续打开，在前台再按快捷键可关。弹窗和小窗默认置顶，清单宽高各 240 到 900，默认 380 × 559。
 - `at = "pointer"` 在鼠标旁，`"center"` 在屏幕中间。弹窗默认在鼠标旁，小窗默认先居中，以后记住位置。用 `at_setting = "place"` 让用户通过设置选。侧预览 `"side"` 用 `beside` 指向已显示的主窗，位置跟随主窗。贴边小窗用 `edge`，打开省略 `at`，更新省略 `bounds`，见 [edge-bar](examples/edge-bar/)。
 - `x`、`y` 是窗口左上角相对主屏左上角的桌面坐标。Windows 用物理像素，左边或上方的副屏可以为负。Mac 用点。两边的 `width`、`height` 都是逻辑尺寸，不要再乘缩放倍数。
-- Windows 横向任务栏用 `window = "taskbar"`。所有插件和屏幕共用一个位置，每个插件只取第一条任务栏声明。位置被占或用户选了别的插件时会报 `busy`。不能传 `instance` 或 `at`。改尺寸只改宽度（40 到 480），保留原位置和高度，别传置顶或点穿。隐藏仍占位，见 [taskbar-screen](examples/taskbar-screen/)。
+- Windows 横向任务栏用 `window = "taskbar"`。同一块屏的同一个位置互斥，不同屏幕互不冲突。清单可用 `screen`（`"primary"`、`"all"` 或 Windows `screen/v1` 显示器 id，默认 `"primary"`）和 `screen_setting` 选屏，用 `auto_open = true` 在启动时自动出现（用户手动关掉过的不再自己回来，直到再次手动打开）。`all` 里拔掉的屏幕收起，插回来再出现；单独指定的屏幕断开时暂用主屏，不改设置，接回再回去。位置被占或用户选了别的插件时会报 `busy`。不能传 `instance` 或 `at`。改尺寸只改宽度（40 到 480），保留原位置和高度，别传置顶或点穿。隐藏仍占位，见 [taskbar-screen](examples/taskbar-screen/)。
 - Mac 开任务栏小条会报 `unsupported`。要在 Mac 菜单栏放独立项目，见下方的弹窗例子。
 - 只想用快捷键开默认窗口时，命令写 `view = "doc"`。快捷键直接处理窗口，跳过 `command`。要在回调里开两份，就别让这条命令的 `view` 指向窗口。让用户在窗口和岛页之间选，用 `opens_island = true` 和 `view_setting = "<设置键>"`。Windows 还可用 `win_v_setting = "<开关的键>"` 让开关打开时用 Win+V 触发。
 
@@ -2165,6 +2182,7 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 |---|---|---|---|
 | 定时（第 8 节） | `base`（模块 `timer`） | `TimerV1` | `FakeTimer`：`set_ids()`、`set_now(Now)` |
 | 联网、下载和网络状态（第 10 节） | `net`（`net`） | `NetV1` | `FakeNet` 的 `answer`、`asked()`、`answer_download`、`downloads()` |
+| 本机管道和域套接字（第 10 节） | `net`（`ipc`） | `IpcV1` | `FakeIpc` 的 `keeping`、`serve`、`serve_other_user`、`refuse`、`send`、`cut`、`release`、`take_writes()` |
 | 摘要、签消息、随机字节 | `machine`（`crypto`） | `CryptoV1` | `FakeCrypto` 的 `all()` |
 | 系统通知 | `integration`（`notify`） | `NotifyV1` | `FakeNotify` 的 `set_quiet`、`posted()` |
 | 系统外观 | `integration`（`appearance`） | `AppearanceV1` | `FakeAppearance` 的 `set` |
@@ -2172,13 +2190,16 @@ Node 用 `cx.service(CommandsV1).methods.run(...)` 调方法，用 `cx.watch(Com
 | 找文件、读大日志 | `data`（`scan`） | `ScanV1` | `FakeScan`：`answer_tree`、`answer_lines`、`answer_stream_lines`、`asked_stream_lines()` |
 | 打开网址和文件、登记打开方式 | `integration`（`shell`） | `ShellIntegrationV1` | `FakeShellIntegration`：`opened()`、`revealed()`、`osd_hidden()`、`registered()` |
 | 音量和声音 | `sound`（`audio`） | `AudioV1` | `FakeAudio`：`set_output(Volume)`、`set_outputs(Vec<Output>)`、`for_clicks()`、`default_output()`、`playing()` |
+| 录麦克风声音 | `sound`（`record`） | `AudioRecordV1` | `FakeAudioRecord`：`set_unsupported`、`set_permission_denied`、`set_recorded`、`finish`、`active()` |
 | 显示器、亮度、截图 | `capture`（`screen`） | `ScreenV1` | `FakeScreen`：`set_displays`、`set_reading`、`set_windows`、`set_color`、`captures()` |
+| 录屏 | `capture`（`record`） | `ScreenRecordV1` | `FakeScreenRecord`：`set_unsupported`、`set_system_audio_unsupported`、`set_permission_denied`、`set_recorded`、`advance`、`finish`、`active()` |
 | 摄像头麦克风、大写键 | `machine`（`device`） | `DeviceV1` | `FakeDevice`：`set(InUse, 大写, 数字)`、`set_peripherals(Vec<Peripheral>)` |
 | 运行程序、常驻程序 | `machine`（`process`） | `ProcessV1` | `FakeProcess`：`answer(…)`、`ran()`、`keeps()`、`let_go_of()`、`end_kept(名字, 码)` |
 | 睡眠、锁屏、空闲、电源 | `machine`（`power`） | `PowerV1` | `FakePower`：`set_locked`、`set_battery`、`set_idle_seconds`、`set_idle_millis`、`for_clicks()`、`actions()` |
 | 处理器、内存、显卡、网速、最占的程序 | `machine`（`sysinfo`） | `SysinfoV1` | `FakeSysinfo`：`set_base`、`set_gpu`、`set_programs`、`set_disk`、`set_battery`、`asked()` |
 | U 盘和移动硬盘 | `machine`（`volumes`） | `VolumesV1` | `FakeVolumes`：`set(Option<Vec<Volume>>)`、`asked()` |
 | 焦点控件 | `desktop`（`accessibility`） | `AccessibilityV1` | `FakeAccessibility`：`set_focused(…)` |
+| 系统权限 | `desktop`（`permission`） | `OsPermissionV1` | `FakeOsPermission`：`set(名, 目标, State)`、`opened()` |
 | 别的程序的窗口 | `desktop`（`windows`） | `WindowsV1` | `FakeWindows`：`set_windows`、`places()`、`states()`、`refuse_places(…)` |
 | 前台程序、已装的程序 | `desktop`（`apps`） | `AppsV1` | `FakeApps`：`set_front(…)`、`set_installed(…)`、`set_info(…)`、`set_running(…)`、`launched()`、`launches()`、`activated()` |
 | 选中的文字 | `input`（`selection`） | `SelectionV1` | `FakeSelections`：`answer(Selection)` |
@@ -2677,6 +2698,19 @@ async fn added(scan: Arc<dyn Scan>, offsets: BTreeMap<String, u64>) -> Result<Ve
 }
 ```
 
+### 简繁转换 `TextV1`
+
+清单写 `text/v1`，引 `fuyu-system-data`。`simplify` 繁转简，`to_traditional` 简转繁，都是一次最多 500 段（`MAX_TEXTS`，超限回 `bad-params`），整段转换、条数顺序和每段字数不变。按 OpenCC 常用词组转（如 `头发`→`頭髮`、`发现`→`發現`、`干净`→`乾淨`、`干活`→`幹活`），含日文假名的整行原样保留。Windows 和 macOS 结果一致；旧版主程序不支持 `to_traditional` 时回 `unsupported` 或 `no-method`。测试用 `FakeText::answer_to_traditional` 与 `asked_to_traditional()`。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller};
+use fuyu_system_data::text::{Text, TextV1, Texts};
+
+async fn convert(text: Arc<dyn Text>, lines: Vec<String>) -> Result<Vec<String>, Failure> {
+    text.to_traditional(Caller::default(), Texts::new(lines)).await
+}
+```
+
 ### 音量和声音 `AudioV1`
 
 直接播放时可以在 `Play` 上连用 `.with_volume(0.35).with_fade_in_ms(20_000).with_looping(true)`。渐强从这次播放的第一帧开始，停止后结束。
@@ -2735,6 +2769,46 @@ cx.send(async move {
 
 要放插件自己的音频文件，插件读不到自己包里的 `assets/` 路径：用 `include_bytes!` 编进来，写进数据目录，再传 `format!("{}/ding.wav", cx.data_dir())`。
 
+### 录麦克风声音 `AudioRecordV1`
+
+从系统默认麦克风录一段 16 kHz 单声道 16 位 PCM WAV，音频数据全程流式写到主程序临时文件并通过 `blob/v1` 返回句柄，不进插件内存。默认最长 5 分钟（`DEFAULT_MAX_SECONDS = 300`），可设 1 到 `MAX_SECONDS`（1800 秒）；每个插件同时最多录 1 路（`MAX_RECORDINGS = 1`）。Windows 走 WASAPI，macOS 走 `AVAudioEngine`（macOS 15.0+）。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `start` | `Start::new()`（可选 `.with_max_seconds(Some(60))`） | `Started { id: u64, sample_rate: u32, channels: u16, max_seconds: u32 }` |
+| `stop` | `Stop::new(id)` | `Recorded { id, blob, size, duration_ms, sample_rate, channels, reason }` |
+| `cancel` | `Cancel::new(id)`：停录并丢弃临时音频，不生成 blob | `bool`（是否存在对应会话） |
+
+订阅 `level()` 持续收 `Option<Level>`（`level` 和 `peak` 范围 0 到 1，`elapsed_ms` 为已录毫秒数；未录音或结束后回 `None`）；订阅 `ended()` 收自动收尾通知 `Ended { id, reason, recorded, error }`（达到最长时长 `MaxDuration`、电脑睡眠 `Sleep`、默认麦克风断开无法重连 `DeviceLost` 或采集失败 `Failed` 时触发）。录音中途换默认麦克风会尝试切到新设备继续录，切不过去或电脑睡眠时自动把已录内容封好 WAV；插件停用时立刻关麦、停线程并丢弃临时音频，没人录音时不留后台线程。
+
+常见错误码：系统没给麦克风权限回 `os-permission`（`failure.permission.as_deref() == Some("microphone")`），无可用麦克风回 `not-found`，已在录音回 `busy`，时长越界回 `bad-params`，当前平台不支持回 `unsupported`。收到 `os-permission` 时，可在用户操作后通过 `os-permission/v1` 查 `"microphone"`（`MICROPHONE`）状态，或调 `open_settings` 打开系统设置的麦克风隐私页。拿到 `recorded.blob` 后用 `BlobV1` 读取、另存或转借，用完记得 `release`。
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::blob::{BlobV1, Id};
+use fuyu_system_sound::record::{AudioRecordV1, Start, Stop};
+
+let _levels = cx.watch(AudioRecordV1::level(), (), Act::Level);
+let _ended = cx.watch(AudioRecordV1::ended(), (), Act::Ended);
+
+let record = cx.service::<AudioRecordV1>();
+cx.run(async move {
+    record.start(Caller::default(), Start::new()).await
+}, Act::Started);
+
+let record = cx.service::<AudioRecordV1>();
+cx.run(async move {
+    record.stop(Caller::default(), Stop::new(session_id)).await
+}, Act::Stopped);
+
+let blobs = cx.service::<BlobV1>();
+cx.send(async move {
+    let _ = blobs.release(Caller::default(), Id::new(recorded.blob)).await;
+});
+```
+
+测试里用 `FakeAudioRecord`：`set_unsupported(true)` 测不支持，`set_permission_denied(true)` 测无权限，`set_recorded(blob, size, duration_ms)` 预设返回值，`finish(id, StopReason::Sleep)` 生成 `Ended` 配 `fake.emit(AudioRecordV1::ended(), &ended)`。
+
 ### 显示器、亮度、截图 `ScreenV1`
 
 | 方法 | 参数 | 返回 |
@@ -2755,6 +2829,53 @@ cx.send(async move {
 - **框选时点单个窗口**：`ScreenPickV1::open` 传 `Open::new().with_isolate_window(true)`。用户点中一个窗口、没画任何东西时，单独抓那个窗口（抓的是点下去那一刻），回来的 `Shot.isolated` 是 `true`。画过东西、抓不到、窗口跨出屏幕时仍给冻结画面上裁的图，`isolated` 是 `false`。
 - **装了哪些识别语言**：`ocr/v1` 的 `languages` 返回 `Languages { installed: Vec<String>, addable: bool }`。`installed` 为空时 `recognize` 报 `unsupported`。`addable` 为真（只有 Windows）时可以调 `open_language_settings` 打开系统的语言设置；macOS 的识别语言是系统自带的，调它报 `unsupported`。测试里用 `FakeOcr::set_languages`、`opened_settings()`。
 - **小键盘数字**：Windows 上带 `Shift` 的数字快捷键（如 `Ctrl+Shift+1`）按小键盘的数字也会触发。
+
+### 录屏 `ScreenRecordV1`
+
+把一块屏幕区域或单个窗口录成 H.264 MP4（可选带 AAC 系统声音），画面和音频全程在主程序内编码并按分片 MP4（fMP4）持续刷盘，不进插件内存。每个插件同时最多录 1 路（`MAX_RECORDINGS = 1`），帧率 1 到 60（默认 `DEFAULT_FPS = 30`），最长有效时长默认 10 分钟（`DEFAULT_MAX_SECONDS = 600`）、可设 1 到 `MAX_SECONDS`（1800 秒），输出最长边上限 `MAX_SIDE`（4096，超出按比例缩成偶数），单文件上限 `MAX_BYTES`（480 MiB，留足单插件 `blob/v1` 512 MiB 配额余量）。Windows 走 WGC + Media Foundation，macOS 走 `SCStream` + `AVAssetWriter`（macOS 15.0+）；主程序异常退出时，磁盘上已刷出的分片仍可直接打开播放。
+
+| 方法 | 参数 | 返回 |
+|---|---|---|
+| `start` | `Start::new(Target::Region(rect))` 或 `Target::Window(id)`（可选 `.with_fps(Some(30))`、`.with_system_audio(true)`、`.with_max_seconds(Some(300))`） | `Started { id, width, height, fps, system_audio, max_seconds }` |
+| `pause` | `Pause::new(id, true)` 暂停、`Pause::new(id, false)` 继续 | `Progress { id, elapsed_ms, paused }` |
+| `stop` | `Stop::new(id)`：封尾并转入 `blob/v1` | `Recorded { id, blob, size, duration_ms, width, height, system_audio, reason }` |
+| `cancel` | `Cancel::new(id)`：停录并删掉临时 MP4，不建 blob | `bool` |
+| `status` | `()` | `Option<Progress>` |
+
+订阅 `progress()` 收 `Option<Progress>`（`elapsed_ms` 扣除暂停区间，空闲时为 `None`）；订阅 `ended()` 收自动收尾 `Ended { id, reason, recorded, error }`（`MaxDuration`、`MaxSize`、`DiskFull`、`Sleep`、`TargetLost`、`Failed`）。macOS 缺录屏权限回 `os-permission`（`permission == Some("screen-recording")`），系统不支持录屏或开了 `system_audio` 但系统不支持录系统声音回 `unsupported`，已在录回 `busy`。拿到 `recorded.blob` 后用 `BlobV1` 另存并释放：
+
+```rust
+use fuyu_plugin::api::Caller;
+use fuyu_system_base::blob::{BlobV1, Save, with_owned};
+use fuyu_system_capture::{
+    record::{Pause, ScreenRecordV1, Start, Stop, Target},
+    screen::Rect,
+};
+
+let _progress = cx.watch(ScreenRecordV1::progress(), (), Act::Progress);
+let _ended = cx.watch(ScreenRecordV1::ended(), (), Act::Ended);
+
+let rec = cx.service::<ScreenRecordV1>();
+let req = Start::new(Target::Region(Rect::new(0, 0, 1280, 720))).with_system_audio(true);
+cx.run(async move { rec.start(Caller::default(), req).await }, Act::Started);
+
+let rec = cx.service::<ScreenRecordV1>();
+cx.run(async move { rec.pause(Caller::default(), Pause::new(id, true)).await }, Act::Paused);
+
+let (rec, blobs) = (cx.service::<ScreenRecordV1>(), cx.service::<BlobV1>());
+cx.run(
+    async move {
+        let done = rec.stop(Caller::default(), Stop::new(id)).await?;
+        with_owned(&*blobs, [done.blob], async {
+            blobs.save(Caller::default(), Save::new(done.blob, "clip.mp4".into())).await
+        })
+        .await
+    },
+    Act::Saved,
+);
+```
+
+测试里用 `FakeScreenRecord`：`set_unsupported(true)`、`set_system_audio_unsupported(true)`、`set_permission_denied(true)`、`advance(id, ms)`、`finish(id, StopReason::Sleep)`。
 
 ### 摄像头麦克风、大写键 `DeviceV1`
 
@@ -3012,9 +3133,73 @@ fuyu_plugin::export!(Meter);
 
 SDK 先更新可见性再调 `visible`。`act` 默认让所有可见页重画。到点和收到有效答复时用 `cx.redraw` 只刷目标窗。SDK 会比较序列化后的状态，变了才发存档。临时曲线也放在 `#[serde(skip)]` 的 `live` 里，限制点数。选屏、单位等用户偏好放清单设置。
 
-- **选屏**。Windows 横向任务栏用 `window = "taskbar"`。`screen` 填 `primary` 或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。所有插件、所有屏幕合计只占一处。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏、隐藏和关闭](examples/taskbar-screen/README.md)。
-- **任务栏短时消失**。小条已经显示过，主程序会继续找位置。`visible` 收到 `false` 时停采，等再次可见再采。不要循环开窗。首次打开就没位置或没有横向任务栏，可能报 `busy` 或 `unsupported`。
-- **浮屿重启**。别假定小条会自动重开。选屏设置只管放在哪。保留岛页按钮，让用户点开。主动重新显示也需要用户操作。Mac 没有这种小条，改用同 id 的[普通窗口](#自己的窗口)，放开示例的 Windows 限制，或从[菜单栏项目](examples/menu-item/)打开弹窗。实际遮挡、恢复和两行能否放下都要在真机确认。
+- **选屏**。Windows 横向任务栏用 `window = "taskbar"`。`screen` 填 `primary`（默认）、`all`（每块带横向任务栏的屏幕各放一条）或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。同一块屏的同一个位置才互斥，不同屏幕互不冲突。`all` 里拔掉的屏幕收起，插回来再出现；单独指定的屏幕断开时暂用主屏，不改设置，接回再回去。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏、隐藏和关闭](examples/taskbar-screen/README.md)。
+- **任务栏短时消失**。小条已经显示过，主程序会继续找位置。`visible` 收到 `false` 时停采，等再次可见再采。不要循环开窗。首次打开就没有横向任务栏、没找到任务栏或同屏被占，会分别报 `unsupported`、`not-found` 或 `busy`。
+- **浮屿重启**。在清单里加 `auto_open = true` 可让浮屿启动且插件就绪时自动出现。用户手动关掉过的不会再自己回来，直到用户再次手动打开；仍应保留岛页按钮。主动重新显示需要用户操作。Mac 没有这种小条（报 `unsupported`），改用同 id 的[普通窗口](#自己的窗口)，或从[菜单栏项目](examples/menu-item/)打开弹窗。实际遮挡、恢复和两行能否放下都要在真机确认。
+
+#### 多屏任务栏小条与启动自动出现
+
+在 `Cargo.toml` 的 `plugin-window/v1` 里加 `screen`（`"primary"`、`"all"` 或 Windows `screen/v1` 显示器 id）和 `auto_open = true`：
+
+```toml
+[package.metadata.fuyu]
+uses = ["island/v1"]
+points = [
+  { kind = "island.page/v2", id = "main", title = { zh = "示例", en = "Demo" } },
+  { kind = "plugin-window/v1", id = "strip", window = "taskbar", width = 160, screen = "all", auto_open = true, title = { zh = "小条", en = "Strip" } },
+]
+```
+
+最短的插件代码（Windows 开在每块屏上，macOS 收到 `unsupported` 并在岛页显示提示）：
+
+```rust
+use fuyu_contracts_island::{CloseWindow, IslandV1, OpenWindow};
+use fuyu_plugin::api::Caller;
+use fuyu_plugin::view::{button, column, text};
+use fuyu_plugin::{Cx, Env, Failure, Node, Plugin, Surface, Texts};
+use serde::{Deserialize, Serialize};
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct StripDemo {
+    #[serde(skip)]
+    error: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub enum Act { Open, Close, Done(Result<(), Failure>) }
+
+impl Plugin for StripDemo {
+    type Act = Act;
+    const TEXT: Texts = Texts { zh: "open = \"打开小条\"\nclose = \"关闭小条\"\n", en: "open = \"Open strip\"\nclose = \"Close strip\"\n" };
+
+    fn view(&self, surface: &Surface, env: &Env) -> Node {
+        if surface.id == "strip" {
+            return text(format!("{}×{}", env.frame().width, env.frame().height)).into();
+        }
+        let mut items = vec![
+            Node::from(button(env.t("open")).on(Act::Open)),
+            button(env.t("close")).on(Act::Close).into(),
+        ];
+        if let Some(code) = &self.error {
+            items.push(text(code.clone()).into());
+        }
+        column(items).into()
+    }
+
+    fn act(&mut self, act: Act, cx: &mut Cx<Act>) {
+        let island = cx.service::<IslandV1>();
+        match act {
+            Act::Open => cx.run(async move { island.open_window(Caller::default(), OpenWindow::new("strip".into())).await }, Act::Done),
+            Act::Close => cx.run(async move { island.close_window(Caller::default(), CloseWindow::new("strip".into())).await }, Act::Done),
+            Act::Done(result) => self.error = result.err().map(|e| e.code),
+        }
+    }
+}
+
+fuyu_plugin::export!(StripDemo);
+```
+
+测试里可用 `FakeIsland::declare_window("strip", WindowKind::Taskbar)` 与 `FakeIsland::without_taskbar()` 覆盖 Windows 成功和 macOS 返回 `unsupported`。
 
 ### U 盘和移动硬盘 `VolumesV1`
 
@@ -3134,6 +3319,23 @@ cx.run(async move { apps.info(Caller::default(), path).await }, Act::GotInfo);
 ```
 
 `fuyu_system_desktop::apps::Info` 给出 `name`、`path`、`version` 和 `icon`。系统没提供版本时为空。图标是 PNG 的 blob 编号，取不到时为空，用完调 `BlobV1` 的 `release`。测试用 `FakeApps::set_info` 预填。
+
+### 系统权限 `OsPermissionV1`
+
+清单 `uses` 加 `"os-permission/v1"`，依赖 `fuyu-system-desktop`，类型在 `fuyu_system_desktop::permission`。只查询系统授权状态、绝不弹框；`state(About::new(name))` 返回 `State`（`Granted`、`Missing`、`NotNeeded`、`Unknown`），`open_settings(Page::new(name))` 打开系统设置对应页面（同一项 10 秒内只开一次，没有页面时回 `unsupported`），订阅 `changed()` 接收状态变化。
+
+| 常量 | 名字 | 说明 |
+|---|---|---|
+| `ACCESSIBILITY` | `"accessibility"` | 辅助功能：自动粘贴、取选中文字、窗口操作等 |
+| `SCREEN_RECORDING` | `"screen-recording"` | 屏幕录制：截图、录屏、框选翻译、取色（允许后需重开浮屿） |
+| `AUTOMATION` | `"automation"` | 自动化：按目标程序授权，需传 `About::with_target` |
+| `PASTEBOARD` | `"pasteboard"` | 从其他 App 粘贴（macOS 15.4+） |
+| `NOTIFICATIONS` | `"notifications"` | 系统通知（Windows 和 Mac 均支持 `open_settings`） |
+| `KEYCHAIN` | `"keychain"` | 钥匙串（无系统设置页，`open_settings` 回 `unsupported`） |
+| `FILES_AND_FOLDERS` | `"files-and-folders"` | 文件与文件夹（桌面、下载、文稿） |
+| `MICROPHONE` | `"microphone"` | 麦克风：录麦克风声音（`audio-record/v1`）；未授权或尚未询问算 `Missing` |
+
+Windows 上各项 `state` 均返回 `NotNeeded`，仅 `notifications` 支持 `open_settings`。测试用 `FakeOsPermission`：未设置的项按 Windows 行为回答，用 `set(name, target, state)` 指定状态，`opened()` 查看打开过的页面。
 
 ### 选中的文字 `SelectionV1`
 
@@ -3308,6 +3510,25 @@ Act::Got(got) => {
 - 只支持 `http` 和 `https`。系统代理和证书由主程序处理。
 - 解析 JSON 在 `[dependencies]` 加 `serde_json = "1"`。
 
+### 只许公网地址
+
+替用户抓取外部网页（如取网页标题）时，在 `Request` 上打开 `.with_public_only(true)`（默认关）。主程序会拒绝回环、内网、链路本地、保留段及本地域名（回 `protected`），初始地址和重定向的每一跳、DNS 解析出的每个地址都会查（只要有一个不是公网就整次拒绝），并直接连接查过的地址防止 DNS 重绑定。开启后自动跳过用户和系统代理以保证本机校验生效，同时传入 `ProxyChoice::Url` 回 `bad-params`。用户的代理软件把域名解析成假地址（`198.18.0.0/15`）时，只有 443 端口的 `https` 能通，靠证书认站点。Windows 和 macOS 都支持；旧主程序会忽略未知字段，依赖此保护的插件应在清单里写明 `min_fuyu`。测试用 `FakeNet::asked()` 检查 `public_only`。
+
+```rust
+use fuyu_plugin::{Failure, api::Caller, collect};
+use fuyu_system_net::net::{Chunk, Net, Request};
+
+async fn fetch_public(net: &dyn Net, url: String) -> Result<String, Failure> {
+    let request = Request::new(url).with_public_only(true).with_total_timeout_ms(10_000);
+    let (out, heard) = collect::<Chunk>();
+    net.request(Caller::default(), request, out).await?;
+    Ok(heard.take()?.into_iter().filter_map(|c| match c {
+        Chunk::Text { text, .. } => Some(text),
+        _ => None,
+    }).collect())
+}
+```
+
 ### 下载和网络状态
 
 把 `net/v1` 写进清单。用 `cx.watch(NetV1::status(), (), Act::Network)` 订阅。先收到一份 `Status`，之后只报变化。用 `cx.unwatch(watch)` 退订。`online` 表示系统有联网路径，不保证某个站点可用。`metered` 为 `Some(true)` 时按流量计费或开了低数据模式，`None` 表示查不到或已断开。
@@ -3371,6 +3592,31 @@ async fn local_ports(sockets: &dyn Sockets, pid: u32) -> Result<Vec<u16>, Failur
 ```
 
 测试用 `FakeSockets::set_of(pid, …)` 排 `listening_of` 的回答，用 `set(port, …)` 排 `listeners` 的。
+
+### 连本机命名管道和域套接字 `IpcV1`
+
+清单 `uses` 加 `"ipc/v1"`，接口在 `fuyu_system_net::ipc`（客户端，不做监听）。Windows 连 `\\.\pipe\<名称>`（也认 `//./pipe/<名称>`），macOS 连绝对路径的 Unix 域套接字（如 `/tmp/app.sock`）；传了当前系统不支持的地址类型报 `unsupported`。`Open::new` 默认打开 `same_user = true`（只连当前登录用户启动的服务，不属于同一用户报 `protected`），需要连系统服务时用 `.with_same_user(false)`。
+
+```rust
+use fuyu_plugin::api::{Caller, Failure};
+use fuyu_system_base::Bytes;
+use fuyu_system_net::ipc::{Close, Ipc, Open, Read, Write};
+
+async fn ping(ipc: &dyn Ipc, address: &str) -> Result<Bytes, Failure> {
+    let id = ipc.open(Caller::default(), Open::new(address, 5_000)).await?.id;
+    let reply = async {
+        ipc.write(Caller::default(), Write::new(id, Bytes(b"ping\n".to_vec()))).await?;
+        Ok(ipc.read(Caller::default(), Read::new(id, 4096, 5_000)).await?.data)
+    }
+    .await;
+    let _ = ipc.close(Caller::default(), Close::new(id)).await;
+    reply
+}
+```
+
+- 每个插件最多同时开 16 条（`MAX_OPEN`），连接归本次运行所有，插件停用、重载或崩溃时主程序自动收回并唤醒等待者报 `gone`。
+- 内联单次最多写 1 MiB（`MAX_WRITE`）、读 256 KiB（`MAX_READ`）。大块数据不进插件内存，改用 `write_blob` / `read_blob`（单次上限 64 MiB，`MAX_BLOB`）配合 `blob/v1` 分段流式读写。
+- 测试用 `FakeIpc::keeping(blobs)`，配合 `serve`、`serve_other_user`、`refuse`、`send`、`cut`、`release` 模拟成功、跨用户拒绝、`unsupported` 和中途停用。
 
 ### WebSocket 长连接和局域网设备发现
 

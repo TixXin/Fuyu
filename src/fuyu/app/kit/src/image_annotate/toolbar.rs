@@ -59,6 +59,7 @@ fn chip(theme: &Rc<Theme>, id: (&'static str, usize), name: String, on: bool, ac
         .role(Role::Button)
         .aria_label(name.clone())
         .aria_selected(on)
+        .focusable()
         .tab_stop(true)
         .flex_none()
         .size(theme.control_height(Size::S))

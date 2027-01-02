@@ -1,6 +1,6 @@
-use std::{collections::BTreeSet, mem::size_of};
+use std::{collections::BTreeSet, mem::size_of, path::Path};
 
-use app_system_base::{OsResultExt, Result};
+use app_system_base::{OsResultExt, Result, path::to_slash};
 use fuyu_system_desktop::apps::App;
 use windows::{
     Win32::{
@@ -126,7 +126,9 @@ fn image_path(process: u32) -> Option<String> {
     };
     let _ = unsafe { CloseHandle(handle) };
     asked.ok()?;
-    Some(String::from_utf16_lossy(&path[..length as usize]))
+    Some(to_slash(Path::new(&String::from_utf16_lossy(
+        &path[..length as usize],
+    ))))
 }
 
 fn children(window: HWND) -> Vec<u32> {
@@ -221,6 +223,7 @@ mod tests {
     fn a_process_is_named_after_its_file() {
         let own = app_of(std::process::id()).expect("this process");
         assert!(own.own && own.file.ends_with(".exe"), "{own:?}");
+        assert!(!own.path.contains('\\') && own.path.contains('/'), "{own:?}");
         assert_eq!(app_of(0), None);
         let _ = System.front();
         let _ = System.behind();

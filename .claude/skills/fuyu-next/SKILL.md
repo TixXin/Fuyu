@@ -41,7 +41,7 @@ description: >
 ## 容易走错的地方
 
 - 现在的文档有一部分是开工前写的方案，和代码不一样时以代码为准，并按下一节处理。
-- 开发版默认一个插件都没有：`src/fuyu/app/packaging/bundled.json` 是用户要求清空的，不往里加。试插件用 `pnpm dev:next --plugin <文件夹名>`。
+- 开发版默认一个插件都没有：`src/fuyu/app/packaging/bundled.json` 是用户要求清空的，不往里加。开发版里开着的官方插件会自动用本地源码，没装或关着的用 `pnpm dev:next --plugin <文件夹名>` 试。改完怎么确认进了岛，看 `src/fuyu/AGENTS.md`「编译和测试」。
 - 同名的东西新旧各有一套：天气、待办这些插件在 `src/fuyu/plugins/` 和 `plugins/v3/official/` 都有，`fuyu-motion`、`fuyu-view-controls`、`fuyu-agent-harness` 讲的是旧版的 CSS 和 TS。用户没说哪版，看他说的界面在哪版里，分不清就问。
 - 点了没反应、改了又跳回去、关了再开还是旧样子，先对照 `src/fuyu/app/AGENTS.md`「界面和输入」逐条排查，这几类 bug 多半是其中一条。
 

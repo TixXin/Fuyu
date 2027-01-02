@@ -56,18 +56,23 @@ impl Fence {
         &self.data
     }
 
+    #[cfg(not(windows))]
+    pub fn given(&self) -> &Path {
+        &self.given
+    }
+
     pub fn is_own(&self, real: &Path) -> bool {
         real.starts_with(&self.data)
     }
 
     fn in_own(&self, place: &Path) -> bool {
         let named = self.is_own(place) || (!self.given.as_os_str().is_empty() && place.starts_with(&self.given));
-        #[cfg(target_os = "macos")]
+        #[cfg(any(windows, target_os = "macos"))]
         let named = named || self.leads_to_own(place);
         named
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(any(windows, target_os = "macos"))]
     fn leads_to_own(&self, place: &Path) -> bool {
         let Ok(own) = os::identity(&self.data) else {
             return false;
@@ -81,7 +86,7 @@ impl Fence {
             || place
                 .ancestors()
                 .skip(1)
-                .any(|part| is_data(os::target_identity(part)) || (part.is_symlink() && leads_in(part)))
+                .any(|part| is_data(os::target_identity(part)) || (os::is_link(part) && leads_in(part)))
     }
 
     pub fn pass(&self, place: &Path, wish: Wish) -> Result<PathBuf, u32> {

@@ -1,4 +1,4 @@
-use app_kit::{Size, Theme, Tone, lively, over, unit};
+use app_kit::{Reached, Size, Theme, Tone, lively, over, unit};
 use app_shell_core::arbiter::{
     attention::{FLASH_MAX_MS, Interrupt},
     banner::{Banner, Closed},
@@ -152,7 +152,7 @@ impl Island {
                 let focus = theme.colors.focus;
                 made.tab_index(0).tab_stop(lively(cx)).cursor_pointer()
                     .focus_visible(move |style| style.bg(focus.opacity(0.25)))
-                    .on_click(cx.listener(move |island, click, window, cx| {
+                    .on_activate(cx.listener(move |island, click, window, cx| {
                         cx.stop_propagation();
                         if !island.was_dragged(click) {
                             island.open_banner(&plugin, &id, window, cx);

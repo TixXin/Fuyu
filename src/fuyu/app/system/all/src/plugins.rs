@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod commands_tests;
 mod extensions;
 mod intents;
 mod own_settings;
@@ -6,10 +8,18 @@ mod window_host;
 #[cfg(test)]
 mod window_tests;
 
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 use app_kernel::{Kernel, KernelRef, Listed, Plugin as Installed, Status};
-use app_system_base::{blob::Blobs, flow::PerPlugin};
+use app_system_base::{
+    blob::Blobs,
+    contract::Out,
+    flow::{Flow, hold},
+    subscription::Subscription,
+};
 use fuyu_contracts_island::{CloseWindow, Hold, Island, IslandV1, Open, OpenWindow, Settings, Stay, WindowAt, WindowHost};
 use fuyu_contracts_plugins::commands::{Command, Commands, CommandsV1, Plugin, Run};
 use fuyu_contracts_plugins::own_settings::OwnSettingsV1;
@@ -187,6 +197,48 @@ pub fn plugins_with_blobs(kernel: &Kernel, blobs: Option<Blobs>) -> Result<(), S
     plugins_with_windows(kernel, blobs, None)
 }
 
+#[derive(Default)]
+struct CommandWatchers {
+    next: u64,
+    outs: HashMap<u64, Out<()>>,
+}
+
+#[derive(Default)]
+struct CommandChanges {
+    watchers: Mutex<CommandWatchers>,
+}
+
+impl CommandChanges {
+    fn notify(&self) {
+        let watchers = self.watchers.lock().unwrap_or_else(|e| e.into_inner());
+        for out in watchers.outs.values() {
+            let _ = out.send(&());
+        }
+    }
+
+    fn watch(self: &Arc<Self>, out: Out<()>) -> Flow {
+        let changes = Arc::clone(self);
+        hold(move || {
+            let id = {
+                let mut watchers = changes.watchers.lock().unwrap_or_else(|e| e.into_inner());
+                let _ = out.send(&());
+                watchers.next += 1;
+                let id = watchers.next;
+                watchers.outs.insert(id, out);
+                id
+            };
+            Ok(Subscription::new(move || {
+                changes
+                    .watchers
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .outs
+                    .remove(&id);
+            }))
+        })
+    }
+}
+
 pub fn plugins_with_windows(
     kernel: &Kernel,
     blobs: Option<Blobs>,
@@ -196,7 +248,7 @@ pub fn plugins_with_windows(
         kernel: kernel.downgrade(),
         windows,
     });
-    let changes = PerPlugin::default();
+    let changes = Arc::new(CommandChanges::default());
     let intents = Arc::new(intents::Delivery::new(desk.clone(), blobs));
     let release = Arc::clone(&intents);
     kernel.system(
@@ -205,15 +257,15 @@ pub fn plugins_with_windows(
         move |ctx| {
             services::register(ctx, desk.clone());
             ctx.provide::<intents::IntentsV1>(intents);
-            let telling = changes.clone();
+            let telling = Arc::clone(&changes);
             ctx.holders_changed(move || {
-                telling.send("", &());
+                telling.notify();
             });
             window_host::register(ctx, desk.clone());
             ctx.provide::<OwnSettingsV1>(desk.clone());
             ctx.provide::<CommandsV1>(desk)
-                .event(CommandsV1::changed(), move |_, (), out| {
-                    changes.listen("", out)
+                .own(CommandsV1::changed(), move |_, (), out| {
+                    changes.watch(out)
                 });
             Ok(())
         },

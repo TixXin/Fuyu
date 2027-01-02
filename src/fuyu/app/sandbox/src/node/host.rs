@@ -32,9 +32,15 @@ const UNANSWERED: Duration = Duration::from_secs(21);
 const TERMINATE: Duration = Duration::from_secs(2);
 const WARNING: u64 = 512 << 20;
 const CRITICAL: u64 = 768 << 20;
+const SUSPECT_HEAP: u64 = 64 << 20;
+const SLEEP_JUMP: Duration = Duration::from_secs(5);
 
 fn progress(gap: Duration) -> Duration {
-    if gap > CHECK * 2 { Duration::ZERO } else { gap }
+    if gap > SLEEP_JUMP {
+        Duration::ZERO
+    } else {
+        gap.min(CHECK * 2)
+    }
 }
 
 #[derive(Deserialize)]
@@ -54,6 +60,7 @@ type PendingLoad = (oneshot::Sender<Result<(), Refusal>>, Vec<u8>);
 
 struct Seat {
     plugin: Arc<str>,
+    memory_mb: u32,
     hears: Arc<dyn Hears>,
     stopped: Arc<std::sync::atomic::AtomicBool>,
     waiting: Option<PendingLoad>,
@@ -67,6 +74,7 @@ impl Seat {
     fn new(request: Request) -> Self {
         Self {
             plugin: request.plugin,
+            memory_mb: request.memory_mb,
             hears: request.hears,
             stopped: request.stopped,
             waiting: Some((request.ready, request.load)),
@@ -97,6 +105,15 @@ impl Seat {
     fn fail(&mut self, copy: u32, process: &Process, fault: Fault, detail: &str) {
         self.fault = Some(Ending::Fault { fault, detail: detail.into() });
         self.stop(copy, process);
+    }
+
+    fn is_suspect(&self) -> bool {
+        is_suspect(
+            self.stopped.load(Ordering::Acquire),
+            self.turn.is_some(),
+            self.fault.is_some(),
+            self.stopping,
+        )
     }
 
     fn tell(self, lost: bool, alone: bool, detail: &str) {
@@ -138,6 +155,14 @@ enum Exit {
     Close,
 }
 
+struct MarkDone(Arc<Host>);
+
+impl Drop for MarkDone {
+    fn drop(&mut self) {
+        self.0.mark_done();
+    }
+}
+
 pub(super) fn run(
     manager: Arc<Manager>,
     host: Arc<Host>,
@@ -146,6 +171,7 @@ pub(super) fn run(
     root: PathBuf,
     queue: mpsc::Receiver<Event>,
 ) {
+    let _done = MarkDone(Arc::clone(&host));
     let mut session = Session {
         manager, host, group,
         expected: None,
@@ -157,10 +183,11 @@ pub(super) fn run(
         warned: false,
     };
     let verify = lock(&session.manager.provider).1.clone();
+    let note = Arc::clone(&session.manager.note);
     let process = verify.map(|verify| verify(&program)).transpose().map_err(std::io::Error::other)
         .and_then(|expected| {
             session.expected = expected;
-            Process::open(&program, &root, session.host.events.clone())
+            Process::open(&program, &root, session.host.events.clone(), note)
         });
     let detail = match process {
         Ok(mut process) => {
@@ -182,8 +209,7 @@ pub(super) fn run(
         Err(error) => format!("Node 启动失败 / Node startup failed: {error}"),
     };
     let suspects = session.seats.values()
-        .filter(|seat| !seat.stopped.load(Ordering::Acquire)
-            && (seat.turn.is_some() || seat.fault.is_some() || seat.stopping.is_some()))
+        .filter(|seat| seat.is_suspect())
         .map(|seat| Arc::clone(&seat.plugin))
         .collect();
     let affected = session.seats.values()
@@ -342,7 +368,7 @@ impl Session {
             let Ok(memory) = serde_json::from_slice::<Memory>(&frame.bytes) else {
                 return Some(Exit::Lost("bad Node heartbeat"));
             };
-            return self.memory(memory);
+            return self.memory(process, memory);
         }
         if frame.op == ENDED {
             return self.ended(copy);
@@ -356,7 +382,8 @@ impl Session {
                 let gone = serde_json::from_slice::<Gone>(&frame.bytes).unwrap_or_else(|_| {
                     Gone::new(crate::serve::Why::Code, "bad Node failure")
                 });
-                seat.fault = Some(Ending::Fault { fault: fault(gone.why), detail: gone.detail });
+                let detail = app_kernel::redacted(&gone.detail, None);
+                seat.fault = Some(Ending::Fault { fault: fault(gone.why), detail });
             }
             seat.stopping.get_or_insert(Duration::ZERO);
             return None;
@@ -390,7 +417,15 @@ impl Session {
         None
     }
 
-    fn memory(&mut self, memory: Memory) -> Option<Exit> {
+    fn memory(&mut self, process: &Process, memory: Memory) -> Option<Exit> {
+        let heaviest = heaviest_worker(&memory.heaps, |id, bytes| {
+            self.seats.get(&id).is_some_and(|seat| {
+                let floor = (u64::from(seat.memory_mb) << 20).min(SUSPECT_HEAP);
+                bytes >= floor
+                    && seat.stopping.is_none()
+                    && !seat.stopped.load(Ordering::Acquire)
+            })
+        });
         if let Some(usage) = lock(&self.host.usage).as_mut() {
             usage.rss_bytes = memory.rss;
             usage.heaps = memory.heaps.into_iter().filter_map(|(id, bytes)| {
@@ -412,8 +447,32 @@ impl Session {
             self.high = Duration::ZERO;
         }
         self.silent = Duration::ZERO;
-        (self.high >= Duration::from_secs(5)).then_some(Exit::Lost("Node RSS limit exceeded"))
+        if self.high >= Duration::from_secs(5) {
+            if let Some(copy) = heaviest
+                && let Some(seat) = self.seats.get_mut(&copy)
+            {
+                seat.fail(copy, process, Fault::Memory, "Node RSS limit exceeded");
+                self.high = Duration::ZERO;
+                return None;
+            }
+            return Some(Exit::Lost("Node RSS limit exceeded"));
+        }
+        None
     }
+}
+
+fn is_suspect(stopped: bool, has_turn: bool, has_fault: bool, stopping: Option<Duration>) -> bool {
+    has_fault
+        || stopping.is_some_and(|elapsed| elapsed >= TERMINATE)
+        || (!stopped && (has_turn || stopping.is_some()))
+}
+
+fn heaviest_worker(heaps: &HashMap<u32, u64>, eligible: impl Fn(u32, u64) -> bool) -> Option<u32> {
+    heaps
+        .iter()
+        .filter(|(id, bytes)| **bytes > 0 && eligible(**id, **bytes))
+        .max_by_key(|(_, bytes)| *bytes)
+        .map(|(id, _)| *id)
 }
 
 #[cfg(test)]
@@ -424,5 +483,31 @@ mod tests {
     fn a_late_supervisor_does_not_charge_sleep_to_the_host_or_worker() {
         assert_eq!(progress(CHECK), CHECK);
         assert_eq!(progress(Duration::from_secs(60)), Duration::ZERO);
+    }
+
+    #[test]
+    fn scheduling_jitter_under_load_still_advances_watchdog() {
+        assert_eq!(progress(Duration::from_millis(350)), CHECK * 2);
+        assert_eq!(progress(Duration::from_secs(2)), CHECK * 2);
+    }
+
+    #[test]
+    fn rss_limit_picks_the_heaviest_active_worker_before_killing_the_host() {
+        let heaps = HashMap::from([(1, 10 << 20), (2, 400 << 20), (3, 70 << 20)]);
+        let eligible = |_, bytes| bytes >= SUSPECT_HEAP;
+        assert_eq!(heaviest_worker(&heaps, eligible), Some(2));
+        assert_eq!(heaviest_worker(&heaps, |id, b| id != 2 && b >= SUSPECT_HEAP), Some(3));
+        assert_eq!(heaviest_worker(&HashMap::from([(1, 10 << 20)]), eligible), None);
+        assert_eq!(heaviest_worker(&heaps, |_, _| false), None);
+        assert_eq!(heaviest_worker(&HashMap::from([(1, 0)]), |_, _| true), None);
+    }
+
+    #[test]
+    fn stopped_worker_that_timed_out_or_faulted_remains_a_suspect() {
+        assert!(is_suspect(true, false, false, Some(TERMINATE)));
+        assert!(is_suspect(true, false, true, Some(Duration::from_millis(100))));
+        assert!(!is_suspect(true, false, false, Some(Duration::from_millis(100))));
+        assert!(!is_suspect(false, false, false, None));
+        assert!(is_suspect(false, true, false, None));
     }
 }

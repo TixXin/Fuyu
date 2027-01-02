@@ -125,14 +125,35 @@ pub fn resolve(data: &Path, path: &str) -> Result<PathBuf, u32> {
 }
 
 #[cfg(not(windows))]
-pub fn resolve(data: &Path, path: &str) -> Result<PathBuf, u32> {
+fn strip_own<'a>(base: &Path, path: &'a str) -> Option<&'a str> {
+    let own = base.to_str()?.trim_matches('/');
+    if own.is_empty() {
+        return None;
+    }
+    let trimmed = path.trim_start_matches('/');
+    if trimmed == own {
+        return Some("");
+    }
+    trimmed.strip_prefix(own)?.strip_prefix('/')
+}
+
+#[cfg(not(windows))]
+pub fn resolve_own(data: &Path, given: &Path, path: &str) -> Result<PathBuf, u32> {
     if after_slashes(path).is_some() {
         return Err(INVAL);
     }
-    let Some(rest) = path.strip_prefix("disk:/") else {
-        return inside(data, path);
-    };
-    as_named(Path::new("/"), rest)
+    if let Some(rest) = path.strip_prefix("disk:/") {
+        return as_named(Path::new("/"), rest);
+    }
+    if let Some(rest) = strip_own(data, path).or_else(|| strip_own(given, path)) {
+        return inside(data, rest);
+    }
+    inside(data, path)
+}
+
+#[cfg(all(not(windows), test))]
+pub fn resolve(data: &Path, path: &str) -> Result<PathBuf, u32> {
+    resolve_own(data, data, path)
 }
 
 #[cfg(test)]

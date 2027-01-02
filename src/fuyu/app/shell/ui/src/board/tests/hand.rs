@@ -287,3 +287,248 @@ fn a_widget_from_the_hidden_row_of_a_low_board_can_be_dragged_up(cx: &mut TestAp
     bench.up(to);
     assert_eq!(bench.order(), "acbd");
 }
+
+#[gpui::test]
+fn clicking_another_widget_to_dismiss_a_menu_does_not_resize_it(cx: &mut TestAppContext) {
+    let items = &[("a", "s"), ("b", "s"), ("c", "s"), ("d", "m"), ("e", "l"), ("a", "l")];
+    let mut bench = bench(cx, items);
+    bench.edit();
+    bench.deeds();
+    let first = cell(&mut bench, 0.0, 0.0);
+    let far = cell(&mut bench, 4.0, 0.5);
+    bench
+        .cx
+        .simulate_mouse_down(first, MouseButton::Right, Modifiers::default());
+    bench
+        .cx
+        .simulate_mouse_up(first, MouseButton::Right, Modifiers::default());
+    bench.redraw();
+    assert!(bench.shows("Remove"));
+    bench.wheel(120.0);
+    assert_eq!(bench.page(), 0);
+    bench.down(far);
+    bench.up(far);
+    assert!(!bench.shows("Remove"));
+    assert_eq!(bench.sizes(), "sssmll");
+    assert!(bench.saved().is_empty());
+    bench.down(far);
+    bench.up(far);
+    assert_eq!(bench.sizes(), "sssmwl");
+    bench.deeds();
+    let to = cell(&mut bench, 3.0, 0.0);
+    bench.down(first);
+    bench.drag_to(to);
+    assert!(bench.ask(|board, _| board.hand.carried().is_some()));
+    bench
+        .cx
+        .simulate_mouse_down(point(px(750.0), px(10.0)), MouseButton::Right, Modifiers::default());
+    bench
+        .cx
+        .simulate_mouse_up(point(px(750.0), px(10.0)), MouseButton::Right, Modifiers::default());
+    bench.redraw();
+    assert!(bench.ask(|board, _| board.hand.carried().is_none()));
+    bench.up(to);
+    assert!(bench.saved().is_empty());
+}
+
+#[gpui::test]
+fn deactivating_or_hiding_during_a_hold_cancels_entering_edit_mode(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    let from = cell(&mut bench, 0.0, 0.0);
+    bench.cx.update(|window, _| window.activate_window());
+    bench.down(from);
+    bench.wait(200);
+    bench.cx.deactivate_window();
+    bench.redraw();
+    bench.wait(500);
+    assert!(!bench.ask(|board, _| board.is_editing()));
+    assert!(bench.ask(|board, _| board.hand.carried().is_none()));
+
+    bench.cx.update(|window, _| window.activate_window());
+    bench.down(from);
+    bench.wait(200);
+    bench.ask(|board, cx| {
+        board.set_shown(false, cx);
+        board.set_shown(true, cx);
+    });
+    bench.wait(500);
+    assert!(!bench.ask(|board, _| board.is_editing()));
+    assert!(bench.ask(|board, _| board.hand.carried().is_none()));
+}
+
+#[gpui::test]
+fn holding_a_widget_focuses_the_board_for_drag_keys_and_undo(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    let from = cell(&mut bench, 0.0, 0.0);
+    bench.down(from);
+    bench.wait(510);
+    assert!(bench.ask(|board, _| board.is_editing()));
+    assert!(bench.cx.update(|window, cx| bench.board.read(cx).focus.is_focused(window)));
+    bench.keys("right");
+    assert_eq!(bench.page(), 1);
+    bench.keys("escape");
+    bench.up(from);
+    assert!(bench.ask(|board, _| board.is_editing()));
+    assert_eq!(bench.page(), 0);
+    assert_eq!(bench.order(), "abc");
+    bench.keys("space");
+    assert_eq!(bench.sizes(), "mss");
+    bench.keys("secondary-z");
+    assert_eq!(bench.sizes(), "sss");
+}
+
+#[gpui::test]
+fn editing_wheel_creates_a_second_page_while_dragging(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    let from = cell(&mut bench, 0.0, 0.0);
+    let away = from + point(px(200.0), px(0.0));
+    bench.down(from);
+    bench.drag_to(away);
+    bench.wheel(120.0);
+    assert_eq!(bench.page(), 1);
+    bench.up(away);
+    assert_eq!((bench.page(), bench.order()), (1, "bca".into()));
+    assert_eq!(bench.ask(|board, _| board.pages()), 2);
+}
+
+#[gpui::test]
+fn editing_stops_horizontal_swipes_from_bubbling_out_of_single_page_board(
+    cx: &mut TestAppContext,
+) {
+    use gpui::{AppContext, InteractiveElement, IntoElement, ParentElement, Render, Styled};
+
+    struct Outer {
+        board: gpui::Entity<crate::board::Board>,
+        bubbled: std::rc::Rc<std::cell::Cell<usize>>,
+    }
+
+    impl Render for Outer {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            let bubbled = std::rc::Rc::clone(&self.bubbled);
+            gpui::div()
+                .size_full()
+                .on_scroll(move |_: &gpui::ScrollEvent, _, _| {
+                    bubbled.set(bubbled.get() + 1);
+                })
+                .child(self.board.clone())
+        }
+    }
+
+    cx.update(|cx| {
+        app_kit::install(
+            app_kit::Theme::new(&app_kit::Spec {
+                lang: app_kit::Lang::En,
+                ..app_kit::Spec::default()
+            }),
+            cx,
+        );
+    });
+    let bubbled = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = std::rc::Rc::clone(&bubbled);
+    let (outer, view) = cx.add_window_view(move |window, cx| {
+        let host = std::rc::Rc::new(super::Told::default());
+        let board = cx.new(|cx| {
+            let mut board = crate::board::Board::new(host, super::layout(THREE), window, cx);
+            board.set_room(gpui::size(760.0, 250.0), cx);
+            board.set_kinds(["a", "b", "c"].map(|name| super::kind(name, &["s"])).into(), cx);
+            board.edit(true, cx);
+            board
+        });
+        Outer { board, bubbled: seen }
+    });
+    view.simulate_resize(gpui::size(px(1000.0), px(700.0)));
+    view.run_until_parked();
+    view.update(|window, _| window.refresh());
+    let swipe = gpui::ScrollEvent {
+        position: point(px(300.0), px(100.0)),
+        delta: gpui::ScrollDelta::Pixels(point(px(-120.0), px(0.0))),
+        ..gpui::ScrollEvent::default()
+    };
+    view.simulate_event(swipe.clone());
+    view.run_until_parked();
+    assert_eq!(bubbled.get(), 0);
+    let board = outer.read_with(view, |outer, _| outer.board.clone());
+    view.update(|_, cx| board.update(cx, |board, cx| board.edit(false, cx)));
+    view.update(|window, _| window.refresh());
+    view.simulate_event(swipe);
+    view.run_until_parked();
+    assert_eq!(bubbled.get(), 1);
+}
+
+#[gpui::test]
+fn cross_page_drop_lands_on_turned_page_outside_grid_and_after_scrolling(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    let from = cell(&mut bench, 0.0, 0.0);
+    let outside = point(px(900.0), px(60.0));
+    bench.down(from);
+    bench.drag_to(outside);
+    bench.keys("right");
+    assert_eq!(bench.page(), 1);
+    bench.up(outside);
+    assert_eq!((bench.page(), bench.order()), (1, "bca".into()));
+    assert_eq!(bench.ask(|board, _| board.pages()), 2);
+
+    let items = &[
+        ("a", "l"),
+        ("b", "s"),
+        ("c", "s"),
+        ("d", "s"),
+        ("e", "l"),
+        ("d", "m"),
+        ("e", "s"),
+    ];
+    let mut two = super::layout(items);
+    two.items[4].new_page = true;
+    bench.ask(|board, cx| {
+        board.set_layout(two, cx);
+        board.set_room(gpui::size(560.0, 190.0), cx);
+        board.turn_to(0, cx);
+    });
+    bench.wheel(400.0);
+    assert!(bench.ask(|board, _| board.down > 50.0));
+    let bottom = bench.middle("The c, 3 of 7, 1 by 1");
+    let edge = point(px(548.0), px(36.0));
+    bench.down(bottom);
+    bench.drag_to(point(px(300.0), px(36.0)));
+    bench.wait(1000);
+    bench.drag_to(edge);
+    bench.wait(500);
+    assert_eq!(bench.page(), 1);
+    assert_eq!(bench.ask(|board, _| board.down), 0.0);
+    let inside = cell(&mut bench, 3.0, 0.0);
+    bench.drag_to(inside);
+    bench.up(inside);
+    assert_eq!(bench.order(), "abdedce");
+}
+
+#[gpui::test]
+fn pressing_or_dragging_the_top_title_pill_resizes_and_moves_the_widget(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, THREE);
+    bench.edit();
+    let margin = bench.ask(|board, _| board.margin() as f32);
+    let title = point(px(margin + 24.0), px(14.0));
+    bench.down(title);
+    bench.up(title);
+    assert_eq!(bench.sizes(), "mss");
+    let to = cell(&mut bench, 3.0, 0.0);
+    bench.down(title);
+    bench.drag_to(to);
+    bench.up(to);
+    assert_eq!(bench.order(), "bca");
+    bench
+        .cx
+        .simulate_mouse_down(title, MouseButton::Right, Modifiers::default());
+    bench
+        .cx
+        .simulate_mouse_up(title, MouseButton::Right, Modifiers::default());
+    bench.redraw();
+    assert!(bench.shows("Remove"));
+}

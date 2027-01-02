@@ -7,7 +7,7 @@ use std::{
 use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::{
-    NSApplicationDidChangeScreenParametersNotification, NSEvent, NSView, NSWindow, NSWindowSharingType, NSWindowDidBecomeKeyNotification,
+    NSApplication, NSApplicationDidChangeScreenParametersNotification, NSEvent, NSView, NSWindow, NSWindowSharingType, NSWindowDidBecomeKeyNotification,
     NSWindowDidChangeBackingPropertiesNotification, NSWindowDidResignKeyNotification, NSWindowDidResizeNotification, NSWindowWillCloseNotification,
     NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification, NSWorkspaceDidWakeNotification,
 };
@@ -30,7 +30,7 @@ use crate::{
         focus::{Borrowed, Reason},
         front::FrontApp,
         fullscreen::{Fullscreen, SceneSample},
-        mac::{Catch, LeftButton, Sight, back_over_its_screen, plan_topmost},
+        mac::{Catch, LeftButton, Sight, back_over_its_screen, plan_topmost, wants_pointer_ears},
         topmost::Note,
     },
     screen::{Pixels, Point},
@@ -48,6 +48,7 @@ struct Inner {
     level: isize,
     told: Told,
     alive: Cell<bool>,
+    in_dock: Cell<bool>,
     on_top: Cell<bool>,
     placed: Cell<Option<Pixels>>,
     through: Cell<bool>,
@@ -101,7 +102,8 @@ impl Inner {
     }
 
     fn ensure_pointer_ears(&self) {
-        if !self.alive.get() || self.ears.borrow().is_some() {
+        let has_outlines = self.outlines.borrow().is_some();
+        if !wants_pointer_ears(self.alive.get(), self.window.isVisible(), has_outlines) || self.ears.borrow().is_some() {
             return;
         }
         let weak = self.me.clone();
@@ -121,7 +123,9 @@ impl Inner {
     }
 
     fn follow_pointer_with(&self, left_down: bool) {
-        if !self.alive.get() {
+        if !self.alive.get() || !self.window.isVisible() {
+            self.reset_catch();
+            self.on_brink.set(false);
             return;
         }
         let outlines = self.outlines.borrow();
@@ -176,8 +180,17 @@ impl Inner {
         self.catch.set(catch);
     }
 
+    fn reset_catch(&self) {
+        let mut catch = self.catch.get();
+        catch.reset();
+        self.catch.set(catch);
+    }
+
     fn let_go(&self) {
         if self.alive.replace(false) {
+            if self.in_dock.replace(false) {
+                super::window::normal_in_dock(false);
+            }
             self.ears.replace(None);
             self.space.replace(None);
             self.glass.replace(None);
@@ -218,7 +231,8 @@ impl Panel {
             level,
             told,
             alive: Cell::new(true),
-            on_top: Cell::new(true),
+            in_dock: Cell::new(false),
+            on_top: Cell::new(kind != Kind::Normal),
             placed: Cell::new(None),
             through: Cell::new(false),
             catch: Cell::default(),
@@ -243,6 +257,9 @@ impl Panel {
     }
 
     fn reach_the_top_edge(&self) {
+        if self.0.inner.kind == Kind::Normal {
+            return;
+        }
         order::take_off_the_title_bar(&self.0.inner.window, &self.0.inner.view);
         if self.0.inner.kind != Kind::Popup || !self.visible() {
             return;
@@ -308,6 +325,9 @@ impl Panel {
 
     pub fn settle(&self) -> bool {
         let Inner { window, level, kind, .. } = &*self.0.inner;
+        if *kind == Kind::Normal {
+            return false;
+        }
         let spaces = order::spaces_of(*kind);
         if !self.alive() || (window.level() == *level && window.collectionBehavior() == spaces) {
             return false;
@@ -322,13 +342,30 @@ impl Panel {
             return;
         }
         if on {
+            if self.0.inner.kind == Kind::Normal {
+                if !self.0.inner.in_dock.replace(true) {
+                    super::window::normal_in_dock(true);
+                }
+                if self.0.inner.window.isMiniaturized() {
+                    self.0.inner.window.deminiaturize(None);
+                }
+            }
             self.0.inner.catch_afresh();
             self.0.inner.window.orderFrontRegardless();
             self.0.inner.pin_to_top_space();
+            self.0.inner.ensure_pointer_ears();
             self.0.inner.follow_pointer();
         } else {
+            self.0.inner.ears.replace(None);
+            self.0.inner.on_brink.set(false);
             self.0.inner.keyboard.passing_it_on(|| self.0.inner.window.orderOut(None));
-            self.0.inner.catch_afresh();
+            if self.0.inner.kind == Kind::Normal {
+                self.0.inner.keyboard.forget(&self.0.inner.window);
+                if self.0.inner.in_dock.replace(false) {
+                    super::window::normal_in_dock(false);
+                }
+            }
+            self.0.inner.reset_catch();
             self.give_back_canvases();
         }
     }
@@ -410,7 +447,7 @@ impl Panel {
             return false;
         }
         self.0.inner.on_top.set(on);
-        let plan = plan_topmost(on, self.visible(), self.0.inner.level, self.0.inner.placed.get());
+        let plan = plan_topmost(on, self.visible(), self.0.inner.kind == Kind::Island, self.0.inner.level, self.0.inner.placed.get());
         if !plan.pin_space {
             self.0.inner.space.replace(None);
         }
@@ -487,17 +524,66 @@ impl Panel {
         self.0.inner.sync_glass();
     }
 
+    fn make_key_window(&self) {
+        order::ensure_first_responder(&self.0.inner.window, &self.0.inner.view);
+        if self.0.inner.kind == Kind::Normal {
+            let app = NSApplication::sharedApplication(self.0.inner.marker);
+            if app.isHidden() {
+                app.unhide(None);
+            }
+            if self.0.inner.window.isMiniaturized() {
+                self.0.inner.window.deminiaturize(None);
+            }
+            super::window::activate_self(&app);
+            self.0.inner.window.makeKeyAndOrderFront(None);
+            self.0.inner.window.orderFrontRegardless();
+        } else {
+            self.0.inner.window.makeKeyAndOrderFront(None);
+        }
+    }
+
+    fn can_take_keyboard(&self, why: Reason) -> bool {
+        if !self.alive() || (why == Reason::Hover && left_button_down()) {
+            return false;
+        }
+        if self.visible() {
+            return true;
+        }
+        why != Reason::Hover
+            && self.0.inner.kind == Kind::Normal
+            && self.0.inner.in_dock.get()
+            && (self.0.inner.window.isMiniaturized()
+                || NSApplication::sharedApplication(self.0.inner.marker).isHidden())
+    }
+
     pub fn take_keyboard(&self, why: Reason) -> bool {
-        if !self.alive() || !self.visible() || (why == Reason::Hover && left_button_down()) {
+        if !self.can_take_keyboard(why) {
             return false;
         }
         let previous = (!self.in_front()).then(order::external_front).flatten();
-        order::ensure_first_responder(&self.0.inner.window, &self.0.inner.view);
-        self.0.inner.window.makeKeyAndOrderFront(None);
+        self.make_key_window();
         let taken = self.in_front();
         if taken {
             self.0.inner.keyboard.taken_by(&self.0.inner.window);
             self.0.inner.borrowed.borrow_mut().note(why, previous);
+        }
+        taken
+    }
+
+    pub fn take_keyboard_from(&self, before: &Self, why: Reason) -> bool {
+        if std::ptr::eq(&*self.0, &*before.0) {
+            return self.take_keyboard(why);
+        }
+        if !self.can_take_keyboard(why) {
+            return false;
+        }
+        let current = (!self.in_front() && !before.in_front()).then(order::external_front).flatten();
+        self.make_key_window();
+        let taken = self.in_front();
+        if taken {
+            let inherited = before.0.inner.borrowed.borrow_mut().take(why);
+            self.0.inner.keyboard.taken_by(&self.0.inner.window);
+            self.0.inner.borrowed.borrow_mut().note(why, current.or(inherited));
         }
         taken
     }
@@ -513,7 +599,10 @@ impl Panel {
     }
 
     pub fn give_back_keyboard(&self, why: Reason) {
-        let process = self.0.inner.borrowed.borrow_mut().take(why);
+        let mut process = self.0.inner.borrowed.borrow_mut().take(why);
+        if self.0.inner.kind == Kind::Normal {
+            process = super::window::outside_process().or(process);
+        }
         let holds_asked = self.0.inner.borrowed.borrow().holds();
         order::give_back(&self.0.inner.window, self.0.inner.marker, holds_asked, why, process);
     }

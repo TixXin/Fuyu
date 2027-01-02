@@ -38,6 +38,14 @@ impl TaskbarSettings {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Target {
+    #[default]
+    Primary,
+    All,
+    Screen(Rect),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Want {
     pub width: f64,
@@ -64,23 +72,27 @@ pub struct Seat {
     pub light: bool,
 }
 
-fn bar_for(bars: &[Bar], screen: Option<Rect>) -> Option<&Bar> {
-    match screen {
-        Some(screen) => bars.iter().find(|bar| bar.screen == screen),
-        None => bars.iter().find(|bar| bar.primary),
+pub fn select_bars(bars: &[Bar], target: Target) -> Vec<&Bar> {
+    match target {
+        Target::Primary => bars.iter().find(|bar| bar.primary).into_iter().collect(),
+        Target::Screen(screen) => bars.iter().find(|bar| bar.screen == screen).into_iter().collect(),
+        Target::All => {
+            let mut picked: Vec<_> = bars.iter().collect();
+            picked.sort_by_key(|bar| (!bar.primary, bar.screen.left, bar.screen.top));
+            picked
+        }
     }
 }
 
-pub fn seat(bars: &[Bar], want: Want) -> Seat {
-    let Some(bar) = bar_for(bars, want.screen) else {
-        return Seat::default();
-    };
-    let width = want
-        .width
-        .clamp(*SLOT_WIDTH_RANGE.start(), *SLOT_WIDTH_RANGE.end());
-    let size = (width * bar.scale).round() as i32;
+pub fn seat_on_bar(bar: &Bar, width: f64) -> Seat {
+    let size = (width.is_finite() && bar.scale.is_finite() && bar.scale > 0.0).then(|| {
+        let width = width.clamp(*SLOT_WIDTH_RANGE.start(), *SLOT_WIDTH_RANGE.end());
+        (width * bar.scale).round() as i32
+    });
     let gap = gap(bar);
-    let span = arrange(&free(bar, gap), tray_start(bar), &[size], gap)[0];
+    let span = size
+        .filter(|size| *size > 0)
+        .and_then(|size| arrange(&free(bar, gap), tray_start(bar), &[size], gap)[0]);
     let state = if bar.is_hidden() {
         State::BarHidden
     } else if bar.covered {
@@ -102,4 +114,15 @@ pub fn seat(bars: &[Bar], want: Want) -> Seat {
         logical: at.map(|frame| crate::popup::logical(frame, bar.scale as f32)),
         light: bar.light,
     }
+}
+
+pub fn seat(bars: &[Bar], want: Want) -> Seat {
+    let target = match want.screen {
+        Some(screen) => Target::Screen(screen),
+        None => Target::Primary,
+    };
+    let Some(bar) = select_bars(bars, target).into_iter().next() else {
+        return Seat::default();
+    };
+    seat_on_bar(bar, want.width)
 }

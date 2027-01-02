@@ -106,3 +106,28 @@ fn reply_markers_set_your_turn_or_keep_working() {
     assert_eq!(world.session("s").status, Status::Done);
     assert!(!world.session("s").your_turn);
 }
+
+#[test]
+fn the_record_tells_the_model_pace_and_context_while_it_works_and_after() {
+    const RECORD: &str = "C:/home/.codex/sessions/2027/01/02/rollout-s.jsonl";
+    let line = |second: u32, kind: &str, payload: serde_json::Value| json!({ "timestamp": format!("2027-01-02T07:42:{second:02}.000Z"), "type": kind, "payload": payload }).to_string();
+    let answer = |second: u32, input: u64| {
+        let usage = json!({ "input_tokens": input, "output_tokens": 400 });
+        let info = json!({ "last_token_usage": usage, "model_context_window": 800_000 });
+        line(second, "token_usage_record", json!({ "model": "gpt-6.3-astra", "usage": usage })) + "\n" + &line(second, "event_msg", json!({ "type": "token_count", "info": info }))
+    };
+    let mut world = World::new(None);
+    world.says("UserPromptSubmit", json!({ "prompt": "走", "transcript_path": RECORD }));
+    assert!(world.session("s").facts.is_empty());
+    let begun = [line(0, "event_msg", json!({ "type": "task_started" })), line(0, "turn_context", json!({ "model": "gpt-6.3-astra", "effort": "high" })), answer(10, 80_000)];
+    world.fs.put(RECORD, begun.join("\n"));
+    world.says("PostToolUse", json!({ "tool_name": "Bash", "tool_input": { "command": "ls" }, "transcript_path": RECORD }));
+    let session = world.session("s");
+    assert_eq!((session.status, session.speed, session.context_used, session.context_window), (Status::Working, 40, 80_000, 800_000));
+    assert_eq!(session.facts, ["GPT-6.3 Astra · high"]);
+    world.fs.put(RECORD, [answer(20, 90_000), answer(40, 160_000)].join("\n"));
+    world.says("Stop", json!({ "last_assistant_message": "好了", "transcript_path": RECORD }));
+    let session = world.session("s");
+    assert_eq!((session.status, session.speed, session.context_used), (Status::Done, 20, 160_000));
+    assert_eq!(session.facts, ["GPT-6.3 Astra · high"]);
+}

@@ -33,7 +33,7 @@ pub struct ShellStyle {
 impl ShellStyle {
     fn apply(self, mut theme: Theme, sheet: bool) -> Theme {
         if let Some(scale) = self.font_scale {
-            theme.font_scale = scale;
+            theme.font_scale = if scale.is_finite() { scale.clamp(0.85, 1.25) } else { 1.0 };
         }
         theme.tinted(if sheet { self.sheet } else { self.sidebar }, self.accent, self.ink)
     }

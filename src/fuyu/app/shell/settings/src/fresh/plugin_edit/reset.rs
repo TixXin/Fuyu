@@ -21,6 +21,7 @@ impl FreshSettings {
     }
 
     pub(super) fn edit_plain(&mut self, key: &SharedString, value: Given, window: &mut Window, cx: &mut Context<Self>) {
+        self.plugin_edit.submitted.remove(key);
         let target = self.plugin_edit.typing.remove(key).map(|input| input.target)
             .or_else(|| self.plugin_edit.released.remove(key))
             .or_else(|| self.plugin_target(key));
@@ -29,7 +30,15 @@ impl FreshSettings {
             && (!matches!(value, Given::Reset) || target.row.default.is_some())
         {
             self.problem = None;
-            self.submit_plugin(Input { target, value }, window, cx);
+            if !self.plugin_edit.has_read(self.reading.get()) {
+                self.plugin_edit.typing.insert(key.clone(), Input { target, value });
+                self.plugin_edit.submitted.insert(key.clone());
+                self.panels.sync_plugin_inputs(&self.plugin_edit);
+                self.fill(window, cx);
+                cx.notify();
+            } else {
+                self.submit_plugin(Input { target, value }, window, cx);
+            }
         } else {
             self.fill(window, cx);
             cx.notify();

@@ -45,3 +45,42 @@ fn a_blocked_one_says_so(cx: &mut TestAppContext) {
     assert!(node.is_disabled());
     assert_eq!(node.toggled(), Some(Toggled::True));
 }
+
+#[gpui::test]
+fn a_switch_takes_a_focus_handle_and_keeps_focus_while_disabled(cx: &mut TestAppContext) {
+    let on = Rc::new(Cell::new(false));
+    let blocked = Rc::new(Cell::new(false));
+    let handle = cx.update(|cx| cx.focus_handle());
+    let (given_on, given_blocked, given_handle) = (Rc::clone(&on), Rc::clone(&blocked), handle.clone());
+    let (view, cx) = crate::testing::show_as(cx, &crate::Spec::default(), move |_, _| {
+        let on = Rc::clone(&given_on);
+        Toggle::new("sound", "提示音", on.get())
+            .disabled(given_blocked.get())
+            .focus(given_handle.clone())
+            .on_change(move |value, window, _| {
+                on.set(value);
+                window.refresh();
+            })
+    });
+
+    cx.update(|window, cx| window.focus(&handle, cx));
+    cx.redraw();
+    assert!(cx.update(|window, _| handle.is_focused(window)));
+    cx.keys("space");
+    assert!(on.get());
+
+    blocked.set(true);
+    cx.update(|_, cx| view.update(cx, |_, cx| cx.notify()));
+    cx.redraw();
+    assert!(cx.update(|window, _| handle.is_focused(window)));
+    assert!(cx.need(Role::Switch, "提示音").is_disabled());
+    cx.keys("space");
+    assert!(on.get());
+
+    blocked.set(false);
+    cx.update(|_, cx| view.update(cx, |_, cx| cx.notify()));
+    cx.redraw();
+    assert!(cx.update(|window, _| handle.is_focused(window)));
+    cx.keys("space");
+    assert!(!on.get());
+}

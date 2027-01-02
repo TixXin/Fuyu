@@ -3,18 +3,20 @@ use std::rc::Rc;
 use app_kernel::{OpenGuard, OpenTarget, Plugin, Status};
 use app_shell_ui::{Popup, Stays};
 use fuyu_api::{Failure, Point, PointEntry};
-use fuyu_contracts_island::{UpdateWindow, WindowKind};
+use fuyu_contracts_island::{TaskbarWindow, UpdateWindow};
 use gpui::App;
 
-use super::{At, Bridge, Held, Inside, Native, busy, edge, menu_anchor, missing};
+use super::{At, Bridge, Held, Inside, Native, edge, menu_anchor, missing};
 
 pub(super) struct Checked {
     pub(super) at: At,
     pub(super) point: PointEntry,
     pub(super) edge: Option<edge::Declaration>,
+    pub(super) taskbar: Option<TaskbarWindow>,
     pub(super) existing: Option<Held>,
     pub(super) opening: Option<OpenTarget>,
     pub(super) quiet: bool,
+    pub(super) auto_opened: bool,
     replaced_hidden: bool,
 }
 
@@ -25,22 +27,21 @@ pub(super) fn point<'a>(owner: Option<&'a Plugin>, at: &At) -> Result<&'a PointE
     }
     let manifest = owner.manifest.as_ref().ok_or_else(missing)?;
     let id = at.surface.id.split('#').next().ok_or_else(missing)?;
-    let point = manifest.points.iter().find(|point| point.kind == Point::Window && point.id == id).ok_or_else(missing)?;
-    if WindowKind::of(point) == Some(WindowKind::Taskbar)
-        && manifest.points.iter().find(|one| WindowKind::of(one) == Some(WindowKind::Taskbar)).is_some_and(|one| one.id != id)
-    {
-        return Err(busy());
-    }
-    Ok(point)
+    manifest
+        .points
+        .iter()
+        .find(|point| point.kind == Point::Window && point.id == id)
+        .ok_or_else(missing)
 }
 
-type Declaration<'a> = Result<(&'a PointEntry, Option<edge::Declaration>), Failure>;
+type Declaration<'a> = Result<(&'a PointEntry, Option<edge::Declaration>, Option<TaskbarWindow>), Failure>;
 
 fn declaration<'a>(owner: Option<&'a Plugin>, at: &At) -> Declaration<'a> {
     let point = point(owner, at)?;
     let manifest = owner.and_then(|plugin| plugin.manifest.as_ref()).ok_or_else(missing)?;
     let edge = edge::Declaration::read(point, at, manifest)?;
-    Ok((point, edge))
+    let taskbar = TaskbarWindow::of(point)?;
+    Ok((point, edge, taskbar))
 }
 
 fn changing(owner: &Plugin) -> bool {
@@ -106,26 +107,48 @@ impl Inside {
         Some(ActiveBridge { bridge, _guard: guard })
     }
 
+    pub(super) fn page_is_current(&self, bridge: &Bridge) -> bool {
+        match &*self.page_owner.borrow() {
+            Some(expected) => bridge.page_owner_is_current(&self.at.plugin, expected),
+            None => true,
+        }
+    }
+
+    pub(super) fn page_callback(&self, cx: &mut App) -> Option<ActiveBridge> {
+        let active = self.bridge().filter(|bridge| self.page_is_current(bridge));
+        if active.is_none() && let Some(bridge) = self.registered() {
+            bridge.remove_window(&self.at, cx);
+        }
+        active
+    }
+
     fn replaced_while_opening(&self, owner: Option<&Plugin>) -> bool {
         self.opening.borrow().as_ref().is_some_and(|target| !owner.is_some_and(|owner| target.belongs_to(owner)))
     }
 
     fn matches(&self, declared: &Declaration<'_>) -> bool {
-        declared.as_ref().is_ok_and(|(_, edge)| edge.as_ref() == self.edge.as_ref().map(|dock| &dock.declared))
+        declared.as_ref().is_ok_and(|(_, edge, taskbar)| {
+            edge.as_ref() == self.edge.as_ref().map(|dock| &dock.declared) && taskbar == &self.taskbar
+        })
     }
 
-    fn page_moved(&self, owner: Option<&Plugin>) -> bool {
-        self.page.borrow().as_ref().is_some_and(|page| !owner.is_some_and(|owner| page.folder.starts_with(&owner.folder)))
+    fn page_replaced(&self, owner: Option<&Plugin>) -> bool {
+        let Some(expected) = self.page_owner.borrow().clone() else { return false };
+        let Some(owner) = owner else { return true };
+        matches!(owner.status, Status::Updating | Status::Off { .. } | Status::Broken { .. } | Status::NotNeeded)
+            || !owner.manifest.as_ref().is_some_and(|now| expected.ptr_eq(&std::sync::Arc::downgrade(now)))
     }
 
     fn stale(&self, plugins: &[Plugin]) -> bool {
         let owner = plugins.iter().find(|plugin| plugin.id == self.at.plugin);
         self.replaced_while_opening(owner)
-            || (!owner.is_some_and(changing) && (self.page_moved(owner) || !self.matches(&declaration(owner, &self.at))))
+            || self.page_replaced(owner)
+            || (!owner.is_some_and(changing) && !self.matches(&declaration(owner, &self.at)))
     }
 
     pub(super) fn confirm_popup(&self, bridge: &Bridge, cx: &mut App) -> bool {
-        if bridge.kernel().is_some_and(|kernel| self.stale(&kernel.plugins())) {
+        let stale = bridge.kernel().is_some_and(|kernel| self.stale(&kernel.plugins())) || !self.page_is_current(bridge);
+        if stale {
             bridge.remove_window(&self.at, cx);
             return false;
         }
@@ -133,7 +156,28 @@ impl Inside {
     }
 }
 
+pub(super) fn page_owner_is_current_in(
+    kernel: &app_kernel::Kernel,
+    plugin: &str,
+    expected: &std::sync::Weak<fuyu_api::Manifest>,
+) -> bool {
+    let Some(expected) = expected.upgrade() else { return false };
+    let Some(app_kernel::PluginRecord::Installed(state)) = kernel.plugin_states().remove(plugin) else {
+        return false;
+    };
+    state.saved_on()
+        && !state.paused
+        && !state.runtime_blocked
+        && !state.update_pending
+        && !matches!(state.status, Some(Status::Updating | Status::Off { .. } | Status::Broken { .. } | Status::NotNeeded))
+        && state.matches_manifest(&expected) == Some(true)
+}
+
 impl Bridge {
+    pub(super) fn page_owner_is_current(&self, plugin: &str, expected: &std::sync::Weak<fuyu_api::Manifest>) -> bool {
+        self.kernel().is_some_and(|kernel| page_owner_is_current_in(&kernel, plugin, expected))
+    }
+
     pub(crate) fn gesture_popup(&self, plugin: &str, target: OpenTarget, cx: &mut App) {
         if target.is_gesture_window() && !target.action_expired() {
             self.request_window(plugin, target, None, true, cx);
@@ -142,11 +186,13 @@ impl Bridge {
 
     pub fn sync_windows(&self, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
-        self.set_taskbar(self.places.taskbar.take(), cx);
-        if self.popups.borrow().is_empty() {
-            return;
+        let settings = self.places.taskbar.borrow().clone();
+        self.set_taskbar(settings, cx);
+        let plugins = kernel.plugins();
+        if !self.popups.borrow().is_empty() {
+            self.sync_declarations(&plugins, cx);
         }
-        self.sync_declarations(&kernel.plugins(), cx);
+        self.sync_auto_taskbars(&plugins, cx);
     }
 
     fn sync_declarations(&self, plugins: &[Plugin], cx: &mut App) {
@@ -155,6 +201,7 @@ impl Bridge {
             .map(|held| held.host.at.clone())
             .collect();
         for at in stale {
+            self.places.taskbar_auto_tried.borrow_mut().remove(&at.name());
             self.remove_window(&at, cx);
         }
     }
@@ -179,7 +226,9 @@ impl Bridge {
         let declared = declaration(owner, &at);
         let mut existing = self.popups.borrow().get(&at).cloned();
         let mut replaced_hidden = false;
-        if let Some(held) = &existing && (held.host.replaced_while_opening(owner) || !held.host.matches(&declared)) {
+        if let Some(held) = &existing
+            && (held.host.replaced_while_opening(owner) || held.host.page_replaced(owner) || !held.host.matches(&declared))
+        {
             if owner.is_some_and(changing) {
                 return Err(Failure::new(Failure::NOT_READY, "插件还没准备好，请稍后再试 / Plugin not ready. Try again shortly."));
             }
@@ -187,8 +236,18 @@ impl Bridge {
             self.remove_window(&at, cx);
             existing = None;
         }
-        let (point, edge) = declared?;
-        Ok(Checked { at, point: point.clone(), edge, existing, opening: None, quiet: false, replaced_hidden })
+        let (point, edge, taskbar) = declared?;
+        Ok(Checked {
+            at,
+            point: point.clone(),
+            edge,
+            taskbar,
+            existing,
+            opening: None,
+            quiet: false,
+            auto_opened: false,
+            replaced_hidden,
+        })
     }
 
     pub(super) fn restore_replaced(
@@ -207,7 +266,9 @@ impl Bridge {
         let Some(held) = self.popups.borrow_mut().remove(at) else { return };
         self.close_previews(at, cx);
         let host = held.host;
+        Self::drop_getting(&host, cx);
         let opening = host.opening.borrow().is_some();
+        let obsolete_page = host.page_owner.borrow().is_some() && !host.page_is_current(self);
         if let Native::Page(page) = &held.native {
             let info = host.info.borrow();
             let place = (info.bounds.x, info.bounds.y);
@@ -216,8 +277,9 @@ impl Bridge {
             if keeps {
                 self.put_down(at, Some(place), cx);
             }
-            page.stop(cx);
+            page.stop(self, cx);
         }
+        let mut released_strip = false;
         if let Native::Popup(popup) = held.native {
             if !opening && host.stays == Stays::UntilClosedWhereItWasPut && popup.read(cx).is_open()
                 && let Some(frame) = popup.read(cx).frame_on_screen()
@@ -225,11 +287,26 @@ impl Bridge {
                 self.put_down(at, Some((frame.left, frame.top)), cx);
             }
             popup.update(cx, Popup::close);
+        } else if let Native::Strip(strip) = held.native {
+            let had_slots = !self.places.taskbar_slots.borrow().owned_by(&at.name()).is_empty();
+            strip.update(cx, |strip, cx| strip.stop_now(cx));
+            released_strip = had_slots;
         }
         self.hold_parent(&host, cx);
         host.info.borrow_mut().closed = true;
         host.answered(Err(closed()));
-        if host.info.borrow().visible {
+        if obsolete_page {
+            host.window.set(None);
+            let was_visible = std::mem::replace(&mut host.info.borrow_mut().visible, false);
+            if was_visible {
+                if let Some(pane) = host.pane.take() {
+                    pane.update(cx, |pane, _| pane.shut());
+                }
+                host.readers.take();
+                self.surface_seen(at, false, cx);
+            }
+            self.rooms.borrow_mut().remove(at);
+        } else if host.info.borrow().visible {
             host.seen(self, None, cx);
         } else {
             self.rooms.borrow_mut().remove(at);
@@ -243,6 +320,9 @@ impl Bridge {
         self.drawn.borrow_mut().remove(at);
         self.escaped.borrow_mut().remove(at);
         self.escape_forgotten(at);
+        if released_strip {
+            self.notify_other_strips(cx);
+        }
     }
 }
 

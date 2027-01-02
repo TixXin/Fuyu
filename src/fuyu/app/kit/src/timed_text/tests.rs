@@ -565,3 +565,28 @@ fn glow_and_colour_add_no_drawing_while_paused(cx: &mut TestAppContext) {
     }
     assert_eq!(count.get() - before, 0);
 }
+
+#[gpui::test]
+fn changing_the_cover_releases_the_old_picture_from_cache(cx: &mut TestAppContext) {
+    let load: LoadPicture = Rc::new(|_, cx| {
+        cx.background_spawn(async {
+            Ok(Decoded { width: 64, height: 64, frames: vec![Frame { width: 64, height: 64, bgra: vec![200; 64 * 64 * 4], delay: Duration::ZERO }] })
+        })
+    });
+    cx.update(|cx| serve_pictures(load, usize::MAX, cx));
+    let cover_key = Rc::new(std::cell::RefCell::new(SharedString::from("cover-a")));
+    let key = Rc::clone(&cover_key);
+    let live = cx.new(|_| Live::number(2_200.0));
+    let given = live.clone();
+    let cx = show(cx, move |_, _| {
+        let look = SungLook { cover: key.borrow().clone(), ..SungLook::default() };
+        TimedText::new("song", "歌词", song(), given.clone()).look(look)
+    });
+    cx.redraw();
+    let one = cx.update(|_, cx| crate::image::held_bytes(cx));
+    assert!(one > 0);
+    *cover_key.borrow_mut() = "cover-b".into();
+    cx.redraw();
+    cx.wait(21_000);
+    assert_eq!(cx.update(|_, cx| crate::image::held_bytes(cx)), one);
+}

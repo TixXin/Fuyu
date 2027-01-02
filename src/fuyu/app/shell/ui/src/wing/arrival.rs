@@ -198,7 +198,20 @@ impl SideWing {
         keyboard
     }
 
+    pub(super) fn awaits_tray_arrival(&self) -> bool {
+        self.arrival
+            .as_ref()
+            .is_some_and(|arrival| matches!(arrival.tray, Some(Tray::Waiting(_))))
+    }
+
+    pub(super) fn has_tray_arrival(&self) -> bool {
+        self.arrival.as_ref().is_some_and(|arrival| arrival.tray.is_some())
+    }
+
     pub(super) fn keyboard_after_placement(&mut self) {
+        if self.has_tray_arrival() {
+            return;
+        }
         let waits = self.active().is_some_and(|page| page.standing != Standing::Ready);
         if self.wants_keyboard && (self.arrival.is_none() || waits) {
             self.borrow_keyboard(Loan::Open);

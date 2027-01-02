@@ -187,3 +187,19 @@ fn a_tray_without_an_order_never_names_a_neighbor(cx: &mut TestAppContext) {
         assert_eq!(order.spec.placement(&"c".into(), Gap { group: Some(2), at: 2 }).unwrap().before, None);
     }));
 }
+
+#[gpui::test]
+fn store_tray_fold_pill_is_focusable_and_toggles_once_with_keyboard(cx: &mut TestAppContext) {
+    let (order, _, cx) = drawn(cx);
+    let store: Vec<_> = (0..16).map(|i| Row::new(format!("s{i}"), format!("备选 {i}"))).collect();
+    let spec = OrderSpec::new("组件")
+        .tray("left", "左", vec![Row::new("a", "甲")], Tray { kind: TrayKind::Column, ..Tray::default() })
+        .tray("off", "没放上", store, Tray { kind: TrayKind::Store, ..Tray::default() });
+    cx.update(|window, cx| order.update(cx, |order, cx| order.respec(spec, window, cx)));
+    cx.redraw();
+    assert!(cx.need(Role::Button, "还有 2 个").supports_action(gpui::accesskit::Action::Focus));
+    cx.keys("tab enter");
+    cx.need(Role::Button, "收起");
+    cx.keys("space");
+    cx.need(Role::Button, "还有 2 个");
+}

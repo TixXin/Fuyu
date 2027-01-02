@@ -294,7 +294,12 @@ impl Drop<'_> {
 
     fn on_side(&self, position: Position) -> Option<Stage> {
         let stage_width = self.stage.window_width();
-        let index = dropped_on(position, self.screens, stage_width, self.window_scale)?;
+        let index = dropped_on(
+            self.off_the_edge(position),
+            self.screens,
+            stage_width,
+            self.window_scale,
+        )?;
         let screen = &self.screens[index];
         let island = self.island_at(position, stage_width * screen.scale);
         let edge = near_side(

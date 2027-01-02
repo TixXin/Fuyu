@@ -195,9 +195,9 @@ pub fn replay(path: &Path) -> std::result::Result<Replayed, String> {
         replayed.lines.extend(machine.take_lines());
         match answer {
             Ok(pieces) => replayed.turns.push((turn.bytes, join_pieces(pieces))),
-            Err(gone) => {
-                replayed.turns.push((turn.bytes, Vec::new()));
-                replayed.now = Some(said(&gone));
+            Err(fell) => {
+                replayed.turns.push((turn.bytes, join_pieces(fell.pieces)));
+                replayed.now = Some(said(&fell.gone));
                 break;
             }
         }

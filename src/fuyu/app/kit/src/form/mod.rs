@@ -76,6 +76,7 @@ pub struct Form {
     inputs: HashMap<SharedString, (Entity<Input>, [Subscription; 2])>,
     longs: HashMap<SharedString, (Entity<Textarea>, [Subscription; 2])>,
     sliders: HashMap<SharedString, Entity<gpui::FocusHandle>>,
+    toggles: HashMap<SharedString, gpui::FocusHandle>,
     listening: Option<Listening>,
     pointed: Option<Pointed>,
     reveal: Option<reveal::Rows>,
@@ -107,8 +108,9 @@ impl EventEmitter<FormTyped> for Form {}
 impl EventEmitter<FormBrowse> for Form {}
 
 impl Form {
-    pub fn new(spec: FormSpec, _: &mut Context<Self>) -> Self {
-        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), listening: None, pointed: None, reveal: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None, is_stale: false, search_lang: None, suggesting: HashSet::new(), matched: HashMap::new() }
+    pub fn new(mut spec: FormSpec, _: &mut Context<Self>) -> Self {
+        blocks::normalize_records(&mut spec);
+        Self { blocks: blocks::Blocks::default(), spec, query: SharedString::default(), search: None, inputs: HashMap::new(), longs: HashMap::new(), sliders: HashMap::new(), toggles: HashMap::new(), listening: None, pointed: None, reveal: None, unsent: HashMap::new(), reset_keys: HashMap::new(), reset_revision: 0, reset_press: None, sounds: None, is_stale: false, search_lang: None, suggesting: HashSet::new(), matched: HashMap::new() }
     }
 
     pub fn sounding(mut self, sounds: Sounds) -> Self {
@@ -116,7 +118,8 @@ impl Form {
         self
     }
 
-    pub fn respec(&mut self, spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn respec(&mut self, mut spec: FormSpec, window: &mut Window, cx: &mut Context<Self>) {
+        blocks::normalize_records(&mut spec);
         self.reset_keys.clear();
         self.invalidate_reset_actions();
         let heard = self.listening.as_ref().and_then(|listening| self.shortcut_target(&listening.key));
@@ -142,9 +145,18 @@ impl Form {
                 continue;
             }
             let target = fields.get(&field.key).and_then(|(_, target)| *target);
-            if target.is_none() || target != slider_target(field) {
+            if switched || target.is_none() || target != slider_target(field) {
                 self.sliders.remove(&field.key);
             }
+        }
+        if switched {
+            self.toggles.clear();
+        } else {
+            let toggle_keys: HashSet<_> = self.spec.sections.iter().flat_map(|s| &s.fields).flat_map(|f| std::iter::once(f).chain(f.cells()))
+                .filter(|f| matches!(f.control, Control::Toggle(_)))
+                .map(|f| f.key.clone())
+                .collect();
+            self.toggles.retain(|key, _| toggle_keys.contains(key));
         }
         self.inputs.retain(|key, _| fields.contains_key(key));
         for (key, (input, _)) in &self.inputs {
@@ -153,8 +165,8 @@ impl Form {
             };
             let busy = gpui::Focusable::focus_handle(input.read(cx), cx).is_focused(window);
             if busy {
-                input.update(cx, |input, cx| input.offer(text.clone(), cx));
-            } else if input.read(cx).text(cx) != *text {
+                input.update(cx, |input, cx| input.offer(text.clone(), window, cx));
+            } else if input.read(cx).problem().is_none() && input.read(cx).text(cx) != *text {
                 input.update(cx, |input, cx| input.set_text(text.clone(), window, cx));
             }
         }
@@ -169,7 +181,7 @@ impl Form {
             };
             let busy = gpui::Focusable::focus_handle(long.read(cx), cx).is_focused(window);
             if busy {
-                long.update(cx, |long, cx| long.offer(text.clone(), cx));
+                long.update(cx, |long, cx| long.offer(text.clone(), window, cx));
             } else if long.read(cx).text(cx) != *text {
                 long.update(cx, |long, cx| long.set_text(text.clone(), window, cx));
             }
@@ -181,8 +193,74 @@ impl Form {
         self.field(key)?.control.value()
     }
 
+    pub fn sent_value(&self, key: &str, cx: &gpui::App) -> Option<Value> {
+        let field = self.field(key)?;
+        let sent = match &field.control {
+            Control::Number { .. } | Control::Text { .. } | Control::Limited { lines: 0 | 1, .. } | Control::Time { .. } => {
+                self.inputs.get(key).map(|(input, _)| input.read(cx).sent().clone())
+            }
+            Control::Long { .. } | Control::Limited { .. } => {
+                self.longs.get(key).map(|(long, _)| long.read(cx).sent().clone())
+            }
+            _ => None,
+        };
+        sent.and_then(|text| self.parsed_value(key, text)).or_else(|| field.control.value())
+    }
+
+    pub fn settled_value(&self, key: &str, cx: &gpui::App) -> Option<Value> {
+        let field = self.field(key).filter(|field| field.blocked.is_empty())?;
+        let text = match &field.control {
+            Control::Number { .. } | Control::Text { .. } | Control::Limited { lines: 0 | 1, .. } | Control::Time { .. } => {
+                self.inputs.get(key)?.0.read(cx).tidied(cx)?.into()
+            }
+            Control::Long { .. } | Control::Limited { .. } => {
+                self.longs.get(key)?.0.read(cx).tidied(cx)?
+            }
+            _ => return None,
+        };
+        self.parsed_value(key, text)
+    }
+
+    pub fn sync_value(&mut self, key: &str, value: &Value, cx: &mut Context<Self>) {
+        if let Some(field) = self.spec.sections.iter_mut().flat_map(|section| &mut section.fields).find(|field| field.key == key && field.blocked.is_empty())
+            && field.control.value().as_ref() != Some(value)
+        {
+            field.control.set(value);
+            cx.notify();
+        }
+    }
+
+    fn parsed_value(&self, key: &str, text: SharedString) -> Option<Value> {
+        match self.field(key)?.control {
+            Control::Number { .. } => text.parse().ok().map(Value::Number),
+            Control::Text { .. } | Control::Long { .. } | Control::Limited { .. } | Control::Time { .. } => Some(Value::Text(text)),
+            _ => None,
+        }
+    }
+
     pub fn holding_slide(&self, key: &str) -> bool {
         self.sliders.contains_key(key) && self.reset_press.as_ref().is_some_and(|press| press.key == key && press.edit.is_some())
+    }
+
+    pub fn focus_field(&self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(field) = self.field(key).filter(|field| field.blocked.is_empty()) else {
+            return false;
+        };
+        let handle = match &field.control {
+            Control::Toggle(_) => self.toggles.get(key).cloned(),
+            Control::Number { .. } | Control::Text { .. } | Control::Limited { lines: 0 | 1, .. } | Control::Time { .. } | Control::Secret { .. } | Control::Credential { kept: Some(_), .. } => {
+                self.inputs.get(key).map(|(input, _)| gpui::Focusable::focus_handle(input.read(cx), cx))
+            }
+            Control::Long { .. } | Control::Limited { .. } => {
+                self.longs.get(key).map(|(long, _)| gpui::Focusable::focus_handle(long.read(cx), cx))
+            }
+            _ => None,
+        };
+        let Some(handle) = handle.filter(|handle| handle.is_rendered(window)) else {
+            return false;
+        };
+        window.focus(&handle, cx);
+        true
     }
 
     fn field(&self, key: &str) -> Option<&Field> {
@@ -218,11 +296,7 @@ impl Form {
         if text.is_none() && self.reset_press.as_ref().is_some_and(|press| press.key == *key && press.edit.is_some()) {
             return;
         }
-        let value = text.and_then(|text| match self.field(key)?.control {
-            Control::Number { .. } => text.parse().ok().map(Value::Number),
-            Control::Text { .. } | Control::Long { .. } | Control::Limited { .. } | Control::Time { .. } => Some(Value::Text(text)),
-            _ => None,
-        });
+        let value = text.and_then(|text| self.parsed_value(key, text));
         if self.unsent.get(key) == value.as_ref() {
             return;
         }
@@ -421,7 +495,10 @@ impl Form {
             let _ = this.update(cx, |this, cx| this.change(&key, value, cx));
         };
         match &field.control {
-            Control::Toggle(value) => Toggle::new("control", name, *value).bare().hint(field.help.clone()).disabled(off).on_change(move |value, _, cx| tell(Value::Flag(value), cx)).into_any_element(),
+            Control::Toggle(value) => {
+                let focus = self.toggles.entry(field.key.clone()).or_insert_with(|| cx.focus_handle()).clone();
+                Toggle::new("control", name, *value).bare().hint(field.help.clone()).disabled(off).focus(focus).on_change(move |value, _, cx| tell(Value::Flag(value), cx)).into_any_element()
+            }
             Control::Number { .. } | Control::Text { .. } | Control::Time { .. } => self.input(field, window, cx).into_any_element(),
             Control::Credential { kept: None, .. } => {
                 let word = Word::Loading.shared(theme.lang);
@@ -452,7 +529,7 @@ impl Form {
                         let _ = this.update(cx, |_, cx| cx.emit(FormAction::Run { key: key.clone() }));
                     }).into_any_element()
             }
-            Control::Color { value } | Control::AutoColor { value } => Self::color(field, value, theme, cx),
+            Control::Color { value } | Control::AutoColor { value } => self.color(field, value, theme, window, cx),
             Control::Date { value } => Self::date(field, value, theme, cx),
             Control::Path { value, folder } => Self::path(field, value, *folder, theme, cx),
             Control::Switches { options, on, least } => Self::switches(field, &Switches { options, on, least: *least }, theme, cx),
@@ -648,7 +725,7 @@ impl Form {
 
 fn slider_target(field: &Field) -> Option<(crate::input::Limits, Option<gpui::EntityId>)> {
     let Control::Slider { limits, bound, .. } = &field.control else { return None };
-    field.blocked.is_empty().then(|| (*limits, bound.as_ref().map(Entity::entity_id)))
+    Some((*limits, bound.as_ref().map(Entity::entity_id)))
 }
 
 fn typed(control: &Control) -> Option<SharedString> {

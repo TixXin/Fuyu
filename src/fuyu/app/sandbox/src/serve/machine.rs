@@ -49,6 +49,21 @@ pub struct Gone {
     pub detail: String,
 }
 
+#[derive(Debug)]
+pub struct Fell {
+    pub pieces: Vec<Vec<u8>>,
+    pub gone: Gone,
+}
+
+impl From<Gone> for Fell {
+    fn from(gone: Gone) -> Self {
+        Self {
+            pieces: Vec::new(),
+            gone,
+        }
+    }
+}
+
 impl Gone {
     pub fn new(why: Why, detail: impl Into<String>) -> Self {
         Self {
@@ -172,14 +187,27 @@ impl<'de> Visitor<'de> for &mut Pieces {
 }
 
 fn append(pieces: &mut Pieces, answer: &[u8]) -> Result<(), Gone> {
+    let before = (
+        pieces.done.len(),
+        pieces.done.last().map_or(0, Vec::len),
+        pieces.messages,
+    );
     let mut input = serde_json::Deserializer::from_slice(answer);
     let read = input
         .deserialize_seq(&mut *pieces)
         .and_then(|()| input.end());
-    if let Some(why) = pieces.oversize.take() {
-        return Err(Gone::new(Why::Oversize, why));
+    let outcome = match pieces.oversize.take() {
+        Some(why) => Err(Gone::new(Why::Oversize, why)),
+        None => read.map_err(|error| Gone::new(Why::Code, format!("bad messages: {error}"))),
+    };
+    if outcome.is_err() {
+        pieces.done.truncate(before.0);
+        if let Some(last) = pieces.done.last_mut() {
+            last.truncate(before.1);
+        }
+        pieces.messages = before.2;
     }
-    read.map_err(|error| Gone::new(Why::Code, format!("bad messages: {error}")))
+    outcome
 }
 
 fn finish(mut pieces: Pieces) -> Vec<Vec<u8>> {
@@ -276,27 +304,41 @@ impl Machine {
         Ok(())
     }
 
-    pub fn turn(&mut self, messages: u32, input: &[u8]) -> Result<Vec<Vec<u8>>, Gone> {
+    pub fn turn(&mut self, messages: u32, input: &[u8]) -> Result<Vec<Vec<u8>>, Fell> {
         self.tape().turn(messages, input);
         self.store.data_mut().wasi.new_turn();
         let batch: Vec<&RawValue> = serde_json::from_slice(input)
             .map_err(|error| Gone::new(Why::Code, format!("bad batch: {error}")))?;
         if batch.len() <= 1 {
-            return self.run(input, 1).and_then(cut);
+            return self.run(input, 1).and_then(cut).map_err(Fell::from);
         }
         let mut pieces = Pieces::default();
         let mut size = 0;
+        let partial = |pieces: Pieces, gone: Gone| Fell {
+            pieces: if pieces.done.is_empty() {
+                Vec::new()
+            } else {
+                finish(pieces)
+            },
+            gone,
+        };
         for (index, message) in batch.iter().enumerate() {
             if self.store.data().wasi.stop.leaving() {
-                return Err(Gone::new(Why::Code, "stopped"));
+                return Err(partial(pieces, Gone::new(Why::Code, "stopped")));
             }
             let single = format!("[{}]", message.get());
-            let answer = self.run(single.as_bytes(), index + 1)?;
+            let answer = match self.run(single.as_bytes(), index + 1) {
+                Ok(answer) => answer,
+                Err(gone) => return Err(partial(pieces, gone)),
+            };
             size += answer.len();
             if size > TURN_LIMIT {
-                return Err(Gone::new(Why::Oversize, "the combined answer is too large"));
+                let gone = Gone::new(Why::Oversize, "the combined answer is too large");
+                return Err(partial(pieces, gone));
             }
-            append(&mut pieces, &answer)?;
+            if let Err(gone) = append(&mut pieces, &answer) {
+                return Err(partial(pieces, gone));
+            }
         }
         Ok(finish(pieces))
     }

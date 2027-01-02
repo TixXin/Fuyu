@@ -3,7 +3,6 @@ use crate::place::{Area, Edge, Rect};
 const GAP: f64 = 8.0;
 const MENU_BAR_GAP: f64 = 4.0;
 const MENU_BAR_SLACK: i32 = 4;
-const BACKING_SCALES: [i32; 2] = [2, 1];
 
 type Point = (i32, i32);
 
@@ -78,18 +77,33 @@ pub fn display_for(displays: &[Display], target: Option<Rect>, pointer: Point) -
         .or_else(|| displays.first().copied())
 }
 
-pub fn icon_in_points(icon: Rect, pointer: Point) -> Option<Rect> {
-    let shrunk = |scale: i32| {
-        let part = |length: i32| (f64::from(length) / f64::from(scale)).round() as i32;
-        Rect::new(
-            part(icon.left),
-            part(icon.top),
-            part(icon.width),
-            part(icon.height),
-        )
+pub fn icon_in_points(icon: Rect, scale: f64) -> Option<Rect> {
+    if !icon.is_usable() || !scale.is_finite() || scale <= 0.0 {
+        return None;
+    }
+    let part = |length: i32| (f64::from(length) / scale).round() as i32;
+    let scaled = Rect::new(
+        part(icon.left),
+        part(icon.top),
+        part(icon.width),
+        part(icon.height),
+    );
+    scaled.is_usable().then_some(scaled)
+}
+
+pub fn mac_icon_in_points(
+    icon: Rect,
+    pointer: Point,
+    displays: &[(Display, f64)],
+) -> Option<Rect> {
+    let valid_on = |(display, scale): &(Display, f64)| {
+        icon_in_points(icon, *scale).filter(|rect| usable(*rect, display, System::Mac))
     };
-    let mut sizes = BACKING_SCALES.into_iter().map(shrunk);
-    sizes.find(|icon| icon.contains(pointer))
+    displays
+        .iter()
+        .find(|(display, _)| display.area.contains(pointer))
+        .and_then(valid_on)
+        .or_else(|| displays.iter().find_map(valid_on))
 }
 
 fn usable(icon: Rect, display: &Display, system: System) -> bool {

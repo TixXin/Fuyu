@@ -15,13 +15,13 @@
 
 见 [Rust 清单](rust/Cargo.toml) 和 [Node 清单](node/package.json)。在 `plugin-window/v1` 的 `window = "taskbar"` 这项里写 `screen` 或 `screen_setting`。两项都省略时跟随主屏。
 
-- `screen` 填 `primary` 或 `displays().displays` 中的 `id`。例如设置框里直接填 `\\.\DISPLAY2`。TOML 可写 `screen = '\\.\DISPLAY2'`，JSON 写 `"screen": "\\\\.\\DISPLAY2"`。
+- `screen` 填 `primary`、`all`（每块带横向任务栏的屏幕各放一条）或 `displays().displays` 中的 `id`。例如设置框里直接填 `\\.\DISPLAY2`。TOML 可写 `screen = '\\.\DISPLAY2'`，JSON 写 `"screen": "\\\\.\\DISPLAY2"`。
 - `screen_setting` 填本插件的字符串设置键。设置值含默认值，优先于 `screen`。没有这个键时才回到 `screen`。空串、数字、原生句柄和格式不对的 ID 会报 `bad-params`。
 - 主程序在创建和主动隐藏后重新显示时读设置。示例在小条可见时还会从 `settings_changed` 或 `settingsChanged` 发一次只含 `id` 的 `update_window`，让主程序重读设置。改宽度或标题不会改选屏。
 - 屏幕断开时暂用主屏，不改设置。接回后按设备接口名找回原屏。Windows 给的显示器编号可能改变，设备接口名只在这次小条的生命周期里记住。关闭再打开时用设置里的 ID 重新匹配。
 
 ## 限制
 
-- 只支持 Windows 的横向任务栏。macOS 返回 `unsupported`。所有显示器共用一个槽位。每个插件只认第一条任务栏声明，不能指定实例名或临时坐标。
-- 打开和重新显示要由用户触发。调整宽度时从 `windows()` 取最近的 `bounds`，只改 `width`，范围是 40 到 480 逻辑像素。位置用桌面物理坐标，可以为负。高度、置顶和点穿由任务栏管理。
+- 只支持 Windows 的横向任务栏。macOS 返回 `unsupported`。每块屏幕各有一个槽位，同一块屏上互斥。不能指定实例名或临时坐标。
+- 打开和重新显示要由用户触发，清单写了 `auto_open = true` 的在启动时自己出现，用户关掉过就不再自己回来。调整宽度时从 `windows()` 取最近的 `bounds`，只改 `width`，范围是 40 到 480 逻辑像素。位置用桌面物理坐标，可以为负。高度、置顶和点穿由任务栏管理。
 - 屏幕还在但没有任务栏、任务栏竖放、被遮住或没有空位时，小条不会盖住别的内容。系统自动隐藏或全屏遮挡时保留恢复检测。首次打开可能返回 `busy` 或 `unsupported`。

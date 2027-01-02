@@ -146,3 +146,49 @@ fn a_plugin_the_user_trusts_with_it_is_not_timed_and_quiet_refuses_everyone() {
     case.desk.set_quiet(true, case.now);
     assert_eq!(case.desk.stay(HOLDER, None, case.now), Err(Refused::Quiet));
 }
+
+#[test]
+fn revoking_holds_permission_caps_an_existing_unlimited_hold_and_enforces_rest() {
+    let mut case = Case::new();
+    case.desk.set_wishes(Wishes {
+        switches: [(
+            HOLDER.to_owned(),
+            Switches {
+                holds: true,
+                ..Switches::default()
+            },
+        )]
+        .into(),
+        ..Wishes::default()
+    });
+    assert_eq!(case.desk.stay(HOLDER, None, case.now), Ok(f64::INFINITY));
+    case.wait(450.0);
+    assert!(case.desk.stays_out(case.now));
+    case.desk.apply_wishes(Wishes::default(), case.now);
+    assert!(!case.desk.stays_out(case.now));
+    assert_eq!(case.ask(60.0), Err(30.0));
+    case.wait(31.0);
+    assert_eq!(case.ask(60.0), Err(89.0));
+    case.desk.idle_tucked(case.now);
+    assert_eq!(case.ask(60.0), Ok(60.0));
+
+    let mut short = Case::new();
+    short.desk.set_wishes(Wishes {
+        switches: [(
+            HOLDER.to_owned(),
+            Switches {
+                holds: true,
+                ..Switches::default()
+            },
+        )]
+        .into(),
+        ..Wishes::default()
+    });
+    assert_eq!(short.desk.stay(HOLDER, None, short.now), Ok(f64::INFINITY));
+    short.wait(100.0);
+    short.desk.set_wishes(Wishes::default());
+    assert_eq!(short.desk.due_at(), Some(START + 300.0 * SECOND));
+    assert!(short.desk.stays_out(short.now));
+    short.wait(200.0);
+    assert!(!short.desk.stays_out(short.now));
+}

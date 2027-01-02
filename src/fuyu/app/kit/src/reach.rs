@@ -4,7 +4,12 @@ use gpui::{App, ClickEvent, InteractiveElement, Modifiers, MouseButton, MouseCli
 
 use crate::control::Press;
 
-pub(crate) trait Reached: StatefulInteractiveElement + ParentElement + Sized {
+#[cfg(any(test, feature = "test-support"))]
+mod readers;
+#[cfg(any(test, feature = "test-support"))]
+pub use readers::{track_reader_presses, trigger_reader_press};
+
+pub trait Reached: StatefulInteractiveElement + ParentElement + Sized {
     fn on_activate(self, listener: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         let listener = Rc::new(listener);
         let read = Rc::clone(&listener);
@@ -23,14 +28,14 @@ pub(crate) trait Reached: StatefulInteractiveElement + ParentElement + Sized {
             Some((middle, false)) => unseen(middle, window, cx),
             None => {}
         });
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         let noted = Rc::clone(&read);
         let watch = canvas(
             move |bounds, window, _cx| {
                 let middle = bounds.center();
                 spot.set(Some((middle, !bounds.is_empty() && window.content_mask().bounds.contains(&middle))));
-                #[cfg(test)]
-                crate::testing::Readers::note(middle, Rc::clone(&noted), _cx);
+                #[cfg(any(test, feature = "test-support"))]
+                readers::note(middle, &noted, _cx);
             },
             |_, (), _, _| {},
         );

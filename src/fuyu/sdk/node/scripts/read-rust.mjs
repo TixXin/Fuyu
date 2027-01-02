@@ -150,7 +150,13 @@ function fields(ctx, body, attrs, variant = '') {
       if (!['known', 'fuyu_api::read_items'].includes(attr.deserialize_with) || type[0] !== 'array') throw Error('Custom serde: ' + ctx.id)
       type[0] = 'known'
     }
-    const strict = ['contracts.clipboard.SetNote', 'contracts.clipboard.SetFavorite', 'contracts.clipboard.EditText'].includes(ctx.id)
+    const strict = [
+      'contracts.clipboard.SetNote',
+      'contracts.clipboard.SetFavorite',
+      'contracts.clipboard.EditText',
+      'contracts.island.windows.OpenInstance',
+      'contracts.island.windows.UpdateWindow'
+    ].includes(ctx.id)
     const optional = (!strict && attrs.default) || attr.default || type[0] === 'option'
     result[name + (optional ? '?' : '')] = type
   }

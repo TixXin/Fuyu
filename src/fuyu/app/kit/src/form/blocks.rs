@@ -11,6 +11,27 @@ use crate::{
     icon::Icon, popup::watch_bounds, theme::Radius, unit,
 };
 
+pub(super) fn normalize_records(spec: &mut super::FormSpec) {
+    let mut counts: HashMap<SharedString, usize> = HashMap::new();
+    for field in spec.sections.iter().flat_map(|s| &s.fields) {
+        *counts.entry(field.key.clone()).or_default() += 1;
+        for cell in field.cells() {
+            *counts.entry(cell.key.clone()).or_default() += 1;
+        }
+    }
+    for field in spec.sections.iter_mut().flat_map(|s| &mut s.fields) {
+        let table = field.key.clone();
+        let Control::Records { rows, .. } = &mut field.control else { continue };
+        for row in rows {
+            for cell in &mut row.cells {
+                if !cell.key.contains(' ') || counts.get(&cell.key).copied().unwrap_or(0) > 1 {
+                    cell.key = format!("record {table} {}:{} {}", row.id.len(), row.id, cell.key).into();
+                }
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Record {
     pub id: SharedString,
@@ -273,7 +294,12 @@ impl Form {
             let Control::Records { rows, .. } = &field.control else { continue };
             for row in rows {
                 if let Some(cell) = row.cells.iter().find(|cell| cell.key == key) {
-                    let column = cell.key.rsplit_once(' ')?.1.to_owned().into();
+                    let prefix = format!("record {} {}:{} ", field.key, row.id.len(), row.id);
+                    let column = cell.key.strip_prefix(&prefix)
+                        .or_else(|| cell.key.rsplit_once(' ').map(|(_, col)| col))
+                        .unwrap_or(cell.key.as_str())
+                        .to_owned()
+                        .into();
                     return Some((field.key.clone(), RecordEdit::Cell { id: row.id.clone(), column, value: value.clone() }));
                 }
             }

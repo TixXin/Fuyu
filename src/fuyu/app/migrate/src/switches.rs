@@ -14,11 +14,12 @@ mod tests;
 const PLUGINS: &str = "plugins-v3";
 const LIST: &str = "plugins.yml";
 const NOTICES: &str = "app-notices";
+const LOCAL_API: &str = "local-api";
 const ROSTER: &str = "fuyu-market-plugins";
 const BREAKS: &str = "@breaks";
 const BREAK_REMINDERS: &str = "fuyu-break-reminders";
 
-const SOURCES: [(&str, &[&str]); 57] = [
+const SOURCES: [(&str, &[&str]); 59] = [
     ("@fuyu/actions", &["actions"]),
     ("@fuyu/agent-antigravity", &["agents"]),
     ("@fuyu/agent-claude", &["agents"]),
@@ -53,6 +54,7 @@ const SOURCES: [(&str, &[&str]); 57] = [
     ("@fuyu/image-host", &["@fuyu/image-host"]),
     ("@fuyu/keep-awake", &["agents"]),
     ("@fuyu/launcher", &["@fuyu/launcher"]),
+    ("@fuyu/local-api", &[LOCAL_API]),
     ("@fuyu/lyrics", &["music"]),
     ("@fuyu/mail", &["messages"]),
     ("@fuyu/messages", &["messages", NOTICES]),
@@ -66,6 +68,7 @@ const SOURCES: [(&str, &[&str]); 57] = [
     ("@fuyu/snippets", &["clipboard"]),
     ("@fuyu/ssh-hosts", &["ssh-tunnel"]),
     ("@fuyu/stock", &["@fuyu/stock"]),
+    ("@fuyu/sync", &["sync"]),
     ("@fuyu/system-indicators", &["system-levels", "caps-lock", "device-use"]),
     ("@fuyu/system-monitor", &["@fuyu/system-monitor", "system-widgets"]),
     ("@fuyu/teleprompter", &["@fuyu/teleprompter"]),
@@ -91,7 +94,7 @@ pub struct Switches(BTreeMap<String, bool>);
 
 impl Switches {
     fn on(&self, old: &str) -> bool {
-        self.0.get(old).copied().unwrap_or(!old.starts_with('@') && old != NOTICES)
+        self.0.get(old).copied().unwrap_or(!old.starts_with('@') && old != NOTICES && old != LOCAL_API)
     }
 
     pub fn plugins(&self) -> impl Iterator<Item = (&str, bool)> {
@@ -131,11 +134,41 @@ impl Switches {
     }
 }
 
+pub(crate) fn json_array(text: &str) -> Option<Result<Vec<Value>, ()>> {
+    let mut rest = text;
+    loop {
+        let trimmed = rest.trim_start();
+        if trimmed.starts_with('#') {
+            rest = trimmed.split_once('\n').map_or("", |(_, after)| after);
+        } else if let Some(after) = trimmed.strip_prefix("---")
+            && after.chars().next().is_none_or(|c| matches!(c, '\n' | '\r' | ' ' | '\t'))
+        {
+            rest = after.split_once('\n').map_or("", |(_, after)| after);
+        } else {
+            rest = trimmed;
+            break;
+        }
+    }
+    if !rest.starts_with('[') {
+        return None;
+    }
+    let mut stream = serde_json::Deserializer::from_str(rest).into_iter::<Vec<Value>>();
+    let Some(Ok(items)) = stream.next() else {
+        return Some(Err(()));
+    };
+    let tail = &rest[stream.byte_offset()..];
+    let ok = tail.lines().all(|line| {
+        let line = line.trim();
+        line.is_empty() || line.starts_with('#') || line == "..."
+    });
+    Some(if ok { Ok(items) } else { Err(()) })
+}
+
 fn list(text: &str) -> Option<(Switches, bool)> {
     let mut all = BTreeMap::new();
     let mut intact = true;
-    if text.trim_start().starts_with('[') {
-        for item in serde_json::from_str::<Vec<Value>>(text).ok()? {
+    if let Some(parsed) = json_array(text) {
+        for item in parsed.ok()? {
             let Some(id) = item["id"].as_str().filter(|id| !id.is_empty()) else {
                 intact = false;
                 continue;

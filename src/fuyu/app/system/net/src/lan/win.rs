@@ -8,7 +8,8 @@ use windows::{
         NetworkManagement::{
             IpHelper::{
                 GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
-                GetAdaptersAddresses, IF_TYPE_SOFTWARE_LOOPBACK, IP_ADAPTER_ADDRESSES_LH,
+                GetAdaptersAddresses, IF_TYPE_ETHERNET_CSMACD, IF_TYPE_IEEE80211,
+                IF_TYPE_SOFTWARE_LOOPBACK, IP_ADAPTER_ADDRESSES_LH,
             },
             Ndis::IfOperStatusUp,
         },
@@ -18,7 +19,7 @@ use windows::{
     core::PWSTR,
 };
 
-use super::cards::{Found, card};
+use super::cards::{Found, card, keep_windows_card};
 
 const TRIES: usize = 5;
 
@@ -63,7 +64,10 @@ unsafe fn read(first: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Card> {
         if adapter.OperStatus != IfOperStatusUp {
             continue;
         }
+        let internal = adapter.IfType == IF_TYPE_SOFTWARE_LOOPBACK;
+        let physical = matches!(adapter.IfType, IF_TYPE_ETHERNET_CSMACD | IF_TYPE_IEEE80211);
         let name = unsafe { adapter.FriendlyName.to_string() }.unwrap_or_default();
+        let description = unsafe { adapter.Description.to_string() }.unwrap_or_default();
         let length = (adapter.PhysicalAddressLength as usize).min(adapter.PhysicalAddress.len());
         let mut address = adapter.FirstUnicastAddress;
         while let Some(one) = unsafe { address.as_ref() } {
@@ -78,15 +82,19 @@ unsafe fn read(first: *const IP_ADAPTER_ADDRESSES_LH) -> Vec<Card> {
             }
             let octets =
                 unsafe { slice::from_raw_parts((&raw const place.sin_addr).cast::<u8>(), 4) };
+            let ipv4 = Ipv4Addr::new(octets[0], octets[1], octets[2], octets[3]);
+            if !keep_windows_card(internal, physical, &name, &description, ipv4) {
+                continue;
+            }
             let host = u32::MAX
                 .checked_shr(one.OnLinkPrefixLength.into())
                 .unwrap_or(0);
             found.push(card(Found {
                 name: name.clone(),
-                address: Ipv4Addr::new(octets[0], octets[1], octets[2], octets[3]),
+                address: ipv4,
                 netmask: Ipv4Addr::from(!host),
                 mac: adapter.PhysicalAddress[..length].to_vec(),
-                internal: adapter.IfType == IF_TYPE_SOFTWARE_LOOPBACK,
+                internal,
             }));
         }
     }

@@ -135,7 +135,7 @@ impl Board {
                     viewport: window.fully_visible_bounds(),
                     scale: window.scale_factor(),
                     font_scale: theme.font_scale,
-                    room: self.room,
+                    room: self.board_room(),
                     page: self.page,
                     turn: self.turned,
                     down: self.down,

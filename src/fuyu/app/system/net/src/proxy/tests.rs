@@ -236,3 +236,129 @@ fn old_and_excessive_pac_answers_and_failures_are_discarded() {
     answers.prune(now + ANSWER_TTL);
     assert!(answers.routes.is_empty() && answers.failures.is_empty());
 }
+
+#[test]
+fn environment_and_system_proxies_route_by_request_scheme() {
+    let env_both = Proxies::new(Arc::new(Scripted {
+        env: HashMap::from([("HTTP_PROXY", "http-env:8080"), ("HTTPS_PROXY", "https-env:8443")]),
+        ..Scripted::default()
+    }));
+    assert_eq!(
+        env_both.choose("http", "example.com", 80).as_deref(),
+        Some("http://http-env:8080")
+    );
+    assert_eq!(
+        env_both.choose("https", "example.com", 443).as_deref(),
+        Some("http://https-env:8443")
+    );
+    assert_eq!(
+        env_both.choose("ws", "example.com", 80).as_deref(),
+        Some("http://http-env:8080")
+    );
+    assert_eq!(
+        env_both.choose("wss", "example.com", 443).as_deref(),
+        Some("http://https-env:8443")
+    );
+
+    let env_https_only = Proxies::new(Arc::new(Scripted {
+        env: HashMap::from([("HTTPS_PROXY", "https-env:8443")]),
+        ..Scripted::default()
+    }));
+    assert_eq!(env_https_only.choose("http", "example.com", 80), None);
+    assert_eq!(
+        env_https_only.choose("https", "example.com", 443).as_deref(),
+        Some("http://https-env:8443")
+    );
+
+    let os_both = Proxies::new(Arc::new(Scripted {
+        os: os(Some("http=a:1;https=b:2"), None, None, false),
+        ..Scripted::default()
+    }));
+    assert_eq!(
+        os_both.choose("http", "example.com", 80).as_deref(),
+        Some("http://a:1")
+    );
+    assert_eq!(
+        os_both.choose("https", "example.com", 443).as_deref(),
+        Some("http://b:2")
+    );
+
+    let os_http_only = Proxies::new(Arc::new(Scripted {
+        os: os(Some("http=a:1"), None, None, false),
+        ..Scripted::default()
+    }));
+    assert_eq!(
+        os_http_only.choose("http", "example.com", 80).as_deref(),
+        Some("http://a:1")
+    );
+    assert_eq!(os_http_only.choose("https", "example.com", 443), None);
+
+    let os_http_and_socks = Proxies::new(Arc::new(Scripted {
+        os: os(Some("http=a:1;socks=c:3"), None, None, false),
+        ..Scripted::default()
+    }));
+    assert_eq!(
+        os_http_and_socks.choose("http", "example.com", 80).as_deref(),
+        Some("http://a:1")
+    );
+    assert_eq!(
+        os_http_and_socks.choose("https", "example.com", 443).as_deref(),
+        Some("socks5h://c:3")
+    );
+}
+
+#[test]
+fn pac_evaluates_websocket_schemes_as_http_without_poisoning_failures() {
+    struct StrictWinHttpPac {
+        seen: Mutex<Vec<String>>,
+    }
+
+    impl SystemSource for StrictWinHttpPac {
+        fn environment(&self, _: &str) -> Option<String> {
+            None
+        }
+
+        fn detect(&self) -> OsProxy {
+            OsProxy {
+                script: Some("http://wpad/proxy.pac".into()),
+                ..OsProxy::default()
+            }
+        }
+
+        fn evaluate(&self, _: &PacSource, url: &str) -> Option<String> {
+            self.seen.lock().unwrap().push(url.to_owned());
+            if url.starts_with("http://") {
+                Some("PROXY ws-http:8080".into())
+            } else if url.starts_with("https://") {
+                Some("PROXY wss-https:8443".into())
+            } else {
+                None
+            }
+        }
+    }
+
+    let source = Arc::new(StrictWinHttpPac {
+        seen: Mutex::new(Vec::new()),
+    });
+    let proxies = Proxies::new(Arc::clone(&source) as _);
+    assert_eq!(
+        proxies.choose("ws", "chat.example.com", 80).as_deref(),
+        Some("http://ws-http:8080")
+    );
+    assert_eq!(
+        proxies.choose("wss", "chat.example.com", 443).as_deref(),
+        Some("http://wss-https:8443")
+    );
+    assert_eq!(
+        proxies.choose("https", "api.example.com", 443).as_deref(),
+        Some("http://wss-https:8443")
+    );
+    assert_eq!(
+        *source.seen.lock().unwrap(),
+        [
+            "http://chat.example.com:80/",
+            "https://chat.example.com:443/",
+            "https://api.example.com:443/",
+        ]
+    );
+}

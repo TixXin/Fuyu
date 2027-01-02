@@ -1,6 +1,6 @@
 use std::{
     fs::{self, OpenOptions},
-    io::{self, BufReader, Error, Write},
+    io::{self, BufRead, BufReader, Error, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::mpsc,
@@ -13,7 +13,7 @@ use super::mac as os;
 #[cfg(windows)]
 use super::win as os;
 use super::Event;
-use crate::frame::{BYE, Frame};
+use crate::{frame::{BYE, Frame}, lane::Note};
 
 const SCRIPT: &str = include_str!("host.mjs");
 const QUIT: Duration = Duration::from_secs(2);
@@ -25,8 +25,32 @@ pub(super) fn executable(program: &Path) -> bool {
 struct Script(PathBuf);
 
 impl Script {
+    fn clean_stale(root: &Path) {
+        let Ok(entries) = fs::read_dir(root) else {
+            return;
+        };
+        let current = std::process::id();
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let Some(rest) = name
+                .strip_prefix("node-host-")
+                .and_then(|part| part.strip_suffix(".mjs"))
+            else {
+                continue;
+            };
+            let Some(pid) = rest.split('-').next().and_then(|part| part.parse::<u32>().ok()) else {
+                continue;
+            };
+            if pid != current && !os::pid_alive(pid) {
+                drop(fs::remove_file(entry.path()));
+            }
+        }
+    }
+
     fn write(root: &Path) -> io::Result<Self> {
         fs::create_dir_all(root)?;
+        Self::clean_stale(root);
         let pid = std::process::id();
         let start = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
         for index in 0..64 {
@@ -61,6 +85,7 @@ impl Process {
         program: &Path,
         root: &Path,
         events: mpsc::Sender<Event>,
+        note: Note,
     ) -> io::Result<Self> {
         let script = Script::write(root)?;
         let mut command = Command::new(program);
@@ -87,7 +112,7 @@ impl Process {
         };
         process.tree = Some(os::Tree::adopt(&process.child)?);
         let child = &mut process.child;
-        let (Some(mut input), Some(output), Some(mut errors)) =
+        let (Some(mut input), Some(output), Some(errors)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
             return Err(Error::other("missing Node pipes"));
@@ -114,7 +139,11 @@ impl Process {
             drop(events.send(Event::Lost));
         })?;
         thread::Builder::new().name("node-errors".into()).spawn(move || {
-            drop(io::copy(&mut errors, &mut io::sink()));
+            for line in BufReader::new(errors).lines().map_while(Result::ok) {
+                let mut line = app_kernel::redacted(&line, None);
+                line.truncate(line.floor_char_boundary(2048));
+                note(line);
+            }
         })?;
         Ok(process)
     }

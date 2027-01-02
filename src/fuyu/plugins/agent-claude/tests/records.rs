@@ -78,3 +78,21 @@ fn the_name_follows_the_app() {
     world.says("UserPromptSubmit", json!({ "prompt": "再做", "transcript_path": record }));
     assert_eq!(world.session("s").title, "[推手] 推 PR");
 }
+
+#[test]
+fn a_finished_conversation_found_in_the_records_tells_its_model_pace_and_context() {
+    let mut world = World::new(None);
+    let asked = world.fake.now() - 60 * MINUTE_MS;
+    let lines = [
+        json!({ "type": "user", "timestamp": asked, "cwd": "C:/work/app", "message": { "content": "做" } }),
+        json!({ "type": "assistant", "timestamp": asked + 10_000, "effort": "high", "message": {
+            "id": "m", "model": "claude-opus-5-6", "stop_reason": "end_turn", "content": [{ "type": "text", "text": "好了\n\n✓" }],
+            "usage": { "input_tokens": 50_000, "output_tokens": 800 },
+        } }),
+    ];
+    world.fs.put("C:/home/.claude/projects/C--work-app/before.jsonl", lines.map(|line: Value| line.to_string()).join("\n") + "\n");
+    read_again(&mut world);
+    let one = world.session("before");
+    assert_eq!((one.status, one.speed, one.context_used), (Status::Done, 80, 50_000));
+    assert_eq!(one.facts, ["Opus 5.6 · high"]);
+}

@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use app_shell_core::place::{
-    FOLLOW_INTERVAL, MonitorFollow, MonitorFollower, Stage, follow_to, island_screen,
+    FOLLOW_INTERVAL, MonitorFollow, MonitorFollower, Position, Stage, follow_to, island_screen,
 };
 use app_shell_native::{Spot, front_spot, nearest};
 use gpui::{Context, Task};
@@ -15,12 +15,19 @@ use crate::{
 pub(crate) struct Follow {
     follower: MonitorFollower,
     pub at: Option<(i32, i32)>,
+    pub position: Option<Option<Position>>,
     task: Option<Task<()>>,
 }
 
 impl Follow {
     pub fn stop(&mut self) {
         self.task = None;
+    }
+
+    pub fn clear(&mut self) {
+        self.follower.reset();
+        self.at = None;
+        self.position = None;
     }
 
     pub fn moves(
@@ -75,10 +82,24 @@ impl Island {
             return;
         };
         let now = cx.background_executor().now();
-        let (stage, spot) = (self.stage_now(), self.wanted());
+        let docked = self.position().filter(|kept| kept.is_docked());
+        let stage = match docked {
+            Some(kept) => Stage {
+                position: Some(kept),
+                attached_edge: kept.edge,
+                stage_width: 0.0,
+                absent: None,
+                ..self.stage_now()
+            },
+            None => self.stage_now(),
+        };
+        let spot = self.wanted();
         let island = island_screen(self.put.window(), self.put.stage(), &layout.known);
         if let Some(moved) = self.follow.moves(&stage, &layout, island, spot, now) {
-            if moved.position.is_none() {
+            if docked.is_some() || moved.position.is_some() {
+                self.follow.position = Some(moved.position);
+            } else {
+                self.follow.position = None;
                 self.keep_position(None, cx);
             }
             self.sit(cx);

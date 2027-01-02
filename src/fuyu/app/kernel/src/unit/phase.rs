@@ -227,8 +227,15 @@ impl Unit {
                     let _ = tx.send(Msg::Room { run });
                 });
             }
-            Err(Refusal::MissingRuntime) => self.unavailable(Status::NODE_UNAVAILABLE.into()).await,
-            Err(Refusal::Suspended(why)) => self.unavailable(why).await,
+            Err(Refusal::MissingRuntime) => self.unavailable(Status::NODE_UNAVAILABLE.into(), false).await,
+            Err(Refusal::Suspended(why)) => {
+                let why = if why.trim().is_empty() {
+                    "已暂停，请稍后重试 / Paused. Try again later.".into()
+                } else {
+                    why
+                };
+                self.unavailable(why, true).await;
+            }
             Err(Refusal::Failed(why)) => {
                 if self.give_up_trial(InstallError::Failed(why.clone())).await {
                     return;
@@ -238,14 +245,18 @@ impl Unit {
         }
     }
 
-    async fn unavailable(&mut self, why: String) {
+    async fn unavailable(&mut self, why: String, suspended: bool) {
         if self.give_up_trial(InstallError::Failed(why.clone())).await {
             return;
         }
-        lock(&self.shared.book).roster.missing_runtime.insert(self.id.to_string());
+        {
+            let mut book = lock(&self.shared.book);
+            book.roster.missing_runtime.insert(self.id.to_string());
+            book.roster.suspended.remove(&*self.id);
+        }
         self.end_run(false).await;
         let _ = self.off(None).await;
-        self.show(Status::Broken { why });
+        self.show_with(Status::Broken { why }, suspended);
         self.shared.holder_changed();
     }
 
@@ -653,7 +664,7 @@ impl Unit {
         &mut self,
         package: Option<Arc<Package>>,
         state: Option<Box<RawValue>>,
-        restore: Option<Status>,
+        restore: Option<(Status, bool)>,
         done: Told<()>,
     ) {
         self.end_run(false).await;
@@ -662,7 +673,7 @@ impl Unit {
         if let Some(memory) = self.memory_before.take() {
             self.remember(memory);
         }
-        if let Some(status) = restore {
+        if let Some((status, suspended)) = restore {
             self.settings = package
                 .as_ref()
                 .map(|pkg| self.load_settings(pkg))
@@ -671,7 +682,7 @@ impl Unit {
             self.state = state;
             self.phase = Phase::Off;
             if !self.is_closing() {
-                self.show(status);
+                self.show_with(status, suspended);
             }
             let _ = done.send(());
             return;

@@ -17,6 +17,10 @@ fn a_little_lights_one_cell_and_nothing_lights_none() {
     assert_eq!(cells_on(0.01, 10), 1);
     assert_eq!(cells_on(0.5, 10), 5);
     assert_eq!(cells_on(1.0, 10), 10);
+    assert_eq!(cells_on(0.5, 0), 0);
+    assert_eq!(cells_on(f64::NAN, 10), 0);
+    assert_eq!(cells_on(f64::INFINITY, 10), 0);
+    assert_eq!(cells_on(f64::NEG_INFINITY, 10), 0);
 }
 
 #[test]
@@ -63,4 +67,24 @@ fn a_bound_number_moves_the_bar(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(cx.need(Role::ProgressIndicator, "音量").numeric_value(), Some(80.0));
+}
+
+#[gpui::test]
+fn unknown_ring_and_cells_do_not_animate_in_a_still_preview(cx: &mut TestAppContext) {
+    let draws = std::rc::Rc::new(std::cell::Cell::new(0_usize));
+    let count = std::rc::Rc::clone(&draws);
+    let cx = show(cx, move |_, cx| {
+        count.set(count.get() + 1);
+        crate::theme::scope(
+            Theme::of(cx),
+            div()
+                .child(Progress::new("ring", "圈", Amount::Unknown).style(ProgressStyle::Ring))
+                .child(Progress::new("cells", "格", Amount::Unknown).style(ProgressStyle::Cells(6))),
+        )
+        .still()
+    });
+    cx.redraw();
+    let settled = draws.get();
+    cx.wait(500);
+    assert_eq!(draws.get(), settled);
 }

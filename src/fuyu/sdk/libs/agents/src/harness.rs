@@ -58,7 +58,7 @@ impl Uninstall {
 pub struct Known {
     /// The name the user or the agent gave it.
     pub title: String,
-    /// What people call its model.
+    /// What people call its model, with its effort after ` · ` when the part that was read says it.
     pub model: String,
     /// The tokens its context holds; 0 when not known.
     pub context_used: u64,

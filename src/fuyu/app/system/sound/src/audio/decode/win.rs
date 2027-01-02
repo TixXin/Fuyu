@@ -79,19 +79,27 @@ impl Drop for Media {
 }
 
 pub fn decode(path: &Path) -> Result<Pcm> {
-    let size = fs::metadata(path)
-        .map_err(|error| Error::not_found(format!("cannot read the sound file: {error}")))?
-        .len();
-    if size > MAX_SOUND_BYTES as u64 {
+    let meta = fs::metadata(path)
+        .map_err(|error| Error::not_found(format!("cannot read the sound file: {error}")))?;
+    if !meta.is_file() {
+        return Err(Error::not_found("cannot read the sound file"));
+    }
+    if meta.len() > MAX_SOUND_BYTES as u64 {
         return Err(too_large());
     }
     let bytes = fs::read(path)
         .map_err(|error| Error::failed(format!("cannot read the sound file: {error}")))?;
-    if let Some(pcm) = Pcm::parse(&bytes) {
+    if let Some(pcm) = Pcm::parse(&bytes)
+        && direct(&pcm)
+    {
         return Ok(pcm);
     }
     let _media = Media::start()?;
     decode_with_media_foundation(path)
+}
+
+fn direct(pcm: &Pcm) -> bool {
+    pcm.channels <= 2 && matches!(pcm.bits, 8 | 16)
 }
 
 fn too_large() -> Error {
@@ -116,7 +124,12 @@ fn open(path: &Path) -> windows::core::Result<(IMFSourceReader, u32, u32)> {
     }
 }
 
-fn next_block(reader: &IMFSourceReader, into: &mut Vec<u8>) -> windows::core::Result<bool> {
+fn next_block(
+    reader: &IMFSourceReader,
+    channels: u16,
+    carry: &mut Vec<u8>,
+    into: &mut Vec<u8>,
+) -> windows::core::Result<bool> {
     let mut flags = 0u32;
     let mut sample = None;
     unsafe {
@@ -133,10 +146,12 @@ fn next_block(reader: &IMFSourceReader, into: &mut Vec<u8>) -> windows::core::Re
             let mut start = std::ptr::null_mut();
             let mut length = 0u32;
             buffer.Lock(&mut start, None, Some(&mut length))?;
-            let fits = into.len() + length as usize <= MAX_SOUND_BYTES;
-            if fits && !start.is_null() {
-                into.extend_from_slice(std::slice::from_raw_parts(start, length as usize));
-            }
+            let fits = if start.is_null() || length == 0 {
+                into.len() <= MAX_SOUND_BYTES
+            } else {
+                let raw = std::slice::from_raw_parts(start, length as usize);
+                Pcm::append_16bit_as_stereo(channels, raw, carry, into, MAX_SOUND_BYTES)
+            };
             buffer.Unlock()?;
             if !fits {
                 return Err(E_FAIL.into());
@@ -150,15 +165,19 @@ fn decode_with_media_foundation(path: &Path) -> Result<Pcm> {
     let unreadable =
         |error: windows::core::Error| Error::invalid(format!("cannot decode the sound: {error}"));
     let (reader, sample_rate, channels) = open(path).map_err(unreadable)?;
-    let channels = u16::try_from(channels).map_err(|_| Error::invalid("too many channels"))?;
+    let channels = u16::try_from(channels)
+        .ok()
+        .filter(|&count| count > 0)
+        .ok_or_else(|| Error::invalid("too many channels"))?;
+    let mut carry = Vec::new();
     let mut data = Vec::new();
-    while next_block(&reader, &mut data).map_err(unreadable)? {}
+    while next_block(&reader, channels, &mut carry, &mut data).map_err(unreadable)? {}
     if data.is_empty() {
         return Err(Error::invalid("the sound is empty"));
     }
     Ok(Pcm {
         sample_rate,
-        channels,
+        channels: channels.min(2),
         bits: 16,
         data,
     })
@@ -184,5 +203,20 @@ mod tests {
         }
         assert!(script.contains("/DELAYLOAD:"));
         assert!(script.contains("delayimp.lib"));
+    }
+
+    #[test]
+    fn only_standard_stereo_8_or_16_bit_pcm_bypasses_media_foundation() {
+        let pcm = |channels, bits| Pcm {
+            sample_rate: 44_100,
+            channels,
+            bits,
+            data: vec![0; 16],
+        };
+        assert!(direct(&pcm(1, 8)));
+        assert!(direct(&pcm(2, 16)));
+        assert!(!direct(&pcm(1, 24)));
+        assert!(!direct(&pcm(2, 32)));
+        assert!(!direct(&pcm(6, 16)));
     }
 }

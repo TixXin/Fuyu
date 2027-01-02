@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::list::Table;
 use fuyu_contracts_agents::{Session, Status, jump};
+use fuyu_libs_agents::text::headline;
 use fuyu_system_relay::Ancestor;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -421,7 +422,7 @@ pub fn apply_hook(
         if !p_short.is_empty() {
             session.last_prompt = p_short;
             if extra.annotation_title.is_none() && extra.head_title.is_none() && session.title.is_empty() {
-                session.title = first_line(prompt, TITLE_LIMIT);
+                session.title = headline(prompt, TITLE_LIMIT);
             }
         }
     }
@@ -657,9 +658,11 @@ pub fn apply_enrichment(
                     .or(extra.raw_model.as_deref())
                     .and_then(antigravity_window)
             });
-        extra.fills(tokens.unwrap_or_default(), window.unwrap_or_default());
-        if session.status != Status::Working {
-            extra.speed = tail.speed(session.updated_ms);
+        extra.fills(tokens.unwrap_or_default(), window.unwrap_or(extra.context_window));
+        let is_over = session.status != Status::Working;
+        let speed = tail.speed(is_over.then_some(session.updated_ms));
+        if speed > 0 {
+            extra.speed = speed;
         }
     } else if let Some(snap) = statuslines.get(&session.id) {
         extra.fills(snap.current_tokens.unwrap_or_default(), snap.window_size);

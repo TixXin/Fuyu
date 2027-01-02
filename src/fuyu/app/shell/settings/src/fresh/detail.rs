@@ -201,19 +201,24 @@ impl FreshSettings {
     fn detail_head(&self, target: &Target, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
         let shown = &target.shown;
-        let status = shown.card.map(state).filter(|(word, ..)| !matches!(word, Word::StateRunning | Word::StateIdle));
+        let switch = shown.card.map(|card| Switch::new(self, card, lang));
+        let paused = switch.as_ref().is_some_and(|switch| switch.status == Word::StatePaused);
+        let status = shown.card.map(|card| {
+            let (word, tone, _) = state(card);
+            if paused { (Word::StatePaused, Tone::Warn) } else { (word, tone) }
+        }).filter(|(word, _)| !matches!(word, Word::StateRunning | Word::StateIdle));
         let author = shown.card.map(|card| card.author(lang))
             .or_else(|| shown.good.map(|good| publisher(good, lang).into()));
         let badges = div().w_full().flex().flex_wrap().items_center().gap(theme.space(Size::S))
             .child(Text::plain("detail-id", target.id.to_owned()).size(Size::S).paint(Tone::Dim).lines(2).expands(false))
             .children(author.map(|author| Text::plain("author", author).size(Size::S).paint(Tone::Dim).lines(2).expands(false)))
             .children((target.issue.is_none() && shown.can_update()).then(|| Badge::text(say(lang, ("可更新", "Update available"))).paint(Tone::Warn)))
-            .children(status.map(|(word, tone, _)| Badge::text(word.shared(lang)).paint(tone)))
+            .children(status.map(|(word, tone)| Badge::text(word.shared(lang)).paint(tone)))
             .children((shown.card.is_none() && shown.good.is_some_and(|good| good.installed.is_some())).then(|| {
                 Badge::text(say(lang, ("市场记录为已安装", "Listed as installed"))).paint(Tone::Warn)
             }));
-        let toggle = shown.card.map(|card| {
-            div().id("detail-switch").child(Switch::new(self, card, lang).toggle(&cx.weak_entity()))
+        let toggle = switch.map(|switch| {
+            div().id("detail-switch").child(switch.toggle(&cx.weak_entity()))
         });
         div().w_full().flex().items_center().gap(theme.space(Size::M))
             .child(div().flex_none().size(unit(ICON)).flex().items_center().justify_center()
@@ -317,9 +322,10 @@ impl FreshSettings {
         });
         let market = shown.good.map(|good| {
             let offer = shown.card.is_none() || good.can_update;
+            let show_notes = offer || shown.card.is_some_and(|card| card.version == good.version);
             let uses = offer.then(|| abilities::listed(good.needs.iter().map(String::as_str), good.runtime, lang)).flatten();
             let ability = if shown.card.is_some() { Word::DetailUses } else { Word::Abilities };
-            let notes = said(&good.notes, lang);
+            let notes = if show_notes { crate::spec::said_or_fallback(&good.notes, lang) } else { Default::default() };
             let heading = format!("{} · {}", Word::ShopNotes.text(lang), good.version);
             let summary = said(&good.summary, lang);
             let title = said(&good.title, lang);

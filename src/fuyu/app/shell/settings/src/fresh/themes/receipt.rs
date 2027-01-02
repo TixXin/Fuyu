@@ -65,6 +65,10 @@ impl History {
         self.reading.set(true);
     }
 
+    pub(in crate::fresh) fn clear_notice(&mut self) {
+        self.notice = None;
+    }
+
     pub(in crate::fresh) fn leave(&mut self, view: &mut View) {
         if self.pending.take().is_some() {
             view.stale = true;
@@ -75,6 +79,10 @@ impl History {
 
     pub(in crate::fresh) fn busy(&self) -> bool {
         self.reading.get() || self.refreshing.get() || self.pending.is_some()
+    }
+
+    pub(in crate::fresh) fn is_saving(&self) -> bool {
+        self.refreshing.get() || self.pending.is_some()
     }
 }
 
@@ -134,7 +142,9 @@ impl FreshSettings {
 
     pub(in crate::fresh) fn themes_reloaded(&mut self, cx: &mut Context<Self>) {
         self.worn.reading.set(false);
+        let keep = self.worn.notice.filter(|(serial, _)| *serial == self.changes);
         self.worn.leave(&mut self.known.theme);
+        self.worn.notice = keep;
         self.review_theme();
         self.preview_corner(cx);
     }
@@ -169,7 +179,7 @@ impl FreshSettings {
         self.worn.notice.filter(|(serial, _)| *serial == self.changes).map(|(_, word)| word)
     }
 
-    pub(super) fn put_on(&mut self, dress: Dress, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::fresh) fn put_on(&mut self, dress: Dress, window: &mut Window, cx: &mut Context<Self>) {
         if !self.loaded || !pages::is_look(&self.at) || self.worn.busy() || self.theme_stale() {
             return;
         }
@@ -223,13 +233,23 @@ impl FreshSettings {
         let failure = match receipt.result {
             Ok(ThemeSave::Saved(step)) if !undo && latest.is_ok_and(|now| step.is_current(now) && now.wears(dress)) => {
                 self.appearance.set_all_aside();
+                if matches!(dress, Dress::Colors(_)) {
+                    self.appearance.expire_font_face_undo();
+                    self.expire_sidebar_font_face_undo();
+                }
                 self.worn.steps.push(Step { dress, undo: step });
                 let extra = self.worn.steps.len().saturating_sub(MOST);
                 self.worn.steps.drain(..extra);
                 self.can_undo(UndoOf::Theme);
                 None
             }
-            Ok(ThemeSave::Undone) if undo && latest.is_ok() => None,
+            Ok(ThemeSave::Undone) if undo && latest.is_ok() => {
+                if matches!(dress, Dress::Colors(_)) {
+                    self.appearance.expire_font_face_undo();
+                    self.expire_sidebar_font_face_undo();
+                }
+                None
+            }
             Ok(ThemeSave::Unchanged) if !undo && latest.is_ok_and(|now| now.wears(dress)) => None,
             Ok(_) => Some(ThemeError::ChangedAfterWrite),
             Err(error) => Some(error),
@@ -237,9 +257,8 @@ impl FreshSettings {
         self.review_theme();
         if let Some(error) = failure {
             self.worn.notice = Some((self.changes, why(error, undo)));
-        } else {
-            self.reload(cx);
         }
+        self.reload(cx);
         self.preview_corner(cx);
         cx.notify();
     }

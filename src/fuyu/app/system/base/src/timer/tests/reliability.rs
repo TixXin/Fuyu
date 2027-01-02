@@ -17,13 +17,12 @@ fn failed_release_hushes_now_and_retries_without_reviving_the_owner() {
     rig.timer.at("b", at("other", START + MINUTE)).unwrap();
     rig.shown.take();
     rig.events.take();
-    let blocked = rig.dir.join("timer.json.tmp");
-    fs::create_dir(&blocked).unwrap();
+    rig.block_saves();
     assert_eq!(rig.timer.release("a").unwrap_err().code, Code::Failed);
     assert_eq!(rig.shown.take(), ["dismiss a ring"]);
     assert!(rig.pass(MINUTE).is_empty());
     assert!(rig.shown.take().is_empty());
-    fs::remove_dir(blocked).unwrap();
+    rig.allow_saves();
     assert_eq!(rig.pass(1), ["b other"]);
     rig.restart();
     assert!(rig.pass(MINUTE).is_empty());
@@ -179,11 +178,10 @@ fn unconfirmed_banners_recover_the_same_sequence_without_sending_due_twice() {
 fn a_due_slip_is_saved_before_sound_and_delivery_and_retried_once() {
     let mut rig = Rig::new("timer-save-before-show");
     rig.timer.at("a", alert("tea", START)).unwrap();
-    let blocked = rig.dir.join("timer.json.tmp");
-    fs::create_dir(&blocked).unwrap();
+    rig.block_saves();
     assert!(rig.pass(0).is_empty());
     assert!(rig.shown.take().is_empty());
-    fs::remove_dir(blocked).unwrap();
+    rig.allow_saves();
     assert_eq!(rig.pass(1), ["a tea"]);
     assert_eq!(rig.shown.take(), ["show a tea tea"]);
     rig.restart();

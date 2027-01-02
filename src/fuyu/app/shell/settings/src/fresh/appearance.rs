@@ -13,7 +13,7 @@ use std::{cell::Cell, collections::{HashMap, HashSet}, sync::Arc};
 use app_kit::{Lang, form::{Form, FormCanceled, FormEvent, FormMoved, Value}};
 use app_shell_core::settings::LookSettings;
 use app_shell_native::Comfort;
-use gpui::{AppContext, Context, Entity, SharedString, Window};
+use gpui::{AppContext, Context, Entity, FocusHandle, SharedString, Window};
 
 use self::feedback::{Attempt, Notice, Outcome};
 pub(super) use reset::side_override;
@@ -155,6 +155,12 @@ impl Request {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ReloadFocus {
+    Theme,
+    Form,
+}
+
 #[derive(Default)]
 pub(super) struct Page {
     hidden: bool,
@@ -163,6 +169,9 @@ pub(super) struct Page {
     comfort: Option<Comfort>,
     reading: Cell<bool>,
     rechecking: bool,
+    pub(super) theme_focus: Option<FocusHandle>,
+    pub(super) form_focus: Option<FocusHandle>,
+    restore_focus: Option<ReloadFocus>,
     registered: HashMap<SharedString, Arc<LookSnapshot>>,
     pub(super) sides: side::State,
     pub(super) reset_original: Option<(u64, crate::desk::reset_all::Original)>,
@@ -185,12 +194,18 @@ impl Page {
         self.comfort?.accent
     }
 
-    pub(super) fn new(hidden: bool) -> Self {
-        Self { hidden, ..Self::default() }
+    pub(super) fn new(hidden: bool, cx: &mut Context<FreshSettings>) -> Self {
+        Self {
+            hidden,
+            theme_focus: Some(cx.focus_handle()),
+            form_focus: Some(cx.focus_handle()),
+            ..Self::default()
+        }
     }
 
     pub(super) fn leave(&mut self) {
         self.reset_original = None;
+        self.restore_focus = None;
         self.sides.visit += 1;
         self.sides.original = None;
         self.side_slide = None;
@@ -198,6 +213,29 @@ impl Page {
         self.registered.clear();
         self.seconds.leave();
         self.moving.clear();
+    }
+
+    pub(super) fn mark_reload_focus(&mut self, theme: bool) {
+        self.restore_focus = Some(if theme { ReloadFocus::Theme } else { ReloadFocus::Form });
+    }
+
+    pub(super) fn capture_focus(&mut self, window: &Window, cx: &gpui::App) {
+        if self.restore_focus.is_some() {
+            return;
+        }
+        if self.theme_focus.as_ref().is_some_and(|focus| focus.contains_focused(window, cx)) {
+            self.restore_focus = Some(ReloadFocus::Theme);
+        } else if self.form_focus.as_ref().is_some_and(|focus| focus.contains_focused(window, cx)) {
+            self.restore_focus = Some(ReloadFocus::Form);
+        }
+    }
+
+    pub(super) fn is_reading(&self) -> bool {
+        self.reading.get()
+    }
+
+    pub(super) fn wants_focus_restore(&self) -> bool {
+        !self.reading.get() && self.restore_focus.is_some()
     }
 
     fn take_batch(&mut self, batch: u64) -> Vec<Notice> {
@@ -237,6 +275,12 @@ impl Page {
 
     pub(super) fn set_all_aside(&mut self) {
         self.set_aside(|_| true);
+    }
+
+    pub(super) fn expire_font_face_undo(&mut self) {
+        let stale = |notice: &Notice| matches!(&notice.outcome, Outcome::Saved(undo) if undo.restores_face());
+        self.older.retain(|notice| !stale(notice));
+        self.notices.retain(|notice| !stale(notice));
     }
 
     fn set_aside(&mut self, which: impl Fn(&Notice) -> bool) {
@@ -285,6 +329,10 @@ impl Page {
     pub(super) fn side_ready(&self, side: Side, reading_for_other: bool) -> bool {
         !self.sides.waits(side) && !self.pending.iter().any(|key| side::apart(key))
             && (!self.reading.get() || reading_for_other)
+    }
+
+    pub(super) fn has_active_side_slide(&self, key: &str, form: gpui::EntityId, side: Side) -> bool {
+        self.moving.get(key).is_some_and(|item| item.is_active(form, side))
     }
 
     pub(super) fn side_opacity(&self) -> Option<(&'static str, f64)> {
@@ -339,6 +387,12 @@ impl Page {
         if let Some(edit) = &edit {
             notice.intent = Intent::edit(edit);
             notice.target_row = edit.target_row().map(Box::new);
+            if let Ok(LookSave::Saved(undo)) = &receipt.result
+                && let Some(written) = undo.written_row()
+            {
+                notice.intent.target = values::Reading::read(&written, &notice.key);
+                notice.target_row = Some(Box::new(written));
+            }
             if matches!(receipt.result, Err(LookError::Conflict)) && let Ok(snapshot) = &look.raw {
                 notice.raw_difference = notice.intent.before == values::Reading::read(snapshot, &edit.key)
                     && snapshot.same_raw(&edit.key, &edit.original) == Ok(false);
@@ -375,7 +429,7 @@ impl Page {
 
 impl FreshSettings {
     pub(super) fn prepare_appearance(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !is_look(&self.at) || !self.loaded || self.known.look.raw.is_err() {
+        if !is_tab(&self.at) || !self.loaded || self.known.look.raw.is_err() {
             return;
         }
         if self.appearance.hidden {
@@ -400,8 +454,10 @@ impl FreshSettings {
                     this.appearance.fonts = Some(fonts);
                 }
                 this.appearance.listing = false;
-                if changed && is_look(&this.at) {
-                    this.fill(window, cx);
+                if changed && is_tab(&this.at) {
+                    if is_look(&this.at) {
+                        this.fill(window, cx);
+                    }
                     cx.notify();
                 }
             });
@@ -478,10 +534,45 @@ impl FreshSettings {
     }
 
     fn reload_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if is_look(&self.at) && !self.appearance.reading.get() && self.appearance.pending.is_empty() {
+        if is_look(&self.at) && !self.appearance.reading.get() {
+            self.send_look_typed(window, cx);
             self.appearance.rechecking = true;
+            self.appearance.mark_reload_focus(false);
             self.reload(cx);
             self.fill(window, cx);
+        }
+    }
+
+    pub(super) fn clear_stale_look_focus(&mut self) {
+        if !is_look(&self.at) {
+            self.appearance.restore_focus = None;
+        }
+    }
+
+    pub(super) fn restore_look_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.appearance.reading.get() {
+            return;
+        }
+        if !is_look(&self.at) {
+            self.appearance.restore_focus = None;
+            return;
+        }
+        let Some(target) = self.appearance.restore_focus.take() else { return };
+        let lost = window.focused(cx).is_none_or(|focused| !focused.is_rendered(window))
+            || app_kit::input::editor_focus(window, cx) == app_kit::input::EditorFocus::Floor;
+        if !lost {
+            return;
+        }
+        let pair = match target {
+            ReloadFocus::Theme => (self.appearance.theme_focus.clone(), self.appearance.form_focus.clone()),
+            ReloadFocus::Form => (self.appearance.form_focus.clone(), self.appearance.theme_focus.clone()),
+        };
+        for anchor in [pair.0, pair.1].into_iter().flatten() {
+            if anchor.is_rendered(window) {
+                window.focus(&anchor, cx);
+                window.focus_next(cx);
+                break;
+            }
         }
     }
 

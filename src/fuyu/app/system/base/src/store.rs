@@ -2,8 +2,6 @@ use std::{
     fs, io,
     io::Write,
     path::{Path, PathBuf},
-    thread,
-    time::Duration,
 };
 
 use serde::{Serialize, de::DeserializeOwned};
@@ -41,20 +39,28 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> Loaded<T> {
     }
 }
 
-pub fn save<T: Serialize>(path: &Path, value: &T) -> Result<()> {
+pub fn save<T: Serialize + DeserializeOwned>(path: &Path, value: &T) -> Result<()> {
     let bytes =
         serde_json::to_vec_pretty(value).map_err(|error| Error::failed(error.to_string()))?;
     if let Some(parent) = path.parent() {
         folders(parent).map_err(|error| io_error(parent, &error))?;
     }
-    let fresh = with_suffix(path, "tmp");
-    write_through(&fresh, &bytes).map_err(|error| io_error(&fresh, &error))?;
-    if let Ok(previous) = fs::read(path)
-        && serde_json::from_slice::<serde_json::Value>(&previous).is_ok()
-    {
-        let _ = write_through(&backup(path), &previous);
+    let (fresh, mut file) =
+        crate::replace::temporary_beside(path, true).map_err(|error| io_error(path, &error))?;
+    let written = file
+        .write_all(&bytes)
+        .and_then(|()| crate::replace::reach_disk(&file));
+    drop(file);
+    if let Err(error) = written {
+        let _ = fs::remove_file(&fresh);
+        return Err(io_error(&fresh, &error));
     }
-    replace(&fresh, path).map_err(|error| {
+    if let Ok(previous) = fs::read(path)
+        && serde_json::from_slice::<T>(&previous).is_ok()
+    {
+        let _ = write_private(&backup(path), &previous);
+    }
+    crate::replace::retrying(|| fs::rename(&fresh, path)).map_err(|error| {
         let _ = fs::remove_file(&fresh);
         io_error(path, &error)
     })
@@ -83,31 +89,17 @@ fn folders(path: &Path) -> io::Result<()> {
     builder.create(path)
 }
 
-fn write_through(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => {}
+fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let (fresh, mut file) = crate::replace::temporary_beside(path, true)?;
+    let written = file
+        .write_all(bytes)
+        .and_then(|()| crate::replace::reach_disk(&file));
+    drop(file);
+    let moved = written.and_then(|()| crate::replace::retrying(|| fs::rename(&fresh, path)));
+    if moved.is_err() {
+        let _ = fs::remove_file(&fresh);
     }
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(path)?;
-    file.write_all(bytes)?;
-    crate::replace::reach_disk(&file)
-}
-
-fn replace(from: &Path, to: &Path) -> io::Result<()> {
-    let mut tries = 0;
-    loop {
-        match fs::rename(from, to) {
-            Err(error) if error.kind() == io::ErrorKind::PermissionDenied && tries < 10 => {
-                tries += 1;
-                thread::sleep(Duration::from_millis(20));
-            }
-            done => return done,
-        }
-    }
+    moved
 }
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
@@ -192,5 +184,66 @@ mod tests {
         assert!(matches!(load::<Vec<u8>>(&file), Loaded::Unreadable(_)));
         assert!(save(&file, &vec![1u8]).is_err());
         assert!(file.is_dir());
+    }
+
+    #[test]
+    fn a_valid_json_of_the_wrong_shape_never_replaces_a_good_backup() {
+        let dir = TestDir::new("store-wrong-shape");
+        let file = dir.join("state.json");
+        save(&file, &vec![1u8]).unwrap();
+        save(&file, &vec![2u8]).unwrap();
+        fs::write(&file, br#"{"wrong":true}"#).unwrap();
+        save(&file, &vec![3u8]).unwrap();
+        let kept: Vec<u8> = serde_json::from_slice(&fs::read(backup(&file)).unwrap()).unwrap();
+        assert_eq!(kept, [1]);
+    }
+
+    #[test]
+    fn concurrent_saves_do_not_collide_on_temporary_files() {
+        let dir = TestDir::new("store-concurrent");
+        let file = dir.join("state.json");
+        std::thread::scope(|scope| {
+            for round in 0..2u8 {
+                let target = file.clone();
+                scope.spawn(move || {
+                    for step in 0..4u8 {
+                        save(&target, &vec![round, step]).unwrap();
+                    }
+                });
+            }
+        });
+        assert!(matches!(load::<Vec<u8>>(&file), Loaded::Ready(value) if value.len() == 2));
+        let temps = fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"))
+            .count();
+        assert_eq!(temps, 0);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn saving_retries_when_another_reader_holds_the_file_open() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let dir = TestDir::new("store-sharing");
+        let file = dir.join("state.json");
+        save(&file, &vec![1u8]).unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .open(&file)
+            .unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            drop(held);
+        });
+        save(&file, &vec![2u8]).unwrap();
+        release.join().unwrap();
+        assert!(matches!(load::<Vec<u8>>(&file), Loaded::Ready(value) if value == [2]));
+        assert_eq!(
+            serde_json::from_slice::<Vec<u8>>(&fs::read(backup(&file)).unwrap()).unwrap(),
+            [1]
+        );
     }
 }

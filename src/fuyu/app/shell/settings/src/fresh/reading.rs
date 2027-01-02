@@ -88,6 +88,9 @@ impl FreshSettings {
 
     fn take_in(&mut self, taken: Taken, window: &mut Window, cx: &mut Context<Self>) {
         let Taken { request, restocked, known, found, is_bar_unreadable, layouts } = taken;
+        if super::pages::is_look(&self.at) {
+            self.appearance.capture_focus(window, cx);
+        }
         self.stage.set_layouts(layouts);
         self.general.reloaded(&known);
         if let Some(review) = &mut self.issues {
@@ -100,7 +103,10 @@ impl FreshSettings {
         let mut before = std::mem::replace(&mut self.known, known);
         self.known.stamp = before.stamp + 1;
         self.known.same_draft(&before);
-        let is_shop_newer = self.reads.restocked != restocked;
+        let is_shop_newer = match (before.offered_shop.as_ref(), self.known.offered_shop.as_ref()) {
+            (Some(old), Some(new)) if old.sequence() > 0 && new.sequence() > 0 => old.sequence() > new.sequence(),
+            _ => self.reads.restocked != restocked,
+        };
         if is_shop_newer {
             self.known.offered_shop = before.offered_shop.take();
             Arc::make_mut(&mut self.known.facts).shop.clone_from(&before.facts.shop);
@@ -118,6 +124,8 @@ impl FreshSettings {
         self.tour(window, cx);
         self.prepare_appearance(window, cx);
         self.fill(window, cx);
+        self.flush_plugin_submitted(window, cx);
+        self.clear_stale_look_focus();
         self.fill_trail(cx);
         self.panels.adopt(found, &self.known, cx);
         if is_shop_newer || !self.known.is_proxy_saved() {
@@ -125,6 +133,9 @@ impl FreshSettings {
         }
         self.restore_scroll(cx);
         self.arrive_at_target(window, cx);
+        if self.options {
+            self.read_page_files(cx);
+        }
         self.read_permissions(request, window, cx);
     }
 
@@ -167,6 +178,11 @@ impl FreshSettings {
     }
 
     fn restock(&mut self, offered: OfferedShop, cx: &mut Context<Self>) {
+        if self.known.offered_shop.as_ref().is_some_and(|current| {
+            current.sequence() > 0 && offered.sequence() > 0 && offered.sequence() < current.sequence()
+        }) {
+            return;
+        }
         let now = offered.shop();
         let shifted = self.known.facts.shop.as_ref().map_or(Shifted::Installed(Vec::new()), |before| before.shifted(now));
         Arc::make_mut(&mut self.known.facts).shop = Some(now.clone());
@@ -186,5 +202,111 @@ impl FreshSettings {
             }
         }
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use app_kernel::Preferences;
+    use app_kit::{Spec, Theme};
+    use gpui::TestAppContext;
+
+    use super::*;
+    use crate::{
+        FreshFacts, ShopListing, ShopReader, Stock, Target,
+        fresh::OpenFresh,
+        tests::{shop::good, source::Told},
+    };
+
+    struct Sequenced {
+        base: Told,
+        reader: ShopReader,
+    }
+
+    impl crate::Source for Sequenced {
+        fn facts(&self) -> crate::Facts { self.base.facts() }
+        fn fresh_facts(&self) -> FreshFacts { self.base.fresh_facts() }
+        fn shop_with_offers(&self) -> Option<OfferedShop> { Some(self.reader.read()) }
+        fn island(&self) -> (app_shell_core::settings::IslandSettings, Option<String>) { self.base.island() }
+        fn look(&self) -> (app_shell_core::settings::LookSettings, Option<String>) { self.base.look() }
+        fn language(&self) -> (app_shell_core::settings::Language, Option<String>) { self.base.language() }
+        fn desktop(&self) -> (app_shell_core::desktop::settings::Saved, Option<String>) { self.base.desktop() }
+        fn tray(&self) -> (app_shell_core::tray::TraySettings, Option<String>) { self.base.tray() }
+        fn tray_cards(&self) -> Vec<crate::Offer> { self.base.tray_cards() }
+        fn proxy(&self) -> (crate::Proxy, Option<String>) { self.base.proxy() }
+        fn set_island(&self, v: &app_shell_core::settings::IslandSettings) -> Result<Option<std::path::PathBuf>, String> { self.base.set_island(v) }
+        fn set_look(&self, v: &app_shell_core::settings::LookSettings) -> Result<Option<std::path::PathBuf>, String> { self.base.set_look(v) }
+        fn set_desktop(&self, v: &app_shell_core::desktop::settings::Saved) -> Result<Option<std::path::PathBuf>, String> { self.base.set_desktop(v) }
+        fn set_language(&self, v: app_shell_core::settings::Language) -> Result<Option<std::path::PathBuf>, String> { self.base.set_language(v) }
+        fn set_tray(&self, v: &app_shell_core::tray::TraySettings) -> Result<Option<std::path::PathBuf>, String> { self.base.set_tray(v) }
+        fn set_proxy(&self, v: &crate::Proxy) -> Result<Option<std::path::PathBuf>, String> { self.base.set_proxy(v) }
+        fn set_proxy_password(&self, v: Option<&str>) -> Result<(), String> { self.base.set_proxy_password(v) }
+        fn set_at_login(&self, v: bool) -> Result<(), String> { self.base.set_at_login(v) }
+        fn open_permission(&self, v: &str) -> Result<(), String> { self.base.open_permission(v) }
+        fn watch_permissions(&self, v: crate::Tell) -> Option<crate::Watching> { self.base.watch_permissions(v) }
+        fn set(&self, p: &str, k: &str, v: Option<serde_json::Value>) -> Result<(), String> { self.base.set(p, k, v) }
+        fn choose_deputy(&self, v: Option<&str>) -> Result<(), String> { self.base.choose_deputy(v) }
+        fn choose_hooks(&self, a: &str, b: &str) -> Result<(), String> { self.base.choose_hooks(a, b) }
+        fn set_key(&self, a: &str, b: &str, c: Option<&str>) -> Result<(), String> { self.base.set_key(a, b, c) }
+        fn act(&self, a: &str, b: crate::Act) -> crate::Doing { self.base.act(a, b) }
+        fn search(&self, s: crate::Step) -> crate::Searching { self.base.search(s) }
+        fn report(&self, t: bool) -> crate::Reporting { self.base.report(t) }
+        fn copy_unrecorded(&self, s: &str) -> bool { self.base.copy_unrecorded(s) }
+        fn reopen(&self, r: crate::Reopen) -> Result<(), String> { self.base.reopen(r) }
+    }
+
+    #[gpui::test]
+    fn older_restock_does_not_overwrite_newer_reload_snapshot(cx: &mut TestAppContext) {
+        let version = Arc::new(Mutex::new("1.0.0".to_owned()));
+        let v = version.clone();
+        let reader = ShopReader::new(
+            move || {
+                let mut item = good("p/one", None);
+                item.version = v.lock().unwrap().clone();
+                ShopListing {
+                    stock: Stock::Ready,
+                    rows: vec![(item, Some(1_u8))],
+                    by_itself: true,
+                    is_checking: false,
+                    checked: None,
+                    hitch: None,
+                }
+            },
+            |a, b| a == b,
+            |a| *a,
+            |_| Box::pin(async { Ok("1.0.0".into()) }),
+        );
+        let source = Arc::new(Sequenced { base: Told::default(), reader: reader.clone() });
+        let folder = tempfile::tempdir().unwrap();
+        let kept = Preferences::open(folder.path().join("settings.json")).0;
+        let given = OpenFresh { source: source.clone(), kept: kept.clone(), island: None };
+        cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
+        let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(given, window, cx));
+        cx.run_until_parked();
+        view.update_in(cx, |view, window, cx| view.visit(Target::Page(crate::pages::MARKET), window, cx));
+        cx.run_until_parked();
+
+        let stale = reader.read();
+        *version.lock().unwrap() = "2.0.0".to_owned();
+        let newer_known = Known::read(&*source);
+        let newer_found = view.read_with(cx, |view, _| view.panels.ask()).read(&newer_known);
+        let request = view.read_with(cx, |view, _| view.reading.get());
+        let restocked = view.read_with(cx, |view, _| view.reads.restocked);
+
+        view.update_in(cx, |view, window, cx| {
+            view.restock(stale, cx);
+            view.take_in(Taken {
+                request,
+                restocked,
+                known: newer_known,
+                found: newer_found,
+                is_bar_unreadable: false,
+                layouts: Default::default(),
+            }, window, cx);
+            assert_eq!(view.known.facts.shop.as_ref().unwrap().goods[0].version, "2.0.0");
+            assert_eq!(view.known.offered_shop.as_ref().unwrap().shop().goods[0].version, "2.0.0");
+        });
     }
 }

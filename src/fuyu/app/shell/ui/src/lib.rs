@@ -34,7 +34,7 @@ pub use host::{AnswerCard, AnswerDisplay, AnswerOutcome, AnswerReceipt, AnswerRe
 pub use host::BannerReading;
 pub use host::CardKeyTarget;
 pub use host::{CardKeyChanges, CardKeyStatus};
-pub use host::{CenterEntry, Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, SizeChange, Standing, TrailEntry};
+pub use host::{CenterEntry, Deed, HeaderEntry, Host, HoverButton, HoverCover, HoverEntry, LineEntry, Notice, PageEntry, RetryAction, RetryOffer, SizeChange, Standing, TrailEntry};
 pub use host::{PauseOutcome, PauseReceipt, PauseReply, PauseRequest};
 pub use host::{TrailId, TrailReply, TrailSubmission, TrailTarget};
 pub use island::{edge, pointed, stuck};

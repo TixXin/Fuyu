@@ -3,7 +3,7 @@ use serde_json::{Map, Number, Value};
 const BLANK: u8 = b'x';
 const WORD: usize = 40;
 const HEAD: usize = 24;
-const CLEAR: [&str; 15] = [
+const CLEAR: [&str; 14] = [
     "id",
     "protocol",
     "locale",
@@ -14,7 +14,6 @@ const CLEAR: [&str; 15] = [
     "caller",
     "watch",
     "seq",
-    "frame",
     "from",
     "to",
     "visible",
@@ -49,7 +48,7 @@ fn is_word(text: &str) -> bool {
         && text.starts_with(|first: char| first.is_ascii_lowercase())
         && text
             .chars()
-            .all(|one| one.is_ascii_alphabetic() || matches!(one, '_' | '-'))
+            .all(|one| one.is_ascii_alphanumeric() || matches!(one, '_' | '-'))
 }
 
 fn blank(text: &str) -> String {
@@ -97,10 +96,25 @@ fn part(name: &str, value: Value) -> Value {
             "point" => value,
             _ => word(value),
         }),
+        ("frame", Value::Object(frame)) => each(frame, |name, value| match name {
+            "width" | "height" | "dark" => value,
+            "widget" => match value {
+                Value::Object(widget) => each(widget, |name, value| match name {
+                    "instance" | "place" | "size" => word(value),
+                    "revision" => value,
+                    _ => veiled(value),
+                }),
+                other => veiled(other),
+            },
+            _ => veiled(value),
+        }),
         ("failure", Value::Object(failure)) => each(failure, |name, value| match name {
             "code" => word(value),
             _ => veiled(value),
         }),
+        ("view_nodes" | "view_features", Value::Array(items)) => {
+            Value::Array(items.into_iter().map(word).collect())
+        }
         ("list" | "why", value) => word(value),
         (name, value) if CLEAR.contains(&name) => value,
         (_, value) => veiled(value),
@@ -224,6 +238,40 @@ mod tests {
         assert!(!String::from_utf8_lossy(&kept).contains("hunter"));
         let decoded = fuyu_api::read_batch::<fuyu_api::Inbound>(&kept);
         assert_eq!(decoded.len(), 8);
+        for (index, item) in decoded.iter().enumerate() {
+            assert!(item.is_ok(), "message {index} failed: {item:?}");
+        }
+    }
+
+    #[test]
+    fn render_widget_config_is_veiled_while_start_capabilities_and_numbered_words_survive() {
+        let real = json!([
+            { "start": { "id": 1, "protocol": 1, "locale": "zh-CN", "utc_offset_min": 480,
+                "data_dir": SECRET, "settings": {}, "view_nodes": ["text", "h1"], "view_features": ["live"] } },
+            { "render": { "id": 2, "surface": { "point": "widget/v2", "id": "tab-1" },
+                "frame": { "width": 320, "height": 180, "dark": true,
+                    "widget": { "instance": "w-1", "place": "desktop", "size": "medium",
+                        "config": { "token": SECRET, "note": "private" }, "revision": 3 } } } },
+            { "visible": { "surface": { "point": "island.page/v2", "id": "tab-2" }, "visible": true } }
+        ]);
+        let kept = batch(real.to_string().as_bytes());
+        let text = String::from_utf8_lossy(&kept);
+        assert!(!text.contains("hunter") && !text.contains("private"), "{text}");
+        let parsed: Value = serde_json::from_slice(&kept).unwrap();
+        assert_eq!(parsed[0]["start"]["view_nodes"], json!(["text", "h1"]));
+        assert_eq!(parsed[0]["start"]["view_features"], json!(["live"]));
+        assert_eq!(parsed[1]["render"]["surface"]["id"], "tab-1");
+        assert_eq!(parsed[1]["render"]["frame"]["width"], 320);
+        assert_eq!(parsed[1]["render"]["frame"]["widget"]["instance"], "w-1");
+        assert_eq!(parsed[1]["render"]["frame"]["widget"]["revision"], 3);
+        assert_eq!(
+            parsed[1]["render"]["frame"]["widget"]["config"]["token"],
+            "x".repeat(SECRET.len())
+        );
+        assert_eq!(parsed[1]["render"]["frame"]["widget"]["config"]["note"], "xxxxxxx");
+        assert_eq!(parsed[2]["visible"]["surface"]["id"], "tab-2");
+        let decoded = fuyu_api::read_batch::<fuyu_api::Inbound>(&kept);
+        assert_eq!(decoded.len(), 3);
         for (index, item) in decoded.iter().enumerate() {
             assert!(item.is_ok(), "message {index} failed: {item:?}");
         }

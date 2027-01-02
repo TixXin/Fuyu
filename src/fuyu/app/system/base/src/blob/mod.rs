@@ -172,7 +172,7 @@ impl Blobs {
     fn build(folder: PathBuf, places: Places, limits: Limits) -> Self {
         clear_leftovers(&folder);
         let inner = Inner {
-            calls: Calls::new(8),
+            calls: Calls::new(8).with_per_owner(4),
             folder,
             places,
             limits,
@@ -215,21 +215,63 @@ impl Blobs {
         Ok(claim.keep(id, data))
     }
 
+    pub fn adopt(&self, owner: &str, source: &Path) -> Result<(u64, u64)> {
+        let size = fs::metadata(source)
+            .map_err(|error| place::failed(source, &error))?
+            .len();
+        let mut claim = self.claim(owner);
+        claim.cover(size)?;
+        let id = self.number();
+        let folder = &self.inner.folder;
+        fs::create_dir_all(folder).map_err(|error| place::failed(folder, &error))?;
+        let path = folder.join(format!("{}-{id}.{SUFFIX}", std::process::id()));
+        if fs::rename(source, &path).is_ok() {
+            let spilled = Spilled { path, size };
+            return Ok((claim.keep(id, Data::Spilled(Arc::new(spilled))), size));
+        }
+        let spilled = Spilled { path, size };
+        let failed = |error: io::Error| place::failed(&spilled.path, &error);
+        let mut reader = File::open(source).map_err(|error| place::failed(source, &error))?;
+        let mut writer = File::create(&spilled.path).map_err(failed)?;
+        let mut chunk = vec![0; CHUNK];
+        loop {
+            let got = match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(got) => got,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(unread(&error)),
+            };
+            writer.write_all(&chunk[..got]).map_err(failed)?;
+        }
+        writer.flush().map_err(failed)?;
+        drop(reader);
+        let _ = fs::remove_file(source);
+        Ok((claim.keep(id, Data::Spilled(Arc::new(spilled))), size))
+    }
+
     pub fn size(&self, owner: &str, id: u64) -> Result<u64> {
         Ok(self.visible(owner, id)?.size())
     }
 
     pub fn read(&self, owner: &str, id: u64, offset: u64, length: Option<u64>) -> Result<Vec<u8>> {
         let data = self.visible(owner, id)?;
-        let offset = offset.min(data.size());
-        let rest = data.size() - offset;
-        let length = length.map_or(rest, |wanted| wanted.min(rest));
-        if length > MAX_READ {
-            return Err(Error::invalid(format!(
-                "one read gives at most {MAX_READ} bytes"
-            )));
-        }
+        let (offset, length) = slice_range(data.size(), offset, length)?;
         data.range(offset, length)
+    }
+
+    pub(crate) fn read_memory(
+        &self,
+        owner: &str,
+        id: u64,
+        offset: u64,
+        length: Option<u64>,
+    ) -> Result<Option<Vec<u8>>> {
+        let data = self.visible(owner, id)?;
+        let (offset, length) = slice_range(data.size(), offset, length)?;
+        match data {
+            Data::Memory(_) => data.range(offset, length).map(Some),
+            Data::Spilled(_) => Ok(None),
+        }
     }
 
     pub fn bytes(&self, owner: &str, id: u64) -> Result<Arc<Vec<u8>>> {
@@ -252,7 +294,7 @@ impl Blobs {
         self.save_for(owner, id, path, &Call::default())
     }
 
-    fn save_for(&self, owner: &str, id: u64, path: &str, call: &Call) -> Result<String> {
+    pub fn save_for(&self, owner: &str, id: u64, path: &str, call: &Call) -> Result<String> {
         let mut data = self.reader(owner, id)?;
         let place = self.inner.places.reach(owner, path, Touch::Write)?;
         replace::refuse_link(&place.path)?;
@@ -345,6 +387,18 @@ impl Blobs {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn slice_range(size: u64, offset: u64, length: Option<u64>) -> Result<(u64, u64)> {
+    let offset = offset.min(size);
+    let rest = size - offset;
+    let length = length.map_or(rest, |wanted| wanted.min(rest));
+    if length > MAX_READ {
+        return Err(Error::invalid(format!(
+            "one read gives at most {MAX_READ} bytes"
+        )));
+    }
+    Ok((offset, length))
 }
 
 fn missing(id: u64) -> Error {

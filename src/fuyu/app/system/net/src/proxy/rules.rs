@@ -131,26 +131,57 @@ fn in_network(host: &str, network: IpAddr, length: u32) -> bool {
 }
 
 pub fn normalize(raw: &str) -> Option<String> {
+    normalize_for(raw, "https")
+}
+
+pub fn normalize_for(raw: &str, scheme: &str) -> Option<String> {
     let entries: Vec<&str> = raw
         .split(';')
         .map(str::trim)
         .filter(|entry| !entry.is_empty())
         .collect();
-    let tagged = |prefixes: [&str; 2]| {
-        prefixes
-            .iter()
-            .find_map(|prefix| entries.iter().find_map(|entry| entry.strip_prefix(prefix)))
+    if entries.is_empty() {
+        return None;
+    }
+    let parsed: Vec<(Option<&str>, &str)> = entries
+        .into_iter()
+        .map(|entry| match entry.split_once('=') {
+            Some((tag, rest))
+                if !tag.is_empty() && tag.bytes().all(|byte| byte.is_ascii_alphanumeric()) =>
+            {
+                (Some(tag), rest)
+            }
+            _ => (None, entry),
+        })
+        .collect();
+    let find_tag = |names: &[&str]| {
+        names.iter().find_map(|wanted| {
+            parsed.iter().find_map(|(tag, server)| {
+                tag.filter(|tag| tag.eq_ignore_ascii_case(wanted))
+                    .map(|_| *server)
+            })
+        })
     };
-    let (server, scheme) = if let Some(server) = tagged(["https=", "http="]) {
+    let wanted = match scheme.to_ascii_lowercase().as_str() {
+        "http" | "ws" => Some("http"),
+        "https" | "wss" => Some("https"),
+        _ => None,
+    };
+    let (server, default_scheme) = if let Some(server) = wanted.and_then(|tag| find_tag(&[tag])) {
         (server, "http")
-    } else if let Some(server) = tagged(["socks5=", "socks="]) {
+    } else if let Some(server) = find_tag(&["socks5", "socks"]) {
         (server, "socks5h")
+    } else if let Some((_, server)) = parsed.iter().find(|(tag, _)| tag.is_none()) {
+        (*server, "http")
     } else {
-        (*entries.first()?, "http")
+        return None;
     };
     let server = server.trim().trim_end_matches('/');
+    if server.is_empty() {
+        return None;
+    }
     let Some((written, rest)) = server.split_once("://") else {
-        return Some(format!("{scheme}://{server}"));
+        return Some(format!("{default_scheme}://{server}"));
     };
     let written = written.to_ascii_lowercase();
     let scheme = match written.as_str() {

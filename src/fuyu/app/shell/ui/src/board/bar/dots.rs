@@ -1,4 +1,4 @@
-use app_kit::{Radius, Size, Theme};
+use app_kit::{Radius, Reached, Size, Theme};
 use gpui::{
     AnyElement, App, Context, Div, InteractiveElement, IntoElement, ParentElement, Role,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
@@ -103,7 +103,7 @@ impl Board {
                         .focus_visible(|style| style.border_color(colors.focus))
                         .cursor_pointer()
                         .hover(|style| style.bg(colors.hover).border_color(colors.edge_over))
-                        .on_click(cx.listener(move |board, _, window, cx| {
+                        .on_activate(cx.listener(move |board, _, window, cx| {
                             cx.stop_propagation();
                             board.turn_to(at, cx);
                             window.focus(&current, cx);
@@ -126,6 +126,27 @@ impl Board {
         let row = div()
             .id("pages")
             .when(!self.is_picture(), |made| made.role(Role::TabList))
+            .when_some(focus.clone(), |made, current| {
+                made.on_key_down(cx.listener(move |board, event: &gpui::KeyDownEvent, window, cx| {
+                    if event.keystroke.modifiers.modified()
+                        || board.menu().is_some_and(|menu| menu.read(cx).is_open())
+                    {
+                        return;
+                    }
+                    let next = match event.keystroke.key.as_str() {
+                        "left" => board.page.checked_sub(1),
+                        "right" => (board.page + 1 < pages).then_some(board.page + 1),
+                        "home" => (board.page > 0).then_some(0),
+                        "end" => (board.page + 1 < pages).then_some(pages - 1),
+                        _ => return,
+                    };
+                    cx.stop_propagation();
+                    if let Some(page) = next {
+                        board.turn_to(page, cx);
+                        window.focus(&current, cx);
+                    }
+                }))
+            })
             .flex()
             .flex_none()
             .children((start..start + count).map(|at| dot(at, cx)));

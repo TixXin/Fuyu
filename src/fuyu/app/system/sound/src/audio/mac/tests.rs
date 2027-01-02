@@ -256,6 +256,7 @@ fn default_device_switch_drops_old_listener_first_and_reports_new_volume() {
         }),
     )
     .expect("watch");
+    assert_eq!(rx.try_recv(), Ok(vol(0.4, false)));
 
     backend.lock().default_device = Some(2);
     backend.send_default(Message::Device);
@@ -295,6 +296,7 @@ fn unplugging_headphone_to_no_device_and_reconnecting_recovers_cleanly() {
         }),
     )
     .expect("watch");
+    assert_eq!(rx.try_recv(), Ok(vol(0.3, false)));
 
     backend.lock().default_device = None;
     backend.send_device(10, Message::Device);
@@ -327,6 +329,7 @@ fn switching_to_monitor_without_volume_control_reports_unavailable_once_and_reco
         }),
     )
     .expect("watch");
+    assert_eq!(rx.try_recv(), Ok(vol(0.4, false)));
 
     backend.lock().default_device = Some(2);
     backend.send_default(Message::Device);
@@ -358,6 +361,7 @@ fn losing_volume_mid_session_reports_unavailable_once_and_recovers() {
         }),
     )
     .expect("watch");
+    assert_eq!(rx.try_recv(), Ok(vol(0.5, false)));
 
     backend.set_device(1, None, false);
     backend.send_device(1, Message::Volume);

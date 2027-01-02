@@ -126,3 +126,35 @@ fn resting_on_an_item_shows_its_page_only_with_that_setting() {
     wing.over_item(Some("todo"), 1_000.0, &clicking);
     assert_eq!(wing.due(), None);
 }
+
+#[test]
+fn leaving_the_strip_keeps_the_leave_timer_even_if_item_hover_fires_afterward() {
+    let resting = rules(|settings| settings.reveals = Reveals::HoverItem);
+    let mut wing = opened(&resting);
+    wing.over_item(Some("todo"), 1_000.0, &resting);
+    wing.pointer(false, 1_010.0, &resting);
+    let leave_at = wing.due();
+    assert_eq!(leave_at, Some(1_370.0));
+    wing.over_item(None, 1_020.0, &resting);
+    assert_eq!(wing.due(), leave_at);
+    wing.over_item(Some("todo"), 1_030.0, &resting);
+    assert_eq!(wing.due(), leave_at);
+    assert_eq!(wing.tick(1_370.0, false, &resting), None);
+    assert!(!wing.is_open());
+
+    let pinned = rules(|settings| {
+        settings.reveals = Reveals::HoverItem;
+        settings.left.pinned = true;
+    });
+    let mut wing = Wing::default();
+    wing.settle(0.0, &pinned);
+    wing.over_item(Some("todo"), 1_000.0, &pinned);
+    wing.settle(1_010.0, &pinned);
+    assert_eq!(wing.tick(1_065.0, false, &pinned).as_deref(), Some("todo"));
+
+    wing.over_item(Some("next"), 2_000.0, &pinned);
+    wing.settle(2_010.0, &resting);
+    assert_eq!(wing.due(), Some(2_370.0));
+    assert_eq!(wing.tick(2_370.0, false, &resting), None);
+    assert!(!wing.is_open());
+}

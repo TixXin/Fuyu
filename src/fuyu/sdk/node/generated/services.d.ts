@@ -187,6 +187,10 @@ export declare const PinWindowV1: Service<"pin-window/v1",
   { show: Method<import('./system.js').CapturePinWindowShow, import('./system.js').CapturePinWindowShown, false>; update: Method<import('./system.js').CapturePinWindowUpdate, import('./system.js').CapturePinWindowShown, false>; close: Method<import('./system.js').CapturePinWindowId, boolean, false>; say: Method<import('./system.js').CapturePinWindowSay, null, false>; hide: Method<import('./system.js').CapturePinWindowHide, null, false>; annotate: Method<import('./system.js').CapturePinWindowAnnotate, null, false>; list: Method<null, import('./system.js').CapturePinWindowListed, false> },
   {  },
   { events: Signal<null, import('./system.js').CapturePinWindowPinEvent, "event"> }>
+export declare const ScreenRecordV1: Service<"screen-record/v1",
+  { start: Method<import('./system.js').CaptureRecordStart, import('./system.js').CaptureRecordStarted, false>; pause: Method<import('./system.js').CaptureRecordPause, import('./system.js').CaptureRecordProgress, false>; stop: Method<import('./system.js').CaptureRecordStop, import('./system.js').CaptureRecordRecorded, false>; cancel: Method<import('./system.js').CaptureRecordCancel, boolean, false>; status: Method<null, import('./system.js').CaptureRecordProgress | null, false> },
+  { progress: Signal<null, import('./system.js').CaptureRecordProgress | null, "state"> },
+  { ended: Signal<null, import('./system.js').CaptureRecordEnded, "event"> }>
 export declare const ScreenV1: Service<"screen/v1",
   { displays: Method<null, import('./system.js').CaptureScreenDisplays, false>; brightness: Method<null, import('./system.js').CaptureScreenBrightness, false>; set_brightness: Method<import('./system.js').CaptureScreenSetBrightness, null, false>; capture: Method<import('./system.js').CaptureScreenCapture, import('./system.js').CaptureScreenCaptured, false>; pixel: Method<import('./system.js').CaptureScreenPoint, import('./system.js').CaptureScreenColor, false>; targets: Method<import('./system.js').CaptureScreenReadTargets, import('./system.js').CaptureScreenTargets, false> },
   { displays: Signal<null, import('./system.js').CaptureScreenDisplays, "state">; brightness: Signal<null, import('./system.js').CaptureScreenBrightnessState, "state"> },
@@ -208,7 +212,7 @@ export declare const ScanV1: Service<"scan/v1",
   {  },
   { tail: Signal<import('./system.js').DataScanTail, import('./system.js').DataScanGrown, "event"> }>
 export declare const TextV1: Service<"text/v1",
-  { pinyin: Method<import('./system.js').DataTextTexts, Array<import('./system.js').DataTextSpelling>, false>; simplify: Method<import('./system.js').DataTextTexts, Array<string>, false>; toml: Method<string, import('../service.js').Json | null, false>; html: Method<import('./system.js').DataTextHtmlRequest, import('./system.js').DataTextArticle, false> },
+  { pinyin: Method<import('./system.js').DataTextTexts, Array<import('./system.js').DataTextSpelling>, false>; simplify: Method<import('./system.js').DataTextTexts, Array<string>, false>; to_traditional: Method<import('./system.js').DataTextTexts, Array<string>, false>; toml: Method<string, import('../service.js').Json | null, false>; html: Method<import('./system.js').DataTextHtmlRequest, import('./system.js').DataTextArticle, false> },
   {  },
   {  }>
 export declare const AccessibilityV1: Service<"accessibility/v1",
@@ -319,6 +323,10 @@ export declare const HttpServerV1: Service<"http-server/v1",
   { listen: Method<import('./system.js').NetHttpServerListen, import('./system.js').NetHttpServerListening, false>; mount: Method<import('./system.js').NetHttpServerMount, import('./system.js').NetHttpServerMounted, false>; unmount: Method<import('./system.js').NetHttpServerUnmount, null, false>; close: Method<import('./system.js').NetHttpServerClose, null, false>; respond: Method<import('./system.js').NetHttpServerRespond, null, false>; pending: Method<null, Array<import('./system.js').NetHttpServerRequest>, false> & { readonly split: "pending_parts" } },
   {  },
   { request: Signal<null, import('./system.js').NetHttpServerRequest, "event">; gone: Signal<null, import('./system.js').NetHttpServerGone, "event"> }>
+export declare const IpcV1: Service<"ipc/v1",
+  { open: Method<import('./system.js').NetIpcOpen, import('./system.js').NetIpcOpened, false>; write: Method<import('./system.js').NetIpcWrite, null, false>; write_blob: Method<import('./system.js').NetIpcWriteBlob, null, false>; read: Method<import('./system.js').NetIpcRead, import('./system.js').NetIpcGot, false>; read_blob: Method<import('./system.js').NetIpcReadBlob, import('./system.js').NetIpcKept, false>; close: Method<import('./system.js').NetIpcClose, null, false> },
+  {  },
+  {  }>
 export declare const LanV1: Service<"lan/v1",
   { announce: Method<import('./system.js').NetLanAnnounce, null, false>; quiet: Method<null, null, false> },
   { here: Signal<null, import('./system.js').NetLanHere, "state"> },
@@ -355,3 +363,7 @@ export declare const MediaSessionV1: Service<"media-session/v1",
   { sessions: Method<null, import('./system.js').SoundMediaSessionSessions, false>; sounding: Method<null, Array<import('./system.js').SoundMediaSessionSounding>, false>; artwork: Method<import('./system.js').SoundMediaSessionTarget, import('./system.js').SoundMediaSessionArtwork | null, false>; play_pause: Method<import('./system.js').SoundMediaSessionTarget, null, false>; next: Method<import('./system.js').SoundMediaSessionTarget, null, false>; previous: Method<import('./system.js').SoundMediaSessionTarget, null, false>; seek: Method<import('./system.js').SoundMediaSessionSeek, null, false>; shuffle: Method<import('./system.js').SoundMediaSessionSetShuffle, null, false>; repeat: Method<import('./system.js').SoundMediaSessionSetRepeat, null, false>; press: Method<import('./system.js').SoundMediaSessionPress, null, false> },
   { sessions: Signal<null, import('./system.js').SoundMediaSessionSessions, "state"> },
   {  }>
+export declare const AudioRecordV1: Service<"audio-record/v1",
+  { start: Method<import('./system.js').SoundRecordStart, import('./system.js').SoundRecordStarted, false>; stop: Method<import('./system.js').SoundRecordStop, import('./system.js').SoundRecordRecorded, false>; cancel: Method<import('./system.js').SoundRecordCancel, boolean, false> },
+  { level: Signal<null, import('./system.js').SoundRecordLevel | null, "state"> },
+  { ended: Signal<null, import('./system.js').SoundRecordEnded, "event"> }>

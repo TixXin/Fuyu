@@ -22,6 +22,8 @@ fn an_old_page_is_turned_into_the_page_that_took_it_over() {
     assert_eq!(stop(&Target::Overview).page, pages::ENTRY);
     assert_eq!(stop(&Target::Page(LOOK)).page, LOOK);
     assert_eq!(stop(&Target::Page("theme")).page, LOOK);
+    assert_eq!(stop(&Target::Page(pages::MATERIAL)).page, pages::MATERIAL);
+    assert_eq!(stop(&Target::Page(crate::fresh::backup::PAGE)).page, crate::fresh::backup::PAGE);
     assert_eq!(stop(&Target::Page("no such page")).page, pages::ENTRY);
     assert_eq!(stop(&Target::Plugin("a/b".into())).page, pages::plugin_page("a/b"));
     assert_eq!(stop(&Target::Plugin(deputy::KEY.into())).page, PROVIDERS);
@@ -40,6 +42,7 @@ fn a_setting_keeps_its_name_on_the_page_it_moved_to() {
     assert_eq!(field("bar", None, "island/screen"), (pages::PLACE.to_owned(), Some("island/screen".to_owned())));
     assert_eq!(field("opening", None, "island/collapse_by_page.a").0, pages::CLOSING);
     assert_eq!(field(PLUGINS, Some("a/b"), "size"), (pages::plugin_page("a/b"), Some(spec::key("a/b", "size").to_string())));
+    assert_eq!(field(PLUGINS, Some("a/b"), "block act"), (pages::plugin_page("a/b"), Some(spec::key("a/b", "block act").to_string())));
     assert_eq!(field(SHORTCUTS, Some("a/b"), "open"), (pages::PLUGIN_KEYS.to_owned(), Some(commands::key("a/b", "open").to_string())));
     assert_eq!(field(PLUGINS, Some("a/b"), "").1, None);
 }
@@ -155,4 +158,252 @@ fn restore_show_island_and_look_keep_sync_immediately(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert!(!source.island_off());
+}
+
+fn shop_good(id: &str, official: bool, runtime: fuyu_api::PluginRuntime) -> crate::shop::Good {
+    crate::shop::Good {
+        runtime,
+        id: id.into(),
+        title: fuyu_api::Words::new("计时器".into(), "Timer".into()),
+        summary: fuyu_api::Words::new("同名的插件".into(), "Same-titled plugin".into()),
+        notes: fuyu_api::Words::default(),
+        icon: None,
+        categories: Vec::new(),
+        publisher: if official { "Fuyu" } else { "Bob" }.into(),
+        official,
+        version: "1.0.0".into(),
+        size: 100,
+        needs: Vec::new(),
+        part_of: None,
+        company: Default::default(),
+        bundle: None,
+        web_window: None,
+        native_page: None,
+        installed: None,
+        can_update: false,
+        moved: None,
+        beta: false,
+        has_beta: false,
+        pictures: Vec::new(),
+        going: None,
+        hitch: None,
+    }
+}
+
+#[gpui::test]
+fn offering_a_missing_plugin_opens_that_exact_id_even_when_titles_match(cx: &mut TestAppContext) {
+    use app_kit::Lang;
+    use gpui::{px, size};
+    use crate::{shop::{Shop, Stock}, tests::screen::nodes};
+    for lang in [Lang::Zh, Lang::En] {
+        for market_view in ["split", "compact"] {
+            let folder = tempfile::tempdir().unwrap();
+            let source = Arc::new(Told::default());
+            let mut initial = facts();
+            initial.shop = Some(Shop {
+                stock: Stock::Ready,
+                goods: vec![
+                    shop_good("@alice/timer", true, fuyu_api::PluginRuntime::Rust),
+                    shop_good("@bob/timer", false, fuyu_api::PluginRuntime::Node),
+                ],
+                ..Shop::default()
+            });
+            *lock(&source.facts) = initial;
+            let kept = Preferences::open(folder.path().join("settings.json")).0;
+            kept.set("settings-market-view", &market_view).unwrap();
+            let given = OpenFresh { source: source.clone(), kept, island: None };
+            cx.update(|cx| app_kit::install(Theme::new(&Spec { lang, ..Spec::default() }), cx));
+            let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(given, window, cx));
+            cx.simulate_resize(size(px(1100.0), px(900.0)));
+            cx.simulate_accessibility_activation();
+            cx.run_until_parked();
+            let title = if lang == Lang::Zh { "计时器" } else { "Timer" };
+            assert_eq!(
+                asked(&view, Target::Plugin("@bob/timer".into()), cx),
+                (MARKET.to_owned(), Some(Word::NotInstalled.text(lang).replace("{}", title)))
+            );
+            let tree = nodes(cx);
+            assert!(tree.iter().any(|node| node.role() == gpui::Role::Label && node.label() == Some("@bob/timer")));
+            assert!(!tree.iter().any(|node| node.role() == gpui::Role::Label && node.label() == Some("@alice/timer")));
+            view.read_with(cx, |view, _| {
+                let width = view.list_width.now();
+                assert_eq!(view.market.detail_view(width).and_then(|(_, id)| id).as_deref(), Some("@bob/timer"));
+            });
+            if market_view == "split" {
+                view.update_in(cx, |view, window, cx| view.go(crate::pages::GENERAL.into(), window, cx));
+                cx.simulate_resize(size(px(500.0), px(900.0)));
+                cx.run_until_parked();
+                assert_eq!(
+                    asked(&view, Target::Plugin("@bob/timer".into()), cx),
+                    (MARKET.to_owned(), Some(Word::NotInstalled.text(lang).replace("{}", title)))
+                );
+                let _ = nodes(cx);
+                view.read_with(cx, |view, _| {
+                    let width = view.list_width.now();
+                    assert_eq!(view.market.detail_view(width).and_then(|(_, id)| id).as_deref(), Some("@bob/timer"));
+                });
+                cx.simulate_resize(size(px(1100.0), px(900.0)));
+                let _ = nodes(cx);
+            }
+            assert_eq!(
+                asked(&view, Target::Plugin("@nobody/missing".into()), cx),
+                (MARKET.to_owned(), Some(Word::NoSuchPlugin.text(lang).to_owned()))
+            );
+            view.read_with(cx, |view, _| {
+                let width = view.list_width.now();
+                assert_eq!(view.market.detail_view(width).and_then(|(_, id)| id), None);
+            });
+        }
+    }
+}
+
+fn cross_plugin_facts(gate_on: bool, include_host: bool) -> crate::Facts {
+    use app_kernel::Status;
+    use fuyu_api::{PluginRuntime, SettingKind, SettingsBlock, Words};
+    use serde_json::json;
+    use crate::{Command, tests::{entry, setting, source::card}};
+
+    let mut jia_card = card("@a/jia", Status::Running);
+    jia_card.runtime = PluginRuntime::Rust;
+    jia_card.title = Words::new("同名".into(), "Same".into());
+    let mut yi_card = card("@b/yi", Status::Running);
+    yi_card.runtime = PluginRuntime::Node;
+    yi_card.title = Words::new("同名".into(), "Same".into());
+
+    let mut gate = setting("gate", SettingKind::Toggle, json!(false));
+    gate.title = Words::new("前置开关".into(), "Gate".into());
+    let mut result_setting = setting("status", SettingKind::Text, json!("ok"));
+    result_setting.title = Words::new("结果状态".into(), "Result status".into());
+
+    let mut jia_entry = entry("@a/jia", vec![gate, result_setting]);
+    jia_entry.title = jia_card.title.clone();
+    jia_entry.values.insert("gate".into(), json!(gate_on));
+    let block: SettingsBlock = serde_json::from_value(json!({
+        "id": "act",
+        "kind": "action",
+        "title": {"zh": "某动作", "en": "Run act"},
+        "command": "act",
+        "result_from": "status",
+        "target": "@b/yi",
+        "show_if": [{"key": "gate", "is": true}]
+    })).unwrap();
+    jia_entry.values.blocks.push(block);
+
+    let mut yi_entry = entry("@b/yi", Vec::new());
+    yi_entry.title = yi_card.title.clone();
+
+    let mut cards = vec![jia_card];
+    let mut entries = vec![jia_entry];
+    if include_host {
+        cards.push(yi_card);
+        entries.push(yi_entry);
+    }
+    let command = Command {
+        plugin: "@a/jia".into(),
+        plugin_title: Words::new("同名".into(), "Same".into()),
+        id: "act".into(),
+        title: Words::new("某动作".into(), "Run act".into()),
+        hint: Words::default(),
+        key: String::new(),
+        usual: String::new(),
+        held_by: None,
+        not_free: None,
+    };
+    crate::Facts { cards, entries, commands: vec![command], ..crate::Facts::default() }
+}
+
+#[test]
+fn attached_action_ranks_ahead_of_shortcuts_merges_result_and_matches_host_terms() {
+    use app_kit::Lang;
+    use crate::{SettingsLayout, fresh::{known::Known, pages::Index}};
+
+    let known = Known { facts: Arc::new(cross_plugin_facts(true, true)), ..Known::default() };
+    for (lang, exact, host_query, runtime_query) in [
+        (Lang::Zh, "某动作", "@b/yi 某动作", "Node 某动作"),
+        (Lang::En, "Run act", "@b/yi Run act", "Node Run act"),
+    ] {
+        let (mut index, _) = Index::read(&known, lang, &SettingsLayout::default(), &Default::default());
+        let results = index.search(exact);
+        let first = &results[0].items[0];
+        assert_eq!(first.id, format!("{}|@a/jia block act", pages::plugin_page("@b/yi")));
+        let on_host: Vec<_> = results.iter().flat_map(|s| &s.items)
+            .filter(|item| pages::page_of(&item.id) == pages::plugin_page("@b/yi")).collect();
+        assert_eq!(on_host.len(), 1);
+
+        for query in [host_query, runtime_query] {
+            let found = index.search(query);
+            assert!(found.iter().flat_map(|s| &s.items).any(|item| {
+                item.id == format!("{}|@a/jia block act", pages::plugin_page("@b/yi"))
+            }), "query {query:?} missed attached action");
+        }
+    }
+
+    let hidden = Known { facts: Arc::new(cross_plugin_facts(false, true)), ..Known::default() };
+    let (mut index, _) = Index::read(&hidden, Lang::En, &SettingsLayout::default(), &Default::default());
+    let results = index.search("Run act");
+    let gated = results.iter().flat_map(|s| &s.items)
+        .find(|item| item.id == format!("{}|@a/jia block act", pages::plugin_page("@a/jia")))
+        .expect("hidden action should be searchable");
+    assert_eq!(index.target(&gated.id), Some("@a/jia gate"));
+}
+
+#[gpui::test]
+fn attached_action_routes_through_field_target_stale_redirect_and_host_removal(cx: &mut TestAppContext) {
+    use app_kit::Lang;
+
+    let folder = tempfile::tempdir().unwrap();
+    let source = Arc::new(Told::default());
+    *lock(&source.facts) = cross_plugin_facts(true, true);
+    let given = OpenFresh { source: source.clone(), kept: Preferences::open(folder.path().join("settings.json")).0, island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec { lang: Lang::En, ..Spec::default() }), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::new(given, window, cx));
+    cx.run_until_parked();
+
+    assert_eq!(
+        asked(&view, Target::Field { page: PLUGINS, plugin: Some("@b/yi".into()), key: "@a/jia block act".into() }, cx),
+        (pages::plugin_page("@b/yi"), None)
+    );
+    assert_eq!(
+        asked(&view, Target::Field { page: PLUGINS, plugin: Some("@a/jia".into()), key: "block act".into() }, cx),
+        (pages::plugin_page("@b/yi"), None)
+    );
+
+    *lock(&source.facts) = cross_plugin_facts(false, true);
+    view.update_in(cx, |view, window, cx| {
+        view.go(crate::GENERAL.into(), window, cx);
+        view.reload(cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        asked(&view, Target::Field { page: PLUGINS, plugin: Some("@b/yi".into()), key: "@a/jia block act".into() }, cx),
+        (pages::plugin_page("@a/jia"), Some(Word::TurnOnFirst.text(Lang::En).to_owned()))
+    );
+    view.update_in(cx, |view, window, cx| view.step(true, window, cx));
+    view.read_with(cx, |view, _| assert_eq!(view.at, crate::GENERAL));
+
+    assert_eq!(
+        asked(&view, Target::Field { page: PLUGINS, plugin: Some("@a/jia".into()), key: "block act".into() }, cx),
+        (pages::plugin_page("@a/jia"), Some(Word::TurnOnFirst.text(Lang::En).to_owned()))
+    );
+    view.update_in(cx, |view, window, cx| view.step(true, window, cx));
+    view.read_with(cx, |view, _| assert_eq!(view.at, crate::GENERAL));
+
+    view.update_in(cx, |view, window, cx| {
+        let stale: SharedString = format!("{}|@a/jia block act", pages::plugin_page("@b/yi")).into();
+        view.follow_search_for_test(stale, window, cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.at, pages::plugin_page("@a/jia")));
+    view.update_in(cx, |view, window, cx| view.step(true, window, cx));
+    view.read_with(cx, |view, _| assert_eq!(view.at, crate::GENERAL));
+
+    *lock(&source.facts) = cross_plugin_facts(true, false);
+    view.update_in(cx, |view, _, cx| view.reload(cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| {
+        let stale: SharedString = format!("{}|@a/jia block act", pages::plugin_page("@b/yi")).into();
+        view.follow_search_for_test(stale, window, cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.at, pages::plugin_page("@a/jia")));
 }

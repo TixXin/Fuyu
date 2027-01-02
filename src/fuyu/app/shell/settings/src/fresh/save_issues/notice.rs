@@ -184,6 +184,8 @@ impl FreshSettings {
         } else {
             name
         };
+        self.expect_locate_focus(window, cx);
+        self.arm_locate_focus(row.into());
         let scroll = self.scroll.clone();
         self.form.update(cx, |form, cx| form.point(row, Some(scroll), cx));
     }

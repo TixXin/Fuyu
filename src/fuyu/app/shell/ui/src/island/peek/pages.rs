@@ -49,12 +49,16 @@ impl Island {
         self.peek.pages.at().checked_sub(1)
     }
 
-    pub(super) fn open_glance_page(&mut self) {
+    pub(super) fn open_glance_page(&mut self, at: f64) {
         if self.peek.open {
             return;
         }
         let waits = self.has_missed()
-            || self.peek.entries.iter().any(|entry| self.desk.lane(&entry.plugin, entry.lane) == Lane::NeedsYou);
+            || self.peek.entries.iter().any(|entry| {
+                (super::super::tags::is_tag(&entry.key) && entry.lane == Lane::NeedsYou)
+                    || (!self.settings.peek.hidden.iter().any(|id| id == entry.plugin.as_ref())
+                        && self.is_entry_urgent(entry, at).0)
+            });
         self.peek.pages.open(waits);
         self.peek.wheel = Wheel::default();
     }
@@ -125,7 +129,8 @@ impl Island {
             },
             ScrollDelta::Lines(delta) => Scroll::Lines { x: -f64::from(delta.x), y: -f64::from(delta.y) },
         };
-        if let Some(step) = self.peek.wheel.feed(scroll, f64::from(window.scale_factor()), now(cx)) {
+        let phase = super::super::touch_phase(event.touch_phase);
+        if let Some(step) = self.peek.wheel.feed_phase(scroll, phase, f64::from(window.scale_factor()), now(cx)) {
             let moved = self.step_glance(step == Step::Forward, window, cx);
             if !moved && step == Step::Back && scroll.is_down_or_up() {
                 self.dismiss_peek(window, cx);

@@ -1,5 +1,5 @@
 use app_kit::{
-    Radius, Size, Theme, Tone,
+    Radius, Reached, Size, Theme, Tone,
     icon::{Icon, IconSource},
 };
 use app_shell_core::wing::{Density, StripLook, View, WingSettings};
@@ -110,7 +110,7 @@ fn item(
             let page = (*over && is_page).then(|| hovered.clone());
             drawer.ask(cx, |wing, cx| wing.over_item(page.as_ref(), cx));
         }))
-        .on_click(cx.listener(move |drawer, _, _, cx| {
+        .on_activate(cx.listener(move |drawer, _, _, cx| {
             let key = pressed.clone();
             drawer.ask(cx, |wing, cx| wing.pick(&key, is_page, cx));
         }))

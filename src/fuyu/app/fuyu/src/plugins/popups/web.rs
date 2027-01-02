@@ -43,18 +43,19 @@ const WAITING: usize = 64;
 const HEARD: usize = 256;
 const BETWEEN_LINKS: Duration = Duration::from_secs(1);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(super) struct PageFile {
     pub folder: PathBuf,
     pub name: String,
     pub is_native: bool,
     pub misfit: Option<PageMisfit>,
+    pub owner: Option<std::sync::Weak<fuyu_api::Manifest>>,
 }
 
 impl PageFile {
     pub fn new(package: &std::path::Path, path: &str) -> Option<Self> {
         let (folder, name) = path.rsplit_once('/')?;
-        Some(Self { folder: package.join(folder), name: name.to_owned(), is_native: false, misfit: None })
+        Some(Self { folder: package.join(folder), name: name.to_owned(), is_native: false, misfit: None, owner: None })
     }
 }
 
@@ -75,7 +76,6 @@ enum Trouble {
 }
 
 pub(super) struct WebPane {
-    bridge: Weak<Bridge>,
     host: Weak<Inside>,
     view: Option<Rc<WebView>>,
     readers: Option<Readers>,
@@ -206,13 +206,13 @@ fn build(plan: Plan, parent: &system::Parent) -> wry::Result<WebView> {
         use wry::WebViewBuilderExtWindows;
         builder.with_https_scheme(true).with_browser_accelerator_keys(false)
     };
-    builder.with_url(format!("{own}{}", page.name)).build_as_child(parent)
+    builder.with_url(format!("{own}{}", files::encode_segment(&page.name))).build_as_child(parent)
 }
 
 impl WebPane {
     pub fn new(host: &Rc<Inside>, page: PageFile, window: &mut Window, cx: &mut App) -> Entity<Self> {
-        let (bridge, weak, plugin) = (host.bridge.clone(), Rc::downgrade(host), host.at.plugin.to_string());
-        let data = bridge.upgrade().and_then(|bridge| bridge.data.borrow().clone()).unwrap_or_else(std::env::temp_dir).join(".web");
+        let (weak, plugin) = (Rc::downgrade(host), host.at.plugin.to_string());
+        let data = host.bridge.upgrade().and_then(|bridge| bridge.data.borrow().clone()).unwrap_or_else(std::env::temp_dir).join(".web");
         let look = look(&Theme::of(cx)).to_string();
         cx.new(|cx| {
             let started = look.clone();
@@ -223,7 +223,7 @@ impl WebPane {
             });
             let made = cx.spawn_in(window, async move |this, cx| Self::make(this, page, plugin, data, started, cx).await);
             Self {
-                bridge, host: weak, view: None, readers: None, trouble: None, is_ready: false, waiting: Vec::new(), look,
+                host: weak, view: None, readers: None, trouble: None, is_ready: false, waiting: Vec::new(), look,
                 bounds: Bounds::default(), placed: Bounds::default(), linked: None, _made: made, _fronted: fronted,
             }
         })
@@ -286,7 +286,8 @@ impl WebPane {
     }
 
     fn hear(&mut self, said: Said, cx: &mut Context<Self>) {
-        let (Some(bridge), Some(host)) = (self.bridge.upgrade(), self.host.upgrade()) else { return };
+        let Some(host) = self.host.upgrade() else { return };
+        let Some(bridge) = host.page_callback(cx) else { return };
         match said {
             Said::Ready(()) => {
                 self.is_ready = true;
@@ -297,7 +298,14 @@ impl WebPane {
             Said::Send(data) => {
                 bridge.places.said.send(&host.at.plugin, &PageMessage::new(host.at.surface.id.clone(), data));
             }
-            Said::Close(()) => cx.defer(move |cx| bridge.remove_window(&host.at, cx)),
+            Said::Close(()) => {
+                let host = self.host.clone();
+                cx.defer(move |cx| {
+                    if let Some(host) = host.upgrade() && let Some(bridge) = host.page_callback(cx) {
+                        bridge.remove_window(&host.at, cx);
+                    }
+                });
+            }
             Said::Link(url) => {
                 let now = Instant::now();
                 let too_soon = self.linked.is_some_and(|last| now.duration_since(last) < BETWEEN_LINKS);
@@ -405,6 +413,55 @@ impl Inside {
     }
 }
 
+struct DeclaredPage<'a> {
+    plugin: app_kernel::Plugin,
+    path: &'a str,
+    is_native: bool,
+    misfit: Option<PageMisfit>,
+}
+
+impl Bridge {
+    fn declared_page<'a>(&self, at: &At, point: &'a PointEntry) -> Result<Option<DeclaredPage<'a>>, Failure> {
+        let bad = |why| Failure::new(Failure::BAD_PARAMS, why);
+        let kernel = self.kernel().ok_or_else(missing)?;
+        let plugin = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).ok_or_else(missing)?;
+        let is_native = self.is_native(&plugin, point);
+        let Some(path) = (if is_native { point.native_page() } else { point.web_page() }).map_err(bad)? else {
+            return Ok(None);
+        };
+        if point.page_by_choice() && !self.paged.borrow().contains(at.plugin.as_ref()) {
+            return Ok(None);
+        }
+        let misfit = is_native.then(|| point.native_page_fits().err()).flatten();
+        if let Some(why) = misfit {
+            log::info!("plugins: the page of {} was made with another NSH: {why:?}", at.plugin);
+            if point.page_by_choice() {
+                return Ok(None);
+            }
+        }
+        Ok(Some(DeclaredPage { plugin, path, is_native, misfit }))
+    }
+
+    pub(super) fn declared_page_kind(&self, at: &At, point: &PointEntry) -> Result<Option<bool>, Failure> {
+        Ok(self.declared_page(at, point)?.map(|declared| declared.is_native))
+    }
+
+    pub(super) fn page_file(&self, at: &At, point: &PointEntry) -> Result<Option<PageFile>, Failure> {
+        let Some(DeclaredPage { plugin, path, is_native, misfit }) = self.declared_page(at, point)? else {
+            return Ok(None);
+        };
+        let open: Vec<_> = self.popups.borrow().iter().filter(|(open, held)| *open != at && (held.host.page.borrow().is_some() || held.host.trouble.get().is_some())).map(|(open, _)| open.plugin == at.plugin).collect();
+        if open.iter().filter(|own| **own).count() >= PER_PLUGIN {
+            return Err(Failure::new("busy", "a plugin may have one web page window open"));
+        }
+        if open.len() >= TOTAL {
+            return Err(Failure::new("busy", "at most 3 web page windows may be open"));
+        }
+        let owner = plugin.manifest.as_ref().map(std::sync::Arc::downgrade);
+        PageFile::new(&plugin.folder, path).map(|page| Some(PageFile { is_native, misfit, owner, ..page })).ok_or_else(missing)
+    }
+}
+
 impl Bridge {
     pub(in crate::plugins) fn is_web_window(&self, at: &At) -> bool {
         self.popups.borrow().get(at).is_some_and(|held| held.host.page.borrow().is_some() || held.host.trouble.get().is_some())
@@ -414,8 +471,14 @@ impl Bridge {
         if *self.paged.borrow() == paged {
             return;
         }
-        self.paged.replace(paged);
-        let hosts: Vec<_> = self.popups.borrow().values().map(|held| Rc::clone(&held.host)).collect();
+        let previous = self.paged.replace(paged);
+        let hosts: Vec<_> = self.popups.borrow().values()
+            .filter(|held| {
+                let id = held.host.at.plugin.as_ref();
+                previous.contains(id) != self.paged.borrow().contains(id)
+            })
+            .map(|held| Rc::clone(&held.host))
+            .collect();
         for host in hosts {
             self.turn_page(&host, cx);
         }
@@ -446,6 +509,26 @@ impl Bridge {
             }
             host.readers.replace(readers);
         }
+        if page.is_some() {
+            let reset = {
+                let mut info = host.info.borrow_mut();
+                let changed = info.click_through || info.hide_from_capture;
+                info.click_through = false;
+                info.hide_from_capture = false;
+                changed
+            };
+            if reset {
+                if let Some(popup) = self.popup(at) {
+                    popup.update(cx, |popup, cx| {
+                        popup.click_through(false, cx);
+                        popup.hide_from_capture(false);
+                    });
+                }
+                host.publish(self);
+            }
+        }
+        let owner = page.as_ref().and_then(|page| page.owner.clone());
+        host.page_owner.replace(owner);
         host.page.replace(page);
         self.draws_again(host, cx);
     }
@@ -458,43 +541,25 @@ impl Bridge {
         }
     }
 
-    pub(super) fn page_file(&self, at: &At, point: &PointEntry) -> Result<Option<PageFile>, Failure> {
-        let bad = |why| Failure::new(Failure::BAD_PARAMS, why);
-        let kernel = self.kernel().ok_or_else(missing)?;
-        let plugin = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).ok_or_else(missing)?;
-        let is_native = self.is_native(&plugin, point);
-        let Some(path) = (if is_native { point.native_page() } else { point.web_page() }).map_err(bad)? else { return Ok(None) };
-        if point.page_by_choice() && !self.paged.borrow().contains(at.plugin.as_ref()) {
-            return Ok(None);
-        }
-        let misfit = is_native.then(|| point.native_page_fits().err()).flatten();
-        if let Some(why) = misfit {
-            log::info!("plugins: the page of {} was made with another NSH: {why:?}", at.plugin);
-            if point.page_by_choice() {
-                return Ok(None);
-            }
-        }
-        let open: Vec<_> = self.popups.borrow().iter().filter(|(open, held)| *open != at && (held.host.page.borrow().is_some() || held.host.trouble.get().is_some())).map(|(open, _)| open.plugin == at.plugin).collect();
-        if open.iter().filter(|own| **own).count() >= PER_PLUGIN {
-            return Err(Failure::new("busy", "a plugin may have one web page window open"));
-        }
-        if open.len() >= TOTAL {
-            return Err(Failure::new("busy", "at most 3 web page windows may be open"));
-        }
-        PageFile::new(&plugin.folder, path).map(|page| Some(PageFile { is_native, misfit, ..page })).ok_or_else(missing)
-    }
-
     pub(super) fn tell_page(&self, plugin: &str, message: &PageMessage, cx: &mut App) -> Result<(), Failure> {
         if message.data.to_string().len() > PAGE_MESSAGE_BYTES {
             return Err(Failure::new("too-large", "a page message may have 256 KB"));
         }
         let held = self.popups.borrow().get(&At::new(plugin, Point::Window, &message.window)).cloned().ok_or_else(missing)?;
         let host = held.host;
+        if host.page_owner.borrow().is_some() && !host.page_is_current(self) {
+            self.remove_window(&host.at, cx);
+            return Err(missing());
+        }
         if let Native::Page(page) = held.native {
             return page.tell(&message.data);
         }
         if host.page.borrow().is_none() {
-            return Err(unsupported());
+            return Err(match host.trouble.get() {
+                Some(super::native::Trouble::NoProgram) => Failure::new(Failure::NOT_READY, "the page program is not ready"),
+                Some(super::native::Trouble::Fell { .. }) => Failure::new("failed", "the page is not running"),
+                Some(super::native::Trouble::Misfit(_)) | None => unsupported(),
+            });
         }
         let pane = host.pane.borrow().clone().ok_or_else(|| Failure::new(Failure::NOT_READY, "the page is not shown"))?;
         let taken = pane.update(cx, |pane, _| pane.tell(&message.data));
@@ -535,5 +600,34 @@ mod tests {
     fn the_page_is_split_into_its_folder_and_its_name() {
         let page = PageFile::new(std::path::Path::new("p"), "assets/page/index.html").unwrap();
         assert_eq!((page.folder, page.name.as_str()), (std::path::Path::new("p").join("assets/page"), "index.html"));
+    }
+
+    #[test]
+    fn web_page_windows_refuse_click_through_and_hide_from_capture_updates() {
+        use std::cell::{Cell, RefCell};
+        use fuyu_contracts_island::{UpdateWindow, WindowBounds, WindowInfo, WindowKind};
+
+        let at = At::new("@a/demo", Point::Window, "page");
+        let page = PageFile::new(std::path::Path::new("p"), "assets/page/index.html");
+        let info = WindowInfo {
+            id: "page".into(), kind: WindowKind::Normal, title: "Page".into(),
+            bounds: WindowBounds::default(), topmost: false, click_through: false,
+            visible: true, closed: false, hide_from_capture: false,
+        };
+        let host = Rc::new_cyclic(|me| Inside {
+            me: me.clone(), bridge: Weak::new(), at, edge: None, taskbar: None,
+            window: Cell::default(), stays: app_shell_ui::Stays::UntilClosed, parent: None,
+            info: RefCell::new(info), hidden: Cell::default(), quiet: Cell::default(),
+            ready: Cell::new(true), auto_opened: Cell::default(), opening: RefCell::default(),
+            pending: RefCell::default(), page: RefCell::new(page), page_owner: RefCell::default(),
+            getting_seq: Cell::default(), getting: RefCell::default(), pane: RefCell::default(),
+            readers: RefCell::default(), trouble: Cell::default(),
+        });
+        let click = UpdateWindow { id: "page".into(), click_through: Some(true), ..Default::default() };
+        assert!(host.validate_change(&click, true).unwrap_err().is(Failure::UNSUPPORTED));
+        let hide = UpdateWindow { id: "page".into(), hide_from_capture: Some(true), ..Default::default() };
+        assert!(host.validate_change(&hide, true).unwrap_err().is(Failure::UNSUPPORTED));
+        let rename = UpdateWindow { id: "page".into(), title: Some("New".into()), ..Default::default() };
+        assert_eq!(host.validate_change(&rename, true).unwrap().title, "New");
     }
 }

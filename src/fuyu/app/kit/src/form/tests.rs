@@ -255,7 +255,7 @@ fn a_shortcut_is_set_by_pressing_it(cx: &mut TestAppContext) {
     assert!(log.take().is_empty());
     cx.press(Role::Button, "清空 打开");
     assert_eq!(log.take(), [change("open", Value::Text("".into()))]);
-    cx.need(Role::Button, "打开, 没有设");
+    cx.need(Role::Button, "打开, 未设置");
 }
 
 #[gpui::test]
@@ -719,4 +719,196 @@ fn slider_escape_emits_form_canceled(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.keys("escape");
     assert_eq!(canceled.take(), ["opacity"]);
+}
+
+#[gpui::test]
+fn temporarily_blocking_a_slider_keeps_its_slot_and_focus(cx: &mut TestAppContext) {
+    fn make(value: f64, blocked: &'static str) -> FormSpec {
+        let control = Control::Slider { value, limits: Limits { min: 0.0, max: 100.0, step: 10.0 }, unit: "%".into(), bound: None };
+        let field = Field::new("opacity", "不透明度", control).blocked(blocked);
+        FormSpec { name: "外观".into(), search: false, sections: vec![Section { fields: vec![field], ..Section::default() }] }
+    }
+    let (moved, canceled) = (Log::default(), Log::default());
+    let (form, changed, cx) = form_of(cx, || make(40.0, ""));
+    let (tell_move, tell_cancel) = (moved.clone(), canceled.clone());
+    cx.update(|_, cx| {
+        cx.subscribe(&form, move |_, event: &FormMoved, _| tell_move.add(event.value)).detach();
+        cx.subscribe(&form, move |_, event: &FormCanceled, _| tell_cancel.add(event.key.clone())).detach();
+    });
+
+    let bounds = cx.need(Role::Slider, "不透明度").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let at = |share: f64| gpui::point(gpui::px(((bounds.x0 + (bounds.x1 - bounds.x0) * share) / scale) as f32), gpui::px(((bounds.y0 + bounds.y1) / (scale * 2.0)) as f32));
+    cx.simulate_mouse_down(at(0.7), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    assert!(!moved.take().is_empty());
+    let (slot, focus) = cx.update(|window, cx| (form.read(cx).sliders["opacity"].entity_id(), window.focused(cx).expect("slider focused")));
+
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(40.0, "正在保存"), window, cx)));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|_, cx| form.read(cx).sliders["opacity"].entity_id()), slot);
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), Some(focus.clone()));
+    assert_eq!(canceled.take(), ["opacity"]);
+
+    cx.simulate_mouse_move(at(0.8), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_up(at(0.8), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.keys("right");
+    cx.wait(300);
+    assert!(moved.take().is_empty() && changed.take().is_empty());
+
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(40.0, ""), window, cx)));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|_, cx| form.read(cx).sliders["opacity"].entity_id()), slot);
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), Some(focus));
+
+    cx.keys("right");
+    cx.wait(300);
+    assert_eq!(moved.take(), [50.0]);
+    assert_eq!(changed.take(), [change("opacity", Value::Number(50.0))]);
+
+    cx.simulate_mouse_down(at(0.2), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_move(at(0.8), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_up(at(0.8), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    assert!(!moved.take().is_empty());
+    assert_eq!(changed.take().len(), 1);
+}
+
+#[gpui::test]
+fn focus_field_focuses_an_enabled_toggle_and_skips_a_blocked_one(cx: &mut TestAppContext) {
+    let (form, log, cx) = form(cx);
+    assert!(!cx.update(|window, cx| form.update(cx, |form, cx| form.focus_field("again", window, cx))));
+    assert!(cx.update(|window, cx| form.update(cx, |form, cx| form.focus_field("sound", window, cx))));
+    cx.redraw();
+    cx.keys("space");
+    assert_eq!(log.take(), [change("sound", Value::Flag(false))]);
+}
+
+#[gpui::test]
+fn respec_keeps_blurred_error_draft_and_updates_clean_focused_input(cx: &mut TestAppContext) {
+    fn make(on: bool, text: &'static str, note: &'static str) -> FormSpec {
+        FormSpec {
+            name: "设置".into(),
+            search: false,
+            sections: vec![Section {
+                fields: vec![
+                    Field::new("on", "开关", Control::Toggle(on)),
+                    Field::new("at", "时间", Control::Time { value: "09:00".into() }),
+                    Field::new("name", "名字", Control::Text { value: text.into(), placeholder: "".into() }),
+                    Field::new("note", "备注", Control::Long { value: note.into(), placeholder: "".into(), lines: 2 }),
+                ],
+                ..Section::default()
+            }],
+        }
+    }
+    let (form, log, cx) = form_of(cx, || make(false, "old", "old-note"));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    cx.press(Role::TextInput, "时间");
+    cx.keys("secondary-a");
+    cx.simulate_input("25:00");
+    cx.update(|window, cx| window.blur(cx));
+    cx.redraw();
+    assert_eq!(cx.need(Role::TextInput, "时间").value(), Some("25:00"));
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(true, "old", "old-note"), window, cx)));
+    cx.redraw();
+    assert_eq!(cx.need(Role::TextInput, "时间").value(), Some("25:00"));
+
+    cx.press(Role::TextInput, "名字");
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(true, "new", "new-note"), window, cx)));
+    cx.redraw();
+    assert_eq!(cx.need(Role::TextInput, "名字").value(), Some("new"));
+    cx.keys("end");
+    cx.simulate_input("2");
+    cx.update(|window, cx| window.blur(cx));
+    cx.wait(400);
+    assert_eq!(log.take(), [change("name", Value::Text("new2".into()))]);
+
+    cx.press(Role::MultilineTextInput, "备注");
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(true, "new2", "fresh"), window, cx)));
+    cx.redraw();
+    assert_eq!(cx.need(Role::MultilineTextInput, "备注").value(), Some("fresh"));
+    cx.keys("end");
+    cx.simulate_input("!");
+    cx.wait(400);
+    assert_eq!(log.take(), [change("note", Value::Text("fresh!".into()))]);
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(true, "new2", "fresh"), window, cx)));
+    cx.redraw();
+    assert_eq!(cx.need(Role::MultilineTextInput, "备注").value(), Some("fresh!"));
+    cx.simulate_input("?");
+    cx.update(|window, cx| window.blur(cx));
+    cx.wait(400);
+    assert_eq!(log.take(), [change("note", Value::Text("fresh!?".into()))]);
+}
+
+#[gpui::test]
+fn record_cells_with_plain_column_keys_stay_isolated_and_emit_cell_edits(cx: &mut TestAppContext) {
+    fn plain_hosts() -> FormSpec {
+        let row = |id: &'static str, name: &'static str, host: &'static str| Record {
+            id: id.into(),
+            name: name.into(),
+            cells: vec![Field::new("host", format!("地址 {id}"), Control::Text { value: host.into(), placeholder: "".into() })],
+        };
+        let rows = vec![row("a", "1 · 机房", "10.0.0.1"), row("b", "2 · 家里", "10.0.0.2")];
+        let fields = vec![Field::new("hosts", "主机", Control::Records { rows, min: 1, max: 3, sortable: false, changed: false })];
+        FormSpec { name: "连接".into(), search: false, sections: vec![Section { title: "".into(), hint: "".into(), fields }] }
+    }
+    let (form, _, cx) = form_of(cx, plain_hosts);
+    let log = edits(&form, cx);
+    assert_eq!(cx.need(Role::TextInput, "地址 a").value(), Some("10.0.0.1"));
+    assert_eq!(cx.need(Role::TextInput, "地址 b").value(), Some("10.0.0.2"));
+    cx.press(Role::TextInput, "地址 a");
+    cx.keys("end");
+    cx.simulate_input("9");
+    cx.update(|window, cx| window.blur(cx));
+    cx.wait(400);
+    assert_eq!(log.take(), ["a host Text(\"10.0.0.19\")"]);
+    assert_eq!(cx.need(Role::TextInput, "地址 b").value(), Some("10.0.0.2"));
+}
+
+#[gpui::test]
+fn color_picker_preserves_hue_and_strength_through_black(cx: &mut TestAppContext) {
+    let (_, log, cx) = form_of(cx, picking);
+    cx.press(Role::Button, "强调色 #3b82f6");
+    let hue_before = cx.need(Role::Slider, "色相").numeric_value().unwrap();
+    let strength_before = cx.need(Role::Slider, "鲜艳").numeric_value().unwrap();
+    assert!(hue_before > 0.0 && strength_before > 0.0);
+
+    let drag_slider = |label: &str, share: f64, cx: &mut VisualTestContext| {
+        let bounds = cx.need(Role::Slider, label).bounds().unwrap();
+        let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+        let x = (bounds.x0 + (bounds.x1 - bounds.x0) * share) / scale;
+        let y = (bounds.y0 + bounds.y1) / (2.0 * scale);
+        let at = gpui::point(gpui::px(x as f32), gpui::px(y as f32));
+        cx.simulate_mouse_down(at, gpui::MouseButton::Left, gpui::Modifiers::default());
+        cx.simulate_mouse_move(at, gpui::MouseButton::Left, gpui::Modifiers::default());
+        cx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::default());
+        cx.run_until_parked();
+    };
+    drag_slider("明暗", 0.0, cx);
+    assert_eq!(log.take(), [change("color", Value::Text("#000000".into()))]);
+    assert_eq!(cx.need(Role::Slider, "色相").numeric_value(), Some(hue_before));
+    assert_eq!(cx.need(Role::Slider, "鲜艳").numeric_value(), Some(strength_before));
+
+    let bounds = cx.need(Role::Slider, "明暗").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let start = gpui::point(gpui::px((bounds.x0 / scale) as f32), gpui::px(((bounds.y0 + bounds.y1) / (2.0 * scale)) as f32));
+    let mid = gpui::point(gpui::px(((bounds.x0 + bounds.x1) / (2.0 * scale)) as f32), start.y);
+    cx.simulate_mouse_down(start, gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(mid, gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    cx.keys("escape");
+    cx.simulate_mouse_up(mid, gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    assert!(log.take().is_empty());
+    assert_eq!(cx.need(Role::Slider, "色相").numeric_value(), Some(hue_before));
+    assert_eq!(cx.need(Role::Slider, "鲜艳").numeric_value(), Some(strength_before));
+
+    drag_slider("明暗", 0.5, cx);
+    let sent = log.take();
+    assert_eq!(sent.len(), 1);
+    let FormEvent::Change { value: Value::Text(hex), .. } = &sent[0] else { panic!("{sent:?}") };
+    let restored = picks::parse(hex).expect("valid hex");
+    assert!(restored.s > 0.5, "color stays chromatic after lifting lightness: {hex}");
 }

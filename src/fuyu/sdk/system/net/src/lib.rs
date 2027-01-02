@@ -1,5 +1,6 @@
 pub mod charset;
 pub mod http_server;
+pub mod ipc;
 pub mod lan;
 pub mod links;
 pub mod net;

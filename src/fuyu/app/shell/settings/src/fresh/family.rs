@@ -20,10 +20,26 @@ impl FreshSettings {
 
     fn part_row(&self, card: &Card, theme: &Theme, cx: &Context<Self>) -> AnyElement {
         let lang = theme.lang;
-        let (word, tone, why) = state(card);
+        let title = said(&card.title, lang);
+        let switch = Switch::new(self, card, lang);
+        let (mut word, mut tone, why) = state(card);
+        if switch.status == Word::StatePaused {
+            (word, tone) = (Word::StatePaused, switch.tone);
+        }
         let quiet = matches!(word, Word::StateRunning | Word::StateIdle | Word::StateOff);
         let note = why.filter(|why| !why.is_empty()).map_or_else(|| said(&card.summary, lang), |why| why.to_owned().into());
-        let mut entry = Entry::new(SharedString::from(format!("part-{}", card.plugin)), said(&card.title, lang))
+        let mut parts = vec![title.to_string()];
+        if !card.official {
+            parts.push(self.known.facts.maker_of(card).text(lang).to_owned());
+        }
+        if !quiet {
+            parts.push(word.text(lang).to_owned());
+        }
+        if !note.is_empty() {
+            parts.push(note.to_string());
+        }
+        let mut entry = Entry::new(SharedString::from(format!("part-{}", card.plugin)), title)
+            .name(parts.join(" · "))
             .shape(Shape::Row)
             .icon(card.icon.clone().unwrap_or_else(|| "puzzle".into()))
             .note(note)
@@ -34,7 +50,7 @@ impl FreshSettings {
         if !quiet {
             entry = entry.badge(word.shared(lang), tone);
         }
-        entry.after(Switch::new(self, card, lang).toggle(&cx.weak_entity())).into_any_element()
+        entry.after(switch.toggle(&cx.weak_entity())).into_any_element()
     }
 
     fn more_row(&self, good: &Good, theme: &Theme, cx: &Context<Self>) -> AnyElement {

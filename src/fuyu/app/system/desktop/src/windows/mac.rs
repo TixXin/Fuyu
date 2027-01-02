@@ -3,6 +3,7 @@ use std::{
     ffi::{c_int, c_void},
     process::{Command, Stdio},
     ptr::NonNull,
+    sync::{Mutex, PoisonError},
 };
 
 use app_system_base::{Error, Result, subscription::Subscription};
@@ -206,20 +207,66 @@ impl Movable for Element {
     }
 }
 
-struct Plain(Option<Element>);
+struct PlainSlot {
+    count: usize,
+    restore: bool,
+}
 
-impl Plain {
-    fn of(pid: u32) -> Self {
-        let app = application(pid).filter(|app| app.flag(FOR_SCREEN_READERS) == Some(true));
-        Self(app.filter(|app| app.set(FOR_SCREEN_READERS, false)))
+#[derive(Default)]
+struct PlainBook(Mutex<HashMap<u32, PlainSlot>>);
+
+impl PlainBook {
+    fn acquire(&self, pid: u32, disable: impl FnOnce() -> bool) {
+        let mut map = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(slot) = map.get_mut(&pid) {
+            slot.count += 1;
+            return;
+        }
+        let restore = disable();
+        map.insert(pid, PlainSlot { count: 1, restore });
+    }
+
+    fn release(&self, pid: u32, restore_fn: impl FnOnce()) {
+        let mut map = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let last = {
+            let Some(slot) = map.get_mut(&pid) else {
+                return;
+            };
+            slot.count -= 1;
+            slot.count == 0
+        };
+        if last
+            && let Some(removed) = map.remove(&pid)
+            && removed.restore
+        {
+            restore_fn();
+        }
     }
 }
 
-impl Drop for Plain {
+struct Plain<'a> {
+    book: &'a PlainBook,
+    pid: u32,
+}
+
+impl<'a> Plain<'a> {
+    fn of(book: &'a PlainBook, pid: u32) -> Self {
+        book.acquire(pid, || {
+            application(pid)
+                .filter(|app| app.flag(FOR_SCREEN_READERS) == Some(true))
+                .is_some_and(|app| app.set(FOR_SCREEN_READERS, false))
+        });
+        Self { book, pid }
+    }
+}
+
+impl Drop for Plain<'_> {
     fn drop(&mut self) {
-        if let Some(app) = &self.0 {
-            app.set(FOR_SCREEN_READERS, true);
-        }
+        self.book.release(self.pid, || {
+            if let Some(app) = application(self.pid) {
+                app.set(FOR_SCREEN_READERS, true);
+            }
+        });
     }
 }
 
@@ -446,7 +493,9 @@ fn reach(id: u64) -> Result<(u32, Element)> {
 }
 
 #[derive(Default)]
-pub struct System;
+pub struct System {
+    plain: PlainBook,
+}
 
 fn front_window(process: i32) -> Option<Window> {
     let front = u32::try_from(process).ok()?;
@@ -487,7 +536,7 @@ impl Desk for System {
 
     fn place(&self, id: u64, bounds: Bounds) -> Result<Bounds> {
         let (pid, window) = reach(id)?;
-        let _plain = Plain::of(pid);
+        let _plain = Plain::of(&self.plain, pid);
         put(&window, bounds)
     }
 

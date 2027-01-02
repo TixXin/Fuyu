@@ -336,3 +336,69 @@ fn a_match_past_eight_mebibytes_uses_the_actual_line_end() {
         b"tail"
     );
 }
+
+#[test]
+fn lines_stops_on_send_failure_or_timeout_instead_of_marking_files_unread() {
+    let setup = setup("scan-lines-fatal");
+    let many: String = (0..120).map(|i| format!("line {i}\n")).collect();
+    let first = outside(&setup, "first.txt", many.as_bytes());
+    let second = outside(&setup, "second.txt", b"second\n");
+    let request = Lines::new().with_files(vec![first.clone(), second]);
+    let single = Lines::new().with_files(vec![first]);
+
+    let mut calls = 0;
+    let err = setup
+        .scan
+        .find(OWNER, &request, &AtomicBool::new(false), |_| {
+            calls += 1;
+            Err(Error::failed("receiver gone"))
+        })
+        .unwrap_err();
+    assert_eq!(err.code, app_system_base::Code::Failed);
+    assert_eq!(calls, 1);
+
+    let mut delivered = Vec::new();
+    let err = setup
+        .scan
+        .find_within(
+            OWNER,
+            &single,
+            &AtomicBool::new(false),
+            Duration::from_millis(1_500),
+            |page| {
+                delivered.push(page);
+                std::thread::sleep(Duration::from_millis(1_600));
+                Ok(())
+            },
+        )
+        .unwrap_err();
+    assert_eq!(err.code, app_system_base::Code::Timeout);
+    assert_eq!(delivered.len(), 1);
+    assert!(delivered[0].unread.is_empty());
+}
+
+#[test]
+fn lines_strips_bom_and_aligns_utf8_boundary_for_within_rules() {
+    let setup = setup("scan-lines-bom-utf8");
+    let file = outside(&setup, "bom.txt", "\u{feff}标题详情\n另一行\n".as_bytes());
+    for within in [6, 5] {
+        let request = Lines::new()
+            .with_files(vec![file.clone()])
+            .with_rules(vec![
+                Rule::new()
+                    .with_contains(vec!["标题".into()])
+                    .with_within(within),
+            ]);
+        let mut hits = Vec::new();
+        setup
+            .scan
+            .find(OWNER, &request, &AtomicBool::new(false), |page| {
+                hits.extend(page.found);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(hits.len(), 1, "within={within}");
+        assert_eq!(hits[0].number, 1);
+        assert_eq!(hits[0].line.text, "标题详情");
+    }
+}

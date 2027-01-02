@@ -1,6 +1,6 @@
 use std::{cell::{Cell, RefCell}, collections::BTreeMap, rc::Rc, time::Duration};
 
-use app_kit::{Size, Theme, Tip, Tone, icon::{Icon, IconSource}, unit};
+use app_kit::{Size, Theme, Tone, button::Button, icon::{Icon, IconSource}, lively, unit};
 use app_shell_core::arbiter::notices::Mode;
 use app_shell_native::{Kind, Panel, Pixels as Area, Point as Spot, Screen, left_button_down, nearest, window_at};
 use gpui::{
@@ -82,18 +82,36 @@ impl Sign {
     }
 }
 
+fn accessible_sign(
+    sign: WeakEntity<Sign>,
+) -> impl Fn(Option<&gpui::accesskit::ActionData>, &mut Window, &mut gpui::App) {
+    move |_, _, cx| {
+        drop(sign.update(cx, |sign, cx| sign.pressed(false, cx)));
+    }
+}
+
 impl Render for Sign {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::of(cx);
         let colors = &theme.colors;
-        let over = colors.edge_over;
+        let (focus, over) = (colors.focus, colors.edge_over);
         let more: SharedString = if self.said.others > 0 { format!("+{}", self.said.others).into() } else { SharedString::default() };
         let icon = self.said.icon.clone().unwrap_or_else(|| IconSource::Name("message-circle-question-mark".into()));
+        let put_off = {
+            let sign = cx.weak_entity();
+            Button::icon_only("put-off", "x", Word::PutOff.shared(theme.lang))
+                .size(Size::Xs)
+                .on_press(move |_, cx| {
+                    drop(sign.update(cx, |sign, cx| sign.pressed(true, cx)));
+                })
+        };
         let pill = lettered(&theme)
             .id("sign")
             .role(Role::Button)
             .aria_label(self.said.label.clone())
             .aria_description(Word::GoToWindow.shared(theme.lang))
+            .tab_index(0)
+            .tab_stop(lively(cx))
             .relative().max_w_full().h(px(TALL - 2.0 * PAD))
             .flex().items_center().gap(unit(6.0)).pl(unit(10.0)).pr(unit(4.0))
             .rounded(px(TALL / 2.0 - PAD))
@@ -101,22 +119,16 @@ impl Render for Sign {
             .text_size(theme.text_size(Size::S)).text_color(colors.text)
             .cursor_pointer()
             .hover(move |style| style.border_color(over))
+            .focus_visible(move |style| style.border_color(focus))
             .child(div().flex_none().child(Icon::new(icon).size(Size::S).paint(Tone::Warn)))
             .child(div().flex_1().min_w_0().truncate().child(self.said.title.clone()))
             .when(!more.is_empty(), |made| made.child(div().flex_none().text_color(colors.dim).child(more)))
-            .child(div()
-                .id("put-off").role(Role::Button).aria_label(Word::PutOff.shared(theme.lang))
-                .flex_none().p(unit(4.0)).rounded_full()
-                .tip(Word::PutOff.shared(theme.lang), &theme)
-                .on_click(cx.listener(|sign, _, _, cx| {
-                    cx.stop_propagation();
-                    sign.pressed(true, cx);
-                }))
-                .child(Icon::new("x").size(Size::Xs).paint(Tone::Dim)))
+            .child(put_off)
             .on_click(cx.listener(|sign, _, _, cx| sign.pressed(false, cx)))
+            .on_a11y_action(gpui::accesskit::Action::Click, accessible_sign(cx.weak_entity()))
             .child(measured(Rc::clone(&self.panel), Rc::clone(&self.cut)));
         let placed = div().size_full().py(px(PAD)).flex().justify_end().child(pill);
-        app_kit::scope(theme, placed)
+        app_kit::stage(theme, placed)
     }
 }
 
@@ -316,5 +328,101 @@ mod tests {
         assert!(inside.top > whole.top && inside.right < whole.right);
         let half_out = berth(Area::new(1700, 400, 1200, 600), &screen());
         assert!(half_out.right <= 2000 && half_out.left >= 1700 - 560);
+    }
+
+    #[gpui::test]
+    fn sign_and_put_off_traverse_with_tab_and_activate_independently(cx: &mut gpui::TestAppContext) {
+        let mut sign_host = cx.clone();
+        let mut bench = crate::tests::bench(cx);
+        let key: Key = ("b".into(), "job".into());
+        let hung = |key: Key| Label {
+            window: 7,
+            keys: vec![key],
+            said: Said::default(),
+            seen: Some(true),
+            at: None,
+            moved: 0.0,
+            view: None,
+            panel: Rc::default(),
+            opening: None,
+            _follow: Task::ready(()),
+        };
+        let parked = key.clone();
+        bench.ask(|island, window, cx| {
+            let route = app_shell_core::arbiter::notices::Route {
+                mode: Some(Mode::Tag),
+                ..Default::default()
+            };
+            island.configure_notices(
+                app_shell_core::arbiter::notices::Notices {
+                    routes: [("b#job".to_owned(), route)].into(),
+                    ..Default::default()
+                },
+                Default::default(),
+                window,
+                cx,
+            );
+            island.notify_user(crate::tests::question_like("b", "job"), window, cx);
+            island.stuck.0.push(hung(parked));
+        });
+        let island = bench.island.downgrade();
+        let (sign, view) = sign_host.add_window_view(move |_, _| Sign {
+            window: 7,
+            said: Said {
+                title: SharedString::default(),
+                label: "Build done".into(),
+                icon: None,
+                others: 0,
+            },
+            island,
+            panel: Rc::default(),
+            cut: Rc::default(),
+        });
+        view.update(|_, cx| {
+            app_kit::install(
+                Theme::new(&app_kit::Spec {
+                    font_scale: 1.5,
+                    ..app_kit::Spec::default()
+                }),
+                cx,
+            );
+        });
+        view.simulate_resize(size(px(WIDE), px(TALL)));
+        view.simulate_accessibility_activation();
+        view.update(|window, _| window.refresh());
+        view.run_until_parked();
+        let focused_label = |view: &mut gpui::VisualTestContext| {
+            view.update(|window, _| {
+                let tree = window.last_a11y_tree_update().unwrap();
+                tree.nodes
+                    .iter()
+                    .find(|(id, _)| *id == tree.focus)
+                    .and_then(|(_, node)| node.label().map(str::to_owned))
+            })
+        };
+        view.simulate_keystrokes("tab");
+        view.run_until_parked();
+        assert_eq!(focused_label(view).as_deref(), Some("Build done"));
+        view.simulate_keystrokes("tab");
+        view.run_until_parked();
+        let put_off = view.update(|_, cx| Word::PutOff.text(Theme::of(cx).lang));
+        assert_eq!(focused_label(view).as_deref(), Some(put_off));
+        view.simulate_keystrokes("space");
+        view.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("space").unwrap(),
+        });
+        view.run_until_parked();
+        bench.wait(500);
+        assert!(bench.ask(|island, _, _| island.put_off(&key)));
+        assert_eq!(bench.face(), crate::Face::Bar);
+
+        let again = key.clone();
+        bench.ask(|island, _, _| island.stuck.0.push(hung(again)));
+        let reader_click = accessible_sign(sign.downgrade());
+        view.update(|window, cx| reader_click(None, window, cx));
+        view.run_until_parked();
+        bench.wait(500);
+        assert!(!bench.ask(|island, _, _| island.put_off(&key)));
+        assert_eq!(bench.face(), crate::Face::Card);
     }
 }

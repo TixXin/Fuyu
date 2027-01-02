@@ -87,7 +87,8 @@ impl FreshSettings {
         }
         let page = self.arrive.dress(window, cx)(div()).flex_1().min_h_0().w_full().child(content);
         let review = self.review_entry(theme, cx);
-        div().size_full().flex().flex_col().children(review).children(problem).children(theme_feedback).child(page).child(self.quit_dialog(theme.lang, cx))
+        let locate = self.locate_focus_watch(cx);
+        div().size_full().flex().flex_col().children(review).children(problem).children(theme_feedback).child(page).child(self.quit_dialog(theme.lang, cx)).children(locate)
     }
 }
 
@@ -188,6 +189,8 @@ impl Render for FreshSettings {
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, window, cx| this.step(true, window, cx)))
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|this, _, window, cx| this.step(false, window, cx)))
             .on_key_down(cx.listener(Self::back_key))
+            .capture_action(cx.listener(Self::undo_action))
+            .on_action(cx.listener(Self::undo_action))
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())

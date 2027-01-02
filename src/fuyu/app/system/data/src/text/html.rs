@@ -107,7 +107,11 @@ impl TokenSink for Reader {
                     self.close("head");
                 }
                 if self.hidden.is_none() {
-                    self.body.write(&text);
+                    if self.in_pre() {
+                        self.body.write_pre(&text);
+                    } else {
+                        self.body.write(&text);
+                    }
                 }
             }
             _ => {}
@@ -119,6 +123,10 @@ impl TokenSink for Reader {
 impl Reader {
     fn in_head(&self) -> bool {
         self.hidden.is_some_and(|at| at + 1 == self.stack.len() && &*self.stack[at] == "head")
+    }
+
+    fn in_pre(&self) -> bool {
+        self.stack.iter().any(|name| &**name == "pre")
     }
 
     fn finish_block(&mut self) {

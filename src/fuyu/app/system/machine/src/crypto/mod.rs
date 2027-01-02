@@ -111,9 +111,10 @@ impl Crypto {
             let store = self.store(plugin);
             let _store = store.take();
             self.still(plugin, run)?;
-            match self.read(plugin, name)? {
+            match self.read(plugin, run, name)? {
                 Some(key) => key,
                 None if create => {
+                    self.still(plugin, run)?;
                     let key = Private::new()?;
                     self.write(plugin, name, &key)?;
                     key
@@ -133,9 +134,10 @@ impl Crypto {
         self.book().add_private(plugin, key, true)
     }
 
-    pub(crate) fn keep(&self, plugin: &str, key: u64, name: &str) -> Done<()> {
+    pub(crate) fn keep(&self, plugin: &str, run: u64, key: u64, name: &str) -> Done<()> {
         let store = self.store(plugin);
         let _store = store.take();
+        self.still(plugin, run)?;
         let secret = self.book().secret(plugin, key).ok().cloned();
         if let Some(secret) = secret {
             return self.keep_secret(plugin, &secret, name);
@@ -147,14 +149,16 @@ impl Crypto {
             .set(&room_for_keys(plugin), name, &text)?)
     }
 
-    pub(crate) fn erase(&self, plugin: &str, name: &str) -> Done<()> {
+    pub(crate) fn erase(&self, plugin: &str, run: u64, name: &str) -> Done<()> {
         let store = self.store(plugin);
         let _store = store.take();
+        self.still(plugin, run)?;
         self.inner.secrets.remove(&room_for_keys(plugin), name)?;
         if self
             .text(plugin, name)?
             .is_some_and(|text| kept::read(&text).is_some())
         {
+            self.still(plugin, run)?;
             self.inner.secrets.remove(plugin, name)?;
         }
         Ok(())
@@ -213,7 +217,7 @@ impl Crypto {
         }
     }
 
-    fn read(&self, plugin: &str, name: &str) -> Result<Option<Private>> {
+    fn read(&self, plugin: &str, run: u64, name: &str) -> Result<Option<Private>> {
         let damaged = || Error::damaged("what is kept under that name is not a key");
         if let Some(text) = self.text(&room_for_keys(plugin), name)? {
             return kept::read(&text).map(Some).ok_or_else(damaged);
@@ -222,6 +226,7 @@ impl Crypto {
             return Ok(None);
         };
         let key = kept::read(&text).ok_or_else(damaged)?;
+        self.still(plugin, run)?;
         self.write(plugin, name, &key)?;
         Ok(Some(key))
     }

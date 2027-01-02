@@ -6,7 +6,7 @@ use std::{
 use tokio::{sync::mpsc, task::JoinHandle};
 
 use super::{
-    machine::{Gone, Load, Machine, Why},
+    machine::{Fell, Gone, Load, Machine, Why},
     stop::{Running, Stop},
     tape::Tape,
     wasi::{self, LINE_LIMIT, Tell, Waiting},
@@ -15,6 +15,14 @@ use crate::{
     GRACE,
     frame::{ANSWER, ENDED, Frame, GONE, LOG, OPENED, PIECE},
 };
+
+const TURN_TIMEOUT: Duration = Duration::from_secs(30);
+
+enum Watch<T> {
+    Done(T),
+    TimedOut { detail: String, run: JoinHandle<T> },
+    Panicked,
+}
 
 pub struct Seat {
     running: Running,
@@ -60,15 +68,39 @@ impl Seat {
         })
     }
 
-    async fn watch<T>(&self, mut run: JoinHandle<T>) -> Option<T> {
+    async fn watch_within<T>(
+        &self,
+        mut run: JoinHandle<T>,
+        limit: Option<Duration>,
+    ) -> Watch<T> {
         let began = Instant::now();
         let mut warned = false;
         let joined = loop {
-            match tokio::time::timeout(Duration::from_secs(1), &mut run).await {
+            let step = match limit {
+                Some(limit) => {
+                    let Some(left) = limit.checked_sub(began.elapsed()) else {
+                        let inside = self
+                            .stuck_on()
+                            .unwrap_or_else(|| "its own code".to_owned());
+                        self.stop.leave();
+                        self.stop.force();
+                        let detail = format!(
+                            "it did not finish within {} s, inside: {inside}",
+                            limit.as_secs()
+                        );
+                        return Watch::TimedOut { detail, run };
+                    };
+                    left.min(Duration::from_secs(1))
+                }
+                None => Duration::from_secs(1),
+            };
+            match tokio::time::timeout(step, &mut run).await {
                 Ok(joined) => break joined,
-                Err(_) if !warned => {
+                Err(_) if !warned && began.elapsed() >= Duration::from_secs(1) => {
                     warned = true;
-                    let inside = self.stuck_on().unwrap_or_else(|| "its own code".to_owned());
+                    let inside = self
+                        .stuck_on()
+                        .unwrap_or_else(|| "its own code".to_owned());
                     self.say(format!("still running after 1 s, inside: {inside}"));
                 }
                 Err(_) => {}
@@ -80,7 +112,10 @@ impl Seat {
                 began.elapsed().as_millis()
             ));
         }
-        joined.ok()
+        match joined {
+            Ok(value) => Watch::Done(value),
+            Err(_) => Watch::Panicked,
+        }
     }
 
     fn give(&self, mut pieces: Vec<Vec<u8>>) {
@@ -120,7 +155,7 @@ fn step(
     load: &Load,
     machine: &mut Option<Machine>,
     turn: &Turn,
-) -> Result<Vec<Vec<u8>>, Gone> {
+) -> Result<Vec<Vec<u8>>, Fell> {
     if machine.is_none() {
         let tape = load.tape.as_deref().map(|path| Tape::record(path, load));
         let mut tape = tape
@@ -137,20 +172,21 @@ fn step(
             }
             Err(gone) => {
                 tape.gone(&gone);
-                return Err(gone);
+                return Err(gone.into());
             }
         };
         machine.insert(made).begin()?;
     }
     match machine {
         Some(machine) if !seat.stop.leaving() => machine.turn(turn.messages, &turn.batch),
-        _ => Err(Gone::new(Why::Code, "stopped")),
+        _ => Err(Gone::new(Why::Code, "stopped").into()),
     }
 }
 
 pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedReceiver<Turn>) {
     let mut machine: Option<Machine> = None;
     let mut fallen = None;
+    let mut stuck_run = None;
     while let Some(turn) = inbox.recv().await {
         if seat.stop.leaving() {
             break;
@@ -162,9 +198,17 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
             let out = step(&own, &load, &mut machine, &turn);
             (machine, out)
         });
-        let Some((back, out)) = seat.watch(run).await else {
-            fallen = Some((Gone::new(Why::Code, "the host side panicked"), None));
-            break;
+        let (back, out) = match seat.watch_within(run, Some(TURN_TIMEOUT)).await {
+            Watch::Done(result) => result,
+            Watch::TimedOut { detail, run } => {
+                stuck_run = Some(run);
+                fallen = Some((Gone::new(Why::Endless, detail), None));
+                break;
+            }
+            Watch::Panicked => {
+                fallen = Some((Gone::new(Why::Code, "the host side panicked"), None));
+                break;
+            }
         };
         machine = back;
         let lines = machine
@@ -186,7 +230,10 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
         }
         match out {
             Ok(pieces) => seat.give(pieces),
-            Err(gone) => {
+            Err(Fell { pieces, gone }) => {
+                for piece in pieces {
+                    seat.send(PIECE, piece);
+                }
                 if let Some(machine) = &mut machine {
                     machine.tape().gone(&gone);
                 }
@@ -207,6 +254,11 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
         seat.stop.leave();
         tokio::spawn(wake(Arc::clone(&seat)));
     }
+    if let Some(run) = stuck_run
+        && let Ok((back, _)) = run.await
+    {
+        machine = back;
+    }
     let own = Arc::clone(&seat);
     let closing = tokio::task::spawn_blocking(move || {
         let _here = own.running.enter();
@@ -220,13 +272,13 @@ pub async fn drive(seat: Arc<Seat>, load: Arc<Load>, mut inbox: mpsc::UnboundedR
             let _ = std::fs::remove_file(path);
         }
     });
-    seat.watch(closing).await;
-    seat.stop.finish();
+    let _ = seat.watch_within(closing, None).await;
     seat.send(ENDED, Vec::new());
+    seat.stop.finish();
 }
 
 pub async fn wake(seat: Arc<Seat>) {
-    if seat.stop.ended_within(GRACE).await {
+    if !seat.stop.forced() && seat.stop.ended_within(GRACE).await {
         return;
     }
     seat.stop.force();
@@ -236,5 +288,35 @@ pub async fn wake(seat: Arc<Seat>) {
         drop(tokio::task::spawn_blocking(move || own.running.interrupt()).await);
         tokio::time::sleep(pause).await;
         pause = (pause * 2).min(Duration::from_secs(1));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn watch_within_times_out_a_blocked_turn_and_forces_stop() {
+        let (up, _rx) = std_mpsc::channel();
+        let seat = Arc::new(Seat::new(up, 1));
+        let stop = Arc::clone(&seat.stop);
+        let waiting = Arc::clone(&seat.waiting);
+        let run = tokio::task::spawn_blocking(move || {
+            wasi::during(&waiting, "fd_read", "blocked".to_owned(), || {
+                stop.rest(Duration::from_secs(60));
+            });
+            42
+        });
+        let began = Instant::now();
+        match seat.watch_within(run, Some(Duration::from_millis(80))).await {
+            Watch::TimedOut { detail, run } => {
+                assert!(detail.contains("fd_read") || detail.contains("its own code"), "{detail}");
+                assert!(seat.stop.leaving() && seat.stop.forced());
+                assert_eq!(run.await.unwrap(), 42);
+            }
+            Watch::Done(_) => panic!("blocked turn should have timed out"),
+            Watch::Panicked => panic!("blocked turn panicked"),
+        }
+        assert!(began.elapsed() < Duration::from_secs(5));
     }
 }

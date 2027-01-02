@@ -40,7 +40,9 @@ use app_system_base::{
     flow::{Flow, Latest, hold},
     owned::Owned,
     path::from_slash,
+    place::{self, Places},
     subscription::Subscription,
+    trace::Touch,
 };
 use fuyu_system_sound::audio::{
     MAX_ID, MAX_PLAYING, Mute, Output, Play, SetOutput, SetVolume, Stop, Volume, chime,
@@ -125,6 +127,7 @@ struct Playing {
 pub struct Audio {
     device: Arc<dyn Device>,
     library: OnceLock<Arc<dyn SoundLibrary>>,
+    places: Option<Places>,
     playing: Arc<Owned<Playing>>,
     generations: AtomicU64,
     changing: Mutex<()>,
@@ -135,10 +138,16 @@ impl Audio {
         Self {
             device,
             library: OnceLock::new(),
+            places: None,
             playing: Arc::new(Owned::default()),
             generations: AtomicU64::new(0),
             changing: Mutex::new(()),
         }
+    }
+
+    pub fn with_places(mut self, places: Places) -> Self {
+        self.places = Some(places);
+        self
     }
 
     pub fn with_library(device: Arc<dyn Device>, library: impl SoundLibrary + 'static) -> Self {
@@ -231,7 +240,7 @@ impl Audio {
         if !request.volume.is_finite() {
             return Err(Error::invalid("the volume is not a number"));
         }
-        let path = self.resolve_path(&request.path)?;
+        let path = self.resolve_path(owner, &request.path)?;
         let replaced = self.playing.remove(owner, &request.id);
         drop(replaced);
         if self.playing.count(owner) >= MAX_PLAYING {
@@ -290,17 +299,26 @@ impl Audio {
         self.playing.count(owner)
     }
 
-    fn resolve_path(&self, path: &str) -> Result<PathBuf> {
-        let Some(name) = path.strip_prefix(chime::PREFIX) else {
+    fn resolve_path(&self, owner: &str, path: &str) -> Result<PathBuf> {
+        if let Some(name) = path.strip_prefix(chime::PREFIX) {
+            if !valid_chime_name(name) {
+                return Err(Error::not_found(format!("no such sound: {name}")));
+            }
+            let Some(library) = self.library.get() else {
+                return Err(Error::not_found(format!("no such sound: {name}")));
+            };
+            return library.resolve(name);
+        }
+        let Some(places) = &self.places else {
             return Ok(from_slash(path));
         };
-        if !valid_chime_name(name) {
-            return Err(Error::not_found(format!("no such sound: {name}")));
+        let place = places.follow(owner, path, Touch::Read)?;
+        let meta =
+            std::fs::metadata(&place.path).map_err(|error| place::failed(&place.path, &error))?;
+        if !meta.is_file() {
+            return Err(Error::not_found("cannot read the sound file"));
         }
-        let Some(library) = self.library.get() else {
-            return Err(Error::not_found(format!("no such sound: {name}")));
-        };
-        library.resolve(name)
+        Ok(place.path)
     }
 }
 

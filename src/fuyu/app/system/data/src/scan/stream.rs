@@ -64,6 +64,11 @@ struct Mark {
     more: bool,
 }
 
+enum StreamStop {
+    Unread(Error),
+    Send(Error),
+}
+
 struct Pages<F> {
     page: StreamLinesPage,
     bytes: usize,
@@ -116,14 +121,18 @@ impl Scan {
                 restarted: false,
                 more: job.late(),
             };
-            if !mark.more
-                && let Err(error) = self.stream_in(&job, file, written, &mut mark, &mut pages)
-            {
-                pages.page.unread.push(Unread::new(
-                    file,
-                    error.code.as_str().to_owned(),
-                    error.message,
-                ));
+            if !mark.more {
+                match self.stream_in(&job, file, written, &mut mark, &mut pages) {
+                    Ok(()) => {}
+                    Err(StreamStop::Unread(error)) => {
+                        pages.page.unread.push(Unread::new(
+                            file,
+                            error.code.as_str().to_owned(),
+                            error.message,
+                        ));
+                    }
+                    Err(StreamStop::Send(error)) => return Err(error),
+                }
             }
             if job.cancelled() {
                 return Ok(());
@@ -151,13 +160,19 @@ impl Scan {
         written: &str,
         mark: &mut Mark,
         pages: &mut Pages<F>,
-    ) -> Result<()> {
+    ) -> std::result::Result<(), StreamStop> {
         let places = &self.inner.places;
-        let path = places.follow(job.owner, written, Touch::Read)?.path;
-        let failed = |error: io::Error| place::failed(&path, &error);
+        let path = places
+            .follow(job.owner, written, Touch::Read)
+            .map_err(StreamStop::Unread)?
+            .path;
+        let failed = |error: io::Error| StreamStop::Unread(place::failed(&path, &error));
         let found = fs::metadata(&path).map_err(failed)?;
         if !found.is_file() {
-            return Err(Error::invalid(format!("{} is not a file", path.display())));
+            return Err(StreamStop::Unread(Error::invalid(format!(
+                "{} is not a file",
+                path.display()
+            ))));
         }
         let mut opened = File::open(&path).map_err(failed)?;
         let packed = job.request.zstd && is_zstd(&mut opened, &path).map_err(failed)?;
@@ -179,7 +194,7 @@ impl Scan {
                     mark.more = true;
                     return Ok(());
                 }
-                Err(error) => return Err(source.failed(error)),
+                Err(error) => return Err(StreamStop::Unread(source.failed(error))),
             }
             return self.take(job, &source, reader, mark, pages);
         }
@@ -198,7 +213,7 @@ impl Scan {
         mut reader: impl BufRead,
         mark: &mut Mark,
         pages: &mut Pages<F>,
-    ) -> Result<()> {
+    ) -> std::result::Result<(), StreamStop> {
         let limit = job.request.per_file;
         let (mut number, mut given) = (0, 0);
         while limit == 0 || given < limit {
@@ -210,7 +225,7 @@ impl Scan {
                 }
                 if !piece
                     .advance(&mut reader, MATCHED)
-                    .map_err(|error| source.failed(error))?
+                    .map_err(|error| StreamStop::Unread(source.failed(error)))?
                 {
                     break;
                 }
@@ -228,7 +243,9 @@ impl Scan {
                     mark.more = true;
                     return Ok(());
                 }
-                pages.found(Found::new(source.file, rule, number, mark.offset, line))?;
+                pages
+                    .found(Found::new(source.file, rule, number, mark.offset, line))
+                    .map_err(StreamStop::Send)?;
                 given += 1;
             }
             mark.offset += piece.taken();

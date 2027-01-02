@@ -17,8 +17,16 @@ export function failure(reason, fallback = 'bad-result') {
   return {
     ...(typeof reason?.permission === 'string' && { permission: reason.permission }),
     code: typeof reason?.code === 'string' ? reason.code : fallback,
-    message: String(reason?.message ?? reason).slice(0, 4096)
+    message: String(reason?.message ?? reason).slice(0, 4096).toWellFormed()
   }
+}
+
+export function synced(result) {
+  if (typeof result?.then === 'function') {
+    Promise.resolve(result).catch(() => {})
+    throw TypeError('Use cx.run for asynchronous work')
+  }
+  return result
 }
 
 function real(value) {
@@ -36,12 +44,18 @@ export function parseWire(text) {
 }
 
 export function stringifyWire(batch) {
-  return JSON.stringify(batch, (_, value) => {
+  const text = JSON.stringify(batch, function (_, value) {
     if (typeof value === 'bigint') return JSON.rawJSON(String(value))
     if (typeof value === 'number' && !Number.isFinite(value)) throw TypeError('Expected a finite number')
-    if (typeof value === 'undefined' || typeof value === 'function' || typeof value === 'symbol') throw TypeError('Not JSON')
+    if (typeof value === 'undefined') {
+      if (Array.isArray(this)) throw TypeError('Not JSON')
+      return undefined
+    }
+    if (typeof value === 'function' || typeof value === 'symbol') throw TypeError('Not JSON')
     return value
   })
+  if (text === undefined) throw TypeError('Not JSON')
+  return text
 }
 
 function record(value) {
@@ -55,7 +69,11 @@ export function json(value, allowBig = true) {
   if (JSON.isRawJSON(value)) return Number(value.rawJSON)
   if (Array.isArray(value)) return Array.from(value, x => json(x, allowBig))
   if (record(value) && !Object.getOwnPropertySymbols(value).length) {
-    return Object.fromEntries(Object.entries(value).map(([key, x]) => [key, json(x, allowBig)]))
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, x]) => x !== undefined)
+        .map(([key, x]) => [key, json(x, allowBig)])
+    )
   }
   throw TypeError('Expected a JSON value without precision loss')
 }
@@ -146,7 +164,11 @@ function convert(type, value, writing, path = '$') {
     }
     case 'map':
       if (!record(value)) return bad()
-      return Object.fromEntries(Object.entries(value).map(([key, x]) => [key, nested(inner, x, key)]))
+      return Object.fromEntries(
+        Object.entries(value)
+          .filter(([, x]) => x !== undefined)
+          .map(([key, x]) => [key, nested(inner, x, key)])
+      )
     case 'object': {
       if (!record(value)) return bad()
       const result = {}
@@ -161,8 +183,9 @@ function convert(type, value, writing, path = '$') {
       }
       for (const key of Object.keys(value)) {
         if (Object.hasOwn(result, key) || Object.hasOwn(inner, key + '?')) continue
-        if (inner['*']) Object.defineProperty(result, key, { value: nested(inner['*'], value[key], key), enumerable: true })
-        else if (writing || tag === 'strict') throw TypeError(path + '.' + key + ' is unknown')
+        if (inner['*']) {
+          if (value[key] !== undefined) Object.defineProperty(result, key, { value: nested(inner['*'], value[key], key), enumerable: true })
+        } else if (writing || tag === 'strict') throw TypeError(path + '.' + key + ' is unknown')
       }
       return result
     }

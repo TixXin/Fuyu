@@ -2,17 +2,18 @@ use std::collections::{HashMap, HashSet};
 
 use app_kernel::Status;
 use app_kit::{
-    Keys, Lang, Radius, Size, Theme, Tone,
+    Keys, Lang, Radius, Reached, Ring, Size, Theme, Tone,
     badge::{Badge, BadgeKind},
     button::{Button, ButtonStyle},
     form::{Value, naming},
     icon::{Icon, IconSource},
+    lively, plain_key,
     text::Text,
     unit,
 };
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
+    AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Role,
+    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
 };
 
 use super::{Filter, ListenMode, copy, drawn, matches_text, section_head};
@@ -498,7 +499,6 @@ impl FreshSettings {
         let off = blocked.is_some();
         let listening = self.shortcuts.listening.as_ref().filter(|one| one.mode == ListenMode::Record(key.clone()));
         let on = listening.is_some();
-        let focus = listening.map(|one| one.focus.clone());
 
         let trouble: SharedString = if let Some(word) = listening.and_then(|one| one.trouble) {
             naming(word.text(lang))
@@ -564,6 +564,7 @@ impl FreshSettings {
             .items_center()
             .justify_center()
             .rounded(theme.radius(Radius::Medium))
+            .ring(theme)
             .border_1()
             .border_color(border_color)
             .bg(bg_color)
@@ -577,13 +578,27 @@ impl FreshSettings {
                 }
             })
             .when(off, |made| made.opacity(0.45))
-            .when_some(focus, |made, focus| made.track_focus(&focus))
             .when(!off, |made| {
-                made.focusable()
+                let slot_focus = self.shortcuts.slot_focus(key, cx);
+                let listen_focus = slot_focus.clone();
+                made.track_focus(&slot_focus.tab_stop(lively(cx)))
                     .cursor_pointer()
                     .hover(move |style| style.border_color(hover_border))
-                    .on_click(move |_, window, cx| {
-                        let _ = this.update(cx, |this, cx| this.listen_shortcut(ListenMode::Record(record_key.clone()), window, cx));
+                    .capture_key_down(|event: &KeyDownEvent, window, cx| {
+                        if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }
+                    })
+                    .on_activate(move |_, window, cx| {
+                        let _ = this.update(cx, |this, cx| {
+                            this.listen_shortcut(
+                                ListenMode::Record(record_key.clone()),
+                                listen_focus.clone(),
+                                window,
+                                cx,
+                            );
+                        });
                     })
             });
 

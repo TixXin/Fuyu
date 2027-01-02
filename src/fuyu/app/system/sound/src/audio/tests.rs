@@ -1,4 +1,4 @@
-use std::sync::MutexGuard;
+use std::{sync::MutexGuard, thread};
 
 use app_system_base::{
     Code,
@@ -25,6 +25,7 @@ struct State {
     playback: Vec<Playback>,
     finished: Vec<Finished>,
     refuse_play: bool,
+    threads: Vec<thread::ThreadId>,
 }
 
 #[derive(Default, Clone)]
@@ -60,13 +61,16 @@ impl Fake {
 
 impl Device for Fake {
     fn read(&self) -> Result<Volume> {
-        self.state()
+        let mut state = self.state();
+        state.threads.push(thread::current().id());
+        state
             .volume
             .ok_or_else(|| Error::not_found("no output device"))
     }
 
     fn set_level(&self, level: f32) -> Result<()> {
         let mut state = self.state();
+        state.threads.push(thread::current().id());
         let volume = state
             .volume
             .as_mut()
@@ -77,6 +81,7 @@ impl Device for Fake {
 
     fn set_muted(&self, muted: bool) -> Result<()> {
         let mut state = self.state();
+        state.threads.push(thread::current().id());
         let volume = state
             .volume
             .as_mut()
@@ -140,7 +145,11 @@ impl Device for Fake {
         state.playback.push(playback);
         state.finished.push(finished);
         let fake = self.clone();
-        Ok(Subscription::new(move || fake.state().stopped += 1))
+        Ok(Subscription::new(move || {
+            let mut state = fake.state();
+            state.stopped += 1;
+            state.threads.push(thread::current().id());
+        }))
     }
 }
 
@@ -443,6 +452,83 @@ fn bad_or_unknown_chime_names_never_touch_the_device_or_escape() {
     assert_eq!(looked_up.load(Ordering::SeqCst), 1);
     assert!(fake.state().played.is_empty());
     assert_eq!(audio.playing("plugin-a"), 0);
+}
+
+#[test]
+fn volume_and_stop_calls_run_off_the_calling_thread() {
+    let fake = Fake::heard(0.4, false);
+    let service = AudioService(Arc::new(audio(&fake)));
+    let here = thread::current().id();
+    wait(service.play(Caller::default(), play("one"))).unwrap();
+    fake.state().threads.clear();
+    wait(service.volume(Caller::default(), ())).unwrap();
+    wait(service.set_volume(Caller::default(), set(0.6))).unwrap();
+    wait(service.mute(Caller::default(), Mute::new(true))).unwrap();
+    wait(service.stop(Caller::default(), Stop::new("one".into()))).unwrap();
+    let threads = fake.state().threads.clone();
+    assert!(threads.len() >= 4, "{threads:?}");
+    assert!(threads.iter().all(|id| *id != here), "{threads:?}");
+}
+
+#[test]
+fn play_resolves_plugin_relative_paths_and_traces_outside_files() {
+    use app_system_base::{
+        path::to_slash,
+        place::{DataDir, Places},
+        test_dir::TestDir,
+        trace::{Trace, Tracer, What},
+    };
+
+    let dir = TestDir::new("audio-places");
+    let data = dir.join("data");
+    let own_dir = data.join("@a/b").join("sounds");
+    std::fs::create_dir_all(&own_dir).unwrap();
+    let own_file = own_dir.join("ring.wav");
+    std::fs::write(&own_file, b"wav").unwrap();
+    let outside = dir.join("outside.wav");
+    std::fs::write(&outside, b"wav").unwrap();
+
+    let traces = Arc::new(Mutex::new(Vec::<Trace>::new()));
+    let heard = Arc::clone(&traces);
+    let tracer: Tracer = Arc::new(move |trace| heard.lock().unwrap().push(trace));
+    let root = data.clone();
+    let data_dir: DataDir = Arc::new(move |plugin: &str| root.join(plugin));
+    let places = Places::new(data_dir, tracer);
+
+    let fake = Fake::heard(0.5, false);
+    let audio = Audio::new(Arc::new(fake.clone())).with_places(places);
+
+    audio
+        .play("@a/b", Play::new("in".into(), "sounds/ring.wav".into()))
+        .unwrap();
+    assert_eq!(fake.state().played.len(), 1);
+    assert!(fake.state().played[0].ends_with(Path::new("sounds").join("ring.wav")));
+    assert!(traces.lock().unwrap().is_empty());
+
+    audio
+        .play("@a/b", Play::new("out".into(), to_slash(&outside)))
+        .unwrap();
+    assert_eq!(fake.state().played.len(), 2);
+    let seen = traces.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert_eq!((seen[0].plugin.as_str(), seen[0].what), ("@a/b", What::OutsideFile));
+    drop(seen);
+
+    assert_eq!(
+        audio
+            .play("@a/b", Play::new("dir".into(), "sounds".into()))
+            .unwrap_err()
+            .code,
+        Code::NotFound
+    );
+    assert_eq!(
+        audio
+            .play("@a/b", Play::new("gone".into(), "sounds/none.wav".into()))
+            .unwrap_err()
+            .code,
+        Code::NotFound
+    );
+    assert_eq!(fake.state().played.len(), 2);
 }
 
 #[cfg(windows)]

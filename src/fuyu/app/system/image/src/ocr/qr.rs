@@ -13,14 +13,40 @@ fn grey(pixel: [u8; 4]) -> u8 {
     ((light * alpha + 255 * (255 - alpha) + 127) / 255) as u8
 }
 
+fn sample_grey(picture: &RgbaImage, x: u32, y: u32, factor: u32) -> u8 {
+    if factor == 1 {
+        return grey(picture.get_pixel(x, y).0);
+    }
+    let (left, top) = (x * factor, y * factor);
+    let right = (left + factor).min(picture.width());
+    let bottom = (top + factor).min(picture.height());
+    let mut sum = 0u32;
+    let mut count = 0u32;
+    for py in top..bottom {
+        for px in left..right {
+            sum += u32::from(grey(picture.get_pixel(px, py).0));
+            count += 1;
+        }
+    }
+    ((sum + count / 2) / count.max(1)) as u8
+}
+
 pub(crate) fn read(picture: &RgbaImage) -> Vec<Code> {
     let factor = shrink_factor(picture.width(), picture.height());
+    let codes = read_shrunk(picture, factor);
+    if codes.is_empty() && factor > 1 {
+        return read_shrunk(picture, 1);
+    }
+    codes
+}
+
+fn read_shrunk(picture: &RgbaImage, factor: u32) -> Vec<Code> {
     let width = (picture.width() / factor).max(1);
     let height = (picture.height() / factor).max(1);
     let mut prepared = rqrr::PreparedImage::prepare_from_greyscale(
         width as usize,
         height as usize,
-        |x, y| grey(picture.get_pixel(x as u32 * factor, y as u32 * factor).0),
+        |x, y| sample_grey(picture, x as u32, y as u32, factor),
     );
     let mut codes: Vec<Code> = Vec::new();
     for grid in prepared.detect_grids() {
@@ -37,4 +63,23 @@ pub(crate) fn read(picture: &RgbaImage) -> Vec<Code> {
         codes.push(Code::new(text, Rect::new((left * factor) as i32, (top * factor) as i32, (right - left) * factor, (bottom - top) * factor)));
     }
     codes
+}
+
+#[cfg(test)]
+mod tests {
+    use image::Rgba;
+
+    use super::*;
+
+    #[test]
+    fn downsampled_qr_reads_average_each_block_instead_of_dropping_off_grid_pixels() {
+        let mut picture = RgbaImage::from_pixel(6, 6, Rgba([255, 255, 255, 255]));
+        for py in 0..3 {
+            for px in 1..3 {
+                picture.put_pixel(px, py, Rgba([0, 0, 0, 255]));
+            }
+        }
+        assert!(sample_grey(&picture, 0, 0, 3) < 100);
+        assert_eq!(sample_grey(&picture, 1, 0, 3), 255);
+    }
 }

@@ -142,6 +142,31 @@ impl Pin {
         cx.notify();
     }
 
+    pub(super) fn reframe_ink(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(self.room, Some(Room::Bar(_))) {
+            return;
+        }
+        let shown = self.shown();
+        let bar = (
+            rules::whole(BAR.0 * self.unit),
+            rules::whole(BAR.1 * self.unit),
+        );
+        let around = rules::around(shown, bar, self.margin(), &(self.eyes.screens)());
+        self.room = Some(Room::Bar(around));
+        if let Some(view) = self.inking() {
+            let per = self.per(window);
+            let framed = Framed {
+                picture: size(
+                    px(shown.width() as f32 / per),
+                    px(shown.height() as f32 / per),
+                ),
+                above: around.above,
+                leftward: around.leftward,
+            };
+            view.update(cx, |view, cx| view.show_at(framed, cx));
+        }
+    }
+
     pub(super) fn leave(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let was = std::mem::take(&mut self.ink);
         if matches!(was, Ink::On(..)) {

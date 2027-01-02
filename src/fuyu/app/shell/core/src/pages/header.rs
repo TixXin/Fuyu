@@ -36,7 +36,9 @@ impl HeaderTabs<'_> {
     }
 
     pub fn fit(&self) -> HeaderFit {
-        let total = self.with_text.len();
+        let total = self.with_text.len().min(self.icons.len());
+        let with_text = &self.with_text[..total];
+        let icons = &self.icons[..total];
         let fit = |icons_only, visible| HeaderFit {
             icons_only,
             visible,
@@ -45,14 +47,14 @@ impl HeaderTabs<'_> {
             return fit(false, total);
         }
         let room = self.available + SLACK;
-        if self.need(self.with_text, self.title_with_text, 0.0) <= room {
+        if self.need(with_text, self.title_with_text, 0.0) <= room {
             return fit(false, total);
         }
-        if self.need(self.icons, self.title_with_icons, 0.0) <= room {
+        if self.need(icons, self.title_with_icons, 0.0) <= room {
             return fit(true, total);
         }
         let visible = (1..total).rev().find(|count| {
-            self.need(&self.icons[..*count], self.title_with_icons, self.more) <= room
+            self.need(&icons[..*count], self.title_with_icons, self.more) <= room
         });
         fit(true, visible.unwrap_or(0))
     }

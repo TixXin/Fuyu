@@ -49,7 +49,7 @@ pub fn records(data: &[u8]) -> Result<Records, Error> {
                 return Err(Error::corrupt("log record checksum does not match before the end"));
             }
             let payload = &block[at + HEADER..end];
-            let open = pending.as_ref().is_some_and(|record| !record.is_empty());
+            let open = pending.is_some();
             match kind {
                 FULL if !open => {
                     out.records.push(payload.to_vec());

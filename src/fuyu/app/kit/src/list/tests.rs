@@ -730,3 +730,43 @@ fn a_row_without_a_double_action_is_pressed_on_every_click(cx: &mut TestAppConte
     clicked_times(&list, 0, 2, cx);
     assert_eq!(log.take(), [press(0), press(0)]);
 }
+
+#[gpui::test]
+fn renaming_keeps_edits_on_switch_and_returns_focus_after_blur_click(cx: &mut TestAppContext) {
+    let (list, log, cx) = filled(cx, ListSpec { name: "会话".into(), total: 2, ..ListSpec::default() }, Ways { renames: true, ..Ways::default() }, 2);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    cx.keys("f2");
+    cx.redraw();
+    cx.simulate_input("甲改");
+    cx.update(|window, cx| list.update(cx, |list, cx| list.rename(&"r1".into(), window, cx)));
+    cx.redraw();
+    assert_eq!(log.take(), [Told::Done(ListDone::Rename { id: "r0".into(), name: "甲改".into() })]);
+    cx.simulate_input("乙改");
+    let other = row_middle(&list, 0, cx);
+    cx.simulate_click(other, Modifiers::default());
+    cx.redraw();
+    assert_eq!(log.take(), [Told::Done(ListDone::Rename { id: "r1".into(), name: "乙改".into() }), press(0)]);
+    assert!(cx.update(|window, cx| list.focus_handle(cx).is_focused(window)));
+    cx.keys("enter");
+    assert_eq!(log.take(), [press(0)]);
+}
+
+#[test]
+fn external_drag_payload_uses_preprobed_entries_without_touching_disk() {
+    use std::path::PathBuf;
+    use gpui::ExternalDragPayload;
+
+    assert!(super::outside(Vec::new()).is_none());
+    let (file, folder) = if cfg!(windows) {
+        (PathBuf::from(r"\\offline-share\docs\report.pdf"), PathBuf::from(r"\\offline-share\docs\archive"))
+    } else {
+        (PathBuf::from("/offline-share/docs/report.pdf"), PathBuf::from("/offline-share/docs/archive"))
+    };
+    let Some(ExternalDragPayload::Files(paths)) =
+        super::outside(vec![(file.clone(), false), (folder.clone(), true)])
+    else {
+        panic!("expected file drag payload");
+    };
+    assert_eq!(paths.entries(), &[(file, false), (folder, true)]);
+}

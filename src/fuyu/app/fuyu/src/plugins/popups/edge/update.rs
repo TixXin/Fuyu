@@ -63,11 +63,27 @@ impl Bridge {
     }
 }
 
+pub(in super::super) fn reject_page_attributes(
+    request: &UpdateWindow,
+    has_page: bool,
+    is_native_page: bool,
+) -> Result<(), Failure> {
+    if (has_page && (request.click_through.is_some() || request.hide_from_capture.is_some()))
+        || (is_native_page && request.topmost.is_some())
+    {
+        return Err(unsupported());
+    }
+    Ok(())
+}
+
 impl Inside {
     pub(in super::super) fn validate_change(&self, request: &UpdateWindow, by_user: bool) -> Result<WindowInfo, Failure> {
         if request.bounds.is_some() && self.edge.is_some() {
             return Err(fixed());
         }
+        let is_native_page = self.page.borrow().as_ref().is_some_and(|page| page.is_native) || self.trouble.get().is_some();
+        let has_page = is_native_page || self.page.borrow().is_some();
+        reject_page_attributes(request, has_page, is_native_page)?;
         let next = self.info.borrow().updated(request, by_user)?;
         if !self.ready.get() {
             return Err(Failure::new("busy", "window is opening"));

@@ -15,7 +15,7 @@ use app_shell_core::{
     wing::{WingEdge, WingSettings},
 };
 use app_shell_ui::{
-    Host, PageEntry,
+    Host, PageEntry, RetryOffer,
     wing::{SideWing, WingButton, WingDeed, WingHost},
 };
 use fuyu_api::{Point, WingAction};
@@ -97,7 +97,7 @@ struct Shown {
 #[derive(Default)]
 pub(super) struct Wings {
     settings: RefCell<WingSettings>,
-    sides: RefCell<HashMap<WingEdge, Entity<SideWing>>>,
+    pub(in crate::plugins) sides: RefCell<HashMap<WingEdge, Entity<SideWing>>>,
     selections: RefCell<HashMap<WingEdge, pending::Selection>>,
     shown: RefCell<HashMap<At, Shown>>,
     island_on: Cell<Option<WingEdge>>,
@@ -123,7 +123,7 @@ fn docked(entries: &[PageEntry], layout: &PageLayout, sides: Sides, edge: WingEd
             if let Some(name) = layout.name(&key) {
                 entry.title = name.to_owned().into();
             }
-            if let Some(icon) = layout.icon(&key) {
+            if let Some(icon) = layout.icon(&key).filter(|icon| app_kit::has_icon(icon)) {
                 entry.icon = IconSource::Name(icon.to_owned().into());
             }
             Some(entry)
@@ -135,6 +135,10 @@ impl WingHost for Beside {
     fn page(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         let Some(bridge) = self.0.upgrade() else { return div().into_any_element() };
         bridge.beside_page(page, size, window, cx)
+    }
+
+    fn page_retry(&self, page: &PageEntry, _: &App) -> RetryOffer {
+        self.0.upgrade().map_or(RetryOffer::Unavailable, |bridge| bridge.retry_offer(&page.plugin))
     }
 
     fn seen(&self, page: &SharedString, size: Option<Size<Pixels>>, window: &mut Window, cx: &mut App) {
@@ -221,6 +225,13 @@ impl Wings {
         self.sides.borrow().values().cloned().collect()
     }
 
+    pub(super) fn shows_drawer_in(&self, window: AnyWindowHandle, cx: &App) -> bool {
+        self.sides
+            .borrow()
+            .values()
+            .any(|wing| wing.read(cx).shows_drawer_in(window))
+    }
+
     pub(super) fn window_of(&self, at: &At) -> Option<AnyWindowHandle> {
         self.shown.borrow().get(at).map(|shown| shown.window)
     }
@@ -289,8 +300,13 @@ impl Bridge {
     pub(super) fn sync_wings(&self, cx: &mut App) {
         let Some(kernel) = self.kernel() else { return };
         let (settings, sides) = (self.wings.settings.borrow().clone(), self.wings.sides_on());
-        let plugins = kernel.plugins();
-        let mut entries: Vec<PageEntry> = plugins.iter().flat_map(|plugin| self.entries(&kernel, plugin)).collect();
+        let paired = kernel.plugins_with_switches();
+        self.retries.borrow_mut().sync(&paired, self.locale());
+        let plugins: Vec<_> = paired.iter().map(|(plugin, _)| plugin.clone()).collect();
+        let mut entries: Vec<PageEntry> = paired
+            .iter()
+            .flat_map(|(plugin, target)| self.entries_for(plugin, target))
+            .collect();
         if self.board().is_some() {
             entries.insert(0, self.home_entry());
         }
@@ -422,6 +438,7 @@ impl Bridge {
     }
 
     fn forget_window_controls(&self, at: &At) {
+        self.trees.borrow_mut().remove(at);
         self.views.borrow_mut().remove(at);
         self.rooms.borrow_mut().remove(at);
         self.takes.borrow_mut().remove(at);
@@ -484,6 +501,18 @@ mod tests {
         assert_eq!(titles(both, WingEdge::Right), ["c", "Mine"]);
         assert_eq!(titles(both, WingEdge::Left), ["d"]);
         assert!(titles(Sides::default(), WingEdge::Right).is_empty());
+    }
+
+    #[test]
+    fn docked_ignores_unknown_layout_icons_and_keeps_known_ones() {
+        let mut layout = PageLayout::default();
+        layout.docks.extend([("a".to_owned(), Dock::Right), ("b".to_owned(), Dock::Right)]);
+        layout.icons.insert("a".into(), "star".into());
+        layout.icons.insert("b".into(), "unknown-legacy-icon".into());
+        let entries = ["a", "b"].map(page);
+        let pages = docked(&entries, &layout, Sides { left: false, right: true }, WingEdge::Right);
+        assert_eq!(pages[0].icon, IconSource::Name("star".into()));
+        assert_eq!(pages[1].icon, IconSource::Name("house".into()));
     }
 
     #[gpui::test]

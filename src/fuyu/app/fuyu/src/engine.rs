@@ -373,7 +373,7 @@ impl Engine {
         let relay = usable("agent hooks", relay_setup(&setup.places, setup.safe, phones.clone()).and_then(|setup| system::relay(&kernel, setup)));
         let clipboard = blobs.clone().and_then(|blobs| usable("the clipboard", system::clipboard(&kernel, home.join("clipboard"), blobs)));
         usable("commands", system::plugins_with_windows(&kernel, blobs.clone(), setup.teller.windows.get().cloned()));
-        let net = usable("the network", system::net(&kernel, AGENT, folder, blobs.clone(), secrets.clone()));
+        let net = usable("the network", system::net(&kernel, AGENT, folder.clone(), blobs.clone(), secrets.clone()));
         if let Some(net) = &net {
             usable("links to phones", system::links(&kernel, net, places::phones()));
             net.set_proxy(proxy::route(
@@ -383,10 +383,17 @@ impl Engine {
         }
         usable("the machine", system::machine(&kernel));
         let levels = system::Levels::default();
-        if let Some(audio) = usable("sound", system::sound(&kernel, &levels)) {
+        if let Some(audio) = usable("sound", system::sound_in(&kernel, &levels, folder)) {
             let library = setup.chime.library();
             audio.set_library(move |name: &str| library.resolve(name));
             setup.chime.plays_on(audio);
+        }
+        if let Some(blobs) = &blobs {
+            usable("microphone recording", system::record(&kernel, blobs.clone()));
+            usable(
+                "screen recording",
+                system::screen_record(&kernel, home.join("recordings"), blobs.clone()),
+            );
         }
         let screens = usable("screens", system::screen_keeping(&kernel, blobs.clone(), &levels));
         usable("pasting", system::paste(&kernel, leaves(setup.events.clone()), clipboard.clone()));
@@ -443,8 +450,12 @@ impl Engine {
         if let Some(market) = &market {
             runtime.block_on(connect_node(market, &setup.sandbox));
         }
+        let page_events = told_events.clone();
+        let page_changed: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+            drop(page_events.unbounded_send(Event::PageProgram));
+        });
         if setup.safe.is_none()
-            && let Some(pages) = usable("native pages", PageProgram::open(&kernel, net.clone(), &setup.places.data, &setup.kept, runtime.handle())).flatten()
+            && let Some(pages) = usable("native pages", PageProgram::open(&kernel, net.clone(), &setup.places.data, &setup.kept, runtime.handle(), page_changed)).flatten()
         {
             _ = setup.pages.set(pages);
         }

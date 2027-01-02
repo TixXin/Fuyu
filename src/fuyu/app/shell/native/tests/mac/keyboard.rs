@@ -39,22 +39,26 @@ fn later_like_gpui(work: impl FnOnce() + 'static) {
 
 struct Desk {
     active: Cell<bool>,
+    hidden: Cell<bool>,
     in_dock: Cell<bool>,
     other_desktop: Cell<bool>,
     asked: Cell<usize>,
     key: RefCell<Option<Retained<NSWindow>>>,
     shown: RefCell<Vec<Retained<NSWindow>>>,
+    miniaturized: RefCell<Vec<Retained<NSWindow>>>,
 }
 
 thread_local! {
     static DESK: Desk = const {
         Desk {
             active: Cell::new(false),
+            hidden: Cell::new(false),
             in_dock: Cell::new(false),
             other_desktop: Cell::new(false),
             asked: Cell::new(0),
             key: RefCell::new(None),
             shown: RefCell::new(Vec::new()),
+            miniaturized: RefCell::new(Vec::new()),
         }
     };
 }
@@ -96,6 +100,10 @@ fn is_shown(window: &NSWindow) -> bool {
     DESK.with(|desk| desk.shown.borrow().iter().any(|shown| same(shown, window)))
 }
 
+fn is_miniaturized(window: &NSWindow) -> bool {
+    DESK.with(|desk| desk.miniaturized.borrow().iter().any(|one| same(one, window)))
+}
+
 fn show(window: &NSWindow) {
     DESK.with(|desk| {
         let mut shown = desk.shown.borrow_mut();
@@ -106,6 +114,7 @@ fn show(window: &NSWindow) {
 
 fn hide(window: &NSWindow) {
     let next = DESK.with(|desk| {
+        desk.miniaturized.borrow_mut().retain(|one| !same(one, window));
         let mut shown = desk.shown.borrow_mut();
         shown.retain(|shown| !same(shown, window));
         shown.last().cloned()
@@ -153,6 +162,16 @@ define_class!(
             active()
         }
 
+        #[unsafe(method(isHidden))]
+        fn is_hidden(&self) -> bool {
+            DESK.with(|desk| desk.hidden.get())
+        }
+
+        #[unsafe(method(unhide:))]
+        fn unhide_app(&self, _: Option<&AnyObject>) {
+            DESK.with(|desk| desk.hidden.set(false));
+        }
+
         #[unsafe(method(deactivate))]
         fn step_back(&self) {
             DESK.with(|desk| desk.active.set(false));
@@ -195,7 +214,18 @@ macro_rules! bench_window {
             impl $name {
                 #[unsafe(method(isVisible))]
                 fn is_visible(&self) -> bool {
-                    is_shown(self)
+                    is_shown(self) && !is_miniaturized(self) && !DESK.with(|desk| desk.hidden.get())
+                }
+
+                #[unsafe(method(isMiniaturized))]
+                fn is_window_miniaturized(&self) -> bool {
+                    is_miniaturized(self)
+                }
+
+                #[unsafe(method(deminiaturize:))]
+                fn unminimize(&self, _: Option<&AnyObject>) {
+                    DESK.with(|desk| desk.miniaturized.borrow_mut().retain(|one| !same(one, self)));
+                    show(self);
                 }
 
                 #[unsafe(method(isKeyWindow))]
@@ -417,13 +447,13 @@ pub(super) fn the_cover_clicked_last_keeps_the_keyboard_and_settings_get_it_afte
         let _pin = pinned.then(|| shown(Kind::Pin));
         let (first, second) = (shown(Kind::Popup), shown(Kind::Popup));
         assert!(first.panel.take_keyboard(Reason::Asked));
+        assert!(types_in(&first.window) && !types_in(&settings));
         let before = first.panel.clone();
         second.panel.soon(move |panel| {
-            before.give_back_keyboard(Reason::Asked);
-            panel.take_keyboard(Reason::Asked);
+            assert!(panel.take_keyboard_from(&before, Reason::Asked));
         });
         settle();
-        assert!(types_in(&second.window), "with a pin: {pinned}");
+        assert!(types_in(&second.window) && !types_in(&settings), "with a pin: {pinned}");
         let covers = [first.panel.clone(), second.panel.clone()];
         second.panel.soon(move |panel| {
             panel.give_back_keyboard(Reason::Asked);
@@ -482,4 +512,75 @@ pub(super) fn a_return_is_dropped_when_the_user_went_to_another_program() {
     let asked = DESK.with(|desk| desk.asked.get());
     settle();
     assert_eq!(DESK.with(|desk| desk.asked.get()), asked);
+}
+
+fn adopted_normal() -> Shown {
+    let style = NSWindowStyleMask::Titled
+        | NSWindowStyleMask::Closable
+        | NSWindowStyleMask::Miniaturizable
+        | NSWindowStyleMask::Resizable;
+    let made: Retained<BenchWindow> = unsafe {
+        msg_send![BenchWindow::alloc(main_thread()), initWithContentRect: anywhere(), styleMask: style, backing: NSBackingStoreType::Buffered, defer: true]
+    };
+    unsafe { made.setReleasedWhenClosed(false) };
+    let view = made.contentView().expect("a window has a view");
+    let panel = Panel::adopt(&Handle(NonNull::from(&*view).cast()), Kind::Normal, Rc::new(|_| {})).expect("it is a Mac window");
+    settle();
+    Shown { window: made.into_super(), panel }
+}
+
+pub(super) fn a_normal_window_joins_the_dock_like_settings_and_shares_it() {
+    DESK.with(|desk| {
+        desk.key.take();
+        desk.shown.take();
+        desk.miniaturized.take();
+        desk.other_desktop.set(false);
+        desk.hidden.set(false);
+        desk.active.set(false);
+    });
+    in_dock(false);
+    settle();
+    assert!(!DESK.with(|desk| desk.in_dock.get()));
+
+    let normal = adopted_normal();
+    assert_eq!(normal.window.level(), 0);
+    assert!(normal.window.hasShadow());
+    assert!(!DESK.with(|desk| desk.in_dock.get()));
+
+    normal.panel.show(true);
+    assert!(DESK.with(|desk| desk.in_dock.get()));
+    assert!(normal.panel.take_keyboard(Reason::Asked));
+    settle();
+    assert!(active() && types_in(&normal.window));
+
+    DESK.with(|desk| desk.miniaturized.borrow_mut().push(normal.window.clone()));
+    pass_the_keyboard(None);
+    assert!(!normal.panel.visible());
+    assert!(normal.panel.take_keyboard(Reason::Asked));
+    settle();
+    assert!(!normal.window.isMiniaturized() && active() && types_in(&normal.window));
+
+    DESK.with(|desk| {
+        desk.hidden.set(true);
+        desk.active.set(false);
+    });
+    pass_the_keyboard(None);
+    assert!(!normal.panel.visible());
+    assert!(normal.panel.take_keyboard(Reason::Asked));
+    settle();
+    assert!(!application().isHidden() && active() && types_in(&normal.window));
+
+    let settings = settings();
+    assert!(active() && types_in(&settings));
+    with_the_red_button(&settings);
+    settle();
+    assert!(DESK.with(|desk| desk.in_dock.get()));
+    assert!(active() && types_in(&normal.window));
+
+    normal.panel.give_back_keyboard(Reason::Asked);
+    normal.panel.show(false);
+    settle();
+    assert!(!normal.panel.take_keyboard(Reason::Asked));
+    assert!(!DESK.with(|desk| desk.in_dock.get()));
+    assert!(!active() && key().is_none());
 }

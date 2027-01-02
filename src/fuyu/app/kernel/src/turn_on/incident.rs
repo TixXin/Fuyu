@@ -41,8 +41,17 @@ impl Shared {
         id: &str,
         status: &Arc<Mutex<Status>>,
         next: &Status,
+        suspended: bool,
     ) -> bool {
-        let book = lock(&self.book);
+        let mut book = lock(&self.book);
+        if suspended
+            && book.roster.missing_runtime.contains(id)
+            && matches!(next, Status::Broken { why } if why != Status::NODE_UNAVAILABLE)
+        {
+            book.roster.suspended.insert(id.to_owned());
+        } else {
+            book.roster.suspended.remove(id);
+        }
         let mut now = lock(status);
         let changed = *now != *next;
         let released = matches!(*now, Status::Broken { .. })
@@ -84,6 +93,7 @@ impl RetryWake {
             return SwitchStart::Unavailable;
         };
         let start = if missing {
+            book.roster.suspended.remove(&**id);
             if book.roster.missing_runtime.insert(id.to_string()) {
                 unit.gate.incident.end();
             }
@@ -94,6 +104,7 @@ impl RetryWake {
             SwitchStart::RuntimeBlocked
         } else {
             book.roster.missing_runtime.remove(&**id);
+            book.roster.suspended.remove(&**id);
             if needed {
                 drop(book);
                 shared.listen_ahead();

@@ -6,13 +6,15 @@ use std::{
     time::{Duration, Instant},
 };
 
-use app_system_base::{Error, Result};
+use app_system_base::{Error, Result, reply::Call};
 use image::RgbaImage;
 
 use super::{Bell, settle, sleep};
 
 const STUCK: Duration = Duration::from_secs(5);
 const PATIENCE: Duration = Duration::from_secs(18);
+const CANCEL_CHECK: Duration = Duration::from_millis(50);
+const MAX_QUEUED: usize = 256;
 const MOST_WORKERS: usize = 4;
 
 type Read = Box<dyn Fn(&str, u32) -> Result<RgbaImage> + Send + Sync>;
@@ -21,6 +23,7 @@ struct Job {
     name: String,
     side: u32,
     until: Instant,
+    call: Call,
     answer: mpsc::Sender<Result<RgbaImage>>,
 }
 
@@ -64,7 +67,7 @@ impl Shared {
                 sleep();
                 continue;
             };
-            if Instant::now() >= job.until {
+            if Instant::now() >= job.until || job.call.check().is_err() {
                 continue;
             }
             let made = catch_unwind(AssertUnwindSafe(|| (self.read)(&job.name, job.side)))
@@ -107,15 +110,20 @@ impl Line {
         }
     }
 
-    pub(crate) fn of(&self, name: &str, side: u32) -> Result<RgbaImage> {
+    pub(crate) fn of(&self, name: &str, side: u32, call: &Call) -> Result<RgbaImage> {
+        call.check()?;
         let until = Instant::now() + self.patience;
         let (answer, answered) = mpsc::channel();
         {
             let mut state = self.shared.state();
+            if state.jobs.len() >= MAX_QUEUED {
+                return Err(Error::busy("too many icon reads are queued"));
+            }
             state.jobs.push_back(Job {
                 name: name.to_owned(),
                 side,
                 until,
+                call: call.clone(),
                 answer,
             });
             self.attend(&mut state)?;
@@ -124,16 +132,22 @@ impl Line {
             }
         }
         let late = || Error::timeout(format!("the icon of {name} took too long"));
+        let step = (self.stuck / 4).min(CANCEL_CHECK).max(Duration::from_millis(1));
         loop {
+            call.check()?;
             let left = until.saturating_duration_since(Instant::now());
-            match answered.recv_timeout(left.min(self.stuck / 4)) {
+            match answered.recv_timeout(left.min(step)) {
                 Ok(made) => return made,
                 Err(mpsc::RecvTimeoutError::Timeout) if left.is_zero() => return Err(late()),
-                Err(mpsc::RecvTimeoutError::Timeout) => self.attend(&mut self.shared.state())?,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    call.check()?;
+                    self.attend(&mut self.shared.state())?;
+                }
                 Err(mpsc::RecvTimeoutError::Disconnected) if Instant::now() >= until => {
                     return Err(late());
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    call.check()?;
                     return Err(Error::failed(format!("the icon of {name} was not read")));
                 }
             }
@@ -216,7 +230,9 @@ mod tests {
         });
         thread::scope(|scope| {
             for _ in 0..8 {
-                scope.spawn(|| (0..10).for_each(|_| drop(line.of("a", 1).unwrap())));
+                scope.spawn(|| {
+                    (0..10).for_each(|_| drop(line.of("a", 1, &Call::default()).unwrap()))
+                });
             }
         });
         let mut readers = std::mem::take(&mut *readers.lock().unwrap());
@@ -246,9 +262,9 @@ mod tests {
             Duration::from_secs(2),
         );
         thread::scope(|scope| {
-            let hung = scope.spawn(|| line.of("hangs", 1));
+            let hung = scope.spawn(|| line.of("hangs", 1, &Call::default()));
             hanging.recv().unwrap();
-            line.of("fine", 1).unwrap();
+            line.of("fine", 1, &Call::default()).unwrap();
             assert_eq!(line.shared.state().alive, 2);
             assert_eq!(hung.join().unwrap().unwrap_err().code, Code::Timeout);
         });
@@ -256,6 +272,39 @@ mod tests {
         while line.shared.state().alive > 1 {
             thread::sleep(Duration::from_millis(5));
         }
-        line.of("fine", 1).unwrap();
+        line.of("fine", 1, &Call::default()).unwrap();
+    }
+
+    #[test]
+    fn a_cancelled_icon_call_leaves_at_once_without_blocking_the_line() {
+        use app_system_base::{oneshot, reply::Calls};
+
+        let (free, held) = mpsc::channel::<()>();
+        let held = Mutex::new(held);
+        let (entered, hanging) = mpsc::channel::<()>();
+        let entered = Mutex::new(entered);
+        let line = Arc::new(Line::timed(
+            move |name, _| {
+                if name == "hangs" {
+                    let _ = entered.lock().unwrap().send(());
+                    let _ = held.lock().unwrap().recv();
+                }
+                picture()
+            },
+            Duration::from_secs(5),
+            Duration::from_secs(18),
+        ));
+        let calls = Calls::new(4);
+        let line_for_call = Arc::clone(&line);
+        let started = Instant::now();
+        let pending = calls.run("a", Duration::from_secs(18), move |call| {
+            line_for_call.of("hangs", 1, &call)
+        });
+        hanging.recv_timeout(Duration::from_secs(5)).unwrap();
+        calls.release("a");
+        let failure = oneshot::wait(pending).unwrap_err();
+        assert_eq!(failure.code, "gone");
+        assert!(started.elapsed() < Duration::from_secs(2));
+        drop(free);
     }
 }

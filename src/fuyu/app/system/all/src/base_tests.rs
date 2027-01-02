@@ -1,10 +1,12 @@
 use std::{
     collections::BTreeSet,
-    sync::{Arc, mpsc},
-    time::Duration,
+    sync::{Arc, Mutex, mpsc},
+    time::{Duration, Instant},
 };
 
-use app_kernel::{Did, Hears, Kernel, Launch, Launching, Limits, Options, Runner};
+use app_kernel::{
+    Did, Ending, Hears, Kernel, Launch, Launching, Limits, Options, Patience, Runner, Running,
+};
 use app_system_base::{
     Code,
     blob::Blobs,
@@ -46,9 +48,17 @@ impl DueSink for NoNotices {
 }
 
 pub(crate) fn kernel(dir: &TestDir, runtime: &tokio::runtime::Runtime) -> Kernel {
+    kernel_with(dir, runtime, Arc::new(NoPlugins))
+}
+
+pub(crate) fn kernel_with(
+    dir: &TestDir,
+    runtime: &tokio::runtime::Runtime,
+    runner: Arc<dyn Runner>,
+) -> Kernel {
     Kernel::new(Options {
         home: dir.path().join("home"),
-        runner: Arc::new(NoPlugins),
+        runner,
         tells: Arc::new(|_| {}),
         locale: "zh-CN".into(),
         utc_offset_min: Box::new(|| 480),
@@ -56,6 +66,79 @@ pub(crate) fn kernel(dir: &TestDir, runtime: &tokio::runtime::Runtime) -> Kernel
         limits: Limits::default(),
         runtime: runtime.handle().clone(),
     })
+}
+
+struct QuietRunning {
+    hears: Arc<dyn Hears>,
+}
+
+impl Running for QuietRunning {
+    fn turn(&self, _messages: u32, batch: Vec<u8>) {
+        let Ok(items) = serde_json::from_slice::<Vec<serde_json::Value>>(&batch) else {
+            return;
+        };
+        let mut replies = Vec::new();
+        for item in items {
+            if let Some(id) = item.get("start").and_then(|v| v.get("id")).and_then(|v| v.as_u64()) {
+                replies.push(serde_json::json!({ "done": { "id": id, "body": { "serves": [] } } }));
+            } else if let Some(id) = item.get("stop").and_then(|v| v.get("id")).and_then(|v| v.as_u64()) {
+                replies.push(serde_json::json!({ "done": { "id": id, "body": null } }));
+            }
+        }
+        if !replies.is_empty() {
+            let bytes = serde_json::to_vec(&replies).unwrap();
+            self.hears.answer(bytes, true);
+        }
+    }
+
+    fn stop(&self) {}
+}
+
+#[derive(Default)]
+pub(crate) struct QuietRunner {
+    hears: Mutex<Option<Arc<dyn Hears>>>,
+}
+
+impl QuietRunner {
+    pub(crate) fn lose_process(&self) {
+        let until = Instant::now() + Duration::from_secs(10);
+        let hears = loop {
+            if let Some(hears) = self.hears.lock().unwrap().clone() {
+                break hears;
+            }
+            assert!(Instant::now() < until, "plugin launched");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        hears.ended(Ending::ProcessLost {
+            running: false,
+            alone: false,
+        });
+    }
+}
+
+impl Runner for QuietRunner {
+    fn launch(&self, _launch: Launch, hears: Arc<dyn Hears>) -> Launching<'_> {
+        *self.hears.lock().unwrap() = Some(Arc::clone(&hears));
+        Box::pin(async move { Ok(Arc::new(QuietRunning { hears }) as Arc<dyn Running>) })
+    }
+}
+
+pub(crate) fn install_quiet(
+    dir: &TestDir,
+    runtime: &tokio::runtime::Runtime,
+    kernel: &Kernel,
+    id: &str,
+) {
+    let folder = dir.path().join("pkg").join(id.replace('/', "_"));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("plugin.wasm"), "").unwrap();
+    let manifest = format!(
+        "id = \"{id}\"\nruntime = \"rust\"\nversion = \"1.0.0\"\nlicense = \"MIT\"\nicon = \"box\"\ntitle = {{ zh = \"测\", en = \"Test\" }}\nsummary = {{ zh = \"\", en = \"\" }}\n"
+    );
+    std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+    runtime
+        .block_on(kernel.install(folder, true, Patience::User))
+        .unwrap();
 }
 
 #[test]

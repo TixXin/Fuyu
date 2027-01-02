@@ -43,7 +43,7 @@ impl Drop for Threads {
     }
 }
 
-type Clients = HashMap<(Duration, Option<String>, bool), reqwest::Client>;
+type Clients = HashMap<(Duration, Option<String>, redirects::Scope), reqwest::Client>;
 
 #[derive(Default)]
 struct Running {
@@ -84,6 +84,8 @@ struct Inner {
     threads: Mutex<Option<Threads>>,
     network: Mutex<Option<Subscription>>,
     next: AtomicU64,
+    #[cfg(test)]
+    simulated_public: Option<std::net::IpAddr>,
 }
 
 #[derive(Clone)]
@@ -127,6 +129,34 @@ impl Net {
             threads: Mutex::default(),
             network: Mutex::default(),
             next: AtomicU64::new(1),
+            #[cfg(test)]
+            simulated_public: None,
+        };
+        Self {
+            inner: Arc::new(inner),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_simulated_public(
+        agent: &str,
+        sources: Arc<dyn Sources>,
+        trace: Tracer,
+        system: Arc<dyn SystemSource>,
+        simulated_public: std::net::IpAddr,
+    ) -> Self {
+        let inner = Inner {
+            agent: agent.to_owned(),
+            sources,
+            uploads: Budget::default(),
+            proxies: Arc::new(Proxies::new(system)),
+            trace,
+            clients: Mutex::default(),
+            running: Mutex::default(),
+            threads: Mutex::default(),
+            network: Mutex::default(),
+            next: AtomicU64::new(1),
+            simulated_public: Some(simulated_public),
         };
         Self {
             inner: Arc::new(inner),
@@ -209,6 +239,14 @@ impl Net {
         send: impl FnMut(Chunk) -> Result<()> + Send + 'static,
     ) -> Result<Ticket> {
         let url = address_of(&request.url)?;
+        if request.public_only {
+            if matches!(request.proxy, ProxyChoice::Url { .. }) {
+                return Err(Error::invalid(
+                    "a public-only request cannot use a named proxy",
+                ));
+            }
+            redirects::check_public_url(&url)?;
+        }
         if let ProxyChoice::Url { url } = &mut request.proxy {
             *url = explicit(url)
                 .ok_or_else(|| Error::invalid("not a proxy address that can be used"))?;
@@ -268,11 +306,12 @@ impl Net {
     pub(crate) fn way_to(
         &self,
         owner: &str,
+        scheme: &str,
         host: &str,
         port: u16,
         choice: &ProxyChoice,
     ) -> Option<String> {
-        self.inner.way_to(owner, "https", host, port, choice)
+        self.inner.way_to(owner, scheme, host, port, choice)
     }
 
     pub(crate) fn note(&self, owner: &str, place: String) {
@@ -314,13 +353,24 @@ impl Inner {
         url: &Url,
         connect: Duration,
         choice: &ProxyChoice,
-        only_elsewhere: bool,
+        scope: redirects::Scope,
     ) -> Result<(reqwest::Client, bool)> {
         let target = url.host_str().zip(url.port_or_known_default());
-        let via =
-            target.and_then(|(host, port)| self.way_to(owner, url.scheme(), host, port, choice));
+        let via = if scope.is_public_only() {
+            if let Some((host, port)) = target {
+                record(&self.trace, owner, What::Domain, format!("{host}:{port}"));
+            }
+            None
+        } else {
+            target.and_then(|(host, port)| self.way_to(owner, url.scheme(), host, port, choice))
+        };
         let is_direct = via.is_none();
-        let client = self.client(connect, via, only_elsewhere && is_direct)?;
+        let client_scope = if is_direct {
+            scope
+        } else {
+            redirects::Scope::Any
+        };
+        let client = self.client(connect, via, client_scope)?;
         Ok((client, is_direct))
     }
 
@@ -352,9 +402,9 @@ impl Inner {
         &self,
         connect: Duration,
         via: Option<String>,
-        only_elsewhere: bool,
+        scope: redirects::Scope,
     ) -> Result<reqwest::Client> {
-        let key = (connect, via, only_elsewhere);
+        let key = (connect, via, scope);
         let mut clients = lock(&self.clients);
         if let Some(client) = clients.get(&key) {
             return Ok(client.clone());
@@ -364,9 +414,16 @@ impl Inner {
             .connect_timeout(connect)
             .dns_resolver(Arc::new(redirects::Names {
                 system: self.proxies.system(),
-                only_elsewhere,
+                scope,
+                #[cfg(test)]
+                simulated_public: self.simulated_public,
             }))
             .redirect(redirect::Policy::none());
+        let builder = if scope.is_public_only() {
+            builder.pool_max_idle_per_host(0)
+        } else {
+            builder
+        };
         let builder = match key.1.as_deref() {
             Some(via) => builder.proxy(
                 Proxy::all(via).map_err(|_| Error::invalid("the proxy address cannot be used"))?,
@@ -512,24 +569,35 @@ fn redirected(response: &reqwest::Response, from: &Url) -> Result<Option<Url>> {
         .ok_or_else(|| Error::failed("the server redirected to something that is not an address"))
 }
 
+pub(crate) struct SendPolicy {
+    pub connect: Duration,
+    pub idle: Duration,
+    pub proxy: ProxyChoice,
+    pub no_redirect: bool,
+    pub public_only: bool,
+}
+
 async fn send_http(
     inner: &Arc<Inner>,
     owner: &str,
     mut outgoing: Outgoing<impl ReplayBody>,
-    connect: Duration,
-    idle: Duration,
-    proxy: ProxyChoice,
-    no_redirect: bool,
+    policy: SendPolicy,
 ) -> Result<reqwest::Response> {
     let silent = || Error::timeout("the server said nothing for too long");
     let mut hops = 0;
-    let mut only_elsewhere = false;
+    let mut scope = if policy.public_only {
+        redirects::check_public_url(&outgoing.url)?;
+        redirects::Scope::public_only(&outgoing.url)
+    } else {
+        redirects::Scope::Any
+    };
     loop {
         let prepare = Arc::clone(inner);
         let (who, target) = (owner.to_owned(), outgoing.url.clone());
-        let choice = proxy.clone();
+        let choice = policy.proxy.clone();
+        let connect = policy.connect;
         let (client, is_direct) = tokio::task::spawn_blocking(move || {
-            prepare.route(&who, &target, connect, &choice, only_elsewhere)
+            prepare.route(&who, &target, connect, &choice, scope)
         })
         .await
         .map_err(|error| Error::failed(error.to_string()))??;
@@ -539,11 +607,11 @@ async fn send_http(
         if let Some(body) = outgoing.body.replay() {
             builder = builder.body(body);
         }
-        let response = timeout(idle, builder.send())
+        let response = timeout(policy.idle, builder.send())
             .await
             .map_err(|_| silent())?
             .map_err(failure)?;
-        if no_redirect {
+        if policy.no_redirect {
             return Ok(response);
         }
         let Some(to) = redirected(&response, &outgoing.url)? else {
@@ -553,10 +621,19 @@ async fn send_http(
             return Err(Error::failed("the server redirected too many times"));
         }
         hops += 1;
+        if policy.public_only {
+            redirects::check_public_url(&to)?;
+        }
         let connected = response.remote_addr().filter(|_| is_direct);
-        let starts_here = redirects::is_here(&outgoing.url, connected);
+        let starts_here = !policy.public_only && redirects::is_here(&outgoing.url, connected);
         outgoing.follow(response.status().as_u16(), to, starts_here)?;
-        only_elsewhere = !starts_here;
+        scope = if policy.public_only {
+            redirects::Scope::public_only(&outgoing.url)
+        } else if !starts_here {
+            redirects::Scope::Elsewhere
+        } else {
+            redirects::Scope::Any
+        };
     }
 }
 
@@ -610,10 +687,13 @@ async fn run(
             &inner,
             &owner,
             outgoing,
-            connect,
-            idle,
-            request.proxy,
-            request.no_redirect,
+            SendPolicy {
+                connect,
+                idle,
+                proxy: request.proxy,
+                no_redirect: request.no_redirect,
+                public_only: request.public_only,
+            },
         )
         .await?;
         send(head(&response))?;
@@ -671,6 +751,9 @@ fn failure(error: reqwest::Error) -> Error {
     let mut message = error.to_string();
     let mut source = std::error::Error::source(&error);
     while let Some(cause) = source {
+        if cause.is::<redirects::NonPublic>() {
+            return Error::protected(cause.to_string());
+        }
         message = format!("{message}: {cause}");
         source = cause.source();
     }

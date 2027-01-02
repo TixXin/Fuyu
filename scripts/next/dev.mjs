@@ -5,7 +5,8 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { runLogged } from "./build-log.mjs";
-import { requireIdle, watchDevelopment } from "./watch.mjs";
+import { dataFolder, followInstalled } from "./installed.mjs";
+import { PARTLY, requireIdle, watchDevelopment } from "./watch.mjs";
 
 const HERE = fileURLToPath(import.meta.url);
 const ROOT = resolve(dirname(HERE), "..", "..");
@@ -26,9 +27,10 @@ const DRAWS_THE_SCREEN = [
 const HELP = `pnpm dev:next [--no-watch] [--plugin <id>] [--no-plugins] [--build-only] [--win] [--page]
 
   在本机编译并启动新版浮屿的开发版，只重编改过的部分。按 Ctrl+C 退出。
-  默认监听源码，设置布局和插件就地刷新，主程序编译成功后自动重启。
+  默认监听源码，设置布局就地刷新，主程序编译成功后自动重启。
+  开发版里开着的官方插件自动用本地源码，保存后就地换上；关着的不编。
   --no-watch     只启动一次，关闭自动刷新
-  --plugin <id>  同时开发指定插件（文件夹名，可重复）
+  --plugin <id>  另外开发一个没装或关着的插件（文件夹名，可重复）
   --no-plugins   只编主程序，插件用上次编好的
   --build-only   只编译，不启动
   --page         连同原生页面的小程序一起编，插件的 native_page 才会生效；改了 src/fuyu/page 要重开
@@ -104,15 +106,26 @@ function buildPlugins(cli, stage, selected) {
     stampFor: (name) => wanted.get(name),
     builtStamp: (name) => existsSync(record(name)) && existsSync(join(DEV, group(name), name, "plugin.wasm")) ? readFileSync(record(name), "utf8") : null,
   });
+  const failed = [];
   for (const [index, name] of stale.entries()) {
     const folder = join(stage, group(name), name);
     console.log(`[dev:next] 插件 ${index + 1}/${stale.length}：${name}`);
     mkdirSync(dirname(folder), { recursive: true });
-    run(cli, ["plugin", "build", join("src", "fuyu", "plugins", name), "--out", folder, "--target-dir", SDK_TARGET]);
+    try {
+      run(cli, ["plugin", "build", join("src", "fuyu", "plugins", name), "--out", folder, "--target-dir", SDK_TARGET]);
+    } catch (error) {
+      if (group(name) === "bundled") throw error;
+      rmSync(folder, { recursive: true, force: true });
+      failed.push(name);
+    }
   }
-  const stamps = stale.map((name) => [group(name), name, wanted.get(name)]);
+  const stamps = stale.filter((name) => !failed.includes(name)).map((name) => [group(name), name, wanted.get(name)]);
   writeFileSync(join(stage, "packages.json"), JSON.stringify({ names, develop, stamps }));
-  console.log(`[dev:next] 编了 ${stale.length} 个插件，共 ${all.length} 个`);
+  console.log(`[dev:next] 编了 ${stamps.length} 个插件，共 ${all.length} 个`);
+  if (failed.length) {
+    console.error(`[dev:next] 没编过的插件，先用上一版 / Plugins that did not build: ${failed.join(", ")}`);
+    process.exitCode = PARTLY;
+  }
 }
 
 function build({ plugins, stage, part, selected, page }) {
@@ -135,7 +148,7 @@ function build({ plugins, stage, part, selected, page }) {
   }
 }
 
-export function publish(stage, first, dev = DEV) {
+export function publish(stage, first, dev = DEV, isLoaded = () => !first) {
   const plan = { bundled: [], develop: [] };
   const packages = join(stage, "packages.json");
   const manifest = existsSync(packages) ? JSON.parse(readFileSync(packages, "utf8")) : null;
@@ -171,7 +184,7 @@ export function publish(stage, first, dev = DEV) {
         writeFileSync(join(stage, record), stamp);
         replace(record);
       }
-      if (first) plan.develop = manifest.develop;
+      plan.develop = manifest.develop.filter((name) => existsSync(join(dev, "develop", name)) && (plan.develop.includes(name) || !isLoaded(name)));
     }
     for (const file of [join("bin", `fuyu${EXE}`), PAGE, PROGRAM]) {
       if (existsSync(join(stage, file))) replace(file);
@@ -254,6 +267,7 @@ async function main() {
       root: ROOT, dev: DEV, program: join(DEV, PROGRAM),
       env: environment(process.env, own, page), buildEnv: buildEnvironment(env),
       args, plugins, selected, publish,
+      installed: followInstalled(dataFolder(process.env, process.platform), join(NEXT, "plugins")),
     });
   }
   try {

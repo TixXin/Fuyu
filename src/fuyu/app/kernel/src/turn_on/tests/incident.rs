@@ -130,6 +130,7 @@ async fn queued_retry_checks_the_original_incident_after_the_first_launch_is_ref
         broken(&world, "suspended").await;
         let first = snapshot(&world, ID);
         let other = snapshot(&world, ID);
+        assert!(first.runtime_blocked() && first.suspended());
         assert_eq!(first, other);
         let refusal = if reason == Status::NODE_UNAVAILABLE {
             Refusal::MissingRuntime
@@ -170,10 +171,12 @@ async fn queued_retry_checks_the_original_incident_after_the_first_launch_is_ref
         }).await.unwrap();
         let fresh = snapshot(&world, ID);
         assert!(first.same_installation(&fresh));
+        assert_eq!(fresh.suspended(), reason != Status::NODE_UNAVAILABLE);
         assert_ne!(first, fresh);
         assert_eq!(counts(&world), (2, 0, 0));
         assert_eq!(retry(&world, &fresh).await, requested(false));
         world.up(ID).await;
+        assert!(!snapshot(&world, ID).suspended());
         assert_eq!(counts(&world), (3, 1, 1));
         assert_eq!(fs::read(world.inside("roster.json")).unwrap(), saved);
         world.kernel.close().await;
@@ -321,5 +324,21 @@ async fn a_failed_release_does_not_authorize_a_second_attempt_or_prevent_a_fresh
     assert_eq!(retry(&world, &snapshot(&world, ID)).await, requested(true));
     world.up(ID).await;
     assert_eq!(counts(&world), (2, 2, 2));
+    world.kernel.close().await;
+}
+
+#[tokio::test]
+async fn empty_suspended_refusal_falls_back_to_paused_message() {
+    let world = scene(true);
+    lock(&world.fakes.refuse).push(Refusal::Suspended("   ".into()));
+    install(&world, ID, Node).await;
+    world.until(|w| matches!(w.kernel.status(ID), Some(Status::Broken { .. }))).await;
+    let Some(Status::Broken { why }) = world.kernel.status(ID) else { panic!() };
+    assert!(why.contains("暂停") && why.contains("Paused"), "{why}");
+    assert_ne!(why, Status::NODE_UNAVAILABLE);
+    let paused = snapshot(&world, ID);
+    assert!(paused.runtime_blocked() && paused.suspended());
+    assert_eq!(world.kernel.apply_plugin_switch(&paused, Disable).await, Ok(Disabled));
+    assert!(!snapshot(&world, ID).suspended());
     world.kernel.close().await;
 }

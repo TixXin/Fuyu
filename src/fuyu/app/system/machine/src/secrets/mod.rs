@@ -74,6 +74,16 @@ impl Secrets {
     }
 
     pub fn get(&self, caller: &str, plugin: Option<&str>, name: &str) -> Result<String> {
+        self.get_checked(caller, plugin, name, |_, _| Ok(()))
+    }
+
+    pub(super) fn get_checked(
+        &self,
+        caller: &str,
+        plugin: Option<&str>,
+        name: &str,
+        allow: impl FnOnce(&str, bool) -> Result<()>,
+    ) -> Result<String> {
         check_plugin(caller)?;
         let target = reachable(caller, plugin)?;
         let service = self.service(target)?;
@@ -81,10 +91,16 @@ impl Secrets {
         let value = {
             let turn = self.inner.turns.of(target);
             let _turn = turn.take();
-            self.whole(&service, name)?
+            let value = self.whole(&service, name)?;
+            if value.is_some() {
+                let _ = self.inner.index.add(target, name);
+            }
+            value
         };
         let value = value.ok_or_else(|| Error::not_found("no secret of that name"))?;
-        if target != caller {
+        let other = target != caller;
+        allow(&value, other)?;
+        if other {
             let detail = format!("{target}/{name}");
             record(&self.inner.trace, caller, What::OtherSecret, detail);
         }
@@ -116,7 +132,14 @@ impl Secrets {
         }
         let turn = self.inner.turns.of(plugin);
         let _turn = turn.take();
-        let names = self.names(plugin, &service)?;
+        let mut names = match self.accounts(&service)? {
+            Some(held) => held.into_iter().collect(),
+            None => match self.inner.index.names(plugin) {
+                Err(error) if error.code == Code::Damaged => BTreeSet::new(),
+                names => names?,
+            },
+        };
+        names.retain(|name| name_fits(name));
         let known = names.contains(name);
         if !known {
             if names.iter().any(|held| held.eq_ignore_ascii_case(name)) {
@@ -131,10 +154,10 @@ impl Secrets {
             }
         }
         let old = self.pieces(&service, name)?;
-        let added = self.inner.index.add(plugin, name)?;
+        let (added, started_over) = self.inner.index.add_or_start_over(plugin, name)?;
         let written = self.write(&service, name, value, old);
         if written.is_err() && added && !known {
-            let _ = self.inner.index.drop_name(plugin, name);
+            self.inner.index.rollback_added(plugin, name, started_over);
         }
         written
     }
@@ -148,15 +171,19 @@ impl Secrets {
         if let Some(pieces) = self.pieces(&service, name)? {
             accounts.extend(pieces.accounts(name));
         }
-        if let Some(held) = self.accounts(&service)? {
+        let held = self.accounts(&service)?;
+        let listed = held.is_some();
+        if let Some(held) = held {
             let start = format!("{name}:");
             accounts.extend(held.into_iter().filter(|held| held.starts_with(&start)));
         }
         for account in accounts.iter().map(String::as_str).chain([name]) {
             self.delete(&service, account)?;
         }
-        self.inner.index.drop_name(plugin, name)?;
-        Ok(())
+        match self.inner.index.drop_name(plugin, name) {
+            Err(error) if listed && error.code == Code::Damaged => Ok(()),
+            other => other.map(drop),
+        }
     }
 
     pub fn was_carried(&self, plugin: &str, place: &str, name: &str) -> Result<bool> {
@@ -334,12 +361,27 @@ fn refused(error: Error) -> Error {
 }
 
 fn reachable<'a>(caller: &'a str, plugin: Option<&'a str>) -> Result<&'a str> {
-    match plugin {
-        Some(other) if other != caller && other.matches('/').count() > 1 => {
-            Err(Error::protected("that is not the id of a plugin"))
-        }
-        other => Ok(other.unwrap_or(caller)),
+    let Some(other) = plugin else {
+        return Ok(caller);
+    };
+    if other == caller {
+        return Ok(caller);
     }
+    check_plugin(other)?;
+    if !is_other_plugin(other) {
+        return Err(Error::protected("that is not the id of a plugin"));
+    }
+    Ok(other)
+}
+
+fn is_other_plugin(id: &str) -> bool {
+    let Some((author, name)) = id.strip_prefix('@').and_then(|rest| rest.split_once('/')) else {
+        return false;
+    };
+    !author.is_empty()
+        && !name.is_empty()
+        && !name.contains('/')
+        && !id.bytes().any(|byte| byte.is_ascii_uppercase())
 }
 
 fn check_plugin(plugin: &str) -> Result<()> {

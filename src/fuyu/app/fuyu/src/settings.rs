@@ -97,6 +97,10 @@ impl Settings {
         self.plugins.get_or_init(|| Rc::downgrade(plugins));
     }
 
+    pub fn plugins(&self) -> Option<Rc<Bridge>> {
+        self.plugins.get().and_then(Weak::upgrade)
+    }
+
     pub fn use_island(&self, island: Option<IslandRoute>) {
         if let Some(island) = island {
             self.island.get_or_init(|| island);
@@ -340,6 +344,12 @@ impl Settings {
         self.connect_fresh(cx);
         if let Some(window) = self.fresh_window() {
             drop(window.update(cx, |settings, _, cx| settings.market_moved(cx)));
+        }
+    }
+
+    pub fn refresh_page_files(&self, cx: &mut App) {
+        if let Some(window) = self.fresh_window() {
+            drop(window.update(cx, |settings, _, cx| settings.refresh_page_files(cx)));
         }
     }
 }

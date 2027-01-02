@@ -117,7 +117,7 @@ impl RenderOnce for Badge {
             BadgeKind::Dot => div().flex_none().size(unit(7.0)).rounded_full().bg(if plain { theme.colors.faint } else { color }),
             BadgeKind::Key(keys) => div().flex_none().flex().gap(unit(3.0)).children(key_text(&keys).into_iter().map(cap)),
         };
-        if self.blink {
+        if self.blink && !cx.reduce_motion() && crate::theme::lively(cx) {
             made.with_animation("blink", theme.motion.pulse(), |made, at| made.opacity(0.35 + 0.65 * at)).into_any_element()
         } else {
             made.into_any_element()

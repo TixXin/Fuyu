@@ -15,6 +15,7 @@ use serde_json::Value;
 use crate::map::Map;
 use crate::{
     harness::Harness,
+    headline::headline,
     hook::{Body, first_line},
     sessions::{self, DETAIL, PROMPT, QUIET_MS, TITLE},
 };
@@ -253,9 +254,9 @@ pub(crate) fn merge(list: &mut Vec<Session>, found: Vec<Recorded>, now: u64) {
             session.agent.clone_from(&one.agent);
         }
         if !one.title.is_empty() {
-            session.title = first_line(&one.title, TITLE);
+            session.title = headline(&one.title, TITLE);
         } else if session.title.is_empty() {
-            session.title = first_line(&one.prompt, TITLE);
+            session.title = headline(&one.prompt, TITLE);
         }
         if session.folder.is_empty() {
             session.folder = one.folder;

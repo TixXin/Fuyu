@@ -277,3 +277,24 @@ fn a_popover_beside_an_input_opens_and_works(cx: &mut TestAppContext) {
     cx.press(Role::Button, "怎么搜");
     cx.need(Role::Label, "用空格分开");
 }
+
+#[gpui::test]
+fn input_slots_inside_a_popover_survive_stateful_list_row_updates(cx: &mut TestAppContext) {
+    let search = input("find", "搜索").on("find").before(button("筛选").on("filter")).after(button("清空").on("clear"));
+    let tree = column([
+        Node::from(popover("搜索框", button("打开搜索"), search)),
+        list("items", 2).into(),
+    ]);
+    let (page, told, cx) = show(cx, tree);
+    told.take();
+    cx.press(Role::Button, "打开搜索");
+    cx.need(Role::Button, "筛选");
+    cx.need(Role::Button, "清空");
+
+    put(&page, cx, "items", vec![row_item("a", "第一条").lead(fuyu_view::toggle("启用", false).on("toggle"))]);
+    assert!(told.take().iter().all(|event| event.get("rows").is_some()));
+    cx.press(Role::Button, "筛选");
+    assert_eq!(told.take(), [json!({ "action": "\"filter\"" })]);
+    cx.press(Role::Button, "清空");
+    assert_eq!(told.take(), [json!({ "action": "\"clear\"" })]);
+}

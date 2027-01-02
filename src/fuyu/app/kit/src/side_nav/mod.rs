@@ -146,13 +146,24 @@ impl SideNav {
     }
 }
 
-fn act(item: &NavItem, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>) -> Option<impl IntoElement + use<>> {
+fn act(item: &NavItem, focusable: bool, on_act: Option<&Choose<SharedString>>, theme: &Rc<Theme>, cx: &App) -> Option<impl IntoElement + use<>> {
     let (icon, name) = item.act.clone()?;
     let (choose, id, colors) = (on_act?.clone(), item.id.clone(), theme.colors);
     Some(div()
         .id("act")
         .role(Role::Button)
         .aria_label(name.clone())
+        .when(focusable, |made| {
+            made.focusable()
+                .tab_stop(lively(cx))
+                .ring(theme)
+                .capture_key_down(|event: &KeyDownEvent, window, cx| {
+                    if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }
+                })
+        })
         .flex_none()
         .size(unit(REACH))
         .mr(unit(-6.0))
@@ -178,7 +189,7 @@ struct Around<'a> {
     theme: &'a Rc<Theme>,
 }
 
-fn row(item: &NavItem, picked: bool, live: bool, around: &Around, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+fn row(item: &NavItem, picked: bool, live: bool, focus_act: bool, around: &Around, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let Around { nav, state, on_act, theme } = *around;
     let colors = theme.colors;
     let (words, whole) = clipped((nav.clone(), item.id.clone()), item.label.clone(), window, cx);
@@ -214,7 +225,7 @@ fn row(item: &NavItem, picked: bool, live: bool, around: &Around, window: &mut W
         .children(item.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(tone)))
         .child(words.flex_1().sized(theme, Size::M))
         .children(item.mark.as_ref().map(|mark| Badge::new(BadgeKind::Count(mark.count)).paint(mark.tone)))
-        .children(act(item, on_act.filter(|_| live), theme))
+        .children(act(item, focus_act && live, on_act.filter(|_| live), theme, cx))
 }
 
 fn divider(top: f32, inset: f32, theme: &Theme) -> impl IntoElement + use<> {
@@ -249,6 +260,12 @@ impl RenderOnce for SideNav {
             .border_color(if ringed { colors.focus } else { colors.edge_on }));
         let under = div().absolute().top_0().left_0().right_0().h(px(seen + reach)).overflow_hidden().children(pill);
         let around = Around { nav: &id, state: &state, on_act: on_act.as_ref(), theme: &theme };
+        let has_picked_row = sections
+            .iter()
+            .zip(&bodies)
+            .any(|((_, section), body)| body.expanded && section.items.iter().any(|item| item.id == picked))
+            || foot.iter().any(|item| item.id == picked);
+        let mut fallback_act = !has_picked_row && on_act.is_some();
         let mut list = div().w_full().px(unit(SIDE)).pb(unit(SIDE));
         for (at, ((key, section), body)) in sections.iter().zip(bodies).enumerate() {
             let is_open = body.expanded;
@@ -286,8 +303,6 @@ impl RenderOnce for SideNav {
                     .children(section.icon.clone().map(|icon| Icon::new(icon).size(Size::M).paint(Tone::Dim)))
                     .child(div().flex_1().min_w_0().cut().sized(&theme, Size::M).child(section.title.clone()))
                     .child({
-                        let fold_key = arrow_key.clone();
-                        let fold_state = fold.clone();
                         let fold_word = if is_open { Word::Less } else { Word::More }.shared(theme.lang);
                         let fold_label: SharedString = format!("{fold_word} · {}", section.title).into();
                         div()
@@ -305,15 +320,15 @@ impl RenderOnce for SideNav {
                             .rounded(unit(6.0))
                             .ring(&theme)
                             .hover(move |style| style.bg(colors.hover))
+                            .capture_key_down(|event: &KeyDownEvent, window, cx| {
+                                if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                                    window.prevent_default();
+                                    cx.stop_propagation();
+                                }
+                            })
                             .on_activate(move |_, _, cx| {
                                 cx.stop_propagation();
                                 fold.update(cx, |state, cx| state.expand(&arrow_key, None, cx));
-                            })
-                            .on_key_down(move |event: &KeyDownEvent, _, cx| {
-                                if matches!(plain_key(event), Some("enter" | "space")) && !event.is_held {
-                                    cx.stop_propagation();
-                                    fold_state.update(cx, |state, cx| state.expand(&fold_key, None, cx));
-                                }
                             })
                             .child(Icon::new(if is_open { "chevron-down" } else { "chevron-right" }).size(Size::S).paint(Tone::Dim))
                     })
@@ -335,7 +350,17 @@ impl RenderOnce for SideNav {
                     .child(div().min_w_0().cut().child(section.empty.clone()))
             });
             let items = if drawn { &section.items[..] } else { &[] };
-            let items: Vec<_> = items.iter().map(|item| row(item, item.id == picked, is_open, &around, window, cx)).collect();
+            let items: Vec<_> = items
+                .iter()
+                .map(|item| {
+                    let is_picked = item.id == picked;
+                    let focus_act = is_open && (is_picked || (fallback_act && item.act.is_some() && {
+                        fallback_act = false;
+                        true
+                    }));
+                    row(item, is_picked, is_open, focus_act, &around, window, cx)
+                })
+                .collect();
             list = list.child(
                 div()
                     .w_full()
@@ -361,7 +386,17 @@ impl RenderOnce for SideNav {
         }
         let has_pages = keys.has_pages();
         let foot = (!foot.is_empty()).then(|| {
-            let items: Vec<_> = foot.iter().map(|item| row(item, item.id == picked, true, &around, window, cx)).collect();
+            let items: Vec<_> = foot
+                .iter()
+                .map(|item| {
+                    let is_picked = item.id == picked;
+                    let focus_act = is_picked || (fallback_act && item.act.is_some() && {
+                        fallback_act = false;
+                        true
+                    });
+                    row(item, is_picked, true, focus_act, &around, window, cx)
+                })
+                .collect();
             div()
                 .relative()
                 .flex_none()

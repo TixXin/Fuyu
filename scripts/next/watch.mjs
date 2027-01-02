@@ -6,6 +6,7 @@ import { runLogged } from "./build-log.mjs";
 
 const LIVE = "src/fuyu/app/shell/settings/live.json";
 const BUNDLE = "src/fuyu/app/packaging/bundled.json";
+export const PARTLY = 3;
 const SKIP = new Set(["target", "tests", "node_modules", ".git", "examples", "benches"]);
 
 export function classify(file, plugins) {
@@ -45,6 +46,13 @@ function observe(root, onFile) {
 
 export function combine(previous, next) {
   return !previous || previous === next ? next : "all";
+}
+
+export function brokenIn(error, names) {
+  if (!error) return new Set();
+  const lines = error.split("\n");
+  const named = names.filter((name) => lines.some((line) => line.startsWith(`${name}: `)));
+  return new Set(named.length ? named : names);
 }
 
 function write(dir, name, value) {
@@ -88,7 +96,7 @@ export function requireIdle(dev) {
   throw new Error("已有监听会话 / Already watching");
 }
 
-export async function watchDevelopment({ root, dev, program, env, buildEnv, args, plugins, selected, publish }) {
+export async function watchDevelopment({ root, dev, program, env, buildEnv, args, plugins, selected, publish, installed }) {
   mkdirSync(dev, { recursive: true });
   const lock = join(dev, "watch.pid");
   requireIdle(dev);
@@ -100,8 +108,19 @@ export async function watchDevelopment({ root, dev, program, env, buildEnv, args
   const errorFile = join(dir, "restart-error");
   const result = join(dir, "result");
   const at = (file) => join(root, file);
-  const names = () => new Set(plugins ? [...selected, ...JSON.parse(readFileSync(at(BUNDLE), "utf8")).plugins] : []);
-  let watched = new Set(selected);
+  const developed = () => plugins ? [...new Set([...selected, ...installed().keys()])] : [];
+  const bundled = () => {
+    try {
+      return JSON.parse(readFileSync(at(BUNDLE), "utf8")).plugins;
+    } catch {
+      return [];
+    }
+  };
+  const watched = () => new Set(plugins ? [...developed(), ...bundled()] : []);
+  const mark = (kind, name) => join(dev, kind, "develop", name);
+  const isLoaded = (name) => installed().get(name) === join(dev, "develop", name)
+    && existsSync(mark("loaded", name)) && existsSync(mark("stamps", name))
+    && readFileSync(mark("loaded", name), "utf8") === readFileSync(mark("stamps", name), "utf8");
   let current, builder, pending, timer, previewTimer;
   let busy = false;
   let closing = false;
@@ -113,7 +132,7 @@ export async function watchDevelopment({ root, dev, program, env, buildEnv, args
     }
   };
   const stopWatching = observe(root, (file) => {
-    const change = classify(file, watched);
+    const change = classify(file, watched());
     if (change === "layout") {
       clearTimeout(previewTimer);
       previewTimer = setTimeout(preview, 80);
@@ -179,23 +198,26 @@ export async function watchDevelopment({ root, dev, program, env, buildEnv, args
     if (!plan.bundled.length && !plan.develop.length) return;
     rmSync(result, { force: true });
     write(dir, "plugins.json", JSON.stringify(plan));
-    await until(() => closing || existsSync(result), 60000, "插件加载超时 / Plugin reload timed out");
+    await until(() => closing || existsSync(result), 180000, "插件加载超时 / Plugin reload timed out");
     if (closing) return;
     const error = readFileSync(result, "utf8");
-    if (error) {
-      for (const group of ["develop", "bundled"]) {
-        for (const name of plan[group]) rmSync(join(dev, "stamps", group, name), { force: true });
-      }
-      throw new Error(error);
+    const broken = brokenIn(error, [...plan.bundled, ...plan.develop]);
+    for (const group of ["develop", "bundled"]) {
+      for (const name of plan[group]) if (broken.has(name)) rmSync(join(dev, "stamps", group, name), { force: true });
     }
+    for (const name of plan.develop) {
+      if (broken.has(name) || !existsSync(mark("stamps", name))) continue;
+      mkdirSync(join(dev, "loaded", "develop"), { recursive: true });
+      writeFileSync(mark("loaded", name), readFileSync(mark("stamps", name)));
+    }
+    if (error) throw new Error(error);
     console.log("[dev:next] 插件已更新 / Reloaded", [...plan.bundled, ...plan.develop].join(", "));
   }
 
   async function rebuild(part) {
-    watched = names();
     rmSync(stage, { recursive: true, force: true });
     const command = [...args, "--stage", stage, "--part", part];
-    for (const name of selected) command.push("--plugin", name);
+    for (const name of part === "plugins" ? developed() : []) command.push("--plugin", name);
     let spawned;
     const done = runLogged(process.execPath, command, {
       cwd: root,
@@ -212,12 +234,12 @@ export async function watchDevelopment({ root, dev, program, env, buildEnv, args
       pending = combine(pending, part);
       return;
     }
-    if (status !== 0) throw new Error("编译失败，等待下次保存 / Build failed, waiting for changes");
+    if (status !== 0 && status !== PARTLY) throw new Error("编译失败，等待下次保存 / Build failed, waiting for changes");
     const host = part !== "plugins";
     const first = !current;
     if (host && current) await restart();
     if (closing) return;
-    const plan = publish(stage, first);
+    const plan = publish(stage, first, dev, isLoaded);
     if (host) {
       open();
       await until(() => closing || existsSync(ready), 30000, "开发版未接入监听 / App not ready");
@@ -246,6 +268,7 @@ export async function watchDevelopment({ root, dev, program, env, buildEnv, args
       if (!current && !closing && existsSync(program) && existsSync(join(dev, "watchable"))) open();
     } finally {
       busy = false;
+      if (part === "all" && current && developed().length) pending = combine(pending, "plugins");
       if (pending) schedule(pending);
     }
   }

@@ -451,6 +451,10 @@ impl<H: Harness> Desk<H> {
         if H::LINKS {
             found.iter().for_each(|id| self.find_link(id, cx));
         }
+        let settled = self.sessions.iter().filter(|one| one.parent_id.is_empty() && (one.facts.is_empty() || one.status != Status::Working) && found.contains(&one.id));
+        let mut settled: Vec<(u64, String)> = settled.map(|one| (one.updated_ms, one.id.clone())).collect();
+        sort_few(&mut settled, |one, other| other.cmp(one));
+        settled.iter().take(LEARN_AT_START).for_each(|(_, id)| self.learn(id, cx));
         let helpers: Vec<String> = self.sessions.iter().filter(|one| sessions::runs_for_another(one) || sessions::is_bare(one)).map(|one| one.id.clone()).collect();
         helpers.iter().for_each(|id| self.ask_helper(id, cx));
         for card in &self.cards {
@@ -657,10 +661,15 @@ impl<H: Harness> Desk<H> {
             session.title = first_line(&known.title, sessions::TITLE);
         }
         if !known.model.is_empty() {
-            session.facts = vec![known.model.clone()];
+            let bare = session.facts.first().and_then(|fact| fact.split_once(" · ")).map(|(model, _)| model);
+            if bare != Some(known.model.as_str()) {
+                session.facts = vec![known.model.clone()];
+            }
             session.context_used = known.context_used;
             session.context_window = known.context_window;
-            session.speed = known.speed;
+            if known.speed > 0 {
+                session.speed = known.speed;
+            }
         }
     }
 
@@ -700,6 +709,8 @@ impl<H: Harness> Desk<H> {
         }
         if matches!(body.hook_event_name.as_str(), "SessionStart" | "UserPromptSubmit" | "Stop") {
             self.find_link(&body.session_id, cx);
+            self.learn(&body.session_id, cx);
+        } else if body.hook_event_name == "PostToolUse" && self.sessions.iter().any(|one| one.id == body.session_id && one.facts.is_empty()) {
             self.learn(&body.session_id, cx);
         }
         if told.arrived_ms != 0 {

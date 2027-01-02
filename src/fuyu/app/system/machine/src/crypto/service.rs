@@ -66,13 +66,23 @@ impl Contract for CryptoService {
     }
 
     fn keep(&self, caller: Caller, keep: Keep) -> Answer<'_, ()> {
+        let plugin = match named(&caller) {
+            Ok(plugin) => plugin,
+            Err(failure) => return Box::pin(std::future::ready(Err(failure))),
+        };
         let crypto = self.0.clone();
-        slowly(move || crypto.keep(&named(&caller)?, keep.key, &keep.name))
+        let run = crypto.run(&plugin);
+        slowly(move || crypto.keep(&plugin, run, keep.key, &keep.name))
     }
 
     fn erase(&self, caller: Caller, erase: Erase) -> Answer<'_, ()> {
+        let plugin = match named(&caller) {
+            Ok(plugin) => plugin,
+            Err(failure) => return Box::pin(std::future::ready(Err(failure))),
+        };
         let crypto = self.0.clone();
-        slowly(move || crypto.erase(&named(&caller)?, &erase.name))
+        let run = crypto.run(&plugin);
+        slowly(move || crypto.erase(&plugin, run, &erase.name))
     }
 
     fn agree(&self, caller: Caller, agree: Agree) -> Answer<'_, Vec<u64>> {
@@ -111,7 +121,8 @@ impl Contract for CryptoService {
             Err(failure) => return Box::pin(std::future::ready(Err(failure))),
         };
         let crypto = self.0.clone();
-        slowly(move || crypto.xseal(&plugin, seal))
+        let run = crypto.run(&plugin);
+        slowly(move || crypto.xseal(&plugin, run, seal))
     }
 
     fn xchacha20_open(&self, caller: Caller, open: XOpen) -> Answer<'_, Opened> {
@@ -120,7 +131,8 @@ impl Contract for CryptoService {
             Err(failure) => return Box::pin(std::future::ready(Err(failure))),
         };
         let crypto = self.0.clone();
-        slowly(move || crypto.xopen(&plugin, open))
+        let run = crypto.run(&plugin);
+        slowly(move || crypto.xopen(&plugin, run, open))
     }
 
     fn stage(&self, caller: Caller, stage: Stage) -> Answer<'_, u64> {

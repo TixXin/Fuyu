@@ -77,11 +77,14 @@ struct Bench<'a> {
 fn screen() -> Sight {
     Sight {
         pointer: (1710, 1060),
-        displays: vec![Display {
-            area: Rect::new(0, 0, 1920, 1080),
-            work: Rect::new(0, 0, 1920, 1040),
-            scale: 1.0,
-        }],
+        displays: vec![(
+            Display {
+                area: Rect::new(0, 0, 1920, 1080),
+                work: Rect::new(0, 0, 1920, 1040),
+                scale: 1.0,
+            },
+            1.0,
+        )],
     }
 }
 

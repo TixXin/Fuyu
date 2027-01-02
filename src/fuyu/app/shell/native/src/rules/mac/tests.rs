@@ -54,6 +54,14 @@ fn notch_is_measured_from_auxiliary_top_areas_and_clears_half_points() {
 }
 
 #[test]
+fn pointer_ears_only_run_for_visible_shaped_panels() {
+    assert!(wants_pointer_ears(true, true, true));
+    assert!(!wants_pointer_ears(true, false, true));
+    assert!(!wants_pointer_ears(false, true, true));
+    assert!(!wants_pointer_ears(true, true, false));
+}
+
+#[test]
 fn pointer_passthrough_follows_the_rounded_shape_and_shoulders_not_the_bounding_box() {
     let frame = Pixels::new(100, 0, 1200, 760);
     let shape = Outline { left: 400.0, top: 0.0, width: 400.0, height: 40.0, radii: [0.0, 0.0, 20.0, 20.0], flush: true, shoulder: 10.0, exponent: 2.0 };
@@ -172,19 +180,51 @@ fn coming_and_leaving_are_told_once_and_not_while_a_button_is_down_or_clicks_pas
 }
 
 #[test]
+fn resetting_catch_on_hide_clears_stale_press_and_hover_state() {
+    let panel = Outline { left: 300.0, top: 0.0, width: 600.0, height: 460.0, ..Outline::default() };
+    let (on_it, beside_it) = ((700, 200), (1100, 200));
+    let mut catch = Catch::default();
+    assert_eq!(catch.look(under_a_panel(&panel, on_it, false)), Caught { ignore: Some(false), turned: true });
+    catch.hear(LeftButton::Pressed, true);
+    assert_eq!(catch.look(under_a_panel(&panel, beside_it, true)).ignore, None);
+
+    catch.reset();
+    assert_eq!(catch.look(under_a_panel(&panel, on_it, true)), Caught { ignore: Some(false), turned: false });
+    assert_eq!(catch.look(under_a_panel(&panel, beside_it, true)).ignore, Some(true));
+
+    catch.reset();
+    assert_eq!(catch.look(under_a_panel(&panel, on_it, false)), Caught { ignore: Some(false), turned: true });
+    catch.reset();
+    assert_eq!(catch.look(under_a_panel(&panel, beside_it, false)), Caught { ignore: Some(true), turned: false });
+}
+
+#[test]
 fn raising_topmost_restores_the_saved_frame_without_revealing_a_hidden_island() {
     let saved = Some(Pixels::new(156, 0, 1200, 760));
     assert_eq!(
-        plan_topmost(false, true, 27, saved),
+        plan_topmost(false, true, true, 27, saved),
         TopmostPlan { level: 0, pin_space: false, restore_frame: None, order_front: false, order_back: true }
     );
     assert_eq!(
-        plan_topmost(true, true, 27, saved),
+        plan_topmost(true, true, true, 27, saved),
         TopmostPlan { level: 27, pin_space: true, restore_frame: saved, order_front: true, order_back: false }
     );
     assert_eq!(
-        plan_topmost(true, false, 27, saved),
+        plan_topmost(true, false, true, 27, saved),
         TopmostPlan { level: 27, pin_space: true, restore_frame: saved, order_front: false, order_back: false }
+    );
+}
+
+#[test]
+fn popup_topmost_toggle_neither_sends_it_back_nor_resets_its_frame() {
+    let saved = Some(Pixels::new(100, 100, 400, 300));
+    assert_eq!(
+        plan_topmost(false, true, false, 28, saved),
+        TopmostPlan { level: 0, pin_space: false, restore_frame: None, order_front: false, order_back: false }
+    );
+    assert_eq!(
+        plan_topmost(true, true, false, 28, saved),
+        TopmostPlan { level: 28, pin_space: false, restore_frame: None, order_front: true, order_back: false }
     );
 }
 

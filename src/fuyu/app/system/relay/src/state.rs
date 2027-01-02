@@ -134,6 +134,10 @@ impl State {
         self.held.get(id).filter(|held| held.owner.is_some() && held.asked.digest == digest).map(|held| &held.asked)
     }
 
+    pub fn has_id(&self, id: &str) -> bool {
+        self.held.contains_key(id)
+    }
+
     pub fn remove(&mut self, id: &str) -> Option<Held> {
         self.held.remove(id)
     }
@@ -161,6 +165,17 @@ impl State {
 
     pub fn keep_report(&mut self, told: Told) {
         self.reports.push_back(told);
+        self.trim_reports();
+    }
+
+    pub fn keep_reports_front(&mut self, reports: Vec<Told>) {
+        for told in reports.into_iter().rev() {
+            self.reports.push_front(told);
+        }
+        self.trim_reports();
+    }
+
+    fn trim_reports(&mut self) {
         let mut bytes: usize = self.reports.iter().map(|told| told.body.len()).sum();
         while self.reports.len() > REPORTS || (bytes > REPORT_BYTES && self.reports.len() > 1) {
             let Some(oldest) = self.reports.pop_front() else { break };
@@ -174,5 +189,10 @@ impl State {
             .partition(|told| self.taker(&told.channel, &told.args).as_deref() == Some(owner));
         self.reports = others;
         mine.into()
+    }
+
+    #[cfg(test)]
+    pub fn report_count(&self) -> usize {
+        self.reports.len()
     }
 }

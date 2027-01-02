@@ -32,6 +32,8 @@ use super::{
 const MAX_WAITING: usize = 8;
 const SEND_WAIT: Duration = Duration::from_secs(5);
 const GUESTS: &str = "plugin-";
+const SETTING_DISABLED: isize = 1;
+const PREVIEWS_ALWAYS: isize = 0;
 
 type Other = Retained<ProtocolObject<dyn UNUserNotificationCenterDelegate>>;
 
@@ -219,6 +221,26 @@ fn read_permission(status: Option<UNAuthorizationStatus>) -> ToastPermission {
 
 pub(super) fn permission() -> ToastPermission {
     autoreleasepool(|_| read_permission(current_center().and_then(|center| authorization_status(&center))))
+}
+
+fn lock_screen_settings(center: &UNUserNotificationCenter) -> Option<(isize, isize)> {
+    let (tx, rx) = mpsc::channel();
+    let handler = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
+        let settings = unsafe { settings.as_ref() };
+        let lock_screen: isize = unsafe { msg_send![settings, lockScreenSetting] };
+        let previews: isize = unsafe { msg_send![settings, showPreviewsSetting] };
+        let _ = tx.send((lock_screen, previews));
+    });
+    center.getNotificationSettingsWithCompletionHandler(&handler);
+    rx.recv_timeout(SEND_WAIT).ok()
+}
+
+fn allows_words_when_locked(settings: Option<(isize, isize)>) -> bool {
+    settings.is_some_and(|(lock_screen, previews)| lock_screen != SETTING_DISABLED && previews == PREVIEWS_ALWAYS)
+}
+
+pub(super) fn shows_words_when_locked() -> bool {
+    autoreleasepool(|_| allows_words_when_locked(current_center().and_then(|center| lock_screen_settings(&center))))
 }
 
 fn make_category(key: &str, buttons: &[ToastButton]) -> Retained<UNNotificationCategory> {

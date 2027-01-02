@@ -277,16 +277,19 @@ fn agent_mark(entry: &Entry, env: &Env) -> Node {
     }
 }
 
-fn context(entry: &Entry, env: &Env) -> Vec<Node> {
-    let (used, window) = (entry.session.context_used, entry.session.context_window);
-    let speed = (entry.session.speed > 0 && entry.light == Light::Working).then(|| text(format!("{} tok/s", entry.session.speed)).dim().size(Size::S).into());
-    if used == 0 || used > window {
-        return speed.into_iter().collect();
-    }
-    let share = used as f64 / window as f64;
-    let percent = (used * 100 + window / 2) / window;
-    let ring = progress(env.tf("row.context", &[("percent", &percent)]), Amount::Value(share)).ring().size(Size::Xs).tone(Tone::Dim).with_steps(vec![(NEARLY_FULL, Tone::Warn)]);
-    speed.into_iter().chain([ring.into(), text(format!("{percent}%")).dim().size(Size::S).into()]).collect()
+fn figures(entry: &Entry, env: &Env) -> Node {
+    let session = &entry.session;
+    let beside = |parts: [Node; 2], gap: Size| -> Node { row(parts).gap(gap).align(Align::Center).into() };
+    let words = |words: String| -> Node { text(words).dim().size(Size::S).into() };
+    let speed = (session.speed > 0).then(|| beside([icon("zap").size(Size::Xs).tone(Tone::Dim).into(), words(format!("{} tok/s", session.speed))], Size::Xs));
+    let (used, window) = (session.context_used, session.context_window);
+    let context = (used > 0 && used <= window).then(|| {
+        let share = used as f64 / window as f64;
+        let percent = (used * 100 + window / 2) / window;
+        let ring = progress(env.tf("row.context", &[("percent", &percent)]), Amount::Value(share)).ring().size(Size::Xs).tone(Tone::Dim).with_steps(vec![(NEARLY_FULL, Tone::Warn)]);
+        beside([words(format!("{percent}%")), ring.into()], Size::S)
+    });
+    row(speed.into_iter().chain(context)).gap(Size::L).align(Align::Center).into()
 }
 
 pub(crate) fn when(entry: &Entry) -> Option<Node> {
@@ -327,14 +330,14 @@ fn draw_row(
     env: &Env,
 ) -> Row {
     let title = shown_title(entry, env);
-    let is_big = entry.is_big() && agents.page.view != ViewMode::Minimal;
+    let is_big = agents.page.view != ViewMode::Minimal;
     let tone = entry.light.tone(entry.session.unseen);
     let (words, problem) = match agents.row_problem(&entry.key) {
         Some((problem, tone)) => (Some(problem.to_owned()), Some(tone)),
         None => (activity_text(entry, env), None),
     };
     let mut name = Span::new(title);
-    if entry.session.unseen || is_big {
+    if entry.session.unseen || (is_big && entry.is_active()) {
         name = name.bold();
     }
     let mut spans = vec![name];
@@ -357,7 +360,7 @@ fn draw_row(
         about.push(badge(env.t("row.remote")).tone(Tone::Info).into());
     }
     let folder_cap = if width < NARROW_FRAME { FOLDER_SHORT } else { FOLDER_WIDE };
-    if names_folder && !entry.folder.is_empty() && entry.folder != title {
+    if names_folder && !entry.names_folder && !entry.folder.is_empty() && entry.folder != title {
         about.push(text(short(&entry.folder, folder_cap)).dim().size(Size::S).into());
     }
     let model = entry.session.facts.first().filter(|_| is_big && width >= NARROW_FRAME);
@@ -374,9 +377,7 @@ fn draw_row(
         line = line
             .extra(Text::rich(std::iter::once(status).chain(helpers).chain(rest)).size(Size::S).lines(1))
             .card(tone);
-        line = context(entry, env).into_iter().fold(line, Row::below);
-    } else if agents.page.view != ViewMode::Minimal {
-        line = line.card(Tone::Dim);
+        line = line.below(figures(entry, env));
     }
     line.button(Button::icon_only("archive", env.tf("row.archive", &[("title", &title)])).ghost().on(Act::Page(PageAct::ArchiveOne(entry.key.clone()))))
     .menu(row_menu(entry, title, env))

@@ -46,6 +46,8 @@ const MAX_ANCESTORS: usize = 12;
 const WRITE_LIMIT: Duration = Duration::from_secs(5);
 const BUSY_FOR: Duration = Duration::from_secs(2);
 const RETRY_PAUSE: Duration = Duration::from_millis(10);
+const LOCK_LINGERS: Duration = Duration::from_millis(500);
+const LOCK_RETRY: Duration = Duration::from_millis(5);
 const SETTLE: Duration = Duration::from_millis(100);
 const LOOK_AGAIN: Duration = Duration::from_secs(2);
 
@@ -488,14 +490,21 @@ fn acquire_lock(path: &Path, uid: u32) -> io::Result<File> {
     if !meta.file_type().is_file() || meta.uid() != uid {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, "relay lock file is invalid"));
     }
-    if unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) } == 0 {
-        return Ok(file);
+    let since = Instant::now();
+    loop {
+        if unsafe { flock(file.as_raw_fd(), LOCK_EX | LOCK_NB) } == 0 {
+            return Ok(file);
+        }
+        let err = io::Error::last_os_error();
+        match err.raw_os_error() {
+            Some(EINTR) => continue,
+            Some(EAGAIN) if since.elapsed() < LOCK_LINGERS => sleep(LOCK_RETRY),
+            Some(EAGAIN) => {
+                return Err(io::Error::new(io::ErrorKind::AddrInUse, "relay socket is already in use"));
+            }
+            _ => return Err(err),
+        }
     }
-    let err = io::Error::last_os_error();
-    if err.raw_os_error() == Some(EAGAIN) {
-        return Err(io::Error::new(io::ErrorKind::AddrInUse, "relay socket is already in use"));
-    }
-    Err(err)
 }
 
 fn listener_holds_lock(sock: &Path) -> bool {

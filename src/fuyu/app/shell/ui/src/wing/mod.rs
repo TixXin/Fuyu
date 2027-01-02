@@ -10,7 +10,7 @@ mod words;
 
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
-use app_kit::{Tone, icon::IconSource};
+use app_kit::{PopupStack, Tone, icon::IconSource};
 use app_shell_core::{
     pages::{layout::Step, swipe::Swipe},
     place::Rect,
@@ -61,6 +61,7 @@ pub trait WingHost {
 
     fn seen(&self, page: &SharedString, size: Option<Size<Pixels>>, window: &mut Window, cx: &mut App);
 
+    fn page_retry(&self, _page: &PageEntry, _cx: &App) -> crate::RetryOffer { crate::RetryOffer::Legacy }
     fn window_lost(&self, _page: &SharedString, _window: AnyWindowHandle, _cx: &mut App) {}
 
     fn page_editing(&self, _page: &SharedString, _window: AnyWindowHandle, _cx: &App) -> bool {
@@ -161,6 +162,7 @@ pub struct SideWing {
     full: Fullscreen,
     handle: Pane,
     drawer: Pane,
+    layers: PopupStack,
     grab: Option<Grab>,
     swipe: Swipe,
     waiting: Option<(f64, Task<()>)>,
@@ -220,6 +222,7 @@ impl SideWing {
             full: Fullscreen::default(),
             handle: Pane::default(),
             drawer: Pane::default(),
+            layers: PopupStack::default(),
             grab: None,
             swipe: Swipe::default(),
             waiting: None,
@@ -229,7 +232,10 @@ impl SideWing {
     }
 
     pub fn set_settings(&mut self, settings: WingSettings, on: bool, cx: &mut Context<Self>) {
-        let settings = settings.cleaned();
+        let mut settings = settings.cleaned();
+        if on && self.grab.is_some() {
+            settings.side_mut(self.edge).along = self.settings.side(self.edge).along;
+        }
         if on != self.on || self.settings != settings {
             self.retry_failed();
         }
@@ -362,6 +368,9 @@ impl SideWing {
     }
 
     fn select_page(&mut self, page: &SharedString, cx: &mut Context<Self>) {
+        if self.active().is_some_and(|now| now.key != *page) {
+            self.close_popups(cx);
+        }
         self.drawer.failed = false;
         self.fallback = None;
         self.view.show_page();
@@ -493,7 +502,7 @@ impl SideWing {
     }
 
     fn over_item(&mut self, page: Option<&SharedString>, cx: &mut Context<Self>) {
-        if self.editing(cx) {
+        if self.editing(cx) || self.is_busy(cx) {
             return;
         }
         let page = page.map(SharedString::as_str);
@@ -530,10 +539,10 @@ impl SideWing {
                 .pointer(over, crate::island::now(cx), &self.rules());
         }
         let editing = self.editing(cx);
-        let busy = editing || self.is_typing(cx);
+        let busy = editing || self.is_busy(cx);
         let now = crate::island::now(cx);
         let page = self.view.tick(now, busy, &self.rules());
-        if editing {
+        if !closed && busy {
             if page.is_some() {
                 self.view.settle(now, &self.rules());
             }
@@ -551,17 +560,6 @@ impl SideWing {
 
     fn has_keyboard(&self) -> bool {
         self.drawer.visible() && self.drawer.panel().is_none_or(|panel| panel.in_front())
-    }
-
-    fn is_typing(&self, cx: &mut App) -> bool {
-        let made = self.drawer.made.as_ref().filter(|_| self.has_keyboard());
-        made.is_some_and(|made| {
-            let stack = made
-                .window
-                .update(cx, |_, window, _| window.context_stack());
-            let writes = |on: &gpui::KeyContext| on.contains("Input") || on.contains("Typing");
-            stack.is_ok_and(|stack| stack.iter().any(writes))
-        })
     }
 
     fn touched(&mut self, _: &mut Context<Self>) {
@@ -694,11 +692,7 @@ impl SideWing {
 
     fn grab(&mut self, cx: &mut Context<Self>) {
         let along = self.settings.side(self.edge).along;
-        self.grab = self.eyes.pointer().map(|from| Grab {
-            from,
-            along,
-            moved: false,
-        });
+        self.grab = self.eyes.pointer().map(|from| Grab { from, along, moved: false });
         self.waiting = None;
         cx.notify();
     }
@@ -712,8 +706,7 @@ impl SideWing {
         grab.moved |= down.abs() >= DRAG_FROM * scale;
         self.grab = Some(grab);
         if grab.moved {
-            self.settings.side_mut(self.edge).along =
-                dragged(grab.along, down, f64::from(work.height));
+            self.settings.side_mut(self.edge).along = dragged(grab.along, down, f64::from(work.height));
             self.sync(cx);
         }
     }
@@ -762,6 +755,7 @@ impl SideWing {
 
     fn drop_pane(&mut self, which: Which, cx: &mut App) {
         if which == Which::Drawer {
+            self.layers.clear();
             self.fallback = None;
             self.cancel_arrival();
             self.seen_retired = false;

@@ -238,7 +238,8 @@ impl Board {
             };
             card.place
         } else {
-            let middle = point(px(self.room.width as f32 / 2.0), px(self.room.height as f32 / 2.0));
+            let room = self.board_room();
+            let middle = point(px(room.width as f32 / 2.0), px(room.height as f32 / 2.0));
             Bounds::new(self.origin + middle, size(px(1.0), px(1.0)))
         };
         self.open_menu(target, place, window, cx);
@@ -252,6 +253,10 @@ impl Board {
     ) {
         let held = event.modifiers;
         if self.is_picture() || held.control || held.alt || held.shift || held.platform {
+            return;
+        }
+        if self.menu().is_some_and(|menu| menu.read(cx).is_open()) {
+            cx.stop_propagation();
             return;
         }
         let scroll = match event.delta {
@@ -271,16 +276,24 @@ impl Board {
             self.rests_until = time + REST_MS;
             return;
         }
-        if self.pages() < 2 {
+        let pages = match &self.hand.carry {
+            Some(carry) => carry.lifted.pages(self.grid()) + 1,
+            None => self.pages(),
+        };
+        if pages < 2 {
+            if self.is_editing {
+                cx.stop_propagation();
+            }
             return;
         }
         cx.stop_propagation();
         if time < self.rests_until {
             return;
         }
+        let phase = crate::island::touch_phase(event.touch_phase);
         let step = self
             .wheel
-            .feed(scroll, f64::from(window.scale_factor()), time);
+            .feed_phase(scroll, phase, f64::from(window.scale_factor()), time);
         let page = match step {
             Some(Step::Back) => self.page.checked_sub(1),
             Some(Step::Forward) => Some(self.page + 1),

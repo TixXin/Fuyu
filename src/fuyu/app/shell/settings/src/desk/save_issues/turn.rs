@@ -1,4 +1,4 @@
-use std::sync::{Arc, MutexGuard, TryLockError};
+use std::sync::{Arc, MutexGuard, TryLockError, atomic::{AtomicBool, Ordering}};
 
 use app_shell_core::settings::IslandSettings;
 use serde_json::Value;
@@ -129,7 +129,7 @@ impl SaveChanges {
     }
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TurnBusy;
 
 impl SaveWindow {
@@ -175,12 +175,19 @@ impl SaveIssues {
         Some([TurnField::Arrows, TurnField::Swipe].map(|field| field.read(&snapshot)))
     }
 
-    pub(crate) fn showing(&self, shown: &Arc<SaveSnapshot>) -> bool {
-        self.try_state().is_ok_and(|state| Arc::ptr_eq(shown, &state.view.snapshot))
+    pub(crate) fn try_showing(&self, shown: &Arc<SaveSnapshot>) -> Result<bool, TurnBusy> {
+        self.try_state().map(|state| Arc::ptr_eq(shown, &state.view.snapshot))
     }
 
-    pub(super) fn acknowledge_turn(&self, shown: &Arc<SaveSnapshot>, id: &SaveId) -> bool {
-        let Ok(state) = self.try_state() else { return false };
+    pub(crate) fn showing(&self, shown: &Arc<SaveSnapshot>) -> bool {
+        self.try_showing(shown).unwrap_or(false)
+    }
+
+    pub(crate) fn is_showing_waiting(&self, shown: &Arc<SaveSnapshot>) -> bool {
+        Arc::ptr_eq(shown, &self.0.lock().view.snapshot)
+    }
+
+    fn acknowledge_turn_state(&self, state: MutexGuard<'_, State>, shown: &Arc<SaveSnapshot>, id: &SaveId) -> bool {
         if !Arc::ptr_eq(shown, &state.view.snapshot) || shown.omitted_pending > 0 {
             return false;
         }
@@ -191,6 +198,26 @@ impl SaveIssues {
             return false;
         }
         self.acknowledge_locked(state, id)
+    }
+
+    pub(crate) fn try_acknowledge_turn(&self, shown: &Arc<SaveSnapshot>, id: &SaveId) -> Result<bool, TurnBusy> {
+        let state = self.try_state()?;
+        Ok(self.acknowledge_turn_state(state, shown, id))
+    }
+
+    pub(crate) fn acknowledge_turn_waiting(&self, shown: &Arc<SaveSnapshot>, id: &SaveId, active: &AtomicBool) -> bool {
+        if !active.load(Ordering::Acquire) {
+            return false;
+        }
+        let state = self.0.lock();
+        if !active.swap(false, Ordering::AcqRel) {
+            return false;
+        }
+        self.acknowledge_turn_state(state, shown, id)
+    }
+
+    pub(super) fn acknowledge_turn(&self, shown: &Arc<SaveSnapshot>, id: &SaveId) -> bool {
+        self.try_acknowledge_turn(shown, id).unwrap_or(false)
     }
 }
 

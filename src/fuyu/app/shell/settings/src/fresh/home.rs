@@ -466,7 +466,12 @@ impl FreshSettings {
             .children(motion.as_deref().and_then(|fields| self.openings(fields, narrow, theme, cx)))
             .children(motion.as_deref().and_then(|fields| self.sides(fields, narrow, theme, cx)))
             .children(self.topic_links(theme, cx))
-            .children((!self.bare).then(|| self.form.clone()))
+            .children((!self.bare).then(|| div().w_full()
+                .when_some(self.appearance.form_focus.as_ref().filter(|_| pages::is_look(&self.at)), |made, focus| made.track_focus(focus))
+                .child(div().w_full()
+                    .track_focus(&self.form_focus)
+                    .capture_key_down(super::route::ignore_held_activation)
+                    .child(app_kit::form::Form::in_scroll(&self.form, &self.scroll)))))
             .children(motion.as_deref().and_then(|fields| self.switching(fields, theme, cx)))
             .children(pages::is_size(&self.at).then(|| self.exact_toggle(theme, cx))).into_any_element()
     }
@@ -543,8 +548,17 @@ impl FreshSettings {
                 });
             }
         }).absolute().inset_0();
+        let restore_focus = (pages::is_look(&self.at) && self.appearance.wants_focus_restore()).then(|| {
+            let this = cx.weak_entity();
+            canvas(|_, _, _| (), move |_, (), window, cx| {
+                let this = this.clone();
+                window.defer(cx, move |window, cx| {
+                    let _ = this.update(cx, |view, cx| view.restore_look_focus(window, cx));
+                });
+            }).absolute().size_0()
+        });
         div().relative().size_full().flex().flex_col().children(above).child(editor)
-            .children(self.tab_trouble(theme, cx)).child(measured).into_any_element()
+            .children(self.tab_trouble(theme, cx)).child(measured).children(restore_focus).into_any_element()
     }
 }
 

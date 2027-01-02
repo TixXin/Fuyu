@@ -98,7 +98,12 @@ impl Wing {
         if rules.reveals != Reveals::HoverItem || !self.is_open() {
             return;
         }
-        self.next = page.map(|page| (now + ITEM_REST_MS, Next::Page(page.to_owned())));
+        match page {
+            Some(_) if self.watches_leave(rules) && !self.inside => {}
+            Some(page) => self.next = Some((now + ITEM_REST_MS, Next::Page(page.to_owned()))),
+            None if matches!(self.next, Some((_, Next::Page(_)))) => self.next = None,
+            None => {}
+        }
     }
 
     fn leave_soon(&mut self, now: f64, rules: &Rules) {
@@ -155,10 +160,19 @@ impl Wing {
         if rules.pinned || stranded {
             self.view = View::Drawer;
         }
-        let hover_due = matches!(self.next, Some((_, Next::Open | Next::Leave)));
-        if rules.pinned || hover_due && rules.opens != Opens::Hover {
+        let stale = match &self.next {
+            Some((_, Next::Open | Next::Leave)) => rules.pinned || rules.opens != Opens::Hover,
+            Some((_, Next::Page(_))) => {
+                rules.reveals != Reveals::HoverItem
+                    || !rules.has_strip
+                    || (self.watches_leave(rules) && !self.inside)
+            }
+            None => false,
+        };
+        if stale {
             self.next = None;
-        } else if self.next.is_none() {
+        }
+        if self.next.is_none() {
             self.leave_soon(now, rules);
         }
     }

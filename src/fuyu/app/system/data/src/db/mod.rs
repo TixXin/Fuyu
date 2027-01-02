@@ -43,6 +43,7 @@ pub type DataDir = Arc<dyn Fn(&str) -> PathBuf + Send + Sync>;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Place {
+    owner: String,
     path: PathBuf,
     access: Access,
 }
@@ -385,7 +386,11 @@ impl Db {
             } else {
                 access
             };
-            Ok(Some(Place { path, access }))
+            Ok(Some(Place {
+                owner: owner.to_owned(),
+                path,
+                access,
+            }))
         };
         let mut wanted = from_slash(&open.path);
         let root = (self.inner.data_dir)(owner);

@@ -204,3 +204,48 @@ fn a_bad_mirror_cannot_win_and_paths_cannot_leave_the_data_folder() {
     wait(net.download("a", ask, Heard::default().out())).unwrap();
     assert_eq!(fs::read(dir.join("a/file")).unwrap(), b"abc");
 }
+
+#[test]
+fn a_locked_partial_reports_busy_and_recovers_after_a_brief_mac_linger() {
+    let dir = TestDir::new("download-lock");
+    let net = setup(&dir);
+    let heard = Heard::default();
+    let first = local(|_, mut stream| {
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nab")
+            .unwrap();
+    });
+    assert!(wait(net.download("a", abc(first), heard.out())).is_err());
+    let part = fs::read_dir(dir.join("a"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with(".fuyu-part-"))
+        })
+        .unwrap();
+    let lock = fs::File::options().read(true).write(true).open(&part).unwrap();
+    lock.try_lock().unwrap();
+    let busy = wait(net.download("a", abc("http://127.0.0.1:1".into()), heard.out())).unwrap_err();
+    assert_eq!(busy.code, Code::Busy);
+    #[cfg(target_os = "macos")]
+    {
+        let release = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(40));
+            drop(lock);
+        });
+        let next = local(|head, mut stream| {
+            assert!(head.contains("range: bytes=2-"));
+            stream
+                .write_all(
+                    b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 2-2/3\r\nContent-Length: 1\r\n\r\nc",
+                )
+                .unwrap();
+        });
+        wait(net.download("a", abc(next), heard.out())).unwrap();
+        release.join().unwrap();
+        assert_eq!(fs::read(dir.join("a/file")).unwrap(), b"abc");
+    }
+    #[cfg(not(target_os = "macos"))]
+    drop(lock);
+}

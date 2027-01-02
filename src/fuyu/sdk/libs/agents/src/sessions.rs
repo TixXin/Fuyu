@@ -1,6 +1,7 @@
 use fuyu_contracts_agents::{Session, Status};
 
 use crate::harness::Helper;
+use crate::headline::headline;
 use crate::hook::{Body, closing, first_line, gist, one_line, plain, root_of, to_the_user, tool_text, typed};
 use crate::mask::mask;
 
@@ -235,7 +236,7 @@ pub fn apply(
                 session.last_prompt = first_line(&prompt, PROMPT);
                 session.detail = first_line(&prompt, DETAIL);
                 if session.title.is_empty() {
-                    session.title = first_line(&prompt, TITLE);
+                    session.title = headline(&prompt, TITLE);
                 }
             } else if !body.prompt.trim().is_empty() {
                 session.last_prompt.clear();

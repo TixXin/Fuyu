@@ -9,12 +9,13 @@ use app_system_base::{
     main_thread::{MainThread, on_main},
 };
 use fuyu_system_desktop::permission::{
-    ACCESSIBILITY, AUTOMATION, FILES_AND_FOLDERS, NOTIFICATIONS, PASTEBOARD, SCREEN_RECORDING,
-    State,
+    ACCESSIBILITY, AUTOMATION, FILES_AND_FOLDERS, MICROPHONE, NOTIFICATIONS, PASTEBOARD,
+    SCREEN_RECORDING, State,
 };
 use objc2::{
     ClassType, MainThreadMarker, msg_send,
     rc::{Retained, autoreleasepool},
+    runtime::{AnyClass, AnyObject},
     sel,
 };
 use objc2_app_kit::NSPasteboard;
@@ -23,7 +24,7 @@ use objc2_foundation::{NSBundle, NSString};
 use super::{Grants, Turn};
 
 const MAIN_THREAD: Duration = Duration::from_secs(1);
-const PAGES: [(&str, &str); 6] = [
+const PAGES: [(&str, &str); 7] = [
     (
         ACCESSIBILITY,
         "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
@@ -48,6 +49,10 @@ const PAGES: [(&str, &str); 6] = [
         FILES_AND_FOLDERS,
         "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
     ),
+    (
+        MICROPHONE,
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+    ),
 ];
 const BUNDLE_ID: u32 = u32::from_be_bytes(*b"bund");
 const ANY_EVENT: u32 = u32::from_be_bytes(*b"****");
@@ -68,6 +73,11 @@ unsafe extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGPreflightScreenCaptureAccess() -> bool;
+}
+
+#[link(name = "AVFoundation", kind = "framework")]
+unsafe extern "C" {
+    static AVMediaTypeAudio: *const NSString;
 }
 
 #[link(name = "CoreServices", kind = "framework")]
@@ -100,6 +110,39 @@ fn of_behavior(behavior: isize) -> State {
         0 | 1 | 3 => State::Missing,
         _ => State::Unknown,
     }
+}
+
+fn of_microphone(status: isize) -> State {
+    match status {
+        3 => State::Granted,
+        0..=2 => State::Missing,
+        _ => State::Unknown,
+    }
+}
+
+fn has_microphone_reason(bundle: &NSBundle) -> bool {
+    let key = NSString::from_str("NSMicrophoneUsageDescription");
+    let value: Option<Retained<AnyObject>> =
+        unsafe { msg_send![bundle, objectForInfoDictionaryKey: &*key] };
+    value
+        .and_then(|value| value.downcast::<NSString>().ok())
+        .is_some_and(|text| !text.to_string().trim().is_empty())
+}
+
+fn microphone() -> State {
+    autoreleasepool(|_| {
+        if !has_microphone_reason(&NSBundle::mainBundle()) {
+            return State::Missing;
+        }
+        let Some(device) = AnyClass::get(c"AVCaptureDevice") else {
+            return State::Unknown;
+        };
+        let fallback = NSString::from_str("soun");
+        let raw = unsafe { AVMediaTypeAudio };
+        let media = unsafe { raw.as_ref() }.unwrap_or(&fallback);
+        let status: isize = unsafe { msg_send![device, authorizationStatusForMediaType: media] };
+        of_microphone(status)
+    })
 }
 
 fn holding_bundle(path: &str) -> &str {
@@ -185,6 +228,7 @@ impl Grants for System {
         match name {
             ACCESSIBILITY => Some(allowed(unsafe { AXIsProcessTrusted() } != 0)),
             SCREEN_RECORDING => Some(allowed(unsafe { CGPreflightScreenCaptureAccess() })),
+            MICROPHONE => Some(microphone()),
             AUTOMATION => Some(target.map_or(State::Unknown, automation)),
             PASTEBOARD => self.pasteboard(),
             _ => Some(State::Unknown),
@@ -235,6 +279,8 @@ mod tests {
         }
         let screen = system.page(SCREEN_RECORDING).unwrap();
         assert!(screen.ends_with("Privacy_ScreenCapture"), "{screen}");
+        let mic = system.page(MICROPHONE).unwrap();
+        assert!(mic.ends_with("Privacy_Microphone"), "{mic}");
         assert_eq!(system.page("camera"), None);
     }
 
@@ -243,11 +289,32 @@ mod tests {
         assert_eq!(of_status(0), State::Granted);
         assert_eq!([-1743, -1744].map(of_status), [State::Missing; 2]);
         assert_eq!([-600, -50].map(of_status), [State::Unknown; 2]);
+        assert_eq!([0, 1, 2].map(of_microphone), [State::Missing; 3]);
+        assert_eq!(of_microphone(3), State::Granted);
+        assert_eq!([-1, 9].map(of_microphone), [State::Unknown; 2]);
         assert_eq!([0, 1, 3].map(of_behavior), [State::Missing; 3]);
         assert_eq!(of_behavior(2), State::Granted);
         assert_eq!(of_behavior(9), State::Unknown);
         for name in [NOTIFICATIONS, KEYCHAIN, FILES_AND_FOLDERS] {
             assert_eq!(system().look(name, None), Some(State::Unknown), "{name}");
+        }
+    }
+
+    #[test]
+    fn microphone_without_a_usage_description_is_missing() {
+        assert_eq!(system().look(MICROPHONE, None), Some(State::Missing));
+        let dir = app_system_base::test_dir::TestDir::new("mic-reason");
+        for (folder, extra, expected) in [
+            ("NoKey.app", "", false),
+            ("Blank.app", "<key>NSMicrophoneUsageDescription</key><string>  </string>", false),
+            ("WithReason.app", "<key>NSMicrophoneUsageDescription</key><string>Record audio</string>", true),
+        ] {
+            let bundle_path = dir.join(folder);
+            std::fs::create_dir_all(bundle_path.join("Contents")).unwrap();
+            let plist = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>CFBundleIdentifier</key><string>com.example.{folder}</string>{extra}</dict></plist>");
+            std::fs::write(bundle_path.join("Contents/Info.plist"), plist).unwrap();
+            let bundle = NSBundle::bundleWithPath(&NSString::from_str(&bundle_path.to_string_lossy())).unwrap();
+            assert_eq!(has_microphone_reason(&bundle), expected, "{folder}");
         }
     }
 
@@ -314,7 +381,7 @@ mod tests {
     #[ignore = "asks the running macOS; needs someone present to check against System Settings"]
     fn the_real_grants_can_be_looked_at() {
         let system = system();
-        for name in [ACCESSIBILITY, SCREEN_RECORDING] {
+        for name in [ACCESSIBILITY, SCREEN_RECORDING, MICROPHONE] {
             let state = system.look(name, None);
             assert!(
                 matches!(state, Some(State::Granted | State::Missing)),

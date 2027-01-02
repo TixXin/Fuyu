@@ -6,6 +6,7 @@ mod tables;
 
 use std::{
     ffi::c_void,
+    mem::offset_of,
     ptr, slice,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -60,6 +61,7 @@ struct Kept {
     used: Option<Instant>,
     graphics: Option<graphics::Graphics>,
     sensor: sensor::Sensor,
+    zones: sensor::Zones,
 }
 
 pub struct System {
@@ -154,13 +156,18 @@ impl Meter for System {
     }
 
     fn cpu_temperature(&self) -> CpuTemperature {
-        let sensor_c = self.with_kept(|kept| kept.sensor.read());
-        let zone_c = if sensor_c.is_none() {
-            sensor::warmest_zone()
-        } else {
-            None
-        };
-        CpuTemperature::new().with_sensor_c(sensor_c).with_zone_c(zone_c)
+        let (sensor_c, zone_c) = self.with_kept(|kept| {
+            let sensor_c = kept.sensor.read();
+            let zone_c = if sensor_c.is_none() {
+                kept.zones.read()
+            } else {
+                None
+            };
+            (sensor_c, zone_c)
+        });
+        CpuTemperature::new()
+            .with_sensor_c(sensor_c)
+            .with_zone_c(zone_c)
     }
 
     fn gpu(&self, request: GpuRequest) -> Result<GpuSource> {
@@ -196,11 +203,11 @@ impl Meter for System {
     fn watch_displays(&self, report: Report) -> Result<Subscription> {
         let window = self.messages.open()?;
         let heard = window.listen(WM_POWERBROADCAST, move |message| {
-            if message.wparam.0 as u32 == PBT_POWERSETTINGCHANGE && message.lparam.0 != 0 {
-                let setting = unsafe { &*(message.lparam.0 as *const POWERBROADCAST_SETTING) };
-                if setting.PowerSetting == GUID_SESSION_DISPLAY_STATUS {
-                    report(setting.Data[0] != 0);
-                }
+            if message.wparam.0 as u32 == PBT_POWERSETTINGCHANGE
+                && message.lparam.0 != 0
+                && let Some(awake) = unsafe { display_status(message.lparam.0 as *const u8) }
+            {
+                report(awake);
             }
             None
         });
@@ -223,6 +230,25 @@ impl Meter for System {
             drop(heard);
         }))
     }
+}
+
+pub(super) unsafe fn display_status(raw: *const u8) -> Option<bool> {
+    let setting = unsafe {
+        raw.wrapping_add(offset_of!(POWERBROADCAST_SETTING, PowerSetting))
+            .cast::<windows::core::GUID>()
+            .read_unaligned()
+    };
+    let length = unsafe {
+        raw.wrapping_add(offset_of!(POWERBROADCAST_SETTING, DataLength))
+            .cast::<u32>()
+            .read_unaligned()
+    };
+    if setting != GUID_SESSION_DISPLAY_STATUS || (length as usize) < size_of::<u32>() {
+        return None;
+    }
+    let data = raw.wrapping_add(offset_of!(POWERBROADCAST_SETTING, Data));
+    let state = unsafe { data.cast::<u32>().read_unaligned() };
+    Some(state != 0)
 }
 
 pub(super) fn battery(status: &SYSTEM_POWER_STATUS) -> Option<BatteryInfo> {

@@ -367,14 +367,18 @@ fn finished_helpers_are_told_in_one_line_and_running_ones_each_on_theirs() {
 }
 
 #[test]
-fn the_pace_shows_only_while_it_works() {
+fn the_finished_tell_their_pace_and_context_like_the_running_ones() {
     let mut world = World::new();
     let made = |id: &str, status: Status| session("claudeCode", id, status, NOW).with_speed(21).with_context_used(10).with_context_window(100);
-    world.put(CLAUDE, vec![made("asks", Status::Waiting)]);
     world.show(true);
-    assert!(!world.page().contains("tok/s") && world.page().contains("10%"));
-    world.put(CLAUDE, vec![made("asks", Status::Working)]);
-    assert!(world.page().contains("21 tok/s"));
+    for status in [Status::Working, Status::Done] {
+        world.put(CLAUDE, vec![made("asks", status.clone()).with_facts(vec!["Opus 5.6 · high".into()]).with_last_reply("都修好了".into())]);
+        let page = world.page();
+        assert!(page.contains("21 tok/s") && page.contains("10%") && page.contains("\"zap\"") && page.contains("Opus 5.6 · high"), "{page}");
+        assert_eq!(page.contains("都修好了"), status == Status::Done, "{page}");
+    }
+    page_act(&mut world, PageAct::SetView(ViewMode::Minimal));
+    assert!(!world.page().contains("tok/s"));
 }
 
 #[test]
@@ -389,4 +393,16 @@ fn one_project_needs_no_view_by_project_and_the_compact_view_has_no_cards() {
     assert!(maps(&tree).iter().filter(|one| one.get("lead").is_some()).all(|one| one.get("card").is_none()), "{tree}");
     world.put(CLAUDE, vec![made("a", "E:/work/app"), made("b", "E:/work/other")]);
     assert!(world.page().contains("按项目"));
+}
+
+#[test]
+fn conversations_called_the_same_are_told_apart_by_their_folder() {
+    let mut world = World::new();
+    let made = |id: &str, folder: &str, title: &str| session("claudeCode", id, Status::Working, NOW).with_folder(folder.into()).with_title(title.into());
+    world.put(CLAUDE, vec![made("a", "E:/work/one", "修登录"), made("b", "E:/work/two", "修登录"), made("c", "E:/work/two", "改图标")]);
+    world.show(true);
+    let page = world.page();
+    assert!(page.contains("one · 修登录") && page.contains("two · 修登录") && !page.contains("two · 改图标"), "{page}");
+    world.put(CLAUDE, vec![made("a", "E:/work/one", "修登录"), made("b", "E:/work/one", "修登录")]);
+    assert!(!world.page().contains("one · 修登录"));
 }

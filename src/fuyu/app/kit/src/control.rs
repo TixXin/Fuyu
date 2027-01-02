@@ -1,6 +1,6 @@
 use std::{cell::Cell, rc::Rc, time::{Duration, Instant}};
 
-use gpui::{AbsoluteLength, AnyElement, App, Bounds, BoxShadow, Context, Div, ElementId, FontFeatureTag, FontFeatures, Global, Hsla, IntoElement, InteractiveElement, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, StyledText, TextOverflow, Window, canvas, div, point, prelude::FluentBuilder, px, transparent_black};
+use gpui::{AbsoluteLength, AnyElement, App, Bounds, BoxShadow, Context, Div, ElementId, FontFeatureTag, FontFeatures, Global, Hsla, IntoElement, InteractiveElement, MouseMoveEvent, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement, Styled, StyledText, TextOverflow, Window, WindowId, canvas, div, point, prelude::FluentBuilder, px, transparent_black};
 
 use crate::{icon::{Icon, IconSource}, popup::placed, theme::{Radius, Size, Theme, area, unit}};
 
@@ -120,19 +120,45 @@ pub(crate) fn by_keyboard(handle: &gpui::FocusHandle, window: &Window) -> bool {
 }
 
 #[derive(Default)]
-struct PressedAt(Option<Point<Pixels>>);
+struct PressedAt(Option<(WindowId, Point<Pixels>)>);
 
 impl Global for PressedAt {}
 
 const STILL: f32 = 12.0;
 
-pub(crate) fn note_press(at: Point<Pixels>, cx: &mut App) {
-    cx.set_global(PressedAt(Some(at)));
+fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
+    (a.x - b.x).abs().max((a.y - b.y).abs()) < px(STILL)
+}
+
+pub(crate) fn note_press(window: &Window, at: Point<Pixels>, cx: &mut App) {
+    cx.set_global(PressedAt(Some((window.window_handle().window_id(), at))));
+}
+
+fn note_move(window: &Window, at: Point<Pixels>, cx: &mut App) {
+    let here = window.window_handle().window_id();
+    if cx.try_global::<PressedAt>().and_then(|pressed| pressed.0).is_some_and(|(id, origin)| id == here && !near(at, origin)) {
+        cx.global_mut::<PressedAt>().0 = None;
+    }
+}
+
+pub(crate) fn watch_pointer() -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        |_, (), window, _| {
+            window.on_mouse_event(|event: &MouseMoveEvent, phase, window, cx| {
+                if phase.capture() {
+                    note_move(window, event.position, cx);
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 fn rests_after_press(window: &Window, cx: &App) -> bool {
-    let at = window.mouse_position();
-    cx.try_global::<PressedAt>().and_then(|pressed| pressed.0).is_some_and(|pressed| (at.x - pressed.x).abs().max((at.y - pressed.y).abs()) < px(STILL))
+    let (here, at) = (window.window_handle().window_id(), window.mouse_position());
+    cx.try_global::<PressedAt>().and_then(|pressed| pressed.0).is_some_and(|(id, origin)| id == here && near(at, origin))
 }
 
 #[derive(Clone, Copy, Debug, Default)]

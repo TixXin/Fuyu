@@ -97,3 +97,36 @@ fn font_undo_preserves_the_pair_and_absent_parts() {
         assert_eq!(kept.get::<Value>("look").unwrap(), Some(raw));
     }
 }
+
+#[test]
+fn resetting_custom_font_on_styled_theme_from_sidebar_keeps_theme_face_and_undo() {
+    use app_shell_core::settings::{Face, PRESETS};
+    use crate::{Source, desk::theme_edit::Dress};
+
+    let (_dir, _kept, desk) = sample(&json!({"font": "Alimama FangYuanTi VF"}));
+    let paper = PRESETS.iter().find(|preset| preset.id == "paper").unwrap();
+    let initial = desk.read_theme().unwrap();
+    assert!(desk.edit_theme(initial.request(Dress::Colors(paper))).result.is_ok());
+
+    let (index, ids) = listed(&desk);
+    assert!(ids.iter().any(|id| id == "text|look/font"));
+    let mut saved = Report::default().run(vec![reset(&index, "text|look/font")], &desk).report;
+    assert_eq!(saved.done, 1);
+    assert!(saved.issues.is_empty());
+    assert_eq!(saved.saved.len(), 1);
+    assert_eq!(desk.read_look().unwrap().settings().font, None);
+    assert_eq!(desk.read_look().unwrap().settings().face, Face::Serif);
+    assert!(desk.read_theme().unwrap().wears(Dress::Colors(paper)));
+
+    let undone = undo(std::mem::take(&mut saved), &desk);
+    assert_eq!(undone.done, 1);
+    assert_eq!(desk.read_look().unwrap().settings().font.as_deref(), Some("Alimama FangYuanTi VF"));
+
+    let (index_face, _) = listed(&desk);
+    let _ = Report::default().run(vec![reset(&index_face, "text|look/font")], &desk).report;
+    let (index_serif, _) = listed(&desk);
+    let mut face_undo = Report::default().run(vec![reset(&index_serif, "text|look/font")], &desk).report;
+    assert_eq!(face_undo.saved.len(), 1);
+    assert!(face_undo.expire_font_face_undo());
+    assert!(face_undo.saved.is_empty());
+}

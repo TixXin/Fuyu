@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use app_kernel::Preferences;
 use app_kit::{Lang, Spec, Theme, Tone, form::Control, form::Field, install};
 use fuyu_system_desktop::permission::{
-    ACCESSIBILITY, AUTOMATION, KEYCHAIN, NAMES, PASTEBOARD, SCREEN_RECORDING, State,
+    ACCESSIBILITY, AUTOMATION, KEYCHAIN, MICROPHONE, NAMES, PASTEBOARD, SCREEN_RECORDING, State,
 };
 use gpui::{Role, TestAppContext};
 
@@ -119,7 +119,7 @@ fn every_permission_has_a_row_of_its_own_in_both_languages() {
 
 #[test]
 fn a_missing_permission_says_what_to_do_when_fuyu_is_not_on_the_list() {
-    let missing = [ACCESSIBILITY, SCREEN_RECORDING, PASTEBOARD].map(|name| (name, State::Missing));
+    let missing = [ACCESSIBILITY, SCREEN_RECORDING, PASTEBOARD, MICROPHONE].map(|name| (name, State::Missing));
     let granted = missing.map(|(name, _)| (name, State::Granted));
     for (lang, not_listed) in [
         (Lang::Zh, "列表里没有浮屿"),
@@ -131,6 +131,20 @@ fn a_missing_permission_says_what_to_do_when_fuyu_is_not_on_the_list() {
         for row in rows(&granted, lang) {
             assert!(!row.help.contains(not_listed), "{}", row.help);
         }
+    }
+}
+
+#[test]
+fn microphone_row_names_who_needs_it_in_both_languages() {
+    for (lang, title, needed) in [
+        (Lang::Zh, "麦克风", "录音"),
+        (Lang::En, "Microphone", "microphone"),
+    ] {
+        let found = rows(&[(MICROPHONE, State::Missing)], lang);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].key, "permission/microphone");
+        assert_eq!(found[0].title, title);
+        assert!(found[0].help.contains(needed), "{}", found[0].help);
     }
 }
 

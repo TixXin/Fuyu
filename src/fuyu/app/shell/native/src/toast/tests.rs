@@ -536,3 +536,16 @@ fn words_stay_off_the_lock_screen_when_any_of_the_three_settings_says_so() {
 fn windows_needs_no_permission_for_toasts() {
     assert_eq!(super::toast_permission(), super::ToastPermission::NotNeeded);
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_toast_backend_uses_the_same_aumid_validation_as_uninstall() {
+    for bad in ["", "   ", ".", "..", "bad/aumid", "a\nb"] {
+        let mut backend = super::win::WinBackend::new(
+            ToastIdentity { id: bad.to_owned(), name: "Fuyu".to_owned(), icon: None },
+            Arc::new(|_| {}),
+        );
+        let (_, prepared) = prepare(sample_toast("id", "title", "body"));
+        assert_eq!(backend.show(prepared), Answer::Refused, "{bad:?}");
+    }
+}

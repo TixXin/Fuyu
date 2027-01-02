@@ -83,6 +83,30 @@ fn a_jump_stays_within_the_song() {
 }
 
 #[test]
+fn a_jump_right_after_switching_songs_uses_the_new_duration() {
+    let mut one = player(1, "a.exe", "short");
+    one.playing.timeline = Some(Reported {
+        position_ms: 0,
+        duration_ms: 30_000,
+        at_ms: None,
+    });
+    let fake = Fake::with(vec![one]);
+    let media = media(&fake);
+    assert_eq!(media.sessions().unwrap().sessions[0].timeline.unwrap().duration_ms, 30_000);
+    fake.state().players[0].playing.timeline = Some(Reported {
+        position_ms: 0,
+        duration_ms: 300_000,
+        at_ms: None,
+    });
+    media.act("a.exe", Act::Seek(120_000)).expect("done");
+    media.act("a.exe", Act::Seek(400_000)).expect("done");
+    assert_eq!(
+        fake.state().done,
+        [(1, Act::Seek(120_000)), (1, Act::Seek(300_000))]
+    );
+}
+
+#[test]
 fn the_service_passes_every_button_on_and_lends_the_cover_to_the_caller() {
     let dir = TestDir::new("media-calls");
     let root = dir.path().to_path_buf();
@@ -123,4 +147,28 @@ fn the_service_passes_every_button_on_and_lends_the_cover_to_the_caller() {
     assert_eq!(artwork(), None);
     fake.state().players[0].picture = None;
     assert_eq!(artwork(), None);
+}
+
+#[test]
+fn releasing_a_plugin_cancels_artwork_without_leaking_a_blob() {
+    use std::sync::atomic::Ordering;
+
+    let dir = TestDir::new("media-artwork-cancel");
+    let root = dir.path().to_path_buf();
+    let data_dir: DataDir = Arc::new(move |plugin: &str| root.join(plugin));
+    let blobs = Blobs::new(dir.path().join("blobs"), Places::new(data_dir, silent()));
+    let mut one = player(1, "a.exe", "one");
+    one.picture = Some(vec![7; 10]);
+    let fake = Fake::with(vec![one]);
+    fake.hang.store(true, Ordering::SeqCst);
+    let service = MediaService::new(Arc::new(media(&fake)), blobs.clone());
+    let caller = Caller::of(&Arc::from("@a/b"));
+    let pending = service.artwork(caller, Target::new().with_id("a.exe".into()));
+    until("entered list", || fake.hung.load(Ordering::SeqCst) > 0);
+    service.release("@a/b");
+    blobs.release("@a/b");
+    fake.hang.store(false, Ordering::SeqCst);
+    let failure = wait(pending).unwrap_err();
+    assert_eq!(failure.code, "gone");
+    assert!(blobs.size("@a/b", 1).is_err());
 }

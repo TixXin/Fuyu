@@ -25,12 +25,13 @@ use app_system_base::{
     subscription::Subscription,
 };
 use fuyu_system_desktop::permission::{
-    ACCESSIBILITY, AUTOMATION, Changed, NAMES, NOTIFICATIONS, PASTEBOARD, SCREEN_RECORDING, State,
+    ACCESSIBILITY, AUTOMATION, Changed, MICROPHONE, NAMES, NOTIFICATIONS, PASTEBOARD,
+    SCREEN_RECORDING, State,
 };
 
 pub use service::PermissionService;
 
-const WATCHED: [&str; 3] = [ACCESSIBILITY, SCREEN_RECORDING, PASTEBOARD];
+const WATCHED: [&str; 4] = [ACCESSIBILITY, SCREEN_RECORDING, PASTEBOARD, MICROPHONE];
 const MOST_PROGRAMS: usize = 32;
 const LONGEST_TARGET: usize = 1024;
 

@@ -55,6 +55,19 @@ pub(in crate::fresh::panels) fn shorten(groups: &mut [NavSection]) {
 }
 
 impl FreshSettings {
+    pub(in crate::fresh) fn expire_sidebar_font_face_undo(&mut self) {
+        if self.panels.look.report.expire_font_face_undo() {
+            self.panels.list.restore.revision += 1;
+            if self.panels.look.report.saved.is_empty() {
+                self.panels.look.stamp = None;
+                self.panels.look.priority = None;
+                if !self.panels.is_restoring() {
+                    self.cannot_undo(UndoOf::Restore);
+                }
+            }
+        }
+    }
+
     pub(in crate::fresh::panels) fn review_sidebar_look(&mut self) {
         let state = &mut self.panels.look;
         if state.report.saved.is_empty() {

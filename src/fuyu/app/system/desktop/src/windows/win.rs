@@ -9,15 +9,22 @@ use fuyu_system_desktop::windows::{Bounds, Window, WindowState};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, RECT},
-        Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
+        Graphics::{
+            Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
+            Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
+        },
         System::Threading::{AttachThreadInput, GetCurrentThreadId},
-        UI::WindowsAndMessaging::{
-            BringWindowToTop, DeregisterShellHookWindow, EnumWindows, GW_OWNER, GWL_EXSTYLE,
-            GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
-            GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HSHELL_HIGHBIT, HSHELL_REDRAW,
-            IsIconic, IsWindow, IsWindowVisible, IsZoomed, RegisterShellHookWindow,
-            RegisterWindowMessageW, SW_RESTORE, SetForegroundWindow, ShowWindow, WINDOWPLACEMENT,
-            WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        UI::{
+            HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
+            WindowsAndMessaging::{
+                BringWindowToTop, DeregisterShellHookWindow, EnumWindows, GW_OWNER, GWL_EXSTYLE,
+                GWL_STYLE, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
+                GetWindowPlacement, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
+                HSHELL_HIGHBIT, HSHELL_REDRAW, IsIconic, IsWindow, IsWindowVisible, IsZoomed,
+                RegisterShellHookWindow, RegisterWindowMessageW, SM_CXPADDEDBORDER, SM_CXSIZEFRAME,
+                SM_CYSIZEFRAME, SW_RESTORE, SetForegroundWindow, ShowWindow, WINDOWPLACEMENT,
+                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_THICKFRAME,
+            },
         },
     },
     core::{BOOL, w},
@@ -62,7 +69,11 @@ impl Desk for System {
 
     fn front(&self) -> Option<Window> {
         let window = unsafe { GetForegroundWindow() };
-        if window.is_invalid() || DESKTOP_CLASSES.contains(&class(window).as_str()) {
+        if window.is_invalid() {
+            return None;
+        }
+        let ex_style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
+        if is_front_skipped(&class(window), ex_style, cloaked(window)) {
             return None;
         }
         Some(describe(window, title(window)))
@@ -159,6 +170,13 @@ fn title(window: HWND) -> String {
     String::from_utf16_lossy(&text[..usize::try_from(length).unwrap_or(0)])
 }
 
+fn is_front_skipped(class_name: &str, ex_style: u32, is_cloaked: bool) -> bool {
+    is_cloaked
+        || ex_style & WS_EX_TOOLWINDOW.0 != 0
+        || DESKTOP_CLASSES.contains(&class_name)
+        || SHELL_PARTS.contains(&class_name)
+}
+
 fn listed(window: HWND) -> Option<Window> {
     let passed_over = WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0;
     unsafe {
@@ -188,29 +206,87 @@ fn describe(window: HWND, title: String) -> Window {
 }
 
 fn bounds(window: HWND, minimized: bool) -> Bounds {
-    let mut area = RECT::default();
     if minimized {
         let mut placement = WINDOWPLACEMENT {
             length: size_of::<WINDOWPLACEMENT>() as u32,
             ..Default::default()
         };
         if unsafe { GetWindowPlacement(window, &mut placement) }.is_ok() {
-            area = placement.rcNormalPosition;
+            return minimized_bounds(
+                placement.rcNormalPosition,
+                work_offset(window),
+                invisible_border(window),
+            );
         }
-    } else {
-        let framed = unsafe {
-            DwmGetWindowAttribute(
-                window,
-                DWMWA_EXTENDED_FRAME_BOUNDS,
-                (&raw mut area).cast(),
-                size_of::<RECT>() as u32,
-            )
-        };
-        if framed.is_err() {
-            let _ = unsafe { GetWindowRect(window, &mut area) };
-        }
+        return Bounds::default();
     }
-    Bounds::new(area.left, area.top, area.right - area.left, area.bottom - area.top)
+    let mut area = RECT::default();
+    let framed = unsafe {
+        DwmGetWindowAttribute(
+            window,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&raw mut area).cast(),
+            size_of::<RECT>() as u32,
+        )
+    };
+    if framed.is_err() {
+        let _ = unsafe { GetWindowRect(window, &mut area) };
+    }
+    Bounds::new(
+        area.left,
+        area.top,
+        area.right - area.left,
+        area.bottom - area.top,
+    )
+}
+
+fn work_offset(window: HWND) -> (i32, i32) {
+    let ex_style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32;
+    if ex_style & WS_EX_TOOLWINDOW.0 != 0 {
+        return (0, 0);
+    }
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let monitor = unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) };
+    if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+        (
+            info.rcWork.left - info.rcMonitor.left,
+            info.rcWork.top - info.rcMonitor.top,
+        )
+    } else {
+        (0, 0)
+    }
+}
+
+fn invisible_border(window: HWND) -> (i32, i32) {
+    let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32;
+    if style & WS_THICKFRAME.0 == 0 {
+        return (0, 0);
+    }
+    let dpi = match unsafe { GetDpiForWindow(window) } {
+        0 => 96,
+        dpi => dpi,
+    };
+    let pad = unsafe { GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) };
+    let x = unsafe { GetSystemMetricsForDpi(SM_CXSIZEFRAME, dpi) } + pad - 1;
+    let y = unsafe { GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) } + pad - 1;
+    (x.max(0), y.max(0))
+}
+
+fn minimized_bounds(normal: RECT, work_offset: (i32, i32), inset: (i32, i32)) -> Bounds {
+    let mut left = normal.left + work_offset.0;
+    let top = normal.top + work_offset.1;
+    let mut width = normal.right - normal.left;
+    let mut height = normal.bottom - normal.top;
+    let (side, bottom) = (inset.0.max(0), inset.1.max(0));
+    if width > side * 2 && height > bottom {
+        left += side;
+        width -= side * 2;
+        height -= bottom;
+    }
+    Bounds::new(left, top, width, height)
 }
 
 #[cfg(test)]

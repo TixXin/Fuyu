@@ -4,11 +4,12 @@ use app_kit::{
     Lang, Radius, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     icon::Icon,
-    unit,
+    measuring, unit,
 };
 use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    AnyElement, AvailableSpace, Context, FontWeight, InteractiveElement, IntoElement,
+    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder, px, size,
 };
 
 use super::{Board, Word};
@@ -103,7 +104,48 @@ impl Greeting {
     }
 }
 
+const MIN_BOARD: f64 = 80.0;
+
 impl Board {
+    pub(super) fn sync_above(&mut self, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) {
+        let reviewing = self.can_review() && self.restoration.as_ref().is_some_and(Restoration::visible);
+        let next = if !reviewing
+            && matches!(self.greeting(), Greeting::AboveBoard)
+            && !self.step.as_ref().is_some_and(|_| self.shows_step())
+            && let Some(here) = &self.arrival
+        {
+            let empty = self.layout.items.is_empty();
+            let can_add = !self.kinds.is_empty();
+            let wide = px(self.room.width as f32);
+            let gap = f64::from(f32::from(theme.space(Size::S).to_pixels(window.rem_size())));
+            let tall = measuring(window, cx, |window, cx| {
+                let card = here.card(theme.lang, empty, can_add);
+                let (_, mut body) = here.body(card, theme, None);
+                let space = size(AvailableSpace::Definite(wide), AvailableSpace::MaxContent);
+                f64::from(f32::from(body.layout_as_root(space, window, cx).height).ceil())
+            });
+            let used = tall + gap;
+            if self.room.height - used >= MIN_BOARD {
+                used
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
+        if (next - self.above).abs() > 0.5 {
+            let delta = self.above - next;
+            self.above = next;
+            if let Some(carry) = &mut self.hand.carry {
+                self.origin.y -= px(delta as f32);
+                carry.shift(0.0, delta);
+                self.carry_on(cx);
+            } else {
+                self.settle(cx);
+            }
+        }
+    }
+
     pub fn on_welcome(&mut self, send: impl Fn(Action) + 'static) {
         self.close_review();
         self.arrival = Some(Arrival {
@@ -115,12 +157,22 @@ impl Board {
     }
 
     pub fn welcome(&mut self, welcome: Welcome, cx: &mut Context<Self>) {
-        if let Some(here) = &mut self.arrival
+        let changed = if let Some(here) = &mut self.arrival
             && here.welcome != welcome
         {
             here.welcome = welcome;
-            self.close_review();
-            cx.notify();
+            true
+        } else {
+            false
+        };
+        if changed || (!self.shows_board() && !self.showing.is_empty()) {
+            if changed {
+                self.close_review();
+            }
+            if !self.shows_board() {
+                self.hand.cancel_press();
+            }
+            self.settle(cx);
         }
     }
 
@@ -131,7 +183,10 @@ impl Board {
             if inventory == Inventory::Loading {
                 self.close_review();
             }
-            cx.notify();
+            if !self.shows_board() {
+                self.hand.cancel_press();
+            }
+            self.settle(cx);
         }
     }
 
@@ -154,8 +209,12 @@ impl Board {
         }
     }
 
+    pub(super) fn shows_board(&self) -> bool {
+        self.greeting().shows_board()
+    }
+
     pub(super) fn can_adjust(&self) -> bool {
-        !self.is_picture() && self.greeting().shows_board()
+        !self.is_picture() && self.shows_board()
     }
 
     pub(super) fn greeted(&mut self, board: AnyElement, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -186,7 +245,13 @@ impl Board {
             .aria_label(title)
             .w(room.0)
             .h(room.1)
-            .map(|made| if self.is_picture() { made.overflow_hidden() } else { made.overflow_y_scroll() })
+            .map(|made| {
+                if self.is_picture() || self.above > 0.0 {
+                    made.overflow_hidden()
+                } else {
+                    made.overflow_y_scroll()
+                }
+            })
             .child(body)
             .children(together.then(|| div().mt(theme.space(Size::S)).child(board)))
             .into_any_element()

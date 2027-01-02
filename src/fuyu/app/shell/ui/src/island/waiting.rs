@@ -1,5 +1,5 @@
 use app_shell_core::arbiter::{
-    banner::Closed,
+    banner::{Banner, Closed},
     desk::Reply,
     form::{LOOK_AGAIN_MS, can_wait, keeps_waiting},
 };
@@ -38,6 +38,24 @@ impl Waiting {
         self.held.iter().map(|held| &held.notice).filter(move |notice| notice.banner.plugin == plugin)
     }
 
+    pub(super) fn replace_notice(&mut self, plugin: &str, old_id: &str, next: Notice) -> Option<usize> {
+        let at = self.position(plugin, old_id)?;
+        self.held[at].notice = next;
+        Some(at)
+    }
+
+    pub(super) fn remove_notice(&mut self, plugin: &str, id: &str) -> Option<Notice> {
+        let at = self.position(plugin, id)?;
+        Some(self.held.remove(at).notice)
+    }
+
+    pub(super) fn drain_forbidden(&mut self, mut forbids: impl FnMut(&Banner) -> bool) -> Vec<Notice> {
+        let held = std::mem::take(&mut self.held);
+        let (dropped, kept): (Vec<_>, Vec<_>) = held.into_iter().partition(|item| forbids(&item.notice.banner));
+        self.held = kept;
+        dropped.into_iter().map(|item| item.notice).collect()
+    }
+
     fn position(&self, plugin: &str, id: &str) -> Option<usize> {
         self.held.iter().position(|held| held.notice.banner.is(plugin, id))
     }
@@ -60,7 +78,7 @@ impl Island {
             || self.desk.is_quiet()
             || self.waiting.held.len() >= MOST
             || self.desk.banners().position(&banner.plugin, &banner.id).is_some()
-            || !self.desk.switches(&banner.plugin).interrupts
+            || self.desk.forbids(banner)
             || !keeps_waiting(self.host.input_idle_ms(), 0.0)
         {
             return None;
@@ -79,6 +97,14 @@ impl Island {
         self.missing.stopped(plugin);
         self.merging.stopped(plugin);
         self.drop_pointed(plugin, cx);
+    }
+
+    pub(super) fn prune_waiting(&mut self, cx: &mut Context<Self>) {
+        let desk = &self.desk;
+        let dropped = self.waiting.drain_forbidden(|banner| desk.forbids(banner));
+        for notice in dropped {
+            self.tell_gone(&notice.banner.plugin, &notice.banner.id, Closed::Withdrawn, cx);
+        }
     }
 
     pub(super) fn take_waiting(&mut self, plugin: &str, id: &str, cx: &mut Context<Self>) {

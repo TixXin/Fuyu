@@ -160,3 +160,85 @@ fn a_source_without_installation_snapshots_is_read_only(cx: &mut TestAppContext)
     assert!(!all.iter().any(|node| node.role() == Role::Switch && node.label().is_some_and(|s| s.contains("first"))));
     assert!(told.take().is_empty());
 }
+
+struct SuspendedNode;
+
+impl Runner for SuspendedNode {
+    fn available(&self, runtime: fuyu_api::PluginRuntime) -> bool {
+        matches!(runtime, fuyu_api::PluginRuntime::Rust | fuyu_api::PluginRuntime::Node)
+    }
+
+    fn launch(&self, _: Launch, _: Arc<dyn Hears>) -> Launching<'_> {
+        Box::pin(async {
+            Err(app_kernel::Refusal::Suspended(
+                "Node 多次退出，已暂停。请稍后重新启用 / Node stopped repeatedly. Enable again later."
+                    .into(),
+            ))
+        })
+    }
+}
+
+#[gpui::test]
+fn suspended_node_plugin_shows_paused_status_instead_of_missing_node(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_time().build().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("sample");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("plugin.mjs"), "").unwrap();
+    fs::write(folder.join("plugin.toml"), format!(r#"
+id = "{ID}"
+runtime = "node"
+version = "1.0.0"
+license = "MIT"
+icon = "clock"
+title = {{ zh = "时钟", en = "Clock" }}
+summary = {{ zh = "", en = "" }}
+"#)).unwrap();
+    let kernel = Arc::new(Kernel::new(Options {
+        home: home.path().join("engine"),
+        runner: Arc::new(SuspendedNode),
+        tells: Arc::new(|_| {}),
+        locale: "en".into(),
+        utc_offset_min: Box::new(|| 0),
+        fallback: Default::default(),
+        limits: Default::default(),
+        runtime: runtime.handle().clone(),
+    }));
+    runtime.block_on(kernel.install_local(folder, Source::File, Patience::User, false)).unwrap();
+    let part = home.path().join("part");
+    fs::create_dir(&part).unwrap();
+    fs::write(part.join("plugin.mjs"), "").unwrap();
+    fs::write(part.join("plugin.toml"), format!(r#"
+id = "@two/part"
+part_of = "{ID}"
+runtime = "node"
+version = "1.0.0"
+license = "MIT"
+icon = "clock"
+title = {{ zh = "秒针", en = "Second hand" }}
+summary = {{ zh = "", en = "" }}
+"#)).unwrap();
+    runtime.block_on(kernel.install_local(part, Source::File, Patience::User, false)).unwrap();
+    let start = Instant::now();
+    while [ID, "@two/part"].iter().any(|id| !matches!(kernel.status(id), Some(app_kernel::Status::Broken { .. }))) {
+        assert!(start.elapsed() < Duration::from_secs(5), "未等到插件暂停");
+        std::thread::yield_now();
+    }
+    assert!(kernel.plugins_with_switches().iter().all(|(_, switch)| switch.suspended()));
+    let desk = Arc::new(Desk::new(Preferences::open(home.path().join("prefs.json")).0));
+    desk.ready(kernel.clone());
+    let (_, cx) = open_on(cx, desk, Target::Plugin(ID.into()), 980.0);
+    wait(cx);
+    let labels: Vec<String> = nodes(cx)
+        .into_iter()
+        .filter_map(|node| node.label().map(str::to_owned))
+        .collect();
+    assert!(labels.iter().any(|s| s.contains("Paused")), "{labels:?}");
+    assert!(labels.iter().any(|s| s.contains("Second hand") && s.contains("Paused")), "{labels:?}");
+    assert!(labels.iter().any(|s| s.contains("Node stopped repeatedly. Enable again later.")), "{labels:?}");
+    assert!(!labels.iter().any(|s| s.contains("Download Node to run this plugin")), "{labels:?}");
+    assert!(!labels.iter().any(|s| s.contains("Needs Node")), "{labels:?}");
+    assert!(!labels.iter().any(|s| s.contains("Not working")), "{labels:?}");
+    runtime.block_on(kernel.close());
+}

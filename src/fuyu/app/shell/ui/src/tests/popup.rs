@@ -332,3 +332,122 @@ fn a_small_window_forgets_where_it_was_put_once_it_is_gone(cx: &mut TestAppConte
         );
     }
 }
+
+#[gpui::test]
+fn move_resize_detaches_side_preview_and_updates_pinned_origin_immediately(cx: &mut TestAppContext) {
+    let mut side = staying(Stays::UntilClosed, None, cx);
+    side.ask(|popup, cx| {
+        popup.beside(app_shell_core::place::Rect::new(100, 100, 300, 400), cx);
+        assert!(popup.is_beside());
+        popup.open(cx);
+    });
+    side.ask(|popup, cx| {
+        popup.move_resize(app_shell_core::place::Rect::new(500, 400, 420, 520), cx);
+        assert!(!popup.is_beside());
+        assert_eq!(popup.size(), size(420.0, 520.0));
+    });
+
+    let mut pinned = staying(Stays::UntilClosedWhereItWasPut, Some((40, 60)), cx);
+    pinned.ask(Popup::open);
+    pinned.deeds();
+    pinned.cx.update(|cx| {
+        pinned.popup.update(cx, |popup, cx| {
+            popup.move_resize(app_shell_core::place::Rect::new(220, 180, 400, 320), cx);
+            assert!(popup.pinned_at().is_some_and(|at| at != (40, 60)));
+            popup.close(cx);
+        });
+    });
+    pinned.cx.run_until_parked();
+    let deeds = pinned.deeds();
+    assert!(deeds.iter().any(|deed| matches!(deed, PopupDeed::Pinned(Some(at)) if *at != (40, 60))));
+    let first_move = pinned.cx.read(|cx| pinned.popup.read(cx).pinned_at()).unwrap();
+
+    pinned.ask(Popup::open);
+    pinned.deeds();
+    pinned.cx.update(|cx| {
+        pinned.popup.update(cx, |popup, cx| {
+            popup.close(cx);
+            popup.move_resize(app_shell_core::place::Rect::new(310, 260, 400, 320), cx);
+        });
+    });
+    pinned.cx.run_until_parked();
+    let deeds = pinned.deeds();
+    assert!(deeds.iter().any(|deed| {
+        matches!(deed, PopupDeed::Pinned(Some(at)) if *at != (40, 60) && *at != first_move)
+    }));
+}
+
+#[gpui::test]
+fn pressing_again_while_making_beside_a_flyout_still_closes_when_the_flyout_leaves(
+    cx: &mut TestAppContext,
+) {
+    let mut bench = bench(None, cx);
+    bench.seen.set(Looked {
+        front: Front::Flyout,
+        window: Some(3),
+        flyout: None,
+    });
+    bench.ask(|popup, cx| {
+        popup.press(cx);
+        popup.press(cx);
+    });
+    assert!(bench.open());
+    bench.seen.set(Looked {
+        window: Some(NOTEPAD),
+        ..Looked::default()
+    });
+    bench.cx.executor().advance_clock(Duration::from_secs(1));
+    bench.cx.run_until_parked();
+    assert!(!bench.open());
+}
+
+#[gpui::test]
+fn show_managed_respects_cancellation_without_owner_and_uses_resizable_edge_owner(
+    cx: &mut TestAppContext,
+) {
+    use app_shell_core::{
+        place::Edge,
+        popup::{EdgeBar, EdgeOwner, WindowStyle},
+    };
+
+    let owner = Rc::new(Cell::new(EdgeOwner::Active));
+    let check = Rc::clone(&owner);
+    let heard = Rc::new(Heard {
+        list: cx.update(|cx| cx.focus_handle()),
+        deeds: RefCell::default(),
+        menu: RefCell::default(),
+        takes_escape: Cell::default(),
+        escapes: Cell::default(),
+    });
+    let popup = cx.update(|cx| {
+        install(Theme::new(&Spec::default()), cx);
+        let spec = PopupSpec {
+            name: "bar".into(),
+            size: size(40.0, 200.0),
+            anchor: Anchor::Center,
+            pinned: None,
+            keep: None,
+            stays: Stays::UntilClosed,
+        };
+        let bar = EdgeBar { side: Edge::Right, thickness: 40, length: Some(200) };
+        cx.new(|cx| {
+            Popup::seeing(Rc::new(Looked::default), spec, Rc::new(heard), cx)
+                .managed(WindowStyle::default(), false)
+                .on_edge(bar, false)
+                .resizable_edge(move |_| check.get())
+        })
+    });
+    cx.update(|cx| {
+        let edge_owner = popup.read(cx).edge_owner().expect("resizable edge owner");
+        assert!(!Popup::show_skipped(false, Some(&*edge_owner)));
+        assert!(Popup::show_skipped(true, None));
+        owner.set(EdgeOwner::Replaced);
+        assert!(Popup::show_skipped(false, Some(&*edge_owner)));
+    });
+}
+
+#[test]
+fn normal_plugin_windows_adopt_normal_kind_while_popups_keep_popup_kind() {
+    assert_eq!(crate::popup::panel_kind(true), app_shell_native::Kind::Normal);
+    assert_eq!(crate::popup::panel_kind(false), app_shell_native::Kind::Popup);
+}

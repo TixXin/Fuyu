@@ -48,6 +48,21 @@ Put `count = "已点 {n} 次"` in `text/zh.toml` and `count = "Clicks: {n}"` in 
 
 Treat state as read-only in `view`. The button shortcut encodes actions. Use `view.action(act)` for an `on` prop. Rows and columns take child arrays. Check the exported `nodes` for SDK builders. A tree may have up to 500 nodes, 12 levels and 256 KiB. Return at most 60 rows for the half-open interval in `rows`. Use `cx.onlyRowsChanged(surface, list)` for a list-only refresh.
 
+### 画界面的四种办法 / Four ways to draw
+
+插件界面按谁来画分四种，拿不准就用组件：
+
+| 办法 | 给什么 | 谁来画 | 能放哪 | 开着多占内存 | 怎么写 |
+|---|---|---|---|---|---|
+| 填内容 | 文字、图标、按钮、设置项 | 浮屿 | 收起条、浮条、悬停卡、横幅、侧边翼、菜单、设置页 | 几乎没有 | `cx.trail` / `cx.banner` / `cx.hover` / `cx.line` / `cx.wingAction`、清单 `commands` / `settings` |
+| 组件 | 一棵组件树（含自定义配色、动效和画布） | 浮屿 | 岛页、页头按钮（`island.header/v2`）、收起条正中、首页和桌面组件、托盘卡、引导步骤、所有窗口、自画设置块 | 几乎没有 | `view` + `@fuyu-app/plugin` 的 `view.*` |
+| 原生页面（试用） | TSX 页面（`nsh` / `nsh/base`） | 单独小程序，系统控件 | 只有普通窗口 | Mac 约 27 MB，Windows 约 69 MB | 清单 `native_page`（见[用原生页面画窗口](#用原生页面画窗口)） |
+| 网页窗口 | HTML、CSS、JS | 系统网页控件 | 只有普通窗口 | Mac 约 52 MB，Windows 约 165 MB | 清单 `page`（见[用自己的网页画窗口](#用自己的网页画窗口)） |
+
+原生页面目前在试用：仅官方插件和开发者模式（`fuyu plugin dev`）可用，且仅支持 Windows x64 和 Apple 芯片 Mac，其余情况退回画 `view`。网页和原生页面都支持加 `"page_by_choice": true` 与 `view` 并存。
+
+There are four ways to draw UI: filled slots (`cx.trail`, `cx.banner`, `cx.hover`, `cx.line`, `cx.wingAction`, `commands`, `settings`), declarative components (`view.*`, including `island.header/v2` header buttons), native pages (`native_page`, on trial for official plugins and developer mode on Windows x64 and Apple Silicon macOS), and web page windows (`page`). When unsure, start with components.
+
 当前开发包有下面三个构造方法，都要填非空白的 `name`。`nodes` 只列开发包认识的节点。Node 的 `env` 没有查询主程序节点支持情况的方法。兼容性不明时用文字兜底。必须用这些节点时，在 `fuyu.min_fuyu` 和市场版本里注明已核实的最低主程序版本。
 
 The SDK exports all three builders below. Each requires a nonblank `name`. The `nodes` list describes the SDK. Node’s `env` has no host capability check for these nodes. Use text when support is uncertain. If a node is essential, specify the verified minimum host version in `fuyu.min_fuyu` and the marketplace release.
@@ -661,11 +676,57 @@ Subscribe before starting the timer. Cancel by id when dark and unsubscribe from
 
 **放在哪、何时重开**
 
-- Windows 横向任务栏用 `"window": "taskbar"`。`screen` 填 `primary` 或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。所有屏幕和插件共用一个位置。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏示例](../examples/taskbar-screen/README.md)。
-- 小条已经显示过，任务栏短时消失时，主程序会继续找位置。按 `visible` 回调停采和恢复，不要反复开窗。首次打开可能报 `busy` 或 `unsupported`。
-- 浮屿重启后不要依赖自动重开。保留岛页按钮，打开和主动重新显示都要用户触发。Mac 没有这种小条，放开示例的 Windows 限制，用下节的普通窗口，或从[菜单栏项目](../examples/menu-item/node/)打开弹窗。保持窗口 id 为 `strip`，也可以同步改 `target`。布局和恢复要在真机确认。
+- Windows 横向任务栏用 `"window": "taskbar"`。`screen` 填 `primary`（默认）、`all`（每块带横向任务栏的屏幕各放一条）或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。同一块屏的同一个位置才互斥，不同屏幕互不冲突。`all` 里拔掉的屏幕收起，插回来再出现；单独指定的屏幕断开时暂用主屏，不改设置，接回再回去。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏示例](../examples/taskbar-screen/README.md)。
+- 小条已经显示过，任务栏短时消失时，主程序会收起并继续等它回来。按 `visible` 回调停采和恢复，不要反复开窗。首次打开可能报 `busy`、`not-found` 或 `unsupported`。
+- 清单加 `"auto_open": true` 后，浮屿启动且插件就绪时自动出现。用户手动关掉过的不再自己回来，直到用户再次手动打开。保留岛页按钮，主动重新显示仍需用户触发。Mac 没有这种小条（报 `unsupported`），改用下节的普通窗口，或从[菜单栏项目](../examples/menu-item/node/)打开弹窗。布局和恢复要在真机确认。
 
-All plugins and displays share one horizontal Windows taskbar slot. Choose a screen with `screen` or `screen_setting`. An existing strip can become visible again when the taskbar returns. After a Fuyu restart, keep a user action to reopen it. Use a regular window or menu item on macOS. Verify recovery on real hardware.
+Each Windows display has one horizontal taskbar slot; strips on different displays do not conflict. Set `screen` to `"primary"`, `"all"`, or a `screen/v1` display id, and `"auto_open": true` to restore on startup unless closed by the user. Unplugged displays hide their strip and reappear when plugged back in. macOS returns `unsupported`.
+
+### 多屏任务栏小条与启动自动出现 / Multi-screen taskbar strips and auto-open
+
+在 `package.json` 的 `fuyu` 里声明 `screen` 和 `auto_open`：
+
+```json
+{
+  "fuyu": {
+    "runtime": "node",
+    "uses": ["island/v1"],
+    "points": [
+      { "kind": "island.page/v2", "id": "main", "title": { "zh": "示例", "en": "Demo" } },
+      { "kind": "plugin-window/v1", "id": "strip", "window": "taskbar", "width": 160, "screen": "all", "auto_open": true, "title": { "zh": "小条", "en": "Strip" } }
+    ]
+  }
+}
+```
+
+最短的 `src/index.ts`（Windows 每块屏自动出现；用户点关闭后下次重启不再自己回来，再点打开即恢复；macOS 返回 `unsupported`）：
+
+```ts
+import { definePlugin, IslandV1, view } from '@fuyu-app/plugin'
+
+type State = { error: string }
+type Act = 'open' | 'close' | { error: string }
+const code = (e: unknown) => ({ error: e && typeof e === 'object' && 'code' in e ? String(e.code) : '' })
+
+export default definePlugin<State, Act>({
+  initial: () => ({ error: '' }),
+  view(state, s, env) {
+    if (s.id === 'strip') return view.text(`${env.frame.width}×${env.frame.height}`)
+    return view.column([
+      view.button(env.text('open'), 'open'),
+      view.button(env.text('close'), 'close'),
+      ...(state.error ? [view.text(state.error)] : [])
+    ])
+  },
+  act(state, act, cx) {
+    if (typeof act === 'object') { state.error = act.error; return }
+    state.error = ''
+    const island = cx.service(IslandV1)
+    const task = act === 'open' ? island.open_window({ window: 'strip' }) : island.close_window({ window: 'strip' })
+    cx.run(task, () => undefined, code)
+  }
+})
+```
 
 ### 自己的窗口
 
@@ -779,7 +840,7 @@ cx.run(cx.service(IslandV1).send_to_page({ window: action.window, data: { notes:
 | 联网 | 外网的请求、图片、脚本都会被拦，也不能用 `eval`。要联网让插件去取，库打包进文件夹 |
 | 设备 | 摄像头、麦克风、定位和下载一律拒绝。外部链接交给系统浏览器 |
 | 存数据 | 关掉、隐藏窗口或停用插件，页面立刻销毁，`localStorage` 也不留 |
-| 文件 | 单个不超过 64 MB，文件名用字母、数字、`-`、`_`、`.` |
+| 文件 | 单个不超过 64 MB，支持中文等 UTF-8 文件名，不要含 `?`、`#`、`%`、`:`、`\` |
 
 写错 `fuyu plugin check` 会报。Windows 上缺 WebView2 时，窗口里会说明并给微软的下载按钮，不用自己处理。
 
@@ -789,7 +850,7 @@ A normal window can show an HTML page from your package. Set `page` on the point
 
 要自己的布局和交互，又不想为一个浏览器付内存，就用原生页面：用 TSX 写，由 [NSH](https://nsh.dev) 换成系统控件画。普通的列表页开着时，Mac 约多占 27 MB，Windows 约 69 MB，是网页窗口的一半左右。**用得上现成网页库就选网页，其余选原生页面。**
 
-**还在试用**：只有官方插件和用开发者模式加载的插件能用，从市场或文件装的照旧画 `view`，所以两套界面都要给。Fuyu Next 0.1.5 起支持：在「设置 → 更多 → 开发者」打开「开发者模式」，再用 `fuyu plugin dev` 加载插件就能看到。用户第一次打开页面时，浮屿会下载一个小程序，Mac 约 8 MB，Windows 约 13 MB，只下这一次。
+**还在试用**：只有官方插件和用开发者模式加载的插件能用，且目前只支持 Windows x64 和 Apple 芯片 Mac；从市场或本地 `.fuyu` 文件装的第三方插件，以及其他系统，都会退回画 `view`，所以窗口的 `view` 也要写好。Fuyu Next 0.1.5 起支持：在「设置 → 更多 → 开发者」打开「开发者模式」，再用 `fuyu plugin dev` 加载插件就能看到。用户第一次打开页面时，浮屿会下载一个小程序，Mac 约 8 MB，Windows 约 13 MB，只下这一次；带 `"page_by_choice": true` 的窗口在离线下载失败、取消或打开失败时，用户可在窗口里直接点「改用普通界面」切回 `view`。
 
 ##### 准备
 
@@ -876,7 +937,9 @@ fuyu.send({ hello: true })
 | `fuyu.look`、`fuyu.onLook(外观 => {})` | 深浅、对比度、语言、颜色、字体。`look` 会变，要在界面里直接读 |
 | `fuyu.close()` | 关掉这扇窗口 |
 
-插件那头和网页窗口一模一样：`page_message` 收，`send_to_page` 回，见[用自己的网页画窗口](#用自己的网页画窗口)。
+插件那头和网页窗口一模一样：`page_message` 收，`send_to_page` 回，见[用自己的网页画窗口](#用自己的网页画窗口)。页面脚本按普通 JSON 解析数字，超过 `2^53 - 1` 的 `bigint` 请转成十进制字符串再发。
+
+- 第一次打开要先下载小程序时，`open_window` 在下载进度窗显示出来后就回成功，不等下载完。页面能收消息之前，`send_to_page` 报 `not-ready`（下载中、用户取消、没下载成都是它）；页面启动失败或意外关闭，两个调用都报 `failed`；版本不合或当前画的是普通界面，`send_to_page` 报 `unsupported`。窗口还开着时再调一次 `open_window`，会重新下载或重新打开页面。等页面自己发来第一条 `page_message` 再回话最稳。
 
 ##### 颜色、图片和输入
 
@@ -1094,6 +1157,43 @@ cx.run(links.dial({
 - 搜索局域网 mDNS 设备用 `cx.watch(LanV1.events.discovered, { service: '_hap._tcp' }, found => ({ found }))`，支持 `_服务._tcp`、`_服务._udp` 与 `_子类型._sub._服务._tcp`。`found` 含 `{ name, host, addresses, port, txt, gone }`，设备下线或过期时 `gone` 为 `true`；退订即停，不留常驻轮询。一个插件最多同时搜 16 种服务。假主程序测试用 `host.emit(LanV1.events.discovered, found, { service: '_hap._tcp' })`。
 - **平台支持**：Windows 和 macOS 均支持 `links/v1` 与 `lan/v1`，没有不支持的平台（调试版未设 `FUYU_NEXT_LAN=1` 时 `lan/v1` 只走本机回环，正式版走局域网网卡）。
 
+### 只许公网地址的网页请求
+
+从 `@fuyu-app/plugin` 导入 `NetV1`，在 `fuyu.uses` 写入 `net/v1`。发请求时传 `publicOnly: true`（默认关闭），主程序会拒绝回环、内网、链路本地、保留段及本地域名（报 `protected`），初始地址、重定向每一跳及 DNS 解析出的每个地址都会检查，并直接连查过的地址。开启后跳过用户和系统代理；同时传 `{ type: 'url', url }` 代理报 `bad-params`。用户的代理软件把域名解析成假地址（`198.18.0.0/15`）时，只有 443 端口的 `https` 能通，靠证书认站点。Windows 和 macOS 都支持；依赖此保护的插件应在 `fuyu.min_fuyu` 写明最低主程序版本。测试用 `host.serve(NetV1, { request: ... })`。
+
+```ts
+import { NetV1 } from '@fuyu-app/plugin'
+
+const parts: string[] = []
+await cx.service(NetV1).methods.request(
+  { url: 'https://example.com/', publicOnly: true, totalTimeoutMs: 10000 },
+  { onPart: chunk => { if (chunk.type === 'text') parts.push(chunk.text) } }
+)
+```
+
+### 连本机命名管道和域套接字
+
+从 `@fuyu-app/plugin` 导入 `IpcV1`，在 `fuyu.uses` 写入 `ipc/v1`（只做客户端，不做监听）。Windows 传 `\\.\pipe\<名称>`（也可写 `//./pipe/<名称>`），macOS 传绝对路径的 Unix 域套接字（如 `/tmp/app.sock`），传当前系统不支持的地址类型报 `unsupported`。`sameUser` 默认 `true`（只连当前用户启动的服务，不属于同一用户报 `protected`），需要时显式传 `sameUser: false`。
+
+```ts
+import { IpcV1, type Context } from '@fuyu-app/plugin'
+
+async function ping<A>(cx: Context<A>, address: string): Promise<Uint8Array> {
+  const ipc = cx.service(IpcV1)
+  const { id } = await ipc.open({ address, timeoutMs: 5_000 }, { signal: cx.signal })
+  try {
+    await ipc.write({ id, data: new TextEncoder().encode('ping\n') }, { signal: cx.signal })
+    return (await ipc.read({ id, most: 4096, timeoutMs: 5_000 }, { signal: cx.signal })).data
+  } finally {
+    await ipc.close({ id })
+  }
+}
+```
+
+- 每个插件最多开 16 条，连接只在本次运行有效，插件停用、重载或崩溃时主程序自动关闭，挂起的读写报 `gone`。
+- 单次内联写最多 1 MiB、读最多 256 KiB；大块数据用 `write_blob` / `read_blob`（单次最多 64 MiB）直接和 `blob/v1` 流式交换，不进插件内存。
+- 测试用 `host.serve(IpcV1, { open, write, read, close })`；插件 `stop()` 时带 `signal: cx.signal` 的挂起调用会以 `cancelled` 中断。
+
 ### 别的程序的窗口、带文件打开和唤起
 
 从 `@fuyu-app/plugin` 导入 `WindowsV1`、`AppsV1`，在 `fuyu.uses` 写入 `windows/v1`、`apps/v1`。下面三样只能在用户点按钮或执行命令后的 10 秒内调，要直接在 `act` 里发起；定时器和订阅回调里调回 `unsupported`。
@@ -1232,6 +1332,65 @@ export default definePlugin<{ outputs: Output[]; problem: string }, Act>({
 - **平台支持与错误码**。Windows 和 macOS 都支持列举、监听插拔与外部切换及改默认输出；系统不允许切换时回 `unsupported`，设备已断开或 `id` 不存在回 `not-found`，空 `id` 回 `bad-params`。其他平台没有桌面宿主实现，调用回 `unsupported`。
 - **假主程序测试**。用 `host.serve(AudioV1, { outputs: () => list, set_output: ({ id }) => { … } })` 接管调用，用 `host.emit(AudioV1.states.outputs, list)` 推送插拔或外部切换后的新列表。
 
+### 录麦克风声音
+
+从 `@fuyu-app/plugin` 导入 `AudioRecordV1` 和 `BlobV1`，在 `fuyu.uses` 写入 `audio-record/v1`、`blob/v1`。录出来的是 16 kHz 单声道 16 位 PCM WAV，音频数据留在主程序临时文件里，停录后只返回 `blob` 句柄（默认最长 5 分钟，可在 `start({ maxSeconds })` 设 1 到 1800 秒，每插件同时最多 1 路）。
+
+```ts
+import { AudioRecordV1, BlobV1, definePlugin, view, type System } from '@fuyu-app/plugin'
+
+type Act =
+  | { started: bigint }
+  | { level: System.SoundRecordLevel | null }
+  | { done: System.SoundRecordRecorded | null }
+  | { saved: string }
+  | { toggle: true }
+  | { failed: string }
+
+export default definePlugin<{ id: bigint | null; doneId: bigint | null; level: number; path: string; problem: string }, Act>({
+  initial: () => ({ id: null, doneId: null, level: 0, path: '', problem: '' }),
+  start(_, cx) {
+    cx.onDispose(cx.watch(AudioRecordV1.states.level, null, level => ({ level })))
+    cx.onDispose(cx.watch(AudioRecordV1.events.ended, null, ended => ({ done: ended.recorded ?? null })))
+  },
+  view: s => view.button(s.id !== null ? `停止 (${Math.round(s.level * 100)}%)` : '开始录音', { toggle: true }),
+  act(s, act, cx) {
+    if ('level' in act) { s.level = act.level?.level ?? 0; return }
+    if ('started' in act) { s.id = act.started; s.problem = ''; return }
+    if ('saved' in act) { s.path = act.saved; return }
+    if ('failed' in act) { s.problem = act.failed; return }
+    const err = (e: unknown) => ({ failed: e instanceof Error && 'code' in e ? String(e.code) : 'failed' })
+    if ('done' in act) {
+      s.id = null
+      const rec = act.done
+      if (!rec || s.doneId === rec.id) return
+      s.doneId = rec.id
+      cx.run(
+        cx.blobs.withOwned([rec.blob], () => cx.service(BlobV1).save({ id: rec.blob, path: 'clip.wav' })),
+        saved => ({ saved: saved.path }),
+        err
+      )
+      return
+    }
+    const rec = cx.service(AudioRecordV1)
+    if (s.id === null) cx.run(rec.start({}), r => ({ started: r.id }), err)
+    else cx.run(rec.stop({ id: s.id }), r => ({ done: r }), err)
+  }
+})
+```
+
+- **取消与收尾**。放弃当前录音调 `rec.cancel({ id })`（不建 blob，返回是否命中）。达到时长上限（`'max-duration'`）、电脑睡眠（`'sleep'`）或默认麦克风断开无法重连（`'device-lost'`）时主程序自动把已录内容封成 WAV，通过 `AudioRecordV1.events.ended` 推送；中途停用插件会立即停止采集并释放临时音频。
+- **权限与错误码**。系统未授麦克风权限时失败对象满足 `err.code === 'os-permission'` 且 `err.permission === 'microphone'`；无麦克风回 `not-found`，已在录音回 `busy`，时长越界回 `bad-params`，不支持回 `unsupported`。可在用户操作后配合 `OsPermissionV1`（`os-permission/v1`）查权限状态或打开系统设置页：
+
+```ts
+const perm = cx.service(OsPermissionV1)
+const state = await perm.state({ name: 'microphone' })
+if (state === 'missing') await perm.open_settings({ name: 'microphone' })
+```
+
+`OsPermissionV1` 识别的名字：`accessibility`、`screen-recording`、`automation`、`pasteboard`、`notifications`、`keychain`、`files-and-folders`、`microphone`；返回 `'granted' | 'missing' | 'not-needed' | 'unknown'`，查询绝不弹框（Windows 各项均返回 `'not-needed'`，仅 `'notifications'` 支持 `open_settings`）。
+- **假主程序测试**。用 `host.serve(AudioRecordV1, { start: …, stop: …, cancel: … })` 接管调用，用 `host.emit(AudioRecordV1.states.level, { id: 1n, level: 0.4, peak: 0.7, elapsedMs: 500n })` 和 `host.emit(AudioRecordV1.events.ended, …)` 模拟音量和自动收尾。
+
 ### 单个窗口截图和识别语言
 
 `fuyu.uses` 按需写 `screen/v1`、`screen-pick/v1`、`ocr/v1`。
@@ -1249,6 +1408,65 @@ if (!installed.length && addable) await cx.service(OcrV1).open_language_settings
 - `installed` 为空时认字回 `unsupported`。`open_language_settings` 只有 Windows 支持，macOS 回 `unsupported`。
 - Windows 上带 `Shift` 的数字快捷键按小键盘数字也会触发。
 - 假主程序用 `host.serve(OcrV1, { languages: () => ({ installed: [], addable: true }), open_language_settings: () => null })` 接管。
+
+### 录屏
+
+从 `@fuyu-app/plugin` 导入 `ScreenRecordV1` 和 `BlobV1`，在 `fuyu.uses` 写入 `screen-record/v1`、`blob/v1`。把屏幕区域（`{ region: { x, y, width, height } }`，Windows 为物理像素、macOS 为逻辑点）或单个窗口（`{ window: id }`）录成 H.264 MP4，可选 `systemAudio: true` 附带系统声音。画面全程不进插件内存，边录边刷分片 MP4（主程序异常退出时已落盘部分也能打开），停录后返回 `blob` 句柄。每插件同时最多 1 路，帧率 1–60（默认 30），有效时长默认 600 秒、上限 1800 秒，单文件上限 480 MiB（在单插件 `blob/v1` 512 MiB 配额之内）。
+
+```ts
+import { BlobV1, ScreenRecordV1, definePlugin, view, type System } from '@fuyu-app/plugin'
+
+type Act =
+  | { started: bigint }
+  | { progress: System.CaptureRecordProgress | null }
+  | { done: System.CaptureRecordRecorded | null }
+  | { saved: string }
+  | { toggle: true }
+  | { pause: boolean }
+  | { failed: string }
+
+export default definePlugin<{ id: bigint | null; doneId: bigint | null; ms: bigint; paused: boolean; path: string; problem: string }, Act>({
+  initial: () => ({ id: null, doneId: null, ms: 0n, paused: false, path: '', problem: '' }),
+  start(_, cx) {
+    cx.onDispose(cx.watch(ScreenRecordV1.states.progress, null, progress => ({ progress })))
+    cx.onDispose(cx.watch(ScreenRecordV1.events.ended, null, ended => ({ done: ended.recorded ?? null })))
+  },
+  view: s => view.row([
+    view.button(s.id !== null ? `停止 (${s.ms / 1000n}s)` : '开始录屏', { toggle: true }),
+    ...(s.id !== null ? [view.button(s.paused ? '继续' : '暂停', { pause: !s.paused })] : [])
+  ]),
+  act(s, act, cx) {
+    if ('progress' in act) { s.ms = act.progress?.elapsedMs ?? 0n; s.paused = act.progress?.paused ?? false; return }
+    if ('started' in act) { s.id = act.started; s.problem = ''; return }
+    if ('saved' in act) { s.path = act.saved; return }
+    if ('failed' in act) { s.problem = act.failed; return }
+    const err = (e: unknown) => ({ failed: e instanceof Error && 'code' in e ? String(e.code) : 'failed' })
+    const rec = cx.service(ScreenRecordV1)
+    if ('pause' in act && s.id !== null) { cx.run(rec.pause({ id: s.id, paused: act.pause }), p => ({ progress: p }), err); return }
+    if ('done' in act) {
+      s.id = null; s.paused = false
+      const item = act.done
+      if (!item || s.doneId === item.id) return
+      s.doneId = item.id
+      cx.run(
+        cx.blobs.withOwned([item.blob], () => cx.service(BlobV1).save({ id: item.blob, path: 'screen.mp4' })),
+        saved => ({ saved: saved.path }),
+        err
+      )
+      return
+    }
+    if (s.id === null) {
+      cx.run(rec.start({ target: { region: { x: 0, y: 0, width: 1280, height: 720 } }, systemAudio: true }), r => ({ started: r.id }), err)
+    } else {
+      cx.run(rec.stop({ id: s.id }), r => ({ done: r }), err)
+    }
+  }
+})
+```
+
+- **取消与自动收尾**。放弃录制调 `rec.cancel({ id })`（删除临时 MP4，不建 blob）。达到时长或 480 MiB 大小上限（`'max-duration'` / `'max-size'`）、磁盘空间不足（`'disk-full'`）、睡眠（`'sleep'`）或目标窗口/显示器丢失（`'target-lost'`）时自动封尾并通过 `ScreenRecordV1.events.ended` 推送；插件停用时立即停止采集并清理临时文件。
+- **权限与错误码**。macOS 未授屏幕录制权限时 `err.code === 'os-permission'` 且 `err.permission === 'screen-recording'`；系统不支持录屏或请求了 `systemAudio: true` 但不支持系统声音回 `unsupported`，已在录回 `busy`。
+- **假主程序测试**。用 `host.serve(ScreenRecordV1, { start: …, pause: …, stop: …, cancel: … })` 接管调用，用 `host.emit(ScreenRecordV1.states.progress, { id: 1n, elapsedMs: 2000n, paused: false })` 和 `host.emit(ScreenRecordV1.events.ended, …)` 模拟进度与自动收尾。
 
 ### 放声音和 Windows N / KN 版
 
@@ -1343,6 +1561,16 @@ async function added(saved: Record<string, bigint>) {
 Use `stream_lines` to read whole files and resume later; `lines` stops after 4 MiB. Keep the new offsets and the matches only when the call succeeds. Call again while `more` is true. Forget old totals for files listed in `restarted`.
 
 `db.open` 的只读方式不会在别的程序的库旁边建文件。有 `-wal` 内容却没有 `-shm` 的库打不开。 / A read-only `db.open` makes no file beside another program's database. A database with a non-empty `-wal` and no `-shm` is refused.
+
+### 简体转繁体
+
+从 `@fuyu-app/plugin` 导入 `TextV1`，在 `fuyu.uses` 写入 `text/v1`。`to_traditional({ texts })` 按常用词组将简体转为繁体（如 `头发`→`頭髮`、`发现`→`發現`、`干净`→`乾淨`、`干活`→`幹活`），`simplify({ texts })` 是反方向。一次最多 500 段（超限报 `bad-params`），顺序和字数不变，含日文假名的整行原样保留。Windows 和 macOS 结果一致；旧主程序没有这个方法时报 `unsupported` 或 `no-method`。测试用 `host.serve(TextV1, { to_traditional: ({ texts }) => ... })`。
+
+```ts
+import { TextV1 } from '@fuyu-app/plugin'
+
+const traditional = await cx.service(TextV1).to_traditional({ texts: ['头发', '发现'] })
+```
 
 ### 侧翼快捷按钮 / Side wing buttons
 

@@ -1,6 +1,6 @@
 use std::{
     process::Child,
-    sync::Arc,
+    sync::{Arc, Condvar, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -13,11 +13,17 @@ const FAREWELL: Duration = Duration::from_secs(3);
 const PATIENCE: Duration = Duration::from_millis(500);
 const LOOK_AGAIN: Duration = Duration::from_millis(50);
 
-pub struct Dying(watch::Sender<usize>);
+pub struct Dying {
+    count: watch::Sender<usize>,
+    idle: (Mutex<usize>, Condvar),
+}
 
 impl Default for Dying {
     fn default() -> Self {
-        Self(watch::Sender::new(0))
+        Self {
+            count: watch::Sender::new(0),
+            idle: (Mutex::new(0), Condvar::new()),
+        }
     }
 }
 
@@ -39,7 +45,8 @@ impl Dying {
         politely: bool,
         active: std::collections::HashMap<u32, Alive>,
     ) {
-        self.0.send_modify(|count| *count += 1);
+        *lock(&self.idle.0) += 1;
+        self.count.send_modify(|count| *count += 1);
         let own = Arc::clone(self);
         let held = Arc::new(std::sync::Mutex::new(Some((child, active))));
         let wait = move || {
@@ -53,7 +60,14 @@ impl Dying {
                 std::thread::sleep(LOOK_AGAIN);
             }
             drop(active);
-            own.0.send_modify(|count| *count -= 1);
+            {
+                let mut left = lock(&own.idle.0);
+                *left = left.saturating_sub(1);
+                if *left == 0 {
+                    own.idle.1.notify_all();
+                }
+            }
+            own.count.send_modify(|count| *count -= 1);
         };
         let started = std::thread::Builder::new()
             .name("sandbox-reap".into())
@@ -69,8 +83,27 @@ impl Dying {
     }
 
     pub async fn room(self: Arc<Self>) {
-        let mut count = self.0.subscribe();
+        let mut count = self.count.subscribe();
         drop(count.wait_for(|count| *count < DYING).await);
+    }
+
+    pub fn wait_empty(&self, limit: Duration) {
+        let by = Instant::now() + limit;
+        let mut left = lock(&self.idle.0);
+        while *left > 0 {
+            let Some(room) = by.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let (guard, timeout) = self
+                .idle
+                .1
+                .wait_timeout(left, room)
+                .unwrap_or_else(PoisonError::into_inner);
+            left = guard;
+            if timeout.timed_out() {
+                break;
+            }
+        }
     }
 }
 
@@ -108,7 +141,7 @@ mod tests {
         let child = endless();
         let began = Instant::now();
         dying.see_off(child, false, Default::default());
-        while *dying.0.borrow() > 0 {
+        while *dying.count.borrow() > 0 {
             tokio::time::sleep(LOOK_AGAIN).await;
         }
         assert!(began.elapsed() < Duration::from_secs(3));

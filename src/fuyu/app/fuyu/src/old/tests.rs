@@ -448,3 +448,32 @@ fn before_display_skips_language_when_island_settings_were_brought() {
     before_display(file.clone(), &install);
     assert_eq!(Preferences::open(file).0.get::<Language>(LANGUAGE), Ok(Some(Language::English)));
 }
+
+#[test]
+fn layout_icons_merge_per_page_without_overwriting_new_choices() {
+    let mut parts = Map::new();
+    parts.insert(
+        ISLAND.to_owned(),
+        serde_json::json!({
+            "layout": {
+                "icons": { "@fuyu/todos#main": "star" }
+            }
+        }),
+    );
+    let old = serde_json::json!({
+        "layout": {
+            "icons": {
+                "@fuyu/todos#main": "check",
+                "@fuyu/music#main": "music"
+            }
+        }
+    });
+    fill::<IslandSettings>(&mut parts, ISLAND, old.as_object().unwrap()).unwrap();
+    assert_eq!(
+        parts[ISLAND]["layout"]["icons"],
+        serde_json::json!({
+            "@fuyu/todos#main": "star",
+            "@fuyu/music#main": "music"
+        })
+    );
+}

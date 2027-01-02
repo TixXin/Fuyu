@@ -124,6 +124,17 @@ fn a_no_is_told_apart_from_never_asked_and_from_no_answer() {
 #[test]
 fn a_program_without_a_bundle_cannot_tell_and_does_not_fall_over() {
     assert_eq!(permission(), ToastPermission::Unknown);
+    assert!(!shows_words_when_locked());
+}
+
+#[test]
+fn lock_screen_words_follow_the_system_preview_and_lock_settings() {
+    assert!(allows_words_when_locked(Some((2, 0))));
+    assert!(allows_words_when_locked(Some((0, 0))));
+    assert!(!allows_words_when_locked(Some((1, 0))));
+    assert!(!allows_words_when_locked(Some((2, 1))));
+    assert!(!allows_words_when_locked(Some((2, 2))));
+    assert!(!allows_words_when_locked(None));
 }
 
 #[test]

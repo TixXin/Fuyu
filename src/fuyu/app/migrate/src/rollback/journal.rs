@@ -21,10 +21,26 @@ pub(super) struct Notes {
 }
 
 fn day(text: &str) -> bool {
-    text.len() == 10 && text.as_bytes().iter().enumerate().all(|(at, byte)| {
-        if matches!(at, 4 | 7) { *byte == b'-' } else { byte.is_ascii_digit() }
-    }) && text[5..7].parse::<u8>().is_ok_and(|month| (1..=12).contains(&month))
-        && text[8..10].parse::<u8>().is_ok_and(|date| (1..=31).contains(&date))
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    let number = |range: std::ops::Range<usize>| {
+        text.get(range)
+            .filter(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
+            .and_then(|part| part.parse::<u32>().ok())
+    };
+    let (Some(year), Some(month), Some(date)) = (number(0..4), number(5..7), number(8..10)) else {
+        return false;
+    };
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if year.is_multiple_of(400) || (year.is_multiple_of(4) && !year.is_multiple_of(100)) => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=days).contains(&date)
 }
 
 fn prepare(doc: &mut Document) -> io::Result<()> {
@@ -72,12 +88,16 @@ impl Todos {
         }).map_err(io::Error::other)?;
         for item in items {
             let (bucket, date, text) = item.map_err(io::Error::other)?;
-            let value: Value = serde_json::from_str(&text)?;
-            if !["id", "title"].iter().all(|key| value[*key].as_str().is_some_and(|s| !s.trim().is_empty()))
+            let mut value: Value = serde_json::from_str(&text)?;
+            let Some(title) = value["title"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned) else {
+                return Err(damaged());
+            };
+            if !value["id"].as_str().is_some_and(|s| !s.trim().is_empty())
                 || !value["createdAt"].is_number() || !value["completed"].is_boolean()
             {
                 return Err(damaged());
             }
+            value["title"] = Value::String(title);
             match bucket {
                 0 => todos.live.push(value),
                 1 if value["date"].as_str().is_some_and(day) => todos.scheduled.push(value),
@@ -115,7 +135,7 @@ impl Todos {
         doc.insert("date".into(), self.today.clone().into());
         doc.insert("todos".into(), Value::Array(self.live.clone()));
         doc.insert("scheduled".into(), Value::Array(self.scheduled.clone()));
-        let active = self.live.iter().filter(|item| item["startedAt"].is_number())
+        let active = self.live.iter().filter(|item| item["completed"] == false && item["startedAt"].is_number())
             .max_by_key(|item| item["startedAt"].as_i64()).map(|item| item["id"].clone());
         doc.insert("activeTodoId".into(), active.unwrap_or_default());
         Ok(())
@@ -134,6 +154,9 @@ impl Notes {
                 return Err(damaged());
             }
             if let Some(date) = note["dailyDate"].as_str() {
+                if !day(date) {
+                    return Err(damaged());
+                }
                 daily.insert(date.into(), note["content"].as_str().ok_or_else(damaged)?.into());
             }
             entries.push(note);
@@ -148,9 +171,15 @@ impl Notes {
         self.entries.len()
     }
 
-    pub(super) fn apply(&self, doc: &mut Document, now: u64) -> io::Result<()> {
+    pub(super) fn apply(&self, doc: &mut Document, now: u64, advance_date: bool) -> io::Result<()> {
         prepare(doc)?;
-        doc.insert("notes".into(), Value::Array(self.entries.clone()));
+        if advance_date
+            && let Some(latest) = self.daily.keys().next_back()
+            && day(latest)
+            && doc["date"].as_str().is_some_and(|current| current.is_empty() || current < latest.as_str())
+        {
+            doc.insert("date".into(), latest.clone().into());
+        }
         doc.insert("dailyNote".into(), "".into());
         for item in doc.get_mut("archives").and_then(Value::as_array_mut).ok_or_else(damaged)? {
             if !item["date"].as_str().is_some_and(day) {
@@ -169,6 +198,7 @@ impl Notes {
         stones.retain(|stone| !self.gone.contains_key(stone["id"].as_str().unwrap_or_default())
             && !self.entries.iter().any(|note| note["id"] == stone["id"]));
         stones.extend(self.gone.iter().map(|(id, at)| tombstone(id, *at)));
+        doc.insert("notes".into(), Value::Array(self.entries.clone()));
         Ok(())
     }
 }

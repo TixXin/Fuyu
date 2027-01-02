@@ -30,7 +30,7 @@ impl FreshSettings {
         if !self.reset_ready() || !pages::is_look(&self.at) || self.at == pages::TEXT {
             return None;
         }
-        let original = Original::pending(self.known.look.snapshot()?).ok()??;
+        let original = Original::pending(self.known.look.snapshot()?, self.known.theme.latest.as_ref().ok()?).ok()??;
         Some((self.appearance.sides.visit, original))
     }
 
@@ -44,7 +44,8 @@ impl FreshSettings {
 
     fn reset_expired(&self) -> bool {
         self.reset_ready() && !self.theme_waits() && self.saved_reset().is_some_and(|saved| {
-            !self.known.look.snapshot().is_some_and(|now| saved.proof.current(now))
+            !self.known.look.snapshot().zip(self.known.theme.latest.as_ref().ok())
+                .is_some_and(|(now, theme)| saved.proof.current(now, theme))
         })
     }
 
@@ -84,7 +85,9 @@ impl FreshSettings {
         }
         let Some(stamp) = self.undos.dress_stamp() else { return };
         let Some(saved) = self.saved_reset() else { return };
-        if !self.known.look.snapshot().is_some_and(|now| saved.proof.current(now)) {
+        if !self.known.look.snapshot().zip(self.known.theme.latest.as_ref().ok())
+            .is_some_and(|(now, theme)| saved.proof.current(now, theme))
+        {
             self.reset_problem(&Outcome::Rejected(LookError::Conflict), true, cx);
             self.reload(cx);
             return;
@@ -119,6 +122,8 @@ impl FreshSettings {
                     Outcome::Saved(proof) if here => {
                         let theme = prior.then(|| std::mem::take(&mut this.worn));
                         this.appearance.set_all_aside();
+                        this.appearance.expire_font_face_undo();
+                        this.expire_sidebar_font_face_undo();
                         this.dresses.push(Worn {
                             before: previous,
                             after: Default::default(),
@@ -131,6 +136,8 @@ impl FreshSettings {
                         && this.saved_reset().is_some() => {
                         let prior = this.dresses.pop().and_then(|step| step.prior);
                         this.undid(UndoOf::Dress);
+                        this.appearance.expire_font_face_undo();
+                        this.expire_sidebar_font_face_undo();
                         if here && let Some(history) = prior.and_then(|saved| saved.theme) {
                             this.worn = history;
                         }

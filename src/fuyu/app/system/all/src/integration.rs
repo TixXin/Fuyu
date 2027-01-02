@@ -38,14 +38,18 @@ pub fn integration(kernel: &Kernel, data_dir: PathBuf) -> Result<Shell, String> 
     let shell = Shell::system(data_dir, tracer(kernel));
     let shell = associations(kernel, shell);
     let undo = shell.clone();
+    let book = kernel.ledger();
     let service = Arc::new(ShellService(shell.clone()));
     let released = shell.clone();
     kernel.system(
         NAME,
         move |plugin| released.release(plugin),
         move |ctx| {
-            ctx.undoes(move |_, ext, how| {
+            ctx.undoes(move |plugin, ext, how| {
                 let command = how.as_str().ok_or_else(|| "invalid file association".to_owned())?;
+                if other_holds_extension(&book.owing(NAME), plugin, ext) {
+                    return Ok(());
+                }
                 undo.undo_association(ext, command).map_err(|e| e.to_string())
             });
             ctx.provide::<ShellIntegrationV1>(service);
@@ -53,6 +57,10 @@ pub fn integration(kernel: &Kernel, data_dir: PathBuf) -> Result<Shell, String> 
         },
     )?;
     Ok(shell)
+}
+
+fn other_holds_extension(owing: &[(String, String)], plugin: &str, ext: &str) -> bool {
+    owing.iter().any(|(other, what)| other != plugin && what == ext)
 }
 
 pub fn withdraw_unfit_associations(kernel: &Kernel, shell: &Shell) -> Result<(), String> {
@@ -63,4 +71,20 @@ pub fn withdraw_unfit_associations(kernel: &Kernel, shell: &Shell) -> Result<(),
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_file_type_is_undone_only_after_the_last_plugin_leaves() {
+        let mut owing = vec![
+            ("@a/one".to_owned(), ".md".to_owned()),
+            ("@b/two".to_owned(), ".md".to_owned()),
+        ];
+        assert!(other_holds_extension(&owing, "@a/one", ".md"));
+        owing.retain(|(plugin, _)| plugin != "@a/one");
+        assert!(!other_holds_extension(&owing, "@b/two", ".md"));
+    }
 }

@@ -5,7 +5,7 @@ mod probe;
 mod reference;
 mod toolbar;
 
-use std::rc::Rc;
+use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 use app_kit::{
     Keys, Lang, Size, Theme, Tone, badge::Badge, button::Button, empty::{Empty, EmptyKind},
@@ -84,6 +84,8 @@ pub(super) struct ProbeResult {
 
 pub(in crate::fresh) struct Shortcuts {
     pub(super) search: Entity<Input>,
+    pub(super) probe_focus: FocusHandle,
+    slot_focuses: RefCell<HashMap<SharedString, FocusHandle>>,
     pub(super) query: SharedString,
     pub(super) tab: Tab,
     pub(super) filter: Filter,
@@ -120,6 +122,8 @@ impl Shortcuts {
         });
         Self {
             search,
+            probe_focus: cx.focus_handle(),
+            slot_focuses: RefCell::default(),
             query: SharedString::default(),
             tab: Tab::default(),
             filter: Filter::default(),
@@ -144,6 +148,21 @@ impl Shortcuts {
         self.query = SharedString::default();
         self.filter = Filter::All;
         self.search.update(cx, |search, cx| search.set_text("", window, cx));
+    }
+
+    pub(super) fn slot_focus(&self, key: &SharedString, cx: &App) -> FocusHandle {
+        self.slot_focuses
+            .borrow_mut()
+            .entry(key.clone())
+            .or_insert_with(|| cx.focus_handle())
+            .clone()
+    }
+
+    fn retain_slots(&self, commands: &[crate::Command]) {
+        self.slot_focuses.borrow_mut().retain(|key, _| {
+            matches!(key.as_ref(), "island/next" | "island/previous")
+                || commands.iter().any(|cmd| commands::key(&cmd.plugin, &cmd.id) == *key)
+        });
     }
 
     fn measure(&self, cx: &Context<FreshSettings>) -> impl IntoElement + use<> {
@@ -212,14 +231,24 @@ impl FreshSettings {
         }
     }
 
-    pub(super) fn listen_shortcut(&mut self, mode: ListenMode, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn listen_shortcut(
+        &mut self,
+        mode: ListenMode,
+        focus: FocusHandle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let same = self.shortcuts.listening.as_ref().is_some_and(|one| one.mode == mode);
         self.stop_shortcut_listen(window, cx);
         if same {
             return;
         }
-        let focus = cx.focus_handle();
-        let left = cx.on_blur(&focus, window, |this, window, cx| this.stop_shortcut_listen(window, cx));
+        let leaving = focus.clone();
+        let left = cx.on_blur(&focus, window, move |this, window, cx| {
+            if this.shortcuts.listening.as_ref().is_some_and(|one| one.focus == leaving) {
+                this.stop_shortcut_listen(window, cx);
+            }
+        });
         window.focus(&focus, cx);
         if let ListenMode::Record(key) = &mode {
             self.begin_command_listen(key);
@@ -337,6 +366,7 @@ impl FreshSettings {
                 .child(div().w_full().max_w(unit(FORM_WIDTH)).mx_auto().child(Empty::new("loading", EmptyKind::Loading, "").rows(4).carded()))
                 .into_any_element();
         }
+        self.shortcuts.retain_slots(&self.known.facts.commands);
         let lang = theme.lang;
         let issues = self.shortcut_issues(lang);
         let bound = self.known.facts.commands.iter().filter(|cmd| !cmd.key.is_empty()).count();

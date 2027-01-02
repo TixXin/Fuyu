@@ -240,7 +240,7 @@ impl FreshSettings {
         })
     }
 
-    fn read_node_cache(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn read_node_cache(&mut self, cx: &mut Context<Self>) {
         let Some(manager) = self.source.node_manager() else { return };
         if self.node.loading_cache {
             return;
@@ -466,6 +466,7 @@ impl FreshSettings {
         let button = Button::icon_only("options", "settings", name.shared(lang)).on_press(move |_, cx| {
             let _ = this.update(cx, |this, cx| {
                 this.options = true;
+                this.clear_page_failure();
                 this.read_node_cache(cx);
                 this.read_page_files(cx);
                 cx.notify();
@@ -488,6 +489,7 @@ impl FreshSettings {
             .on_close(move |_, cx| {
                 let _ = this.update(cx, |this, cx| {
                     this.options = false;
+                    this.clear_page_failure();
                     cx.notify();
                 });
             })

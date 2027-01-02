@@ -73,7 +73,7 @@ fn clearing_is_an_explicit_empty_value_and_only_the_arrow_resets(cx: &mut TestAp
     cx.press(Role::Button, "清空 甲");
     assert_eq!(log.take(), [edit(RUST, "")]);
     for key in ["delete", "backspace"] {
-        cx.press(Role::Button, "甲, 没有设");
+        cx.press(Role::Button, "甲, 未设置");
         cx.keys(key);
         assert_eq!(log.take(), [listening(RUST, true), edit(RUST, ""), listening(RUST, false)]);
     }
@@ -145,4 +145,39 @@ fn refreshing_and_canceling_never_commit_a_shortcut(cx: &mut TestAppContext) {
     cx.press(Role::Button, "乙, F7");
     cx.keys("tab");
     assert_eq!(log.take(), [listening(NODE, true), listening(NODE, false)]);
+}
+
+#[gpui::test]
+fn deactivating_window_stops_capture(cx: &mut TestAppContext) {
+    let (_, log, cx) = form(cx);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    cx.press(Role::Button, "甲, F7");
+    assert_eq!(log.take(), [listening(RUST, true)]);
+    cx.deactivate_window();
+    cx.run_until_parked();
+    assert_eq!(log.take(), [listening(RUST, false)]);
+}
+
+#[gpui::test]
+fn releasing_a_listening_form_clears_the_shortcut_catch(cx: &mut TestAppContext) {
+    use std::{cell::RefCell, rc::Rc};
+    use gpui::{ParentElement, div};
+    use crate::button::Button;
+    let kept: Rc<RefCell<Option<Entity<Form>>>> = Rc::new(RefCell::new(Some(cx.update(|cx| cx.new(|cx| Form::new(spec(), cx))))));
+    let pressed = Log::default();
+    let (slot, fired) = (Rc::clone(&kept), pressed.clone());
+    let cx = show(cx, move |_, _| {
+        let fired = fired.clone();
+        let form = slot.borrow().clone();
+        div()
+            .children(form)
+            .child(Button::new("go", "触发").shortcut("F9").on_press(move |_, _| fired.add(())))
+    });
+    cx.press(Role::Button, "甲, F7");
+    *kept.borrow_mut() = None;
+    cx.redraw();
+    cx.redraw();
+    cx.keys("f9");
+    assert_eq!(pressed.take().len(), 1);
 }

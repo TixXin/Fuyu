@@ -184,8 +184,10 @@ impl Popup {
         self.auto().is_some()
     }
 
-    pub(super) fn edge_owner(&self) -> Option<Rc<dyn Fn(bool) -> EdgeOwner>> {
-        Some(Rc::clone(&self.auto()?.owner))
+    pub(crate) fn edge_owner(&self) -> Option<Rc<dyn Fn(bool) -> EdgeOwner>> {
+        self.auto()
+            .map(|auto| Rc::clone(&auto.owner))
+            .or_else(|| self.edge_resize().map(|resize| Rc::clone(&resize.owner)))
     }
 
     pub fn edge_layers(&self) -> Option<PopupStack> {

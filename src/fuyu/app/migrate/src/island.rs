@@ -24,7 +24,7 @@ const MOTIONS: [(&str, &str); 11] = [
     ("bouncy", "bouncy"),
     ("none", "still"),
 ];
-const PAGE_OF: [(&str, &str); 9] = [
+const PAGE_OF: [(&str, &str); 10] = [
     ("todo", "todos"),
     ("calendar", "calendar"),
     ("music", "music"),
@@ -34,6 +34,7 @@ const PAGE_OF: [(&str, &str); 9] = [
     ("translation", "translation"),
     ("timer", "timer"),
     ("qq", "messages"),
+    ("agents", "agents"),
 ];
 const PREVIEWS: [(&str, &str); 7] = [
     ("agent", "agents"),
@@ -100,7 +101,22 @@ fn some(map: Map<String, Value>) -> Option<Value> {
 }
 
 fn page(id: &str) -> Option<String> {
-    PAGE_OF.iter().find(|(old, _)| *old == id).map(|(_, plugin)| format!("@fuyu/{plugin}#main"))
+    if id == "panel:fuyu" {
+        return Some("fuyu#home".to_owned());
+    }
+    if let Some((_, plugin)) = PAGE_OF.iter().find(|(old, _)| *old == id) {
+        return Some(format!("@fuyu/{plugin}#main"));
+    }
+    app_kernel::is_plugin_id(id).then(|| format!("{id}#main"))
+}
+
+fn page_icon(value: &Value) -> Option<Value> {
+    let icon = value.as_str()?;
+    let valid = !icon.is_empty()
+        && icon.len() <= 40
+        && !matches!(icon, "text" | "jellyfish")
+        && icon.split('-').all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()));
+    valid.then(|| Value::from(icon))
 }
 
 fn by_page(old: &Value, entry: impl Fn(&Value) -> Option<Value>) -> Option<Value> {
@@ -132,6 +148,9 @@ fn bar_height(old: &Value) -> Option<Value> {
 }
 
 fn layout(pages: &Value) -> Option<Value> {
+    if pages.get("version").is_some_and(|version| version != 1) {
+        return None;
+    }
     let ids = |value: &Value| {
         let found: Vec<_> = value.as_array()?.iter().filter_map(|id| page(id.as_str()?)).collect();
         (!found.is_empty()).then(|| json!(found))
@@ -139,6 +158,7 @@ fn layout(pages: &Value) -> Option<Value> {
     some(kept([
         ("order", ids(&pages["order"])),
         ("hidden", ids(&pages["hidden"])),
+        ("icons", by_page(&pages["icons"], page_icon)),
         ("names", by_page(&pages["names"], |name| name.as_str().filter(|name| !name.trim().is_empty()).map(Value::from))),
         ("docks", by_page(&pages["placement"], |dock| named(dock, &same(["top", "left", "right"])))),
     ]))
@@ -186,6 +206,8 @@ fn island(old: &Value, pages: &Value) -> Map<String, Value> {
         ("lip_width", number(old, "tuckLipWidth", 0.0, 80.0, 340.0)),
     ]);
     let fixed = old["expandStartPageId"].as_str().and_then(page).map(Value::from);
+    let start = choice(old, "expandStartPage", "last", &same(["home", "last", "fixed", "active"]))
+        .filter(|mode| *mode != "fixed" || fixed.is_some());
     let mut island = kept([
         ("trigger", choice(old, "expandTrigger", "preview", &same(["click", "hover", "preview"]))),
         ("peek_auto_expand_ms", number(old, "previewAutoExpandMs", 0.0, 1_000.0, 2_500.0)),
@@ -208,7 +230,7 @@ fn island(old: &Value, pages: &Value) -> Map<String, Value> {
         ("shows_name", flag(old, "showTitle", false)),
         ("shows_text", flag(old, "showCollapsedText", true)),
         ("text_align", choice(old, "collapsedTextAlign", "left", &same(["left", "center"]))),
-        ("start", choice(old, "expandStartPage", "last", &same(["home", "last", "fixed", "active"]))),
+        ("start", start),
         ("fixed_page", fixed),
         ("hover_switch", flag(old, "hoverSwitchPage", false)),
         ("hover_switch_delay_ms", number(old, "hoverSwitchDelayMs", 0.0, 0.0, 1_000.0)),

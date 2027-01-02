@@ -336,6 +336,7 @@ macro_rules! with_status_words {
             CanClipboardHistory: "查看剪贴板历史", "See the clipboard history";
             CanNet: "访问网络", "Use the network";
             CanServe: "在本机和局域网提供服务", "Serve this computer and the local network";
+            CanIpc: "和这台电脑上的其他程序通信", "Talk to other programs on this computer";
             CanNotify: "发通知", "Send notifications";
             CanFiles: "读写电脑里的文件", "Read and write files";
             CanPickFiles: "弹出选文件的窗口", "Ask you to pick files";
@@ -349,6 +350,7 @@ macro_rules! with_status_words {
             CanWindows: "查看和管理应用与窗口", "See and manage apps and windows";
             CanSecrets: "保存密码和密钥", "Keep passwords and keys";
             CanSound: "读取和控制声音与播放", "Read and control sound and playback";
+            CanMicrophone: "录制麦克风声音", "Record from the microphone";
             CanStayAwake: "控制电脑睡眠", "Control when the computer sleeps";
             CanDevice: "读取这台电脑的信息", "Read information about this computer";
             CanOpen: "打开网址和文件", "Open links and files";

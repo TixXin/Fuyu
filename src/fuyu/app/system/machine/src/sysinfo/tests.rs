@@ -208,6 +208,35 @@ fn the_list_holds_the_first_of_both_orders() {
 }
 
 #[test]
+fn top_keeps_memory_heavy_idle_programs_even_when_busy_ones_tie_the_threshold() {
+    let made = Made::default();
+    let first = vec![
+        task(1, "busy1", 0, 100),
+        task(2, "busy2", 0, 100),
+        task(3, "busy3", 0, 100),
+        task(4, "browser", 0, 8_000),
+        task(5, "vm", 0, 4_000),
+    ];
+    let second = vec![
+        task(1, "busy1", 5_000, 100),
+        task(2, "busy2", 4_000, 100),
+        task(3, "busy3", 3_000, 100),
+        task(4, "browser", 0, 8_000),
+        task(5, "vm", 0, 4_000),
+    ];
+    *lock(&made.tasks) = vec![first, second];
+    let sysinfo = Sysinfo::new(Arc::new(made));
+    let mut names: Vec<String> = sysinfo
+        .top_programs(3)
+        .unwrap()
+        .into_iter()
+        .map(|program| program.name)
+        .collect();
+    names.sort();
+    assert_eq!(names, ["browser", "busy1", "busy2", "busy3", "vm"]);
+}
+
+#[test]
 fn the_screens_count_as_on_until_told_otherwise() {
     let made = Arc::new(Made::default());
     let sysinfo = Sysinfo::new(made.clone());
@@ -239,4 +268,81 @@ fn the_time_to_full_and_health_come_only_from_what_the_battery_tells() {
     assert_eq!(detailed(BatteryInfo::new(), cells).time_to_full_minutes, None);
     let unknown = detailed(BatteryInfo::new().with_charging(true), Cells::default());
     assert_eq!(unknown, BatteryInfo::new().with_charging(true));
+}
+
+#[test]
+fn sysinfo_service_caps_concurrent_calls() {
+    use std::sync::{Condvar, mpsc};
+
+    use app_system_base::{contract::Caller, oneshot};
+    use fuyu_system_machine::sysinfo::Sysinfo as Contract;
+
+    struct Blocking {
+        entered: mpsc::Sender<()>,
+        gate: (Mutex<bool>, Condvar),
+    }
+
+    impl Meter for Blocking {
+        fn about(&self) -> About {
+            About::default()
+        }
+        fn uptime_sec(&self) -> u64 {
+            0
+        }
+        fn cores(&self) -> Result<Vec<Core>> {
+            Ok(Vec::new())
+        }
+        fn memory(&self, _: bool) -> Result<Memory> {
+            Ok(Memory::default())
+        }
+        fn cards(&self) -> Result<Vec<Card>> {
+            Ok(Vec::new())
+        }
+        fn cpu_temperature(&self) -> CpuTemperature {
+            CpuTemperature::default()
+        }
+        fn gpu(&self, _: GpuRequest) -> Result<GpuSource> {
+            Ok(GpuSource::default())
+        }
+        fn tasks(&self) -> Result<Vec<Task>> {
+            Ok(Vec::new())
+        }
+        fn path_of(&self, _: u32) -> Option<String> {
+            None
+        }
+        fn disk(&self) -> Result<Option<DiskInfo>> {
+            let _ = self.entered.send(());
+            let (flag, ready) = &self.gate;
+            let done = lock(flag);
+            drop(ready.wait_while(done, |open| !*open));
+            Ok(None)
+        }
+        fn battery(&self) -> Result<Option<BatteryInfo>> {
+            Ok(None)
+        }
+        fn watch_displays(&self, _: Report) -> Result<Subscription> {
+            Ok(Subscription::new(|| {}))
+        }
+    }
+
+    let (entered, seen) = mpsc::channel();
+    let meter = Arc::new(Blocking {
+        entered,
+        gate: (Mutex::new(false), Condvar::new()),
+    });
+    let service = SysinfoService(Arc::new(Sysinfo::new(meter.clone())));
+    let mut pending = Vec::new();
+    for _ in 0..MAX_CALLS {
+        pending.push(service.disk(Caller::default(), ()));
+    }
+    for _ in 0..MAX_CALLS {
+        seen.recv_timeout(Duration::from_secs(5)).unwrap();
+    }
+    let overflow = oneshot::wait(service.disk(Caller::default(), ())).unwrap_err();
+    assert_eq!(overflow.code, "busy");
+    *lock(&meter.gate.0) = true;
+    meter.gate.1.notify_all();
+    for call in pending {
+        oneshot::wait(call).unwrap();
+    }
 }

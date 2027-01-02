@@ -253,7 +253,7 @@ impl RenderOnce for TimedText {
         let still = cx.reduce_motion();
         let now = now_ms(cx);
         let state = window.use_keyed_state((self.id.clone(), "motion"), cx, |_, _| Motion::default());
-        let cover = window.use_keyed_state((self.id.clone(), "cover"), cx, |_, _| Cover::default());
+        let cover = window.use_keyed_state((self.id.clone(), "cover"), cx, |_, cx| Cover::new(cx));
         let reader = window.current_view();
         let lit_paint = cover.update(cx, |cover, cx| self.look.bright(self.paint, &theme, cover, reader, cx));
         let (value, rate) = {

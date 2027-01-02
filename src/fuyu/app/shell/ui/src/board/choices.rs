@@ -5,12 +5,15 @@ use app_kit::{
     Lang, Size, Theme,
     badge::Keys,
     context_menu::{MenuGroup, MenuItem, MenuSpec},
+    input::{EditorFocus, editor_focus},
 };
 use app_shell_core::board::{
     size::WidgetSize,
     target::{nudged, to_page},
 };
-use gpui::{App, Bounds, Context, Focusable, Pixels, SharedString, TruncateFrom, Window, font};
+use gpui::{
+    App, Bounds, Context, FocusHandle, Focusable, Pixels, SharedString, TruncateFrom, Window, font,
+};
 
 use super::{
     Board, HomeSettingsVisit, Mode,
@@ -26,6 +29,8 @@ pub(super) struct Owner {
     source: Option<Source>,
     pub(super) rem: Pixels,
     actions: Vec<MenuGroup>,
+    before: Option<FocusHandle>,
+    may_refocus: bool,
 }
 
 impl Owner {
@@ -270,6 +275,8 @@ impl Board {
         let Some(menu) = self.start_menu(false, window, cx) else {
             return;
         };
+        let before = window.focused(cx);
+        let may_refocus = matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control);
         if self.at.as_deref() != target.as_ref().map(Target::id) {
             self.at = None;
         }
@@ -287,6 +294,8 @@ impl Board {
                 target,
                 rem: window.rem_size(),
                 actions: actions.clone(),
+                before,
+                may_refocus,
             };
             valid = owner.visible(self, window, cx) && owner.source_current(self);
             let spec = self.menu_spec(name, actions, lang);
@@ -308,12 +317,14 @@ impl Board {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(menu) = self.start_menu(true, window, cx) else {
+        let toggle = self.adding_menu;
+        let Some(menu) = self.start_menu(toggle, window, cx) else {
             return;
         };
         let Some(adding) = &self.menu_sources.adding else { return };
         let mut spec = MenuSpec::new(Word::Add.shared(Theme::of(cx).lang), vec![adding.group.clone()]);
         spec.search = adding.group.items.len() >= SEARCH_FROM;
+        self.adding_menu = true;
         menu.update(cx, |menu, cx| menu.toggle(spec, place, window, cx));
     }
 
@@ -330,6 +341,7 @@ impl Board {
             return;
         }
         let owner = self.menu_for.take();
+        self.adding_menu = false;
         let adding = self.menu_sources.adding.take();
         if !self.is_shown || !self.focus.is_rendered(window) {
             return;
@@ -366,10 +378,16 @@ impl Board {
             cx.notify();
             return;
         }
+        let return_focus = owner.may_refocus
+            && window.focused(cx) == owner.before
+            && matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control);
         let id = owner.target.id().to_owned();
         if let Some(size) = picked.strip_prefix("size:").and_then(WidgetSize::named) {
             if self.sizes_of(&id).contains(&size) {
                 self.resize(&id, size, cx);
+                if self.is_editing && return_focus {
+                    window.focus(&self.focus, cx);
+                }
             }
             return;
         }
@@ -382,13 +400,36 @@ impl Board {
                 }
             }
             _ if !self.is_editing => {}
-            "earlier" => self.nudge(&id, false, cx),
-            "later" => self.nudge(&id, true, cx),
-            "page-back" => self.send(&id, false, cx),
-            "page-on" => self.send(&id, true, cx),
+            "earlier" => {
+                self.nudge(&id, false, cx);
+                if return_focus {
+                    window.focus(&self.focus, cx);
+                }
+            }
+            "later" => {
+                self.nudge(&id, true, cx);
+                if return_focus {
+                    window.focus(&self.focus, cx);
+                }
+            }
+            "page-back" => {
+                self.send(&id, false, cx);
+                if return_focus {
+                    window.focus(&self.focus, cx);
+                }
+            }
+            "page-on" => {
+                self.send(&id, true, cx);
+                if return_focus {
+                    window.focus(&self.focus, cx);
+                }
+            }
             "remove" => {
                 self.at = None;
                 self.remove(&id, cx);
+                if return_focus {
+                    window.focus(&self.focus, cx);
+                }
                 self.await_paint(window, cx);
             }
             _ => {}

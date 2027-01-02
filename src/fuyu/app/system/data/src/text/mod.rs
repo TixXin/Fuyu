@@ -1,6 +1,7 @@
 mod html;
 mod service;
 mod simplify;
+mod traditional;
 
 use app_system_base::{Error, Result};
 use fuyu_system_data::text::{MAX_CHARS, MAX_TEXTS, Spelling};
@@ -11,6 +12,7 @@ use pinyin_pro::{
 
 pub use service::TextService;
 use simplify::Simplifier;
+use traditional::Traditionalizer;
 
 pub fn spell_all(texts: &[String]) -> Result<Vec<Spelling>> {
     within_a_batch(texts)?;
@@ -21,6 +23,15 @@ pub fn simplify_all(texts: &[String]) -> Result<Vec<String>> {
     within_a_batch(texts)?;
     let simplifier = Simplifier::new();
     Ok(texts.iter().map(|text| simplifier.simplify(text)).collect())
+}
+
+pub fn to_traditional_all(texts: &[String]) -> Result<Vec<String>> {
+    within_a_batch(texts)?;
+    if texts.is_empty() {
+        return Ok(Vec::new());
+    }
+    let converter = Traditionalizer::new();
+    Ok(texts.iter().map(|text| converter.convert(text)).collect())
 }
 
 pub fn read_toml(document: &str) -> Option<serde_json::Value> {

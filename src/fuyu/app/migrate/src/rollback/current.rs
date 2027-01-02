@@ -123,7 +123,7 @@ impl Exports for Current {
 
     fn notes(&self, document: &mut Map<String, Value>) -> io::Result<bool> {
         if let Some(notes) = &self.notes {
-            notes.apply(document, self.now)?;
+            notes.apply(document, self.now, self.todos.is_none())?;
         }
         Ok(self.notes.is_some())
     }

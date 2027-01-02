@@ -1,12 +1,13 @@
 use std::time::Duration;
 
+use app_kit::{DragOut, input::{EditorFocus, editor_focus}};
 use app_shell_core::{
     pages::swipe::Swipe,
     place::Rect,
     wing::{View, handle_size, pieces, seat},
 };
 use app_shell_native::{Fullscreen, Outline, Panel, Reason};
-use gpui::{AnyWindowHandle, Context};
+use gpui::{AnyWindowHandle, App, Context};
 
 use super::{Ground, Loan, Pane, SideWing, Which, window::pixels};
 use crate::desktop::recovery::deliver;
@@ -82,6 +83,43 @@ impl Pane {
 }
 
 impl SideWing {
+    pub fn shows_drawer_in(&self, window: AnyWindowHandle) -> bool {
+        self.visible()
+            && self.drawer.visible()
+            && self.view.view() == View::Drawer
+            && self.drawer.window() == Some(window)
+    }
+
+    pub(super) fn is_typing(&self, cx: &mut App) -> bool {
+        let made = self.drawer.made.as_ref().filter(|_| self.has_keyboard());
+        made.is_some_and(|made| {
+            let stack = made
+                .window
+                .update(cx, |_, window, _| window.context_stack());
+            let writes = |on: &gpui::KeyContext| on.contains("Input") || on.contains("Typing");
+            stack.is_ok_and(|stack| stack.iter().any(writes))
+        })
+    }
+
+    pub(super) fn is_busy(&self, cx: &mut App) -> bool {
+        if self.layers.is_open()
+            || cx.has_active_drag()
+            || DragOut::is_on(cx)
+            || self.eyes.button_down()
+        {
+            return true;
+        }
+        let Some(made) = self.drawer.made.as_ref().filter(|_| self.drawer.visible()) else {
+            return false;
+        };
+        let focus = made.window.update(cx, |_, window, cx| editor_focus(window, cx));
+        match focus.ok() {
+            Some(EditorFocus::Composing) => true,
+            Some(EditorFocus::Empty | EditorFocus::Filled) => self.has_keyboard(),
+            _ => self.is_typing(cx),
+        }
+    }
+
     pub(super) fn visible(&self) -> bool {
         self.on && !self.hidden && !(self.settings.hides_in_fullscreen && self.full.here)
     }
@@ -167,6 +205,39 @@ impl SideWing {
         })
     }
 
+    pub(super) fn close_popups(&mut self, cx: &mut Context<Self>) {
+        if !self.layers.is_open() {
+            return;
+        }
+        let layers = std::mem::take(&mut self.layers);
+        let Some(handle) = self.drawer.window() else {
+            return;
+        };
+        let wing = cx.weak_entity();
+        cx.defer(move |cx| {
+            drop(handle.update(cx, |_, window, cx| {
+                layers.close_all(window, cx);
+                let showing = wing
+                    .read_with(cx, |wing, _| wing.shows_drawer_in(handle))
+                    .unwrap_or(false);
+                if showing {
+                    window.refresh();
+                } else {
+                    window.blur(cx);
+                    let wing = wing.clone();
+                    window.defer(cx, move |window, cx| {
+                        let showing = wing
+                            .read_with(cx, |wing, _| wing.shows_drawer_in(handle))
+                            .unwrap_or(false);
+                        if !showing {
+                            window.blur(cx);
+                        }
+                    });
+                }
+            }));
+        });
+    }
+
     pub(super) fn sync(&mut self, cx: &mut Context<Self>) {
         if self.on && self.ground.is_none() {
             self.ground = self.eyes.ground(self.edge);
@@ -182,6 +253,7 @@ impl SideWing {
             }
             self.leaving = None;
         } else {
+            self.close_popups(cx);
             self.cancel_arrival();
             self.park(Which::Drawer, cx);
             if self.on && self.drawer.made.is_some() && self.leaving.is_none() {
@@ -189,6 +261,7 @@ impl SideWing {
             }
         }
         if !self.visible() {
+            self.close_popups(cx);
             self.reset_frame();
             self.view.forget_pointer();
             self.grab = None;

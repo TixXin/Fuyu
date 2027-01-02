@@ -9,6 +9,8 @@ use crate::{reach::Reached, control::{Press, Ring, Tip, clock}, icon::Icon, popu
 
 pub use store::{Decoded, Frame, LoadPicture, Shown, Trouble, Wanted, forget_pictures, serve_pictures};
 pub(crate) use store::{Got, any_size, drawn, left, picture};
+#[cfg(test)]
+pub(crate) use store::held_bytes;
 
 const SHORTEST: Duration = Duration::from_millis(20);
 const USUAL: Duration = Duration::from_millis(100);
@@ -68,6 +70,16 @@ impl Seen {
             });
         }
         seen.read(cx).token.clone()
+    }
+
+    pub(crate) fn holds(&self, keys: &[Wanted]) -> bool {
+        self.keys == keys
+    }
+
+    pub(crate) fn reset(&mut self, cx: &mut App) {
+        self.token = Rc::default();
+        self.keys.clear();
+        left(cx);
     }
 
     fn later(&mut self, wait: Duration, cx: &mut Context<Self>) {

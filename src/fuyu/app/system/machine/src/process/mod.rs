@@ -14,7 +14,7 @@ mod system;
 mod system;
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     sync::{
         Arc, Mutex, PoisonError, mpsc,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -26,7 +26,6 @@ use app_system_base::{
     Error, Result,
     contract::{BoxFuture, Failure, Out},
     flow::{Flow, hold},
-    owned::Owned,
     path::to_slash,
     poll::Poller,
     reply::in_background,
@@ -46,7 +45,60 @@ const ASK_SHELL_AGAIN: Duration = Duration::from_secs(60);
 type Answer<'a, T> = BoxFuture<'a, std::result::Result<T, Failure>>;
 type Env = BTreeMap<String, String>;
 type Login = Arc<Mutex<Option<Told>>>;
-type Stops = Arc<Owned<Arc<AtomicBool>>>;
+type Stops = Arc<Active>;
+
+#[derive(Default)]
+struct Active {
+    going: Mutex<HashMap<String, HashMap<String, Arc<AtomicBool>>>>,
+}
+
+impl Active {
+    fn try_start(&self, owner: &str, key: String, stop: Arc<AtomicBool>) -> Result<()> {
+        let mut all = self.going.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = all.entry(owner.to_owned()).or_default();
+        if held.len() >= RUNS_AT_ONCE {
+            return Err(Error::busy("too many programs are running"));
+        }
+        held.insert(key, stop);
+        Ok(())
+    }
+
+    fn remove(&self, owner: &str, key: &str) {
+        let mut all = self.going.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(held) = all.get_mut(owner) {
+            held.remove(key);
+            if held.is_empty() {
+                all.remove(owner);
+            }
+        }
+    }
+
+    fn release(&self, owner: &str) -> Vec<Arc<AtomicBool>> {
+        let mut all = self.going.lock().unwrap_or_else(PoisonError::into_inner);
+        all.remove(owner)
+            .map(|held| held.into_values().collect())
+            .unwrap_or_default()
+    }
+
+    #[cfg(test)]
+    fn count(&self, owner: &str) -> usize {
+        self.going
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(owner)
+            .map_or(0, HashMap::len)
+    }
+
+    #[cfg(test)]
+    fn insert(&self, owner: &str, key: &str, stop: Arc<AtomicBool>) {
+        self.going
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(owner.to_owned())
+            .or_default()
+            .insert(key.to_owned(), stop);
+    }
+}
 
 enum Told {
     Known(Env),
@@ -139,21 +191,17 @@ impl Processes {
 
     pub fn run(&self, plugin: &str, run: Run) -> Answer<'static, Output> {
         let deadline = run::deadline(&run);
-        if self.going.count(plugin) >= RUNS_AT_ONCE {
-            return Box::pin(std::future::ready(Err(Error::busy(
-                "too many programs are running",
-            )
-            .into())));
-        }
         let stop = Arc::new(AtomicBool::new(false));
+        let key = self.next.fetch_add(1, Ordering::SeqCst).to_string();
+        if let Err(error) = self.going.try_start(plugin, key.clone(), Arc::clone(&stop)) {
+            return Box::pin(std::future::ready(Err(error.into())));
+        }
         let going = Going {
             all: Arc::clone(&self.going),
             owner: plugin.to_owned(),
-            key: self.next.fetch_add(1, Ordering::SeqCst).to_string(),
+            key,
             stop: Arc::clone(&stop),
         };
-        self.going
-            .insert(&going.owner, &going.key, Arc::clone(&stop));
         let tracer = Arc::clone(&self.tracer);
         let login = Arc::clone(&self.login);
         let owner = plugin.to_owned();
@@ -231,8 +279,11 @@ impl Processes {
                 return Ok(Subscription::new(|| {}));
             };
             let check = move || match process.ended() {
-                Some(code) if out.send(&Exit::new(pid).with_code(code)).is_ok() => None,
-                _ => Some(WATCH_POLL),
+                Some(code) => {
+                    let _ = out.send(&Exit::new(pid).with_code(code));
+                    None
+                }
+                None => Some(WATCH_POLL),
             };
             Ok(poller.add(Duration::ZERO, check))
         })
@@ -328,7 +379,7 @@ fn timed_search(
 
 #[cfg(windows)]
 fn search(_: &Login, path: Option<&str>) -> which::Search {
-    system::search(path.map(|path| path.trim()).filter(|path| !path.is_empty()))
+    system::search(path.map(str::trim))
 }
 
 #[cfg(target_os = "macos")]

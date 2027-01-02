@@ -124,7 +124,12 @@ impl FreshSettings {
             let (above, below) = if self.at == crate::pages::NOTICES { (None, links) } else { (links, None) };
             column = column.children(above).children(special);
             if !self.bare {
-                column = column.child(Form::in_scroll(&self.form, &self.scroll));
+                column = column.child(
+                    div().w_full()
+                        .track_focus(&self.form_focus)
+                        .capture_key_down(super::route::ignore_held_activation)
+                        .child(Form::in_scroll(&self.form, &self.scroll)),
+                );
             }
             column = column.children(below);
             if self.at == pages::ABOUT_ID {

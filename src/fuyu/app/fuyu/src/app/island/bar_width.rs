@@ -75,13 +75,11 @@ enum Outcome {
 pub(super) fn save(
     kept: &Preferences,
     events: &UnboundedSender<Event>,
-    original: Option<Width>,
+    original: &Width,
     target: Option<f64>,
 ) -> Result<(), String> {
     let result = kept.edit(|all| {
-        if original.as_ref().is_some_and(|before| !before.valid())
-            || target.is_some_and(|width| !valid(width, BAR_FIXED_RANGE))
-        {
+        if !original.valid() || target.is_some_and(|width| !valid(width, BAR_FIXED_RANGE)) {
             return Ok(Outcome::Invalid);
         }
         let Some(now) = Width::read(all) else { return Ok(Outcome::Invalid) };
@@ -89,7 +87,7 @@ pub(super) fn save(
         if now.mode == mode && target.is_none_or(|width| width == now.fixed) {
             return Ok(Outcome::Unchanged);
         }
-        if original.as_ref().is_some_and(|before| !now.matches(before, target)) {
+        if !now.matches(original, target) {
             return Ok(Outcome::Conflict);
         }
         let island = all.entry(ISLAND).or_insert_with(|| json!({}));

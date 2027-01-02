@@ -101,3 +101,13 @@ fn a_long_run_of_marks_is_read_once() {
     }
     assert!(started.elapsed().as_secs() < 3, "{:?}", started.elapsed());
 }
+
+#[gpui::test]
+fn replacing_markdown_source_rotates_the_picture_token(cx: &mut TestAppContext) {
+    let shown = cx.new(Shown::new);
+    cx.update(|cx| shown.update(cx, |shown, cx| shown.take(&"![a](a.png)".into(), false, false, cx)));
+    let first = cx.update(|cx| std::rc::Rc::as_ptr(&shown.read(cx).pictures.read(cx).token) as usize);
+    cx.update(|cx| shown.update(cx, |shown, cx| shown.take(&"![b](b.png)".into(), false, false, cx)));
+    let second = cx.update(|cx| std::rc::Rc::as_ptr(&shown.read(cx).pictures.read(cx).token) as usize);
+    assert_ne!(first, second);
+}

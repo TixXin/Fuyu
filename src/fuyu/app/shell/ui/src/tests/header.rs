@@ -229,3 +229,82 @@ fn a_page_puts_a_line_beside_the_settings_button_and_clear_of_the_handle(cx: &mu
     bench.wait(1_000);
     assert!(bench.sides("foot of the page").is_none());
 }
+
+#[gpui::test]
+fn open_header_popover_and_size_menu_block_swipe_turn_and_collapse_keys(cx: &mut TestAppContext) {
+    let mut bench = opened(3, cx);
+    let (left, top, right, bottom) = bench.sides("浮屿").expect("island");
+    let center = point(
+        px(((left + right) / 2.0) as f32),
+        px(((top + bottom) / 2.0) as f32),
+    );
+    let swipe = |bench: &mut Bench<'_>| {
+        for (phase, dx) in [
+            (gpui::TouchPhase::Started, 0.0),
+            (gpui::TouchPhase::Started, -25.0),
+            (gpui::TouchPhase::Moved, -40.0),
+            (gpui::TouchPhase::Moved, -40.0),
+            (gpui::TouchPhase::Ended, 0.0),
+        ] {
+            bench.cx.simulate_event(gpui::ScrollEvent {
+                position: center,
+                delta: gpui::ScrollDelta::Pixels(point(px(dx), px(0.0))),
+                touch_phase: phase,
+                ..gpui::ScrollEvent::default()
+            });
+            bench.wait(16);
+        }
+    };
+
+    let entries = ["one", "two", "three", "four", "five"].map(|key| crate::HeaderEntry {
+        key: key.into(),
+        plugin: key.into(),
+        pages: Vec::new(),
+    });
+    bench.ask(|island, _, cx| island.set_headers(entries.to_vec(), cx));
+    bench.press("更多操作");
+    bench.redraw();
+    assert!(bench.shows("header five"));
+
+    swipe(&mut bench);
+    assert_eq!(bench.active().as_deref(), Some("a"));
+    assert!(bench.shows("header five"));
+    for key in ["right", "left", "alt-2", "ctrl-tab", "up"] {
+        bench.keys(key);
+        assert_eq!(bench.face(), crate::Face::Panel, "{key}");
+        assert_eq!(bench.active().as_deref(), Some("a"), "{key}");
+        assert!(bench.shows("header five"), "{key}");
+    }
+    bench.keys("escape");
+    assert!(!bench.shows("header five"));
+    assert_eq!(bench.face(), crate::Face::Panel);
+
+    let header_spot = point(px(500.0), px(10.0));
+    bench.cx.simulate_event(gpui::MouseDownEvent {
+        position: header_spot,
+        modifiers: gpui::Modifiers::default(),
+        button: gpui::MouseButton::Right,
+        click_count: 1,
+        first_mouse: false,
+    });
+    bench.cx.simulate_event(gpui::MouseUpEvent {
+        position: header_spot,
+        modifiers: gpui::Modifiers::default(),
+        button: gpui::MouseButton::Right,
+        click_count: 1,
+    });
+    bench.redraw();
+    assert!(bench.shows("紧凑"));
+
+    bench.keys("tab");
+    swipe(&mut bench);
+    for key in ["right", "alt-2", "ctrl-tab", "up"] {
+        bench.keys(key);
+        assert_eq!(bench.face(), crate::Face::Panel, "{key}");
+        assert_eq!(bench.active().as_deref(), Some("a"), "{key}");
+        assert!(bench.shows("紧凑"), "{key}");
+    }
+    bench.keys("escape");
+    assert!(!bench.shows("紧凑"));
+    assert_eq!(bench.face(), crate::Face::Panel);
+}

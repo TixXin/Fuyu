@@ -456,7 +456,7 @@ impl Shared {
         serde_json::from_slice(&bytes).ok()
     }
 
-    async fn back(&self, id: &Arc<str>, state: Option<Box<RawValue>>, restore: Option<Status>) {
+    async fn back(&self, id: &Arc<str>, state: Option<Box<RawValue>>, restore: Option<(Status, bool)>) {
         let package = lock(&self.book).packages.get(id).cloned();
         if package.is_some() || restore.is_some() {
             let _ = self.ask_unit(id, |done| Msg::Back { package, state, restore, done }).await;
@@ -479,6 +479,7 @@ impl Shared {
             .get(id)
             .map(|package| package.manifest.provides.clone())
             .unwrap_or_default();
+        let was_suspended = lock(&self.book).roster.suspended.contains(&**id);
         let status = self.status(id);
         let was_updating = matches!(status, Some(Status::Updating));
         let trying = self.should_try(id, &target.package, was_updating, keep_off);
@@ -537,7 +538,7 @@ impl Shared {
                 Ok(())
             }
             Err(error) => {
-                let restore = (!was_updating).then_some(status).flatten();
+                let restore = (!was_updating).then_some(status).flatten().map(|status| (status, was_suspended));
                 let back = trying.then_some((old_state, restore));
                 Err(self.give_up(id, before, back, must_stop, error).await)
             }
@@ -545,7 +546,7 @@ impl Shared {
     }
 
     async fn give_up(
-        &self, id: &Arc<str>, before: &Record, back: Option<(Option<Box<RawValue>>, Option<Status>)>,
+        &self, id: &Arc<str>, before: &Record, back: Option<Rollback>,
         must_stop: bool, error: InstallError,
     ) -> InstallError {
         let restored = async {
@@ -599,6 +600,7 @@ impl Shared {
             }
         });
         written.map_err(described)?;
+        book.roster.suspended.remove(&**id);
         if target.package.code.is_none() || self.runner.available(target.package.manifest.runtime) {
             book.roster.missing_runtime.remove(&**id);
         }
@@ -722,6 +724,8 @@ impl Shared {
         Some(now)
     }
 }
+
+type Rollback = (Option<Box<RawValue>>, Option<(Status, bool)>);
 
 pub(crate) struct Target {
     package: Arc<Package>,

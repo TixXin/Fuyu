@@ -114,6 +114,10 @@ fn spec(made: &view::Textarea, pictures: &Pictures) -> TextareaSpec {
 }
 
 impl AreaKept {
+    pub(crate) fn clear_pictures(&self) {
+        self.pictures.clear();
+    }
+
     fn typing(&self, first: SharedString) -> Typing {
         let on = if self.disabled { view::Action::default() } else { self.on.clone() };
         Typing::new(self.field.row.clone(), on, self.send, view::InputKind::Text, first)

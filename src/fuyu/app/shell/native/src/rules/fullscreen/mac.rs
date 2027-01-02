@@ -80,7 +80,7 @@ pub(crate) fn nearest(area: Pixels, displays: &[Display]) -> Option<usize> {
     let middle = area.middle();
     let mut home = None;
     let mut largest = 0;
-    let mut closest = i64::MAX;
+    let mut closest = u128::MAX;
     for (at, display) in displays.iter().enumerate() {
         let shared = display.area.shared_area(&area);
         if shared > 0 && shared >= largest {

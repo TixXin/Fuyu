@@ -3,11 +3,11 @@ mod footer;
 use std::{collections::HashSet, sync::Arc};
 
 use app_kit::{
-    APP_ICON_ASSET, Radius, Size, Theme, Tone,
+    APP_ICON_ASSET, Radius, Reached, Ring, Size, Theme, Tone,
     badge::Badge,
     button::{Button, ButtonStyle},
     icon::Icon,
-    stage,
+    lively, stage,
     text::Text,
     unit,
 };
@@ -388,9 +388,17 @@ impl UpdateDialog {
             .justify_between()
             .gap(theme.space(Size::S))
             .when(has_detail, |row| {
-                row.cursor_pointer().on_click(move |_, _, cx| {
-                    let _ = this.update(cx, |dialog, cx| dialog.toggle_item(key, cx));
-                })
+                row.role(Role::Button)
+                    .aria_label(item.title.clone())
+                    .aria_expanded(!collapsed)
+                    .focusable()
+                    .tab_stop(lively(cx))
+                    .rounded(theme.radius(Radius::Small))
+                    .ring(theme)
+                    .cursor_pointer()
+                    .on_activate(move |_, _, cx| {
+                        let _ = this.update(cx, |dialog, cx| dialog.toggle_item(key, cx));
+                    })
             })
             .child(
                 div()

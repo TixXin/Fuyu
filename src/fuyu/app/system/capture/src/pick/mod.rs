@@ -205,9 +205,15 @@ impl Picks {
                     self.keep(session, *selection);
                 }
             }
-            Heard::Color(color) => self.tell(&active.owner, session, What::color(color)),
-            Heard::Hints(shown) => self.tell(&active.owner, session, What::hints(shown)),
-            Heard::Styled(style) => self.tell(&active.owner, session, What::styled(style)),
+            Heard::Color(color) => {
+                self.tell(&active.owner, session, What::color(color));
+            }
+            Heard::Hints(shown) => {
+                self.tell(&active.owner, session, What::hints(shown));
+            }
+            Heard::Styled(style) => {
+                self.tell(&active.owner, session, What::styled(style));
+            }
             Heard::Steer(steer) => {
                 if let Some(long) = &active.long {
                     _ = long.send(steer);
@@ -284,9 +290,7 @@ impl Picks {
             let area = frozen::desktop(selection.area, display.bounds, *ratio);
             let window = selection.window.and_then(|id| active.windows.get(usize::try_from(id).ok()?).cloned());
             let shot = Shot::new(blob, area, display.id.clone()).with_window(window).with_isolated(isolated);
-            if selection.button.is_some() {
-                active.delivered = Some(selection.area);
-            }
+            active.delivered = selection.button.is_some().then_some(selection.area);
             Some(shot)
         });
         let Some(shot) = shot else {
@@ -298,7 +302,13 @@ impl Picks {
             Some(button) => What::button(button, shot),
             None => What::Done(shot),
         };
-        self.tell(&owner, session, what);
+        if !self.tell(&owner, session, what) {
+            let ended = state.take_active();
+            drop(state);
+            drop(ended);
+            self.blobs.remove(&owner, blob);
+            self.stage.order(Order::Close { session });
+        }
     }
 
     fn alone(&self, session: u64, selection: &Selection) -> Option<Picture> {
@@ -415,8 +425,8 @@ impl Picks {
         state.take_active()
     }
 
-    fn tell(&self, owner: &str, session: u64, what: What) {
-        self.sinks.send(owner, &Picked::new(session, what));
+    fn tell(&self, owner: &str, session: u64, what: What) -> bool {
+        self.sinks.send(owner, &Picked::new(session, what))
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {

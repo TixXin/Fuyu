@@ -1,7 +1,7 @@
 use crate::pages::{
     keys::Held,
     layout::Step::{self, Back, Forward},
-    wheel::{EXTEND_MS, IDLE_MS, LINE_PX, SETTLE_MS, Scroll, Wheel, WheelModifier},
+    wheel::{EXTEND_MS, IDLE_MS, LINE_PX, SETTLE_MS, Scroll, TouchPhase, Wheel, WheelModifier},
 };
 
 fn down(y: f64) -> Scroll {
@@ -215,4 +215,35 @@ fn over_the_panel_only_the_chosen_modifier_turns_pages() {
     ] {
         assert_eq!(modifier.matches(held), matches, "{modifier:?} {held:?}");
     }
+}
+
+#[test]
+fn a_phased_trackpad_gesture_turns_only_once_even_across_jitter_and_long_momentum() {
+    let mut wheel = Wheel::default();
+    let events = [
+        (TouchPhase::Started, 0.0, 0.0),
+        (TouchPhase::Started, 100.0, 16.0),
+        (TouchPhase::Moved, 80.0, 32.0),
+        (TouchPhase::Ended, 0.0, 48.0),
+        (TouchPhase::Moved, -2.0, 64.0),
+        (TouchPhase::Moved, 60.0, 80.0),
+        (TouchPhase::Moved, 60.0, 300.0),
+        (TouchPhase::Moved, 60.0, 600.0),
+        (TouchPhase::Moved, 60.0, 900.0),
+    ];
+    let turns: Vec<_> = events
+        .into_iter()
+        .filter_map(|(phase, delta, at)| {
+            wheel.feed_phase(Scroll::Pixels { x: delta, y: 0.0 }, phase, 2.0, at)
+        })
+        .collect();
+    assert_eq!(turns, [Forward]);
+
+    let next = wheel.feed_phase(
+        Scroll::Pixels { x: 60.0, y: 0.0 },
+        TouchPhase::Started,
+        2.0,
+        920.0,
+    );
+    assert_eq!(next, Some(Forward));
 }

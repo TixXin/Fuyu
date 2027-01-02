@@ -9,7 +9,7 @@ use app_shell_core::board::{
 use gpui::{Context, SharedString};
 
 use super::{
-    Board, BoardDeed,
+    Board,
     hand::Hand,
     history,
     words::{Word, added, place, removed},
@@ -42,7 +42,7 @@ impl Board {
     fn finish_change(&mut self, said: SharedString, cx: &mut Context<Self>) {
         self.hand = Hand::default();
         self.said = said;
-        self.tell(BoardDeed::Changed(self.layout.clone()), cx);
+        self.tell_change(self.layout.clone(), cx);
         self.follow(cx);
     }
 

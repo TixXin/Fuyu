@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::{
     banner::{Banner, Closed},
     desk::Desk,
-    gate::{Gate, Merge, TINT_GAP_MS, Writes},
+    gate::{Merge, TINT_GAP_MS, Writes},
     lane::{Lane, Tie},
     limits::{Part, Tone},
     notices::Notices,
@@ -20,23 +20,19 @@ struct Mark {
     tint: bool,
 }
 
+#[derive(Default)]
 struct Owner {
     writes: Writes,
     merge: Merge,
     waiting: Option<Mark>,
-    tint: Gate<Tone>,
+    last_tinted_at: Option<f64>,
     tinted: Option<Mark>,
 }
 
-impl Default for Owner {
-    fn default() -> Self {
-        Self {
-            writes: Writes::default(),
-            merge: Merge::default(),
-            waiting: None,
-            tint: Gate::new(TINT_GAP_MS),
-            tinted: None,
-        }
+impl Owner {
+    fn tint_due_at(&self) -> Option<f64> {
+        self.tinted.as_ref()?;
+        Some(self.last_tinted_at.map_or(0.0, |at| at + TINT_GAP_MS))
     }
 }
 
@@ -118,17 +114,24 @@ impl Signals {
                     self.glow.put(plugin, mark.lane, mark.clone(), lasts, now);
                 }
                 if route.tint && mark.tint {
-                    owner.tint.ask(Some(mark.tone), false, now);
                     owner.tinted = Some(mark);
                 }
             }
-            owner.tint.tick(false, now);
             if let Some(mark) = &owner.tinted {
+                let same_active = self
+                    .tint
+                    .active(plugin, mark.lane, now)
+                    .is_some_and(|shown| shown.tone == mark.tone);
+                let ready =
+                    same_active || owner.last_tinted_at.is_none_or(|at| now - at >= TINT_GAP_MS);
                 if !allowed(plugin, mark) || !settings.route(plugin, &mark.id).tint {
                     owner.tinted = None;
-                } else if owner.tint.shown() == Some(&mark.tone) {
+                } else if ready {
                     let lasts = Part::Tint.lasts_ms(mark.lane, mark.lasts);
                     self.tint.put(plugin, mark.lane, mark.clone(), lasts, now);
+                    if !same_active {
+                        owner.last_tinted_at = Some(now);
+                    }
                     owner.tinted = None;
                 }
             }
@@ -137,7 +140,7 @@ impl Signals {
 
     pub fn due_at(&self) -> Option<f64> {
         self.owners.values()
-            .flat_map(|owner| [owner.merge.due_at(), owner.tint.due_at()])
+            .flat_map(|owner| [owner.merge.due_at(), owner.tint_due_at()])
             .chain([self.glow.next_due(), self.tint.next_due()])
             .flatten()
             .min_by(f64::total_cmp)

@@ -47,6 +47,20 @@ impl Body {
         }
     }
 
+    pub fn write_pre(&mut self, text: &str) {
+        let mut parts = text.split('\n');
+        if let Some(first) = parts.next() {
+            self.write(first);
+        }
+        for part in parts {
+            if self.article.truncated {
+                break;
+            }
+            self.line_break();
+            self.write(part);
+        }
+    }
+
     pub fn start_link(&mut self, url: String) {
         self.anchor = Some((self.text.len(), url));
     }

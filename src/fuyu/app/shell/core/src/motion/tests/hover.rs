@@ -75,3 +75,21 @@ fn the_critically_damped_hover_never_overshoots() {
         assert!(spring.value <= 1.0001);
     }
 }
+
+#[test]
+fn non_finite_or_huge_steps_never_hang_or_corrupt_the_spring() {
+    let near = shape(HoverEffect::Near, Bounce::Regular);
+    let mut spring = HoverSpring::default();
+    for bad in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, -1.0] {
+        spring.advance(1.0, bad, &near);
+        assert_eq!(spring, HoverSpring::default());
+    }
+    let broken = HoverShape {
+        response: 0.0,
+        ..near
+    };
+    spring.advance(1.0, 0.5, &broken);
+    assert_eq!(spring, HoverSpring::default());
+    spring.advance(1.0, 1.0e9, &near);
+    assert!(spring.settled(1.0));
+}

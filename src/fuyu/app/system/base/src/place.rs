@@ -134,13 +134,39 @@ impl Places {
 }
 
 pub(crate) fn resolved(path: &Path) -> PathBuf {
-    match files::real(path) {
-        Ok(real) => real,
-        Err(_) => match (path.parent(), path.file_name()) {
-            (Some(parent), Some(name)) => resolved(parent).join(name),
-            _ => tidy(path),
-        },
+    if let Ok(real) = files::real(path) {
+        return real;
     }
+    let mut out = PathBuf::new();
+    let mut missing = 0usize;
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if missing > 0 {
+                    missing -= 1;
+                    out.pop();
+                } else if out.pop()
+                    && let Ok(real) = files::real(&out)
+                {
+                    out = real;
+                }
+            }
+            Component::Normal(name) => {
+                out.push(name);
+                if missing == 0 {
+                    match files::real(&out) {
+                        Ok(real) => out = real,
+                        Err(_) => missing = 1,
+                    }
+                } else {
+                    missing += 1;
+                }
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 fn tidy(path: &Path) -> PathBuf {

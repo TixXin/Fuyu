@@ -282,3 +282,68 @@ fn the_tools_below_scroll_a_barely_tall_board_instead_of_shrinking_it(cx: &mut T
     let (scale, deepest) = bench.ask(|board, _| (board.grid().scale, board.deepest()));
     assert!(scale >= 0.85 && deepest > 0.0, "{scale} {deepest}");
 }
+
+#[gpui::test]
+fn page_dots_support_keyboard_and_drag_turn_to_and_multi_page_push_status(
+    cx: &mut TestAppContext,
+) {
+    let items = &[
+        ("a", "l"),
+        ("b", "l"),
+        ("c", "l"),
+        ("d", "l"),
+        ("e", "l"),
+        ("b", "l"),
+        ("a", "l"),
+    ];
+    let mut bench = bench(cx, items);
+    bench.press("Page 1 of 3");
+    bench.keys("right");
+    assert_eq!(bench.page(), 1);
+    bench.keys("end");
+    assert_eq!(bench.page(), 2);
+    bench.keys("home");
+    assert_eq!(bench.page(), 0);
+
+    bench.edit();
+    let first = bench.middle("The a, 1 of 7, 2 by 2");
+    let away = point(px(900.0), px(60.0));
+    bench.down(first);
+    bench.drag_to(away);
+    bench.ask(|board, cx| board.turn_to(1, cx));
+    assert_eq!(bench.page(), 1);
+    assert_eq!(bench.ask(|board, _| board.at.clone()).as_deref(), Some("1"));
+    bench.up(away);
+    assert_eq!(bench.page(), 1);
+
+    bench.ask(|board, cx| {
+        board.set_layout(layout(items), cx);
+        board.turn_to(2, cx);
+    });
+    let seventh = bench.middle("The a, 7 of 7, 2 by 2");
+    bench.down(seventh);
+    bench.drag_to(point(px(300.0), px(60.0)));
+    bench.keys("1");
+    bench.drag_to(point(px(40.0), px(60.0)));
+    let theme = bench.cx.update(|_, cx| app_kit::Theme::of(cx));
+    let said = bench.ask(move |board, cx| {
+        let scene = board.scene(cx);
+        board.status(&scene, &theme)
+    });
+    assert!(said.contains("The c") && said.contains("page 2"), "{said}");
+    assert!(!said.contains("The b"), "{said}");
+    bench.keys("escape");
+    bench.up(point(px(40.0), px(60.0)));
+}
+
+#[gpui::test]
+fn reduced_motion_turns_pages_without_fade_delay(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let mut bench = bench(cx, TWO_PAGES);
+    bench.edit();
+    bench.deeds();
+    bench.ask(|board, cx| board.turn_to(1, cx));
+    bench.keys("delete");
+    assert_eq!(bench.saved().len(), 1);
+    assert_eq!(bench.order(), "abce");
+}

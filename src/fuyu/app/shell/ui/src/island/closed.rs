@@ -1,4 +1,4 @@
-use app_kit::{Theme, Tone, icon::IconSource, lively, unit};
+use app_kit::{Reached, Theme, Tone, icon::IconSource, lively, unit};
 use app_shell_core::{
     arbiter::{
         banner::Banner,
@@ -184,7 +184,7 @@ impl Island {
             .focus_visible(move |style| style.bg(focus.opacity(0.25)))
             .children(super::lines::icon(&entry))
             .child(div().min_w_0().truncate().child(words))
-            .on_click(cx.listener(move |island, click, window, cx| {
+            .on_activate(cx.listener(move |island, click, window, cx| {
                 cx.stop_propagation();
                 if !island.was_dragged(click) {
                     island.press_cover(&key, window, cx);
@@ -319,7 +319,7 @@ impl Island {
                     .tab_index(0).tab_stop(lively(cx)).cursor_pointer()
                     .focus_visible(move |style| style.bg(focus.opacity(0.25)))
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(move |island, _, window, cx| {
+                    .on_activate(cx.listener(move |island, _, window, cx| {
                         cx.stop_propagation();
                         island.press_turned(&plugin, &id, window, cx);
                     }))

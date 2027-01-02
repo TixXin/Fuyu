@@ -98,3 +98,26 @@ fn one_line_that_is_too_long_ends_with_dots_inside_its_room(cx: &mut TestAppCont
         }
     });
 }
+
+#[gpui::test]
+fn selectable_text_still_folds_and_opens_clicked_links(cx: &mut TestAppContext) {
+    let long = "很长的一段可选文字 ".repeat(10);
+    let log = Log::default();
+    let given = log.clone();
+    let cx = show(cx, move |_, _| {
+        let log = given.clone();
+        div()
+            .w(px(200.0))
+            .flex()
+            .flex_col()
+            .child(Text::plain("long", long.clone()).selectable(true).lines(2))
+            .child(Text::new("link", [Span::new("点击打开说明").link("doc:2")]).selectable(true).on_link(move |link, _, _| log.add(link)))
+    });
+    cx.press(Role::Button, "展开");
+    cx.need(Role::Button, "收起");
+    let bounds = cx.need(Role::Label, "点击打开说明").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let hit = gpui::point(px((bounds.x0 / scale) as f32 + 12.0), px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32));
+    cx.simulate_click(hit, gpui::Modifiers::default());
+    assert_eq!(log.take(), ["doc:2"]);
+}

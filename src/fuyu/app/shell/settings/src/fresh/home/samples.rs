@@ -1,4 +1,4 @@
-use app_kit::{Lang, Ring, Size, Theme, Tone, button::Button, text::Text, unit};
+use app_kit::{Lang, Reached, Ring, Size, Theme, Tone, button::Button, plain_key, text::Text, unit};
 use app_shell_core::{
     open::collapse::{CollapseMode, Trigger},
     place::MonitorFollow,
@@ -61,8 +61,8 @@ impl FreshSettings {
                 (false, Lang::Zh) => format!("{label} · 点选移动"),
                 (false, Lang::En) => format!("{label} · Select to move"),
             };
-            let (click, drop_at, key_move) = (cx.weak_entity(), cx.weak_entity(), cx.weak_entity());
-            let (target, landing, key_target) = (screen.clone(), screen.clone(), screen.clone());
+            let (click, drop_at) = (cx.weak_entity(), cx.weak_entity());
+            let (target, landing) = (screen.clone(), screen.clone());
             let handle = handles[index].clone();
             let accent = theme.colors.accent;
             let width = at.width().max(1) as f32;
@@ -94,20 +94,19 @@ impl FreshSettings {
                     .flex().items_center().justify_center().child(work).children(notch).children(marker)
                     .child(div().relative().child(label))
                     .when(!manual, |made| made.aria_disabled(true))
-                    .when(manual, |made| made.track_focus(&handle.tab_stop(true))
+                    .when(manual, |made| made.track_focus(&handle.tab_stop(app_kit::lively(cx)))
                         .cursor_pointer().drag_over::<Moving>(move |style, _, _, _| style.border_color(accent))
                         .on_drop(move |_: &Moving, _, cx| {
                             let _ = drop_at.update(cx, |this, cx| this.move_island(&landing, cx));
                         })
-                        .on_click(move |_, _, cx| {
-                            let _ = click.update(cx, |this, cx| this.move_island(&target, cx));
-                        })
-                        .on_key_down(move |event: &gpui::KeyDownEvent, _, cx| {
-                            let held = event.keystroke.modifiers;
-                            if matches!(event.keystroke.key.as_str(), "enter" | "space") && !held.modified() && !event.is_held {
+                        .capture_key_down(|event: &gpui::KeyDownEvent, window, cx| {
+                            if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                                window.prevent_default();
                                 cx.stop_propagation();
-                                let _ = key_move.update(cx, |this, cx| this.move_island(&key_target, cx));
                             }
+                        })
+                        .on_activate(move |_, _, cx| {
+                            let _ = click.update(cx, |this, cx| this.move_island(&target, cx));
                         })))
         });
         let follow = match set.screen {

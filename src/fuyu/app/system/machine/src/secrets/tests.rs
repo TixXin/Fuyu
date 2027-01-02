@@ -159,7 +159,7 @@ fn another_plugin_is_reached_by_its_full_id_and_noted_without_the_value() {
         Code::NotFound
     );
     assert_eq!(
-        secrets.list(SPY, Some("no.secrets")).unwrap(),
+        secrets.list(SPY, Some("@test/empty")).unwrap(),
         Vec::<String>::new()
     );
     assert!(bench.seen.lock().unwrap().is_empty());
@@ -174,6 +174,21 @@ fn another_plugin_is_reached_by_its_full_id_and_noted_without_the_value() {
         *bench.seen.lock().unwrap(),
         [note("@test/mail/token"), note("@test/mail")]
     );
+}
+
+#[test]
+fn host_rooms_and_uppercase_plugin_ids_are_not_reachable_by_other_plugins() {
+    let bench = bench();
+    let secrets = &bench.secrets;
+    secrets.set("fuyu", "proxy", "host-secret").unwrap();
+    secrets.set(MAIL, "token", "hunter2").unwrap();
+    assert_eq!(secrets.get("fuyu", None, "proxy").unwrap(), "host-secret");
+    for target in ["fuyu", "fuyu/phones/allowed", "@TEST/MAIL", "@test/Mail", "@test/mail/keys"] {
+        assert_eq!(code(secrets.get(SPY, Some(target), "proxy")), Code::Protected, "{target}");
+        assert_eq!(code(secrets.get(SPY, Some(target), "token")), Code::Protected, "{target}");
+        assert_eq!(code(secrets.list(SPY, Some(target))), Code::Protected, "{target}");
+    }
+    assert!(bench.seen.lock().unwrap().is_empty());
 }
 
 #[test]
@@ -391,6 +406,54 @@ fn a_damaged_list_of_names_does_not_hide_secrets_the_store_can_list() {
     fs::remove_file(bench.folder.join("plugin-secrets.json.bak")).ok();
     assert_eq!(secrets.list(MAIL, None).unwrap(), ["key"]);
     secrets.purge(MAIL).unwrap();
+    assert!(bench.vault.accounts_held().is_empty());
+    secrets.set(MAIL, "key", "v2").unwrap();
+    assert_eq!(secrets.get(MAIL, None, "key").unwrap(), "v2");
+    secrets.remove(MAIL, "key").unwrap();
+    assert!(bench.vault.accounts_held().is_empty());
+}
+
+#[test]
+fn a_damaged_index_without_listing_restores_from_backup_or_refuses_silent_purge() {
+    let bench = bench_with(2560, false);
+    let secrets = &bench.secrets;
+    secrets.set(MAIL, "first", "1").unwrap();
+    fs::write(bench.folder.join("plugin-secrets.json"), "{half").unwrap();
+    assert_eq!(secrets.list(MAIL, None).unwrap(), ["first"]);
+    secrets.purge(MAIL).unwrap();
+    assert!(bench.vault.accounts_held().is_empty());
+
+    let bench = bench_with(2560, false);
+    let secrets = &bench.secrets;
+    secrets.set(MAIL, "token", "secret").unwrap();
+    fs::write(bench.folder.join("plugin-secrets.json"), "{half").unwrap();
+    fs::remove_file(bench.folder.join("plugin-secrets.json.bak")).unwrap();
+    assert_eq!(code(secrets.list(MAIL, None)), Code::Damaged);
+    assert_eq!(code(secrets.purge(MAIL)), Code::Damaged);
+    assert_eq!(bench.vault.accounts_held(), ["token"]);
+
+    bench.vault.writes_left.store(0, Ordering::SeqCst);
+    assert_eq!(code(secrets.set(MAIL, "new", "kept")), Code::Failed);
+    assert_eq!(code(secrets.list(MAIL, None)), Code::Damaged);
+    assert_eq!(code(secrets.purge(MAIL)), Code::Damaged);
+    bench.vault.writes_left.store(NEVER, Ordering::SeqCst);
+
+    secrets.set(MAIL, "new", "kept").unwrap();
+    assert_eq!(secrets.get(MAIL, None, "new").unwrap(), "kept");
+    assert_eq!(secrets.get(MAIL, None, "token").unwrap(), "secret");
+    assert_eq!(secrets.list(MAIL, None).unwrap(), ["new", "token"]);
+    secrets.purge(MAIL).unwrap();
+    assert!(bench.vault.accounts_held().is_empty());
+}
+
+#[test]
+fn reading_an_unindexed_secret_heals_the_index() {
+    let bench = bench_with(2560, false);
+    bench.vault.put("orphan", "val");
+    assert!(bench.secrets.list(MAIL, None).unwrap().is_empty());
+    assert_eq!(bench.secrets.get(MAIL, None, "orphan").unwrap(), "val");
+    assert_eq!(bench.secrets.list(MAIL, None).unwrap(), ["orphan"]);
+    bench.secrets.purge(MAIL).unwrap();
     assert!(bench.vault.accounts_held().is_empty());
 }
 

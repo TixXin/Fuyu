@@ -91,6 +91,10 @@ pub(crate) fn notch_from_areas(
     (right > left && height > 0).then(|| Pixels::new(left, area_top, right - left, height))
 }
 
+pub(crate) fn wants_pointer_ears(alive: bool, visible: bool, has_outlines: bool) -> bool {
+    alive && visible && has_outlines
+}
+
 pub(crate) fn should_ignore_pointer(
     visible: bool,
     through: bool,
@@ -152,6 +156,10 @@ impl Catch {
         self.ignoring = None;
     }
 
+    pub(crate) fn reset(&mut self) {
+        *self = Self::default();
+    }
+
     pub(crate) fn hear(&mut self, button: LeftButton, ours: bool) {
         self.pressed_here = match button {
             LeftButton::Pressed => ours,
@@ -182,13 +190,13 @@ pub(crate) struct TopmostPlan {
     pub(crate) order_back: bool,
 }
 
-pub(crate) fn plan_topmost(on: bool, visible: bool, base_level: isize, remembered: Option<Pixels>) -> TopmostPlan {
+pub(crate) fn plan_topmost(on: bool, visible: bool, is_island: bool, base_level: isize, remembered: Option<Pixels>) -> TopmostPlan {
     TopmostPlan {
         level: if on { base_level } else { 0 },
-        pin_space: on,
-        restore_frame: on.then_some(remembered).flatten(),
+        pin_space: on && is_island,
+        restore_frame: (on && is_island).then_some(remembered).flatten(),
         order_front: on && visible,
-        order_back: !on && visible,
+        order_back: !on && visible && is_island,
     }
 }
 

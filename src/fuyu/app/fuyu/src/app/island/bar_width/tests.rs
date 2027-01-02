@@ -191,12 +191,12 @@ fn malformed_requests_revert_the_preview_without_writing() {
 }
 
 #[test]
-fn frozen_storage_rolls_back_checked_and_legacy_previews() {
+fn frozen_storage_rolls_back_checked_previews() {
     let home = tempfile::tempdir().unwrap();
     let path = home.path().join("settings.json");
     fs::create_dir(&path).unwrap();
     let mut case = Case::open(home);
-    for change in [choice(Fixed, 220.0, Some(300.0)), SizeChange::Bar(300.0), SizeChange::BarFits] {
+    for change in [choice(Fixed, 220.0, Some(300.0)), choice(Fixed, 220.0, None)] {
         case.drain([change]);
         case.read(Fixed, 220.0);
         assert!(case.events.try_recv().is_err());

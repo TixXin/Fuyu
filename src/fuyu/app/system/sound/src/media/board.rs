@@ -85,11 +85,6 @@ impl Board {
         Some(entry.key)
     }
 
-    pub(super) fn session(&self, id: &str) -> Option<&Session> {
-        let entry = self.entries.iter().find(|entry| entry.session.id == id)?;
-        Some(&entry.session)
-    }
-
     pub(super) fn sessions(&self) -> Sessions {
         Sessions::new()
             .with_sessions(self

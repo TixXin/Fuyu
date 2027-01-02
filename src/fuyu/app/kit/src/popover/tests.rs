@@ -1,7 +1,7 @@
 use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px};
 
 use super::*;
-use crate::{control::Opt, select::Select, testing::{Log, Seen, show}, text::Text};
+use crate::{control::Opt, input::{MenuActivity, MenuSample}, measuring, select::Select, testing::{Log, Seen, show}, text::Text};
 
 fn opened(cx: &mut TestAppContext, how: How) -> (Log<bool>, &mut VisualTestContext) {
     let log = Log::default();
@@ -196,4 +196,178 @@ fn escape_from_a_text_box_takes_back_the_question_before_it_closes(cx: &mut Test
     assert!(log.take().is_empty());
     cx.keys("escape");
     assert_eq!(log.take(), [false]);
+}
+
+#[gpui::test]
+fn click_popover_tracks_window_activity_isolates_shortcuts_and_closes_on_deactivation(cx: &mut TestAppContext) {
+    let other = cx.add_empty_window().update(|window, _| window.window_handle());
+    let hits = Log::default();
+    let recorded = hits.clone();
+    let cx = show(cx, move |_, _| {
+        let outside = recorded.clone();
+        let inside = recorded.clone();
+        let popup = Popover::button("more", Button::new("open", "更多"), move |_, _| {
+            Button::new("inside", "内层").shortcut("Ctrl+Alt+Y")
+                .on_press({
+                    let inside = inside.clone();
+                    move |_, _| inside.add("inside")
+                })
+                .into_any_element()
+        })
+        .name("更多操作")
+        .own_shortcuts();
+        div()
+            .child(Button::new("outside", "外层").shortcut("Ctrl+Alt+Y").on_press(move |_, _| outside.add("outside")))
+            .child(Button::new("plain", "别处").shortcut("Ctrl+Alt+N").on_press({
+                let behind = recorded.clone();
+                move |_, _| behind.add("behind")
+            }))
+            .child(popup)
+    });
+    let start = cx.update(|window, cx| MenuSample::take(window, cx));
+    let other_sample = cx.update(|_, cx| other.update(cx, |_, window, cx| MenuSample::take(window, cx)).unwrap());
+
+    cx.press(Role::Button, "更多");
+    cx.need(Role::Dialog, "更多操作");
+    assert_eq!(cx.update(|window, cx| start.check(window, cx)), MenuActivity::Open);
+    assert_eq!(cx.update(|_, cx| other.update(cx, |_, window, cx| other_sample.check(window, cx)).unwrap()), MenuActivity::Idle);
+
+    cx.keys("secondary-alt-n");
+    cx.keys("secondary-alt-y");
+    assert_eq!(hits.take(), ["inside"]);
+
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let before_close = cx.update(|_, cx| cx.background_executor().now());
+    cx.wait(20);
+    cx.deactivate_window();
+    assert!(cx.node(Role::Dialog, "更多操作").is_none());
+    let closed_at = cx.update(|window, cx| {
+        assert_eq!(start.check(window, cx), MenuActivity::Changed);
+        start.changed_at(window, cx).unwrap()
+    });
+    assert!(closed_at > before_close);
+
+    cx.keys("secondary-alt-n");
+    assert_eq!(hits.take(), ["behind"]);
+}
+
+#[gpui::test]
+fn middle_button_popover_stays_open_on_deactivation_and_measuring_keeps_picking(cx: &mut TestAppContext) {
+    struct Wrap {
+        measure: bool,
+        child: AnyElement,
+    }
+    impl gpui::Element for Wrap {
+        type RequestLayoutState = ();
+        type PrepaintState = ();
+        fn id(&self) -> Option<ElementId> { None }
+        fn source_location(&self) -> Option<&'static std::panic::Location<'static>> { None }
+        fn request_layout(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, window: &mut Window, cx: &mut App) -> (gpui::LayoutId, ()) {
+            let id = if self.measure {
+                measuring(window, cx, |window, cx| self.child.request_layout(window, cx))
+            } else {
+                self.child.request_layout(window, cx)
+            };
+            (id, ())
+        }
+        fn prepaint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, _: Bounds<Pixels>, (): &mut (), window: &mut Window, cx: &mut App) {
+            self.child.prepaint(window, cx);
+        }
+        fn paint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, _: Bounds<Pixels>, (): &mut (), (): &mut (), window: &mut Window, cx: &mut App) {
+            self.child.paint(window, cx);
+        }
+    }
+
+    let measure = std::rc::Rc::new(std::cell::Cell::new(false));
+    let probe = std::rc::Rc::clone(&measure);
+    let cx = show(cx, move |_, _| {
+        let modal = Popover::button("modal", Button::new("open-modal", "详情"), |_, _| {
+            Text::plain("body", "内容").into_any_element()
+        })
+        .name("详情框")
+        .in_the_middle()
+        .into_any_element();
+        Wrap { measure: probe.get(), child: modal }
+    });
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let start = cx.update(|window, cx| MenuSample::take(window, cx));
+
+    cx.press(Role::Button, "详情");
+    cx.need(Role::Dialog, "详情框");
+    let opened = cx.update(|window, cx| MenuSample::take(window, cx));
+    assert_eq!(cx.update(|window, cx| start.check(window, cx)), MenuActivity::Open);
+
+    measure.set(true);
+    cx.redraw();
+    cx.update(|window, cx| {
+        assert_eq!(MenuSample::take(window, cx).sequence(), opened.sequence());
+        assert_eq!(start.check(window, cx), MenuActivity::Open);
+    });
+
+    measure.set(false);
+    cx.redraw();
+    cx.deactivate_window();
+    cx.need(Role::Dialog, "详情框");
+    assert_eq!(cx.update(|window, cx| start.check(window, cx)), MenuActivity::Open);
+}
+
+#[gpui::test]
+fn opening_searchable_select_or_menu_inside_keeps_popover_open(cx: &mut TestAppContext) {
+    use crate::context_menu::{ContextMenu, MenuButton, MenuGroup, MenuItem, MenuSpec};
+    let picked = Log::default();
+    let seen = picked.clone();
+    let outside_focus: std::rc::Rc<std::cell::RefCell<Option<FocusHandle>>> = std::rc::Rc::default();
+    let extra = std::rc::Rc::clone(&outside_focus);
+    let cx = show(cx, move |_, _| {
+        let seen = seen.clone();
+        let outside = extra.borrow().clone();
+        let inner = move |_: &mut Window, _: &mut App| {
+            let (one, two) = (seen.clone(), seen.clone());
+            div()
+                .flex()
+                .flex_col()
+                .child(Select::new("pick", "带搜索", [Opt::new("a", "甲"), Opt::new("b", "乙")]).search(true))
+                .child(MenuButton::new("more", |_, _| MenuSpec::new("更多", vec![MenuGroup::new(vec![MenuItem::new("x", "操作")])])).name("菜单钮").on_pick(move |id, _, _| one.add(id)))
+                .child(ContextMenu::new("ctx", |_, _| MenuSpec::new("右键", vec![MenuGroup::new(vec![MenuItem::new("y", "右键项")])]), Text::plain("row", "右键区")).on_pick(move |id, _, _| two.add(id)))
+                .into_any_element()
+        };
+        div()
+            .child(Popover::button("pop", Button::new("open", "打开"), inner).name("外层弹层"))
+            .when_some(outside, |made, handle| made.child(div().size(px(8.0)).track_focus(&handle)))
+    });
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    cx.press(Role::Button, "打开");
+    cx.need(Role::Dialog, "外层弹层");
+    cx.press(Role::ComboBox, "带搜索");
+    cx.redraw();
+    cx.need(Role::Dialog, "外层弹层");
+    cx.press(Role::ListBoxOption, "乙");
+    cx.need(Role::Dialog, "外层弹层");
+    cx.press(Role::Button, "菜单钮");
+    cx.redraw();
+    cx.need(Role::Dialog, "外层弹层");
+    cx.press(Role::MenuItem, "操作");
+    cx.need(Role::Dialog, "外层弹层");
+    assert_eq!(picked.take(), ["x"]);
+    let row = cx.need(Role::Label, "右键区").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let middle = point(px(((row.x0 + row.x1) / 2.0 / scale) as f32), px(((row.y0 + row.y1) / 2.0 / scale) as f32));
+    cx.simulate_mouse_down(middle, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(middle, MouseButton::Right, Modifiers::default());
+    cx.redraw();
+    cx.need(Role::Dialog, "外层弹层");
+    cx.press(Role::MenuItem, "右键项");
+    cx.need(Role::Dialog, "外层弹层");
+    assert_eq!(picked.take(), ["y"]);
+
+    cx.update(|window, cx| {
+        let handle = cx.focus_handle();
+        *outside_focus.borrow_mut() = Some(handle.clone());
+        window.focus(&handle, cx);
+    });
+    cx.redraw();
+    assert!(cx.node(Role::Dialog, "外层弹层").is_none());
 }

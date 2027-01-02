@@ -188,6 +188,7 @@ pub struct Entry {
     pub key: Key,
     pub session: Session,
     pub title: String,
+    pub names_folder: bool,
     pub folder: String,
     pub agent_label: String,
     pub activity: String,
@@ -248,18 +249,6 @@ pub(crate) fn status_rank(session: &Session) -> u8 {
     }
 }
 
-fn status_bucket(session: &Session) -> usize {
-    if is_urgent(session) {
-        0
-    } else if is_running(session) {
-        1
-    } else if session.unseen {
-        2
-    } else {
-        3
-    }
-}
-
 fn first_seen_ms(session: &Session) -> u64 {
     if session.started_ms > 0 {
         session.started_ms
@@ -269,10 +258,6 @@ fn first_seen_ms(session: &Session) -> u64 {
 }
 
 impl Entry {
-    pub fn is_big(&self) -> bool {
-        status_bucket(&self.session) < 2
-    }
-
     pub fn is_active(&self) -> bool {
         is_urgent(&self.session) || is_running(&self.session) || self.helpers_at_work() > 0
     }
@@ -317,6 +302,7 @@ impl Entry {
             key,
             session,
             title,
+            names_folder: false,
             folder,
             agent_label,
             activity,
@@ -436,6 +422,21 @@ fn group_by_projects(
     (rows, groups)
 }
 
+fn tell_apart(rows: &mut [Entry]) {
+    let alike: Vec<usize> = (0..rows.len())
+        .filter(|&at| {
+            let row = &rows[at];
+            !row.title.is_empty() && !row.folder.is_empty() && row.session.parent_id.is_empty()
+                && rows.iter().any(|other| other.title == row.title && other.folder != row.folder && other.session.parent_id.is_empty())
+        })
+        .collect();
+    for at in alike {
+        let row = &mut rows[at];
+        row.title = format!("{} · {}", row.folder, row.title);
+        row.names_folder = true;
+    }
+}
+
 pub fn arrange(
     entries: &[Entry],
     store: &Store,
@@ -475,11 +476,14 @@ pub fn arrange(
         .collect();
     let filtered: Vec<Entry> = nest::order(&parents).into_iter().map(|at| found[at].clone()).collect();
 
-    let (rows, groups) = if store.view == ViewMode::Projects { group_by_projects(filtered, env) } else { (filtered, Vec::new()) };
+    let (mut rows, groups) = if store.view == ViewMode::Projects { group_by_projects(filtered, env) } else { (filtered, Vec::new()) };
 
     let projects = rows.iter().enumerate().filter(|(at, row)| rows[..*at].iter().all(|known| known.folder != row.folder)).count();
     let groups = if projects > 1 { groups } else { Vec::new() };
     let names_folder = groups.is_empty() && rows.iter().any(|row| row.folder != rows[0].folder);
+    if names_folder {
+        tell_apart(&mut rows);
+    }
 
     Arranged {
         rows,

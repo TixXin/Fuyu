@@ -313,3 +313,64 @@ async fn the_island_keys_come_over_and_the_layer_key_only_when_it_was_picked() {
         assert_eq!(computer.keys()["fuyu"]["island-layer"], layer);
     }
 }
+
+#[tokio::test]
+async fn escaped_quotes_in_plugins_yml_do_not_block_shortcut_migration() {
+    let computer = Computer::new();
+    let list = "- id: app-notices\n  config:\n    apps: \"[{\\\"id\\\":\\\"a\\\",\\\"name\\\":\\\"App\\\"}]\"\n- id: timer\n  config:\n    shortcut: \"Ctrl+Alt+M\"\n";
+    computer.write("me/.fuyu/plugins-v3/plugins.yml", list);
+    let kernel = computer.kernel();
+    assert_eq!(bring(&kernel, &computer.install()), Ok(1));
+    assert_eq!(computer.keys()["@fuyu/timer"]["open"], "Ctrl+Alt+M");
+}
+
+#[tokio::test]
+async fn window_snap_overrides_come_over_and_defaults_stay_behind() {
+    let computer = Computer::new();
+    let overrides = json!({
+        "@fuyu/window-snap": {
+            "left-half": "Alt+Shift+Left",
+            "right-half": "Ctrl+Alt+Right",
+            "maximize": "",
+            "next-display": "Alt+Shift+Right"
+        }
+    });
+    computer.write("me/.fuyu/plugins-v3/keybindings.json", &overrides.to_string());
+    let kernel = computer.kernel();
+    assert_eq!(bring(&kernel, &computer.install()), Ok(3));
+    assert_eq!(
+        computer.keys()["@fuyu/window-snap"],
+        json!({
+            "left-half": "Alt+Shift+Left",
+            "maximize": "",
+            "next-display": "Alt+Shift+Right"
+        })
+    );
+}
+
+#[tokio::test]
+async fn non_leading_id_and_comments_or_blank_lines_in_config_still_bring_shortcuts() {
+    let computer = Computer::new();
+    let list = "\
+- disabled: false
+  id: timer
+  config:
+    # comment inside config
+
+    shortcut: \"Ctrl+Alt+M\"
+- config:
+    # another comment
+    quickAddShortcut: \"Alt+Shift+T\"
+  id: todos
+- id: calendar
+  config:
+
+    joinShortcut: \"Alt+Shift+J\"
+";
+    computer.write("me/.fuyu/plugins-v3/plugins.yml", list);
+    let kernel = computer.kernel();
+    assert_eq!(bring(&kernel, &computer.install()), Ok(3));
+    assert_eq!(computer.keys()["@fuyu/timer"]["open"], "Ctrl+Alt+M");
+    assert_eq!(computer.keys()["@fuyu/todos"]["add"], "Alt+Shift+T");
+    assert_eq!(computer.keys()["@fuyu/calendar"]["join"], "Alt+Shift+J");
+}

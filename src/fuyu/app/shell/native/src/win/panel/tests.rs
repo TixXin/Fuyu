@@ -279,3 +279,64 @@ fn a_label_sits_right_above_its_window_and_never_on_top_of_everything() {
         assert!(!order::is_topmost(label.0));
     }
 }
+
+#[test]
+fn turning_off_topmost_sends_only_the_island_to_the_bottom() {
+    let is_below = |low: HWND, high: HWND| {
+        std::iter::successors(Some(high), |at| unsafe { GetWindow(*at, GW_HWNDNEXT) }.ok().filter(|found| !found.is_invalid()))
+            .skip(1)
+            .take(1024)
+            .any(|below| below == low)
+    };
+    let (behind, popup, island) = (Window::open(), Window::open(), Window::open());
+    let popup_panel = Panel::adopt_raw(popup.0, Kind::Popup, heard().1).unwrap();
+    let island_panel = Panel::adopt_raw(island.0, Kind::Island, heard().1).unwrap();
+    pump();
+    assert!(popup_panel.topmost(false));
+    assert!(!order::is_topmost(popup.0));
+    assert!(is_below(behind.0, popup.0));
+    assert!(island_panel.topmost(false));
+    assert!(!order::is_topmost(island.0));
+    assert!(is_below(island.0, behind.0));
+}
+
+#[test]
+fn a_normal_window_activates_stays_in_the_taskbar_and_keeps_its_frame() {
+    let window = Window::open();
+    unsafe { SetWindowLongPtrW(window.0, GWL_STYLE, WS_OVERLAPPEDWINDOW.0 as isize) };
+    let panel = Panel::adopt_raw(window.0, Kind::Normal, heard().1).unwrap();
+    pump();
+    let style = order::style(window.0);
+    assert!(style.contains(WS_EX_APPWINDOW));
+    assert!(!style.contains(WS_EX_TOOLWINDOW) && !style.contains(WS_EX_NOACTIVATE) && !order::is_topmost(window.0));
+    let plain = WINDOW_STYLE(unsafe { GetWindowLongPtrW(window.0, GWL_STYLE) } as u32);
+    assert!(plain.contains(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU));
+    assert_ne!(panel.frame(), panel.inside());
+    assert_eq!(window.send(WM_MOUSEACTIVATE, 0).0, MA_ACTIVATE as isize);
+    panel.0.0.typing.set(true);
+    window.send(WM_ACTIVATE, WA_INACTIVE as usize);
+    assert!(!order::style(window.0).contains(WS_EX_NOACTIVATE));
+}
+
+#[test]
+fn handing_the_keyboard_between_panels_keeps_the_original_lender() {
+    let (origin, first_window, second_window) = (Window::open(), Window::open(), Window::open());
+    let first = Panel::adopt_raw(first_window.0, Kind::Popup, heard().1).unwrap();
+    let second = Panel::adopt_raw(second_window.0, Kind::Popup, heard().1).unwrap();
+    pump();
+
+    let lender = origin.0.0 as isize;
+    first.0.0.prepare_to_type();
+    first.0.0.borrowed.borrow_mut().note(Reason::Asked, Some(lender));
+
+    assert!(!second.0.0.transfer_keyboard(&first.0.0, Reason::Asked, None, |_| false));
+    assert_eq!(first.lender(), Some(lender));
+    assert_eq!(second.lender(), None);
+    assert!(order::style(second_window.0).contains(WS_EX_NOACTIVATE));
+
+    assert!(second.0.0.transfer_keyboard(&first.0.0, Reason::Asked, None, |_| true));
+    assert_eq!(first.lender(), None);
+    assert!(!first.0.0.typing.get() && order::style(first_window.0).contains(WS_EX_NOACTIVATE));
+    assert_eq!(second.lender(), Some(lender));
+    assert!(second.0.0.typing.get() && !order::style(second_window.0).contains(WS_EX_NOACTIVATE));
+}

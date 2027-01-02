@@ -14,15 +14,16 @@ const types = {
   RawValue: 'unknown', sql: 'null | bigint | number | string | Uint8Array', i64: 'bigint', u64: 'bigint'
 }
 
-function ts(t, current = '') {
+function ts(t, current = '', partOf = null) {
   if (typeof t === 'string') {
     if (Object.hasOwn(types, t)) return types[t]
     if (/^[iuf]\d+$/.test(t)) return 'number'
     if (!Object.hasOwn(schemas, t)) throw Error('No schema: ' + t)
-    return (group(t) === current ? '' : "import('./" + group(t) + ".js').") + nameOf(t)
+    const target = partOf?.get(t) ?? group(t)
+    return (target === current ? '' : "import('./" + target + ".js').") + nameOf(t)
   }
   const [kind, inner, tag] = t
-  const show = type => ts(type, current)
+  const show = type => ts(type, current, partOf)
   switch (kind) {
     case 'option': return show(inner) + ' | null'
     case 'array': case 'known': return 'Array<' + show(inner) + '>'
@@ -44,10 +45,33 @@ function file(path, lines) {
   files.set(path, lines.join('\n') + '\n')
 }
 
+const SPLIT_AT = 380
+const PART_SIZE = 300
+
 for (const category of ['api', 'view', 'contracts', 'system']) {
   const entries = Object.entries(schemas).filter(([key]) => group(key) === category)
-  file(category + '.d.ts', entries.map(([key, type]) => 'export type ' + nameOf(key) + ' = ' + ts(type, category)))
-  file(category + '.mjs', ['export default {', ...entries.map(([key, type]) => '  ' + quote(key) + ': ' + quote(type) + ','), '}'])
+  if (entries.length <= SPLIT_AT) {
+    file(category + '.d.ts', entries.map(([key, type]) => 'export type ' + nameOf(key) + ' = ' + ts(type, category)))
+    file(category + '.mjs', ['export default {', ...entries.map(([key, type]) => '  ' + quote(key) + ': ' + quote(type) + ','), '}'])
+    continue
+  }
+  const parts = []
+  const partOf = new Map()
+  for (let i = 0; i < entries.length; i += PART_SIZE) {
+    const name = category + '-' + (parts.length + 1)
+    const slice = entries.slice(i, i + PART_SIZE)
+    for (const [key] of slice) partOf.set(key, name)
+    parts.push({ name, slice })
+  }
+  for (const { name, slice } of parts) {
+    file(name + '.d.ts', slice.map(([key, type]) => 'export type ' + nameOf(key) + ' = ' + ts(type, name, partOf)))
+    file(name + '.mjs', ['export default {', ...slice.map(([key, type]) => '  ' + quote(key) + ': ' + quote(type) + ','), '}'])
+  }
+  file(category + '.d.ts', parts.map(({ name }) => "export type * from './" + name + ".js'"))
+  file(category + '.mjs', [
+    ...parts.map(({ name }, i) => 'import p' + i + " from './" + name + ".mjs'"),
+    'export default { ' + parts.map((_, i) => '...p' + i).join(', ') + ' }'
+  ])
 }
 
 const nodes = Object.fromEntries(Object.keys(schemas['view.Node'][1]).map(key => [camel(key), key]))

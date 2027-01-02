@@ -30,6 +30,7 @@ struct State {
     acted: Vec<Acted>,
     report: Option<Report>,
     watches: usize,
+    threads: Vec<thread::ThreadId>,
 }
 
 #[derive(Default, Clone)]
@@ -55,19 +56,25 @@ impl Fake {
 
 impl Session for Fake {
     fn is_locked(&self) -> Result<bool> {
-        self.state()
+        let mut state = self.state();
+        state.threads.push(thread::current().id());
+        state
             .locked
             .ok_or_else(|| Error::unsupported("cannot tell"))
     }
 
     fn idle_millis(&self) -> Result<u64> {
-        self.state()
+        let mut state = self.state();
+        state.threads.push(thread::current().id());
+        state
             .idle_ms
             .ok_or_else(|| Error::unsupported("cannot tell"))
     }
 
     fn on_battery(&self) -> Result<bool> {
-        Ok(self.state().battery)
+        let mut state = self.state();
+        state.threads.push(thread::current().id());
+        Ok(state.battery)
     }
 
     fn lock_screen(&self) -> Result<()> {
@@ -250,4 +257,19 @@ fn power_actions_require_a_user_action_and_preserve_error_codes() {
     fake.state().refuse_actions = Some(Code::Unsupported);
     let refused = oneshot::wait(service.sleep(user, ())).expect_err("unsupported sleep");
     assert_eq!(refused.code, Failure::UNSUPPORTED);
+}
+
+#[test]
+fn power_queries_run_off_the_caller_thread() {
+    let fake = Fake::default();
+    fake.state().locked = Some(false);
+    fake.state().idle_ms = Some(100);
+    let service = PowerService(Arc::new(PowerEvents::new(Arc::new(fake.clone()))));
+    let caller = thread::current().id();
+    oneshot::wait(service.is_locked(Caller::default(), ())).unwrap();
+    oneshot::wait(service.idle(Caller::default(), ())).unwrap();
+    oneshot::wait(service.source(Caller::default(), ())).unwrap();
+    let threads = fake.state().threads.clone();
+    assert_eq!(threads.len(), 3);
+    assert!(threads.iter().all(|id| *id != caller));
 }

@@ -1,12 +1,12 @@
 mod measure;
 
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, rc::Rc, time::Instant};
 
 use app_kit::{Lang, Size, Theme, button::Button, measuring, popover::Popover, unit};
 use app_shell_core::pages::layout::{Dock, Sides};
 use gpui::{
     AnyElement, AnyWindowHandle, App, AvailableSpace, Context, InteractiveElement, IntoElement,
-    ParentElement, Pixels, SharedString, Styled, Window, canvas, div, point, prelude::FluentBuilder, px, size,
+    ParentElement, Pixels, SharedString, Styled, Subscription, Window, canvas, div, point, prelude::FluentBuilder, px, size,
 };
 
 use self::measure::Menu;
@@ -40,7 +40,29 @@ pub(super) struct Headers {
     metrics: Option<Metrics>,
     widths: Widths,
     menu: Option<Rc<Menu>>,
+    menu_activation: Option<Subscription>,
+    menu_turn: u64,
+    menu_at: Option<Instant>,
     generation: u64,
+}
+
+impl Headers {
+    pub(super) fn has_menu(&self) -> bool {
+        self.menu.is_some()
+    }
+
+    pub(super) fn menu_turn(&self) -> u64 {
+        self.menu_turn
+    }
+
+    pub(super) fn menu_changed_at(&self) -> Option<Instant> {
+        self.menu_at
+    }
+
+    fn note_menu(&mut self, at: Option<Instant>) {
+        self.menu_turn = self.menu_turn.wrapping_add(1);
+        self.menu_at = at;
+    }
 }
 
 struct Plan {
@@ -53,7 +75,7 @@ impl Island {
     pub fn set_headers(&mut self, headers: Vec<HeaderEntry>, cx: &mut Context<Self>) {
         if self.headers.entries != headers {
             self.headers.entries = headers;
-            self.reset_headers();
+            self.reset_headers(Some(cx.background_executor().now()));
         }
         self.report_headers(cx);
         cx.notify();
@@ -62,20 +84,25 @@ impl Island {
     pub(super) fn copy_headers(&mut self, other: &Self) {
         if self.headers.entries != other.headers.entries {
             self.headers.entries.clone_from(&other.headers.entries);
-            self.reset_headers();
+            self.reset_headers(None);
         }
     }
 
-    fn reset_headers(&mut self) {
+    fn reset_headers(&mut self, at: Option<Instant>) {
         self.headers.metrics = None;
         self.headers.widths = [None; MOST];
-        self.headers.menu = None;
+        self.headers.menu_activation = None;
+        if self.headers.menu.take().is_some() {
+            self.headers.note_menu(at);
+        }
         self.headers.generation += 1;
     }
 
-    fn close_header_menu(&mut self) {
+    fn close_header_menu(&mut self, at: Instant) {
+        self.headers.menu_activation = None;
         if let Some(menu) = self.headers.menu.take() {
             self.headers.widths = menu.measured.get();
+            self.headers.note_menu(Some(at));
         }
         self.headers.generation += 1;
     }
@@ -231,12 +258,13 @@ impl Island {
                         if !island.accepts_headers(generation, &metrics, window, cx) {
                             return;
                         }
+                        let at = cx.background_executor().now();
                         if !current {
-                            island.reset_headers();
+                            island.reset_headers(Some(at));
                         }
                         island.headers.metrics = Some(metrics);
                         if island.headers.menu.is_some() {
-                            island.close_header_menu();
+                            island.close_header_menu(at);
                         } else {
                             island.headers.widths = actual;
                         }
@@ -277,6 +305,7 @@ impl Island {
         })
         .name(name)
         .width(self.panel_size().width as f32 / metrics.scale)
+        .own_shortcuts()
         .open(expanded)
         .on_open(move |open, window, cx| {
             drop(island.update(cx, |island, cx| {
@@ -285,13 +314,24 @@ impl Island {
                 {
                     return;
                 }
+                let at = cx.background_executor().now();
                 if open {
                     island.headers.generation += 1;
                     island.headers.menu = Some(Rc::new(Menu::new(count, island.headers.widths)));
+                    island.headers.note_menu(Some(at));
+                    island.headers.menu_activation = Some(cx.observe_window_activation(window, |island, window, cx| {
+                        if !window.is_window_active() && island.headers.has_menu() {
+                            island.close_header_menu(cx.background_executor().now());
+                            island.report_headers(cx);
+                            window.refresh();
+                            cx.notify();
+                        }
+                    }));
                 } else {
-                    island.close_header_menu();
+                    island.close_header_menu(at);
                 }
                 island.report_headers(cx);
+                window.refresh();
                 cx.notify();
             }));
         })
@@ -302,13 +342,17 @@ impl Island {
         let before = self.headers.entries.len();
         self.headers.entries.retain(|entry| entry.plugin != plugin);
         if self.headers.entries.len() != before {
-            self.reset_headers();
+            self.reset_headers(None);
         }
     }
 
     pub(super) fn report_headers(&mut self, cx: &mut App) {
         if self.picture.is_some() {
             return;
+        }
+        let now = cx.background_executor().now();
+        if self.headers.menu_turn > 0 && self.headers.menu_at.is_none() {
+            self.headers.menu_at = Some(now);
         }
         self.report_center(cx);
         if self.headers.entries.is_empty() && self.headers.seen.is_empty() {
@@ -318,7 +362,7 @@ impl Island {
         let (rem, density) = self.headers.metrics.as_ref().map_or((px(16.0), 1.0), |m| (m.rem, m.density));
         let metrics = self.header_metrics(rem, density, &theme);
         if self.headers.metrics.as_ref() != Some(&metrics) {
-            self.reset_headers();
+            self.reset_headers(Some(now));
             self.headers.metrics = Some(metrics.clone());
         }
         let showing = self.session.is_open() && !self.is_hidden();
@@ -337,7 +381,7 @@ impl Island {
         };
         let keys: Vec<_> = entries.into_iter().take(count).map(|entry| entry.key.clone()).collect();
         if !expanded && (self.headers.menu.is_some() || !showing && !self.headers.seen.is_empty()) {
-            self.close_header_menu();
+            self.close_header_menu(now);
         }
         if keys != self.headers.seen {
             self.host.headers_seen(&keys, cx);

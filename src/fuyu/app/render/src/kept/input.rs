@@ -26,13 +26,38 @@ pub(crate) struct Typing {
     behind: Option<SharedString>,
 }
 
-fn finished(kind: view::InputKind, text: &str) -> bool {
-    let two = |part: &str, below: u32| part.len() == 2 && part.bytes().all(|byte| byte.is_ascii_digit()) && part.parse::<u32>().is_ok_and(|value| value < below);
+fn minutes(text: &str) -> Option<u32> {
+    let text = text.trim().replace('：', ":");
+    let (hour, minute) = match text.split_once(':') {
+        Some((hour, minute)) if minute.len() == 2 => (hour, minute),
+        None if (3..=4).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit()) => text.split_at(text.len() - 2),
+        _ => return None,
+    };
+    if hour.is_empty() || hour.len() > 2 || !hour.bytes().chain(minute.bytes()).all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let (hour, minute) = (hour.parse::<u32>().ok()?, minute.parse::<u32>().ok()?);
+    (hour < 24 && minute < 60).then_some(hour * 60 + minute)
+}
+
+fn number(text: &str) -> Option<f64> {
+    let plain: String = text.trim().chars().map(|letter| match letter {
+        '０'..='９' => char::from_digit(letter as u32 - '０' as u32, 10).unwrap_or(letter),
+        '．' | '。' => '.',
+        '－' => '-',
+        _ => letter,
+    }).collect();
+    plain.parse::<f64>().ok().filter(|value| value.is_finite())
+}
+
+fn tidy(kind: view::InputKind, text: &str) -> Option<SharedString> {
     match kind {
-        view::InputKind::Text | view::InputKind::Password => true,
-        view::InputKind::Number => text.is_empty() || text.parse::<f64>().is_ok_and(|value| value.is_finite() && number_text(value) == text),
-        view::InputKind::Time => text.is_empty() || text.split_once(':').is_some_and(|(hour, minute)| two(hour, 24) && two(minute, 60)),
-        _ => false,
+        view::InputKind::Text | view::InputKind::Password => Some(text.to_owned().into()),
+        view::InputKind::Number if text.trim().is_empty() => Some(SharedString::default()),
+        view::InputKind::Number => number(text).map(|value| number_text(value).into()),
+        view::InputKind::Time if text.trim().is_empty() => Some(SharedString::default()),
+        view::InputKind::Time => minutes(text).map(|total| format!("{:02}:{:02}", total / 60 % 24, total % 60).into()),
+        _ => None,
     }
 }
 
@@ -45,6 +70,10 @@ impl Typing {
         self.told.as_ref().unwrap_or(&self.first)
     }
 
+    pub(crate) fn allows_picture_draft(&self) -> bool {
+        matches!(self.kind, view::InputKind::Text | view::InputKind::Number | view::InputKind::Time)
+    }
+
     pub(super) fn draft(&self, input: &Input, cx: &Context<Page>) -> Option<SharedString> {
         if self.kind != view::InputKind::Text {
             return None;
@@ -53,17 +82,21 @@ impl Typing {
         (settled != *self.known()).then_some(settled)
     }
 
-    fn pending(&self) -> bool {
-        self.send != view::SendWhen::Enter && !self.on.is_empty() && self.now != *self.known() && finished(self.kind, &self.now)
+    fn pending(&self) -> Option<SharedString> {
+        if self.send == view::SendWhen::Enter || self.on.is_empty() || self.now == *self.known() {
+            return None;
+        }
+        let text = tidy(self.kind, &self.now)?;
+        (text != *self.known()).then_some(text)
     }
 
     pub(crate) fn edited(&mut self, text: SharedString, inserted: bool) {
         if !inserted {
             self.first = text.clone();
+            self.told = None;
+            self.behind = None;
         }
         self.now = text;
-        self.told = None;
-        self.behind = None;
     }
 }
 
@@ -80,7 +113,7 @@ impl Shared {
     }
 
     pub(crate) fn hand_over_box(&self, key: &str) {
-        let text = self.typing.borrow().get(key).filter(|typing| typing.pending()).map(|typing| typing.now.clone());
+        let text = self.typing.borrow().get(key).and_then(Typing::pending);
         if let Some(text) = text {
             self.say(key, None, text);
         }
@@ -91,11 +124,11 @@ impl Shared {
             .typing
             .borrow_mut()
             .iter_mut()
-            .filter(|(_, typing)| typing.pending())
-            .map(|(key, typing)| {
-                let known = typing.known().clone();
+            .filter_map(|(key, typing)| {
+                let text = typing.pending()?;
+                let known = tidy(typing.kind, typing.known()).unwrap_or_else(|| typing.known().clone());
                 typing.behind.get_or_insert(known);
-                (key.clone(), typing.now.clone())
+                Some((key.clone(), text))
             })
             .collect();
         for (key, text) in pending {
@@ -105,10 +138,11 @@ impl Shared {
     }
 }
 
-fn slot(node: Option<&view::Node>, id: &'static str, at: &At) -> Option<Draw> {
-    let (of, at) = (std::ptr::from_ref(node?).addr(), at.clone());
+fn slot(key: &str, after: bool, node: Option<&view::Node>, at: &At) -> Option<Draw> {
+    node?;
+    let (slot, id, at) = ((key.to_owned(), after), if after { "after" } else { "before" }, at.clone());
     Some(Rc::new(move |window, cx| {
-        let node = at.shared.drawn.borrow().popovers.get(&of).cloned();
+        let node = at.shared.drawn.borrow().input_slots.get(&slot).cloned();
         node.map_or_else(|| div().into_any_element(), |node| draw::node(&node, id.into(), &at, window, cx))
     }))
 }
@@ -138,8 +172,8 @@ fn spec(made: &view::Input, at: &At) -> InputSpec {
         escape_leaves: made.escape_leaves,
         max_chars: made.max_chars as usize,
         disabled: false,
-        before: slot(made.before.as_deref(), "before", at),
-        after: slot(made.after.as_deref(), "after", at),
+        before: slot(&made.key, false, made.before.as_deref(), at),
+        after: slot(&made.key, true, made.after.as_deref(), at),
     }
 }
 
@@ -200,11 +234,12 @@ impl Page {
     }
 
     pub(super) fn watch_input(&mut self, key: &str, text: SharedString) {
-        let back = self.shared.typing.borrow_mut().get_mut(key).is_some_and(|typing| {
-            typing.now = text.clone();
-            typing.behind.as_ref() == Some(&text) && *typing.known() != text
+        let back = self.shared.typing.borrow_mut().get_mut(key).and_then(|typing| {
+            typing.now = text;
+            let clean = tidy(typing.kind, &typing.now)?;
+            (typing.behind.as_ref() == Some(&clean) && *typing.known() != clean).then_some(clean)
         });
-        if back {
+        if let Some(text) = back {
             self.shared.say(key, None, text);
         }
     }

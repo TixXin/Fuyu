@@ -2,7 +2,7 @@ use std::{rc::Rc, sync::{Arc, Weak}};
 
 use app_kernel::{Kernel, PluginRecord, PluginState};
 use app_shell_native::to_front;
-use app_shell_settings::{Desk, FreshSettings, MARKET, Target};
+use app_shell_settings::{Desk, FreshSettings, MARKET, Target, widget_target::CheckedVisit};
 use gpui::{App, Context, Window, WindowHandle, WindowId};
 
 use super::{Fresh, Opening, Settings};
@@ -69,13 +69,11 @@ impl Opening {
         settings.current(&self.visit) && (self.plain || self.quit || self.visit.valid(&settings.desk))
     }
 
-    fn deliver(&self, settings: &Settings, visit: impl FnOnce(Target)) -> bool {
+    fn deliver(&self, settings: &Settings, visit: impl FnOnce(Target, Option<PluginOrigin>) -> bool) -> bool {
         if !settings.current(&self.visit) { return false; }
         if !self.visit.valid(&settings.desk) { return self.plain || self.quit; }
-        if let Some(target) = &self.visit.target {
-            visit(target.clone());
-        }
-        true
+        let Some(target) = &self.visit.target else { return true };
+        visit(target.clone(), self.visit.origin.clone()) || self.plain || self.quit
     }
 
     fn raise(&self, settings: &Settings, id: WindowId, raise: impl FnOnce()) {
@@ -170,7 +168,20 @@ impl Settings {
                 view.resume(place, window, cx);
             }
         }
-        request.deliver(self, |target| view.visit(target, window, cx))
+        request.deliver(self, |target, origin| match origin {
+            Some(origin) => {
+                let settings = self.clone();
+                let current_visit = Rc::clone(&request.visit);
+                let checked = CheckedVisit::new(target, origin.owner, move |_| {
+                    settings.current(&current_visit) && current_visit.valid(&settings.desk)
+                });
+                view.visit_checked(checked, window, cx)
+            }
+            None => {
+                view.visit(target, window, cx);
+                true
+            }
+        })
     }
 }
 

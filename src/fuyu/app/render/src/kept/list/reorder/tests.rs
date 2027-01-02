@@ -237,7 +237,7 @@ fn moved_row_keeps_selection_but_old_menu_and_drop_are_invalid(cx: &mut TestAppC
                 Shown::List(list) => list.update(cx, |list, cx| list.pick(Some("b".into()), cx)),
                 Shown::Grid(grid) => grid.update(cx, |grid, cx| grid.pick(Some("b".into()), cx)),
             }
-            let old_files = row_files(kept.files.clone());
+            let old_files = row_files(kept.files.clone(), kept.prober.state());
             let drop_on = |revision| ListDone::FilesOn { id: "b".into(), revision, paths: vec![file.clone()] };
             let old_drop = drop_on(kept.ways.file_target_revision.unwrap());
             let old_menu = menu_event(page, window, cx);
@@ -255,8 +255,9 @@ fn moved_row_keeps_selection_but_old_menu_and_drop_are_invalid(cx: &mut TestAppC
             };
             assert_eq!(picked.map(SharedString::as_ref), Some("b"));
             assert!(old_files(&["b".into()], window, cx).is_empty());
-            let files = row_files(page.kept.lists["items"].files.clone());
-            assert_eq!(files(&["b".into()], window, cx).as_slice(), std::slice::from_ref(&file));
+            let current = &page.kept.lists["items"];
+            let files = row_files(current.files.clone(), current.prober.state());
+            assert_eq!(files(&["b".into()], window, cx), [(file.clone(), false)]);
             page.hear_done(&name, &old_menu, window, cx);
             assert!(actions.borrow().is_empty());
             page.hear_done(&name, &old_drop, window, cx);

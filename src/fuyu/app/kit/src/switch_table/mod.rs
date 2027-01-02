@@ -186,19 +186,11 @@ impl SwitchTable {
         if !focused || event.keystroke.modifiers.shift {
             return;
         }
-        match key {
-            "enter" | "space" => {
-                if !event.is_held {
-                    let id = self.spec.rows[at.0].id.clone();
-                    self.press(&id, at.1, window, cx);
-                }
-            }
-            key if MOVES.contains(&key) => {
-                if let Some(next) = step(&self.spec.rows, self.spec.ways.len(), at, key) {
-                    self.go(next, window, cx);
-                }
-            }
-            _ => return,
+        if !MOVES.contains(&key) {
+            return;
+        }
+        if let Some(next) = step(&self.spec.rows, self.spec.ways.len(), at, key) {
+            self.go(next, window, cx);
         }
         cx.stop_propagation();
     }
@@ -211,10 +203,18 @@ impl SwitchTable {
             .id(SharedString::from(format!("{id}#{column}")))
             .ring(&drawn.theme)
             .when(drawn.lively, |made| {
-                made.track_focus(&handle.tab_stop(stop)).cursor_pointer().on_activate(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.press(&id, column, window, cx);
-                }))
+                made.track_focus(&handle.tab_stop(stop))
+                    .cursor_pointer()
+                    .capture_key_down(|event: &KeyDownEvent, window, cx| {
+                        if event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        }
+                    })
+                    .on_activate(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.press(&id, column, window, cx);
+                    }))
             })
     }
 

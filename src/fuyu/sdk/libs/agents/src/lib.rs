@@ -4,6 +4,7 @@ mod crew;
 mod desk;
 mod files;
 mod harness;
+mod headline;
 mod hook;
 pub mod hookfile;
 mod host;
@@ -30,6 +31,7 @@ pub use hook::{Body, renamed};
 
 /// Text from an agent, made safe to show.
 pub mod text {
+    pub use crate::headline::headline;
     pub use crate::hook::{closing, cut, first_line, folder_name, gist, plain, replaces, root_of, shown, tool_text, typed};
 }
 pub use scan::{Chat, Recorded, Stamp, TAIL, base_name, files, folders, head, lines, look, said, tail, timestamp, tool_line};

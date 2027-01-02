@@ -25,6 +25,43 @@ const LINE_AWAY: f32 = 5.0;
 const LABEL_AWAY: f32 = 8.0;
 const LABEL_HEIGHT: f32 = 26.0;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) struct Original {
+    pub(super) mode: WidthMode,
+    pub(super) fixed: f64,
+    pub(super) extra: f64,
+    pub(super) percent: f64,
+}
+
+impl Original {
+    pub(super) fn of(settings: &IslandSettings) -> Self {
+        Self {
+            mode: settings.bar_mode,
+            fixed: settings.bar_fixed_width,
+            extra: settings.bar_width_extra,
+            percent: settings.bar_strip_percent,
+        }
+    }
+
+    pub(super) fn matches(self, settings: &IslandSettings, target: Option<f64>) -> bool {
+        let uses_fixed = self.mode == WidthMode::Fixed || target.is_some();
+        settings.bar_mode == self.mode
+            && (!uses_fixed || settings.bar_fixed_width == self.fixed)
+            && (self.mode != WidthMode::Auto || settings.bar_width_extra == self.extra)
+            && (self.mode != WidthMode::Strip || settings.bar_strip_percent == self.percent)
+    }
+
+    pub(super) fn change(self, target: Option<f64>) -> SizeChange {
+        SizeChange::BarWidth {
+            mode: self.mode,
+            fixed: self.fixed,
+            extra: self.extra,
+            percent: self.percent,
+            target,
+        }
+    }
+}
+
 pub(super) struct Menu {
     window: AnyWindowHandle,
     expires: Instant,
@@ -81,7 +118,7 @@ impl Island {
             && self.lines.notch().is_none()
     }
 
-    fn pulls_bar(&self) -> bool {
+    pub(super) fn pulls_bar(&self) -> bool {
         self.resize.pull.as_ref().is_some_and(|drag| drag.grips == Grips::Bar)
     }
 
@@ -179,7 +216,7 @@ impl Island {
             BarWidth::Fixed(width) => {
                 self.settings.bar_fixed_width = width;
                 self.settings.bar_mode = WidthMode::Fixed;
-                drag.change = Some(SizeChange::Bar(width));
+                drag.change = Some(drag.bar.change(Some(width)));
             }
         }
         true
@@ -187,7 +224,13 @@ impl Island {
 
     pub(super) fn fit_bar(&mut self, drag: &mut Drag) {
         self.settings.bar_mode = WidthMode::Auto;
-        drag.change = Some(SizeChange::BarFits);
+        self.settings.bar_fixed_width = drag.bar.fixed;
+        drag.change = Some(drag.bar.change(None));
+    }
+
+    pub(super) fn note_bar(&mut self, done: bool, cx: &mut Context<Self>) {
+        self.resize.bar_noted = Some((self.settings.bar_mode, self.settings.bar_fixed_width));
+        self.note_words(self.bar_words(&Self::theme(cx)), done, cx);
     }
 
     pub(super) fn bar_words(&self, theme: &Theme) -> SharedString {

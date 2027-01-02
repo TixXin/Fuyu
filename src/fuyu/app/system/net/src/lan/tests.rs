@@ -431,3 +431,183 @@ async fn discovered_finds_updates_and_says_goodbye_and_cleans_up_socket() {
         tokio::time::sleep(Duration::from_millis(15)).await;
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn announcer_sends_one_complete_initial_announcement_without_racing() {
+    let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let recv_port = receiver.local_addr().unwrap().port();
+    let addr = Ipv4Addr::new(192, 168, 1, 5);
+    let announcer = Announcer {
+        socket: open(Reach::ThisComputer).unwrap(),
+        reach: Reach::ThisComputer,
+        service: Service {
+            kind: "_fuyu-remote._tcp".into(),
+            instance: "desk".into(),
+            host: "desk.local".into(),
+            port: 9000,
+            txt: vec!["v=1".into()],
+        },
+        addresses: Arc::new(move || vec![addr]),
+        local_listeners: Arc::new(move || vec![recv_port]),
+        changed: Arc::new(Notify::new()),
+    };
+    let (stop, stopped) = watch::channel(());
+    let task = tokio::spawn(announcer.run(stopped));
+    let mut packets = Vec::new();
+    let mut buf = [0u8; 2048];
+    let first_len = timeout(LONG, receiver.recv(&mut buf))
+        .await
+        .expect("initial announcement arrived in time")
+        .expect("udp packet");
+    packets.push(buf[..first_len].to_vec());
+    let quiet_until = Instant::now() + Duration::from_millis(350);
+    while let Some(left) = quiet_until.checked_duration_since(Instant::now()) {
+        match timeout(left, receiver.recv(&mut buf)).await {
+            Ok(Ok(len)) => packets.push(buf[..len].to_vec()),
+            _ => break,
+        }
+    }
+    drop(stop);
+    let _ = task.await;
+    assert_eq!(packets.len(), 1, "expected exactly one initial announcement");
+    let records = read_response(&packets[0]).expect("valid mdns announcement");
+    assert!(records.iter().any(|r| {
+        matches!(r.data, IncomingData::Addr(std::net::IpAddr::V4(ip)) if ip == addr)
+    }));
+}
+
+#[test]
+fn windows_virtual_adapters_are_excluded_and_each_interface_announces_its_own_address() {
+    let cards = [
+        card("VMware Network Adapter VMnet8", "192.168.233.1"),
+        card("VirtualBox Host-Only Network", "192.168.56.1"),
+        card("vEthernet (WSL (Hyper-V firewall))", "172.24.16.1"),
+        card("Wi-Fi", "192.168.1.5"),
+        card("Ethernet", "10.0.0.7"),
+    ];
+    let told = cards::told_on(&cards);
+    assert_eq!(
+        told,
+        vec![Ipv4Addr::new(192, 168, 1, 5), Ipv4Addr::new(10, 0, 0, 7)]
+    );
+
+    let service = Service {
+        kind: "_fuyu-remote._tcp".into(),
+        instance: "desk".into(),
+        host: "desk.local".into(),
+        port: 9000,
+        txt: vec!["v=1".into()],
+    };
+    let each = announce::per_card_whole(&service, &told, None);
+    assert_eq!(each.len(), 2);
+    for (addr, reply) in each {
+        let records = read_response(&reply.bytes(None)).unwrap();
+        let ips: Vec<_> = records
+            .iter()
+            .filter_map(|r| match r.data {
+                IncomingData::Addr(std::net::IpAddr::V4(ip)) => Some(ip),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ips, vec![addr]);
+    }
+
+    let questions = vec![Question {
+        name: "_fuyu-remote._tcp.local".into(),
+        kind: PTR,
+    }];
+    let replies = announce::per_card_replies(&service, &questions, &told);
+    assert_eq!(replies.len(), 2);
+    for (addr, reply) in replies {
+        let records = read_response(&reply.bytes(None)).unwrap();
+        let ips: Vec<_> = records
+            .iter()
+            .filter_map(|r| match r.data {
+                IncomingData::Addr(std::net::IpAddr::V4(ip)) => Some(ip),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ips, vec![addr]);
+    }
+
+    assert_eq!(
+        announce::reply_for(std::net::IpAddr::V4(Ipv4Addr::new(192, 168, 1, 99)), &told),
+        &[Ipv4Addr::new(192, 168, 1, 5)]
+    );
+
+    assert!(cards::keep_windows_card(
+        false,
+        false,
+        "Tailscale",
+        "Tailscale Tunnel",
+        Ipv4Addr::new(100, 101, 2, 3),
+    ));
+    assert!(!cards::keep_windows_card(
+        false,
+        false,
+        "WireGuard",
+        "WireGuard Tunnel",
+        Ipv4Addr::new(10, 8, 0, 2),
+    ));
+    assert!(!cards::keep_windows_card(
+        false,
+        true,
+        "VMware Network Adapter VMnet8",
+        "VMware Virtual Ethernet Adapter",
+        Ipv4Addr::new(192, 168, 233, 1),
+    ));
+    let with_tailscale = [
+        card("Tailscale", "100.101.2.3"),
+        card("Wi-Fi", "192.168.1.5"),
+    ];
+    assert_eq!(
+        cards::told_on(&with_tailscale),
+        vec![Ipv4Addr::new(192, 168, 1, 5)]
+    );
+
+    let mut table = browse::Table::new(BrowseTarget::parse("_fuyu-remote._tcp").unwrap());
+    let heard = Heard::default();
+    let out = heard.out();
+    let t0 = Instant::now();
+    let per_card = announce::per_card_whole(&service, &told, None);
+    let pkt_wifi = read_response(&per_card[0].1.bytes(None)).unwrap();
+    let pkt_eth = read_response(&per_card[1].1.bytes(None)).unwrap();
+
+    table.ingest(&pkt_wifi, t0, &out).unwrap();
+    table
+        .ingest(&pkt_eth, t0 + Duration::from_millis(5), &out)
+        .unwrap();
+    let initial_events: Vec<Found> = heard
+        .take()
+        .into_iter()
+        .map(|raw| serde_json::from_value(raw).unwrap())
+        .collect();
+    assert_eq!(
+        initial_events.last().unwrap().addresses,
+        vec!["10.0.0.7", "192.168.1.5"]
+    );
+
+    let t30 = t0 + Duration::from_secs(30);
+    table.ingest(&pkt_wifi, t30, &out).unwrap();
+    table
+        .ingest(&pkt_eth, t30 + Duration::from_millis(5), &out)
+        .unwrap();
+    assert!(
+        heard.take().is_empty(),
+        "per-interface cache-flush re-announcement must not flip addresses"
+    );
+
+    let t60 = t0 + Duration::from_secs(60);
+    table.ingest(&pkt_wifi, t60, &out).unwrap();
+    assert!(heard.take().is_empty());
+    table
+        .reconcile(t60 + Duration::from_millis(1_100), &out)
+        .unwrap();
+    let expired: Vec<Found> = heard
+        .take()
+        .into_iter()
+        .map(|raw| serde_json::from_value(raw).unwrap())
+        .collect();
+    assert_eq!(expired.len(), 1);
+    assert_eq!(expired[0].addresses, vec!["192.168.1.5"]);
+}

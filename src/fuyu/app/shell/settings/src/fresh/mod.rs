@@ -162,6 +162,9 @@ pub struct FreshSettings {
     places: Option<places::Places>,
     shortcuts: shortcuts::Shortcuts,
     form: Entity<Form>,
+    form_focus: gpui::FocusHandle,
+    locate_focus: Option<route::FocusIntent>,
+    locate_pointer: Rc<Cell<u64>>,
     plugin_form: changes::PluginForm,
     actions: changes::Actions,
     command_keys: command_keys::State,
@@ -269,6 +272,9 @@ impl FreshSettings {
                     this.turn_stage(window, cx);
                     return;
                 }
+                if this.loaded && this.options {
+                    this.read_page_files(cx);
+                }
                 if this.loaded
                     && (pages::is_tab(&this.at) || matches!(this.at.as_ref(), crate::pages::GENERAL | crate::pages::NOTICES | crate::pages::PERMISSIONS | pages::SOURCES | crate::pages::LAYOUT))
                 {
@@ -291,7 +297,7 @@ impl FreshSettings {
             known: Known::opening(),
             general: general::General::default(),
             issues: None,
-            appearance: appearance::Page::new(hidden),
+            appearance: appearance::Page::new(hidden, cx),
             notices: notices::Page::default(),
             topics: topics::Topics::default(),
             market: market::Market::new(&kept, Theme::of(cx).lang, window, cx),
@@ -329,6 +335,9 @@ impl FreshSettings {
             beside: plugin_beside::Beside::new(window, cx),
             command_keys: command_keys::State::default(),
             form,
+            form_focus: cx.focus_handle(),
+            locate_focus: None,
+            locate_pointer: Rc::default(),
             rows: Vec::new(),
             bare: true,
             scroll: ScrollHandle::new(),

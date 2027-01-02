@@ -623,5 +623,166 @@ async fn a_newer_version_is_taken_when_nothing_runs_and_one_that_was_given_up_is
     assert!(home.join(first.folder()).exists() && !home.join(second.folder()).exists());
 }
 
+#[tokio::test]
+async fn https_redirects_are_followed_for_node_and_plain_http_or_local_targets_are_refused() {
+    const { assert!(NODE.redirects) };
+    let from = "https://mirrors.example/dist/v1.0.0/node.zip";
+    assert_eq!(
+        download::redirect_target(from, "https://cdn.example/files/node.zip").as_deref(),
+        Some("https://cdn.example/files/node.zip")
+    );
+    assert_eq!(
+        download::redirect_target(from, "/cdn/node.zip#frag").as_deref(),
+        Some("https://mirrors.example/cdn/node.zip")
+    );
+    assert_eq!(
+        download::redirect_target(from, "//cdn.example/node.zip").as_deref(),
+        Some("https://cdn.example/node.zip")
+    );
+    assert_eq!(
+        download::redirect_target(from, "HTTPS://cdn.example/files/node.zip").as_deref(),
+        Some("https://cdn.example/files/node.zip")
+    );
+    assert_eq!(
+        download::redirect_target(from, "/cdn/node.zip?origin=http://mirror.example#frag").as_deref(),
+        Some("https://mirrors.example/cdn/node.zip?origin=http://mirror.example")
+    );
+    assert_eq!(
+        download::redirect_target(from, "../v1.0.0/node.zip").as_deref(),
+        Some("https://mirrors.example/dist/v1.0.0/node.zip")
+    );
+    for refused in [
+        "http://cdn.example/node.zip",
+        "file:///etc/passwd",
+        "https://user@cdn.example/node.zip",
+        "https://127.0.0.1/node.zip",
+        "https://127.1/node.zip",
+        "https://2130706433/node.zip",
+        "https://0x7f000001/node.zip",
+        "https://0177.0.0.1/node.zip",
+        "https://localhost/node.zip",
+        "https://sub.localhost/node.zip",
+        "https://[::1]/node.zip",
+        "https://[fe80::1%25lo0]/node.zip",
+        "https://169.254.1.1/node.zip",
+        "https://cdn.example/bad url",
+    ] {
+        assert_eq!(download::redirect_target(from, refused), None, "{refused}");
+    }
+
+    let setup = Setup::new();
+    let (pin, _) = sample("1.0.0");
+    let proxy = Server::new([
+        Reply::status(302).header("Location: https://mirror.example/v1.0.0/node.zip"),
+        Reply::status(502),
+    ]);
+    let runtime = setup.runtime(vec![pin.clone()], net(Some(proxy.url())), vec!["http://node.test".into()]);
+    assert!(matches!(runtime.prepare().await, Err(Failure::Network(_))));
+    let asked = proxy.requests();
+    assert_eq!(asked.len(), 2);
+    assert!(asked[0].starts_with("get http://node.test/"));
+    assert!(asked[1].starts_with("connect mirror.example:443 "));
+
+    let setup = Setup::new();
+    let server = Server::new([Reply::status(302).header("Location: http://example.invalid/node.zip")]);
+    let runtime = setup.at(&pin, &server);
+    assert_eq!(runtime.prepare().await, Err(Failure::Status(302)));
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn atomic_cleanup_keeps_unrelated_files_and_two_programs_do_not_collide() {
+    let setup = Setup::new();
+    let (first, first_bytes) = sample("1.0.0");
+    let (second, second_bytes) = sample("2.0.0");
+    let (third, third_bytes) = sample("3.0.0");
+    let server = Server::new([Reply::body(&second_bytes), Reply::body(&third_bytes)]);
+    setup.at(&first, &server).import(&setup.local(&first_bytes)).await.unwrap();
+    setup.usage.lock().unwrap().installed = 1;
+    let runtime = setup.runtime(vec![second.clone(), first.clone()], net(None), vec![server.url()]);
+    runtime.refresh().await.unwrap();
+    runtime.keep_up().await.unwrap();
+    let home = setup.data.path().join("runtime");
+    let extra = home.join(first.folder()).join("keep.txt");
+    fs::write(&extra, b"user").unwrap();
+    let runtime = setup.runtime(vec![third.clone(), second.clone(), first.clone()], net(None), vec![server.url()]);
+    runtime.refresh().await.unwrap();
+    runtime.keep_up().await.unwrap();
+    assert!(!home.join(first.folder()).join("node.exe").exists());
+    assert_eq!(fs::read(&extra).unwrap(), b"user");
+    assert!(!home.join(".fuyu-node-stage").exists());
+
+    let page_name = "fuyu-page-v1.0.0-win-x64";
+    let mut page_bin = executable();
+    page_bin.extend_from_slice(b"page");
+    let page_bytes = packed(&[(&format!("{page_name}/fuyu-page.exe"), &page_bin)]);
+    let page_pin = Package {
+        kind: &crate::page::PAGE,
+        version: "1.0.0".into(),
+        protocol: 1,
+        target: "win-x64",
+        file: format!("{page_name}.zip"),
+        size: page_bytes.len() as u64,
+        sha256: files::sum_of(&page_bytes),
+        program_sha256: files::sum_of(&page_bin),
+    };
+    let page_server = Server::new([Reply::body(&page_bytes)]);
+    let page_runtime = setup.runtime(vec![page_pin.clone()], net(None), vec![page_server.url()]);
+    let (node_ready, page_ready) = tokio::join!(runtime.program(), page_runtime.prepare());
+    assert_eq!(node_ready.unwrap().version, "3.0.0");
+    assert_eq!(page_ready.unwrap().version, "1.0.0");
+    assert!(!home.join(".fuyu-page-stage").exists());
+}
+
+#[tokio::test]
+async fn cancelled_update_on_lock_keeps_active_program_and_cancelled_prepare_allows_remove() {
+    let setup = Setup::new();
+    let (old, old_bytes) = sample("1.0.0");
+    let (new, new_bytes) = sample("2.0.0");
+    let server = Server::new([Reply::body(&new_bytes)]);
+    let previous = setup.at(&old, &server).import(&setup.local(&old_bytes)).await.unwrap();
+    setup.usage.lock().unwrap().installed = 1;
+    let runtime = setup.runtime(vec![new, old.clone()], net(None), vec![server.url()]);
+    runtime.refresh().await.unwrap();
+    assert_eq!(runtime.active(), Some(previous.clone()));
+
+    let lock_path = setup.data.path().join("runtime/.fuyu-node.lock");
+    let held_lock = fs::File::options().read(true).write(true).create(true).truncate(false).open(&lock_path).unwrap();
+    crate::held::hold(&held_lock).unwrap();
+    let mut state = runtime.subscribe();
+    let mut prefetch = Box::pin(runtime.prefetch());
+    assert!(futures::poll!(&mut prefetch).is_pending());
+    timeout(Duration::from_secs(5), async {
+        while !matches!(*state.borrow_and_update(), State::Downloading(_)) {
+            state.changed().await.unwrap();
+        }
+    }).await.unwrap();
+    drop(prefetch);
+    timeout(Duration::from_secs(5), async {
+        while matches!(*state.borrow_and_update(), State::Downloading(_)) {
+            state.changed().await.unwrap();
+        }
+    }).await.unwrap();
+    drop(held_lock);
+    assert_eq!(runtime.active(), Some(previous.clone()));
+    assert_eq!(runtime.status(), State::Ready(previous));
+
+    let fresh_setup = Setup::new();
+    let (response, _resume) = Reply::paused(&old_bytes);
+    let paused_server = Server::new([response]);
+    let fresh = fresh_setup.at(&old, &paused_server);
+    let mut fresh_state = fresh.subscribe();
+    let mut install = Box::pin(fresh.prepare());
+    assert!(futures::poll!(&mut install).is_pending());
+    received(&mut fresh_state).await;
+    drop(install);
+    timeout(Duration::from_secs(5), async {
+        while !matches!(*fresh_state.borrow_and_update(), State::Missing) {
+            fresh_state.changed().await.unwrap();
+        }
+    }).await.unwrap();
+    fresh.remove().await.unwrap();
+}
+
 #[cfg(target_os = "macos")]
 mod mac;

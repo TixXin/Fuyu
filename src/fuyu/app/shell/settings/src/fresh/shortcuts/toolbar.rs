@@ -1,10 +1,10 @@
 use app_kit::{
-    Radius, Size, Theme, Tone, badge::{Badge, BadgeKind}, button::{Button, ButtonStyle}, form::naming, icon::Icon,
-    side_shell::SideShell, tab_pill::TabPill, text::Text, unit,
+    Radius, Reached, Ring, Size, Theme, Tone, badge::{Badge, BadgeKind}, button::{Button, ButtonStyle}, form::naming,
+    icon::Icon, lively, side_shell::SideShell, tab_pill::TabPill, text::Text, unit,
 };
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
+    StatefulInteractiveElement, Styled, Toggled, div, prelude::FluentBuilder,
 };
 
 use super::{Filter, ListenMode, Tab, copy};
@@ -24,17 +24,21 @@ impl FreshSettings {
         let colors = theme.colors;
         let probing = self.shortcuts.listening.as_ref().filter(|one| one.mode == ListenMode::Probe);
         let is_probing = probing.is_some();
-        let probe_focus = probing.map(|one| one.focus.clone());
         let probe_trouble = probing.and_then(|one| one.trouble).map(|word| naming(word.text(lang)));
 
         let this = cx.weak_entity();
+        let probe_focus = self.shortcuts.probe_focus.clone();
+        let listen_focus = probe_focus.clone();
         let mut probe_btn = Button::new(
             "probe-key",
             if is_probing { copy::shared(copy::PROBE_LISTENING, lang) } else { copy::shared(copy::PROBE, lang) },
         )
         .icon("scan-search")
+        .track_focus(probe_focus.tab_stop(lively(cx)))
         .on_press(move |window, cx| {
-            let _ = this.update(cx, |this, cx| this.listen_shortcut(ListenMode::Probe, window, cx));
+            let _ = this.update(cx, |this, cx| {
+                this.listen_shortcut(ListenMode::Probe, listen_focus.clone(), window, cx);
+            });
         });
         if is_probing {
             probe_btn = probe_btn.tone(Tone::Accent);
@@ -42,7 +46,6 @@ impl FreshSettings {
         let probe_wrap = div()
             .id("probe-wrap")
             .flex_none()
-            .when_some(probe_focus, |made, focus| made.track_focus(&focus))
             .child(probe_btn);
 
         let filter_chip = |id: &'static str, kind: Filter, label: SharedString, dot: bool| {
@@ -52,9 +55,13 @@ impl FreshSettings {
                 .id(id)
                 .role(Role::Button)
                 .aria_label(label.clone())
+                .aria_toggled(Toggled::from(active))
+                .focusable()
+                .tab_stop(lively(cx))
                 .h(theme.control_height(Size::S))
                 .px(theme.space(Size::M))
                 .rounded(theme.radius(Radius::Small))
+                .ring(theme)
                 .flex()
                 .items_center()
                 .gap(theme.space(Size::Xs))
@@ -63,7 +70,7 @@ impl FreshSettings {
                 .when(!active, |made| made.text_color(colors.dim).hover(move |style| style.text_color(colors.text)))
                 .children(dot.then(|| Badge::new(BadgeKind::Dot).paint(Tone::Danger)))
                 .child(Text::plain("label", label).size(Size::S))
-                .on_click(move |_, _, cx| {
+                .on_activate(move |_, _, cx| {
                     let _ = this.update(cx, |this, cx| {
                         this.shortcuts.filter = kind;
                         cx.notify();

@@ -40,6 +40,12 @@ impl Pictures {
         true
     }
 
+    pub(super) fn clear(&self) {
+        if let Some(receiver) = &self.receiver {
+            receiver.ready.set(0);
+        }
+    }
+
     pub(super) fn may_be_waiting(&self) -> bool {
         self.receiver.as_ref().is_some_and(|receiver| Rc::weak_count(&receiver.jobs) > 0 || receiver.ready.get() > 0)
     }

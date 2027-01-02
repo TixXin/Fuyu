@@ -119,6 +119,8 @@ fn recognised_lines_are_joined_into_paragraphs_only_when_they_wrap() {
         "Left column text goes\nRight column text here"
     );
     assert_eq!(lay_out(&[vec![word("  ", 0.0, 0.0, 9.0)]]).text, "");
+    let extended = vec![each_character(0.0, "𠀀𪚥豈字")];
+    assert_eq!(lay_out(&extended).text, "𠀀𪚥豈字");
 }
 
 type Seen = Arc<Mutex<Vec<(u32, u32)>>>;
@@ -137,7 +139,7 @@ impl Engine for Waiting {
 }
 
 #[test]
-fn a_stuck_reader_refuses_more_work_immediately_and_frees_its_slot_on_exit() {
+fn concurrent_ocr_requests_queue_in_order_refuse_overflow_and_cancel_on_release() {
     let dir = TestDir::new("ocr-busy");
     let (enter, entered) = mpsc::channel();
     let (resume, wait) = mpsc::channel();
@@ -147,18 +149,42 @@ fn a_stuck_reader_refuses_more_work_immediately_and_frees_its_slot_on_exit() {
     let mut first = service.recognize(Caller::default(), look(NONE, None));
     assert!(first.as_mut().poll(&mut context).is_pending());
     entered.recv_timeout(Duration::from_secs(10)).unwrap();
-    let mut next = service.recognize(Caller::default(), look(NONE, None));
-    let answer = next.as_mut().poll(&mut context);
+
+    let queued = service.recognize(Caller::of(&Arc::from("@a/b")), look(NONE, None));
+    let mut extra: Vec<_> = (1..super::MAX_QUEUED)
+        .map(|_| service.recognize(Caller::of(&Arc::from("@c/d")), look(NONE, None)))
+        .collect();
+    let mut overflow = service.recognize(Caller::default(), look(NONE, None));
+    let answer = overflow.as_mut().poll(&mut context);
     assert!(matches!(answer, Poll::Ready(Err(failure)) if failure.code == "busy"));
-    service.0.release("another");
+
+    service.0.release("@c/d");
+    for dropped in extra.drain(..) {
+        assert_eq!(oneshot::wait(dropped).unwrap_err().code, "gone");
+    }
+
     resume.send(()).unwrap();
     assert!(oneshot::wait(first).is_ok());
+    entered.recv_timeout(Duration::from_secs(10)).unwrap();
+    resume.send(()).unwrap();
+    assert!(oneshot::wait(queued).is_ok());
+
     let mut again = service.recognize(Caller::default(), look(NONE, None));
     assert!(again.as_mut().poll(&mut context).is_pending());
     entered.recv_timeout(Duration::from_secs(10)).unwrap();
     service.0.release("");
     resume.send(()).unwrap();
     assert_eq!(oneshot::wait(again).unwrap_err().code, "gone");
+}
+
+#[test]
+fn read_qr_is_bounded_and_released_with_its_owner() {
+    let dir = TestDir::new("ocr-qr-calls");
+    let service = OcrService(Arc::new(Reader::new(loader(&dir))));
+    let caller = Caller::of(&Arc::from("@a/b"));
+    let answer = oneshot::wait(service.read_qr(caller, look(URL, None))).expect("qr");
+    assert_eq!(answer.codes.len(), 1);
+    service.0.release("@a/b");
 }
 
 struct Told(Seen, Vec<Word>);
@@ -261,6 +287,13 @@ fn a_huge_picture_is_scanned_smaller_and_the_spot_is_scaled_back() {
     let codes = qr::read(&big);
     assert_eq!(codes.len(), 1);
     assert!((190 * 6..230 * 6).contains(&codes[0].bounds.x), "{:?}", codes[0]);
+
+    let mut canvas = RgbaImage::from_pixel(3840, 2160, Rgba([255, 255, 255, 255]));
+    imageops::overlay(&mut canvas, &small, 1001, 501);
+    assert_eq!(qr::shrink_factor(canvas.width(), canvas.height()), 2);
+    let found = qr::read(&canvas);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].text, "https://github.com/TixXin/fuyu");
 }
 
 #[test]
@@ -447,6 +480,16 @@ fn a_long_picture_is_read_whole_with_every_line_once_and_in_place() {
         );
         assert_eq!(lines.into_iter().flat_map(|line| line.words).collect::<Vec<_>>(), words);
     }
+    let tall_words: Vec<Word> = (0..280).map(|index| at(&format!("row{index}"), 40, index * 50)).collect();
+    let lines: Vec<ReadLine> = read_in_tiles::<()>(1_080, 14_000, 2_048, |tile| {
+        assert!(tile.width <= 2_048 && tile.height <= 2_048);
+        Ok(page(&tall_words, tile))
+    })
+    .unwrap();
+    assert_eq!(
+        texts(&lines),
+        tall_words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>()
+    );
 }
 
 #[test]

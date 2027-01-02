@@ -1,4 +1,6 @@
-use gpui::{AnimationExt, AnyElement, AnyWindowHandle, App, Global, InteractiveElement, IntoElement, ParentElement, Styled, Task, Window, deferred, div};
+use std::collections::HashMap;
+
+use gpui::{AnimationExt, AnyElement, AnyWindowHandle, App, Global, InteractiveElement, IntoElement, ParentElement, Styled, Task, Window, WindowId, deferred, div};
 
 use super::Toast;
 use crate::{popup::paper, theme::{Size, Theme, unit}};
@@ -7,13 +9,17 @@ const LEAST: (f32, f32) = (200.0, 56.0);
 const IN_FRONT: usize = 1_000;
 
 struct Said {
-    window: AnyWindowHandle,
+    ticket: u64,
     toast: Toast,
     _goes: Task<()>,
 }
 
 #[derive(Default)]
-struct Over(Option<Said>);
+struct Over {
+    shown: HashMap<WindowId, Said>,
+    next: u64,
+    watching: bool,
+}
 
 impl Global for Over {}
 
@@ -37,24 +43,41 @@ impl Toast {
             return false;
         }
         let stay = self.time();
+        let ticket = {
+            let over = cx.default_global::<Over>();
+            over.next = over.next.wrapping_add(1);
+            let ticket = over.next;
+            if !over.watching {
+                over.watching = true;
+                cx.on_window_closed(|cx, id| {
+                    if cx.has_global::<Over>() {
+                        cx.global_mut::<Over>().shown.remove(&id);
+                    }
+                })
+                .detach();
+            }
+            ticket
+        };
         let goes = cx.spawn(async move |cx| {
             cx.background_executor().timer(stay).await;
-            cx.update(|cx| turn(None, cx));
+            cx.update(|cx| clear(window, ticket, cx));
         });
-        turn(Some(Said { window, toast: self, _goes: goes }), cx);
+        cx.default_global::<Over>().shown.insert(window.window_id(), Said { ticket, toast: self, _goes: goes });
+        let _ = window.update(cx, |_, window, _| window.refresh());
         true
     }
 }
 
-fn turn(to: Option<Said>, cx: &mut App) {
-    let next = to.as_ref().map(|said| said.window);
-    let before = std::mem::replace(&mut cx.default_global::<Over>().0, to);
-    for window in before.map(|said| said.window).into_iter().chain(next) {
+fn clear(window: AnyWindowHandle, ticket: u64, cx: &mut App) {
+    let id = window.window_id();
+    let matches = cx.try_global::<Over>().and_then(|over| over.shown.get(&id)).is_some_and(|said| said.ticket == ticket);
+    if matches {
+        cx.global_mut::<Over>().shown.remove(&id);
         let _ = window.update(cx, |_, window, _| window.refresh());
     }
 }
 
 pub(crate) fn over(window: &Window, cx: &App) -> Option<AnyElement> {
-    let said = cx.try_global::<Over>()?.0.as_ref()?;
-    (said.window == window.window_handle()).then(|| said.toast.laid_over(&Theme::of(cx)))
+    let said = cx.try_global::<Over>()?.shown.get(&window.window_handle().window_id())?;
+    Some(said.toast.laid_over(&Theme::of(cx)))
 }

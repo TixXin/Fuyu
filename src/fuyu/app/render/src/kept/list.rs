@@ -1,15 +1,17 @@
+mod files;
 mod reading;
 mod receiver;
 mod reorder;
 
 use std::{cell::RefCell, collections::{BTreeMap, HashMap, HashSet}, path::PathBuf, rc::Rc};
 
-use app_kit::{Draw, Size, grid::{Columns, Grid, GridSpec, Look}, list::{Group, List, ListDone, ListEvent, ListSpec, Row, RowFiles, RowMenu, Ways}, stack::Stack, unit};
+use app_kit::{Draw, Size, grid::{Columns, Grid, GridSpec, Look}, list::{Group, List, ListDone, ListEvent, ListSpec, Row, RowMenu, Ways}, stack::Stack, unit};
 use fuyu_view as view;
 use serde_json::Value as Json;
 use gpui::{AnyElement, App, AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Pixels, SharedString, Styled, Subscription, Window, div};
 
 use crate::{at::At, convert, draw, event::Event, page::Page, walk::{Found, pop, stateful, walk, walk_moment, walk_row}};
+use files::{FileProber, row_files};
 use receiver::{Receiver, Target};
 
 pub(crate) struct Held {
@@ -40,15 +42,6 @@ fn row_menu(menus: ById, at: At, revision: u64) -> RowMenu {
         reorder::tag_menu(&mut spec.groups, &prefix);
         spec
     })
-}
-
-fn dragged(files: &ById, rows: &[SharedString]) -> Vec<PathBuf> {
-    let files = files.borrow();
-    rows.iter().filter_map(|id| files.get(id)).flat_map(|row| &row.files).map(PathBuf::from).filter(|path| path.is_absolute()).collect()
-}
-
-fn row_files(files: ById) -> RowFiles {
-    Rc::new(move |rows, _, _| dragged(&files, rows))
 }
 
 #[derive(Clone)]
@@ -175,6 +168,7 @@ pub(crate) struct ListKept {
     menued: bool,
     files: ById,
     filed: bool,
+    prober: FileProber,
     keys_from: Option<String>,
     _heard: [Subscription; 2],
 }
@@ -332,6 +326,7 @@ impl ListKept {
 
     fn put(&mut self, name: &SharedString, from: usize, rows: impl IntoIterator<Item = view::Row>, top: &At, cx: &mut Context<Page>) -> usize {
         let mut drawn = Vec::new();
+        let mut to_probe = Vec::new();
         let mut replaced_target = false;
         self.controls_changed = false;
         for (place, made) in (from..self.spec.total).zip(rows) {
@@ -343,11 +338,15 @@ impl ListKept {
             let old = self.remove_at(place);
             mark(&self.menus, &id, &made, made.menu.is_some());
             mark(&self.files, &id, &made, !made.files.is_empty());
+            to_probe.extend(made.files.iter().map(PathBuf::from).filter(|path| path.is_absolute()));
             self.positions.insert(id, place);
             let new = self.fresh.insert(place);
             replaced_target |= self.ways.takes && !new;
             self.rows.insert(place, held);
             self.controls_changed |= stateful || old.is_some_and(|old| old.stateful);
+        }
+        if !to_probe.is_empty() {
+            self.prober.probe(to_probe, &self.files, cx);
         }
         let end = from + drawn.len();
         if replaced_target {
@@ -368,7 +367,7 @@ impl ListKept {
         }
         self.filed = !self.files.borrow().is_empty();
         if self.filed {
-            ways.files = Some(row_files(Rc::clone(&self.files)));
+            ways.files = Some(row_files(Rc::clone(&self.files), self.prober.state()));
         }
         self.entity.set_ways(ways, cx);
     }
@@ -473,7 +472,7 @@ impl Page {
                 entity.set_badges(badges, cx);
                 let kept = ListKept {
                     entity, cells, ratios: made.ratios.clone(), rows: BTreeMap::new(), positions: HashMap::new(), revision: 0, fresh: HashSet::new(), controls_changed: false,
-                    empty, spec, wants, receiver: None, ways, menus: ById::default(), menued: false, files: ById::default(), filed: false,
+                    empty, spec, wants, receiver: None, ways, menus: ById::default(), menued: false, files: ById::default(), filed: false, prober: FileProber::default(),
                     keys_from: made.keys_from.clone(), _heard: heard,
                 };
                 self.kept.lists.insert(made.id.clone(), kept);
@@ -612,15 +611,67 @@ mod drop_tests;
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{files::{FileProbes, dragged}, *};
 
     #[test]
-    fn the_picked_rows_give_their_files_in_order_and_only_full_paths() {
+    fn the_picked_rows_give_their_files_in_order_and_default_to_files_before_probing() {
         let full = |name: &str| std::env::temp_dir().join(name);
         let row = |id: &str, files: &[String]| (SharedString::from(id.to_owned()), Rc::new(view::row_item(id, id).files(files.iter().cloned())));
         let text = |name: &str| full(name).to_string_lossy().into_owned();
         let marked = ById::new(RefCell::new(HashMap::from([row("a", &[text("1.png"), "relative.png".into()]), row("b", &[text("2.png"), text("3.png")])])));
-        assert_eq!(dragged(&marked, &["b".into(), "missing".into(), "a".into()]), [full("2.png"), full("3.png"), full("1.png")]);
-        assert!(dragged(&marked, &["missing".into()]).is_empty());
+        let probes = RefCell::new(FileProbes::default());
+        assert_eq!(
+            dragged(&marked, &probes, &["b".into(), "missing".into(), "a".into()]),
+            [(full("2.png"), false), (full("3.png"), false), (full("1.png"), false)]
+        );
+        assert!(dragged(&marked, &probes, &["missing".into()]).is_empty());
+    }
+
+    #[gpui::test]
+    fn row_files_default_to_files_before_background_probe_and_update_once_probed(cx: &mut gpui::TestAppContext) {
+        let root = std::env::temp_dir().join(format!(
+            "fuyu-row-files-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos())
+        ));
+        let folder = root.join("folder");
+        let file = root.join("note.txt");
+        let absent = root.join("absent.txt");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(&file, b"ok").unwrap();
+
+        cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+        let (page, cx) = cx.add_window_view(|_, _| Page::new(|_| {}));
+        let tree = view::List::of("items", [view::row_item("r0", "Items").files([
+            folder.to_string_lossy().into_owned(),
+            file.to_string_lossy().into_owned(),
+            absent.to_string_lossy().into_owned(),
+        ])]);
+        let before = cx.update(|window, cx| {
+            page.update(cx, |page, cx| {
+                page.set(tree.into(), window, cx);
+                let kept = page.kept.lists.get("items").unwrap();
+                files::dragged(&kept.files, &kept.prober.state(), &["r0".into()])
+            })
+        });
+        assert_eq!(
+            before,
+            [
+                (folder.clone(), false),
+                (file.clone(), false),
+                (absent, false),
+            ]
+        );
+
+        cx.run_until_parked();
+        let after = cx.update(|_, cx| {
+            let page = page.read(cx);
+            let kept = page.kept.lists.get("items").unwrap();
+            files::dragged(&kept.files, &kept.prober.state(), &["r0".into()])
+        });
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(after, [(folder, true), (file, false)]);
     }
 }

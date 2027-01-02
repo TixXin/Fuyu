@@ -42,6 +42,7 @@ pub(super) struct Resize {
     fade: Option<Tween>,
     mark: Option<(Handle, Tween)>,
     pub(super) note: Option<Note>,
+    bar_noted: Option<(WidthMode, f64)>,
     natural: Option<f64>,
     rim: Option<Outline>,
     alt: bool,
@@ -69,6 +70,7 @@ struct Lift {
 struct Drag {
     held: Handle,
     fits: bool,
+    bar: bar::Original,
     lift: Option<Lift>,
     pull: Pull,
     grips: Grips,
@@ -445,8 +447,9 @@ impl Island {
         self.resize.at = Some(at);
         self.resize.guarded_control = None;
         let lift = self.put.layout().filter(|_| handle.lifts()).and_then(|layout| self.lift(shape, &layout));
+        let bar_original = bar::Original::of(&self.settings);
         self.resize.pull = Some(Drag {
-            held: handle, fits: bar && event.click_count == 2, lift, pull, grips, start, original: self.stored_size(&key), key, usual: self.settings.panel,
+            held: handle, fits: bar && event.click_count == 2, bar: bar_original, lift, pull, grips, start, original: self.stored_size(&key), key, usual: self.settings.panel,
             reset, moved: false, after, change: None,
         });
         self.interrupt_page_gestures(pressed);
@@ -577,8 +580,9 @@ impl Island {
         let changed = now(cx) >= drag.after && self.pull_to_cursor(&mut drag);
         let lifts = drag.lift.is_some();
         if drag.moved && drag.grips == Grips::Bar {
-            self.note_words(self.bar_words(&Self::theme(cx)), false, cx);
+            self.note_bar(false, cx);
         } else if drag.moved {
+            self.resize.bar_noted = None;
             self.note_size(drag.pulled(), false, cx);
         }
         self.resize.pull = Some(drag);
@@ -605,6 +609,7 @@ impl Island {
                 self.settle(drag.lift.is_some(), cx);
             }
             if drag.moved || changed {
+                self.resize.bar_noted = None;
                 self.note_size(drag.pulled(), true, cx);
             }
         }
@@ -613,7 +618,7 @@ impl Island {
                 self.fit_bar(&mut drag);
                 self.sit(cx);
             }
-            self.note_words(self.bar_words(&Self::theme(cx)), true, cx);
+            self.note_bar(true, cx);
         }
         if let Some(lift) = drag.lift {
             let position = self.position();

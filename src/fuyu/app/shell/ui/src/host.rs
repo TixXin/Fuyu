@@ -1,4 +1,4 @@
-use std::{fmt, path::PathBuf, sync::Arc};
+use std::{fmt, path::PathBuf, rc::Rc, sync::Arc};
 
 use app_kit::{
     Amount, Tone, button::ButtonStyle, icon::IconSource, text::Span, time_text::Clock,
@@ -34,6 +34,36 @@ pub enum Standing {
     Ready,
     Starting,
     Stuck,
+}
+
+type Run = Rc<dyn Fn(&mut Window, &mut App)>;
+
+#[derive(Clone)]
+pub struct RetryAction {
+    id: u64,
+    run: Run,
+}
+
+impl RetryAction {
+    pub fn new(id: u64, run: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        Self { id, run: Rc::new(run) }
+    }
+
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    pub fn run(&self, window: &mut Window, cx: &mut App) {
+        (self.run)(window, cx);
+    }
+}
+
+#[derive(Clone, Default)]
+pub enum RetryOffer {
+    #[default]
+    Legacy,
+    Unavailable,
+    Ready(RetryAction),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -224,8 +254,6 @@ pub enum Deed {
 pub enum SizeChange {
     Page(String, app_shell_core::pages::size::PanelSize),
     Panel(app_shell_core::pages::size::PanelSize),
-    Bar(f64),
-    BarFits,
     BarWidth {
         mode: app_shell_core::bar::room::WidthMode,
         fixed: f64,
@@ -283,12 +311,20 @@ pub trait Host {
         (self.page(page, size, window, cx), true)
     }
 
+    fn page_has_body(&self, page: &PageEntry) -> bool {
+        page.standing == Standing::Ready
+    }
+
     fn page_foot(&self, _page: &PageEntry, _window: &mut Window, _cx: &mut App) -> Option<AnyElement> {
         None
     }
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.page(page, size, window, cx)
+    }
+
+    fn page_retry(&self, _page: &PageEntry, _cx: &App) -> RetryOffer {
+        RetryOffer::Legacy
     }
 
     fn banner(&self, plugin: &str, id: &str, window: &mut Window, cx: &mut App) -> AnyElement;

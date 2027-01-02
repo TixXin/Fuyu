@@ -135,3 +135,28 @@ fn what_the_user_put_behind_the_chip_stays_there_with_a_line_or_a_notch() {
     assert_eq!((beside.more, around.more), (vec![0], vec![0]));
     assert!(around.chip_on_left);
 }
+
+#[test]
+fn user_placed_items_beside_a_notch_go_to_more_instead_of_crossing_sides() {
+    let items = [
+        item("a", Zone::Left, 60.0),
+        item("b", Zone::Left, 60.0),
+        item("c", Zone::Left, 60.0),
+        item("d", Zone::Right, 20.0),
+        item("e", Zone::Right, 20.0),
+    ];
+    let saved = [
+        Placement::new("a", Zone::Left),
+        Placement::new("b", Zone::Left),
+        Placement::new("c", Zone::Left),
+    ];
+    let fixed = plan_around(&items, &saved, RULES, (NOTCH, 160.0), None);
+    assert_eq!(fixed.left, vec![0, 1]);
+    assert_eq!(fixed.right, vec![3, 4]);
+    assert_eq!(fixed.more, vec![2]);
+
+    let auto = plan_around(&items, &[], RULES, (NOTCH, 160.0), None);
+    assert_eq!(auto.left, vec![0, 1]);
+    assert_eq!(auto.right, vec![2, 3, 4]);
+    assert!(auto.more.is_empty());
+}

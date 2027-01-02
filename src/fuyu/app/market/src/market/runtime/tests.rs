@@ -104,3 +104,23 @@ async fn cleanup_rechecks_users_and_preserves_node_snapshots_after_switching_to_
     assert_eq!(fs::read(part).unwrap(), b"partial");
     world.kernel.close().await;
 }
+
+#[tokio::test]
+async fn temporary_http_status_failures_are_treated_as_offline_for_retry() {
+    let world = World::new();
+    let market = Market::open(setup(&world, Arc::default())).unwrap();
+    for code in [408, 429, 500, 502, 503, 504] {
+        assert!(
+            matches!(market.node_message(&Failure::Status(code)), Stuck::Offline(_)),
+            "HTTP {code} should be retryable as Offline"
+        );
+    }
+    for code in [302, 403, 404, 410] {
+        assert!(
+            matches!(market.node_message(&Failure::Status(code)), Stuck::Refused(_)),
+            "HTTP {code} should remain Refused"
+        );
+    }
+    assert!(matches!(market.node_message(&Failure::ArchiveHash), Stuck::Refused(_)));
+    world.kernel.close().await;
+}

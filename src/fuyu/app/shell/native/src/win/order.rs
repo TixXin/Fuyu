@@ -6,7 +6,7 @@ use windows::{
             Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
         },
         System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId},
-        UI::WindowsAndMessaging::*,
+        UI::{Input::KeyboardAndMouse::SetFocus, WindowsAndMessaging::*},
     },
     core::BOOL,
 };
@@ -14,7 +14,7 @@ use windows::{
 use crate::{
     rules::{
         focus::may_get_it_back,
-        topmost::{Above, Cover, covers, is_lost},
+        topmost::{Above, Cover, SHELL_CLASSES, covers, is_lost},
     },
     screen::Pixels,
 };
@@ -50,12 +50,14 @@ pub(super) fn is_topmost(window: HWND) -> bool {
     style(window).contains(WS_EX_TOPMOST)
 }
 
-pub(super) fn set_topmost(window: HWND, on: bool) -> bool {
+pub(super) fn set_topmost(window: HWND, on: bool, send_back: bool) -> bool {
     let put = |after: HWND| unsafe { SetWindowPos(window, Some(after), 0, 0, 0, 0, STILL) }.is_ok();
     if on {
         put(HWND_TOPMOST) && (is_topmost(window) || (0..AGAIN).any(|_| put(HWND_NOTOPMOST) && put(HWND_TOPMOST) && is_topmost(window)))
-    } else {
+    } else if send_back {
         put(HWND_NOTOPMOST) && put(HWND_BOTTOM)
+    } else {
+        put(HWND_NOTOPMOST)
     }
 }
 
@@ -171,6 +173,54 @@ pub(super) fn give_front_to(window: HWND) {
             let calm = FLASHWINFO { cbSize: size_of::<FLASHWINFO>() as u32, hwnd: window, dwFlags: FLASHW_STOP, ..Default::default() };
             _ = FlashWindowEx(&calm);
         }
+    }
+}
+
+fn can_take_front(window: HWND, excluded_process: u32) -> bool {
+    let valid = unsafe { IsWindow(Some(window)).as_bool() && IsWindowVisible(window).as_bool() && !IsIconic(window).as_bool() };
+    if !valid || is_cloaked(window) || owner_process(window) == excluded_process {
+        return false;
+    }
+    let plain = WINDOW_STYLE(unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32);
+    if plain.contains(WS_DISABLED) {
+        return false;
+    }
+    let extra = style(window);
+    if (extra & (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT)).0 != 0 {
+        return false;
+    }
+    !SHELL_CLASSES.contains(&class(window).as_str()) && frame(window).is_some_and(|area| !area.is_empty())
+}
+
+fn front_candidates(window: HWND, excluded_process: u32) -> impl Iterator<Item = HWND> {
+    std::iter::successors(Some(window), |at| unsafe { GetWindow(*at, GW_HWNDNEXT) }.ok().filter(|found| !found.is_invalid()))
+        .skip(1)
+        .take(1024)
+        .filter(move |candidate| can_take_front(*candidate, excluded_process))
+}
+
+#[cfg(test)]
+pub(super) fn next_front_candidate(window: HWND, excluded_process: u32) -> Option<HWND> {
+    front_candidates(window, excluded_process).next()
+}
+
+pub(super) fn yield_front(window: HWND) {
+    if !is_front(window) {
+        return;
+    }
+    let own = unsafe { GetCurrentProcessId() };
+    for other in front_candidates(window, own).take(8) {
+        give_front_to(other);
+        if !is_front(window) {
+            return;
+        }
+    }
+    let shell = unsafe { GetShellWindow() };
+    if !shell.is_invalid() && shell != window {
+        _ = unsafe { SetForegroundWindow(shell) };
+    }
+    if is_front(window) {
+        drop(unsafe { SetFocus(None) });
     }
 }
 

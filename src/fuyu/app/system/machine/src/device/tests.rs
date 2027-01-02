@@ -21,6 +21,7 @@ struct State {
     refuse: bool,
     found: Vec<Found>,
     looked: usize,
+    threads: Vec<thread::ThreadId>,
 }
 
 #[derive(Default, Clone)]
@@ -40,7 +41,8 @@ impl Sensors for Fake {
     }
 
     fn in_use(&self) -> Result<InUse> {
-        let state = self.state();
+        let mut state = self.state();
+        state.threads.push(thread::current().id());
         if state.refuse {
             return Err(Error::unsupported("cannot tell"));
         }
@@ -57,6 +59,7 @@ impl Sensors for Fake {
 
     fn set_caps_lock(&self, on: bool) -> Result<()> {
         let mut state = self.state();
+        state.threads.push(thread::current().id());
         if state.refuse {
             return Err(Error::failed("Windows did not take the key"));
         }
@@ -270,4 +273,20 @@ fn the_list_of_macos_is_read_without_guessing() {
     assert_eq!(registered[0].kind, PeripheralKind::Mouse);
     assert_eq!(reported::joined(listed, registered).len(), 2);
     assert!(reported::profiled("{}").is_err());
+}
+
+#[test]
+fn slow_device_calls_run_off_the_caller_thread() {
+    use app_system_base::{contract::Caller, oneshot};
+    use fuyu_system_machine::device::Device as Contract;
+
+    let fake = Fake::default();
+    let (devices, _) = devices(&fake);
+    let service = DeviceService(Arc::new(devices));
+    let caller = thread::current().id();
+    oneshot::wait(service.in_use(Caller::default(), ())).unwrap();
+    oneshot::wait(service.set_caps_lock(Caller::default(), SetLock::new(true))).unwrap();
+    let threads = fake.state().threads.clone();
+    assert_eq!(threads.len(), 2);
+    assert!(threads.iter().all(|id| *id != caller));
 }

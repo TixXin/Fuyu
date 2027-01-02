@@ -11,6 +11,7 @@ pub(crate) struct TableKept {
     pub entity: Entity<Table>,
     pub empty: Option<Rc<view::Node>>,
     made: view::Table,
+    resize_gen: u64,
     resizing: HashMap<SharedString, Task<()>>,
     _heard: Subscription,
 }
@@ -61,7 +62,11 @@ fn widths(made: &view::Table) -> HashMap<SharedString, f32> {
     made.columns.iter().filter_map(|column| Some((column.id.clone().into(), column.wide?))).collect()
 }
 
-fn spec(made: &view::Table, sort: Option<&view::Sort>, top: &At, tallest: f32) -> TableSpec {
+fn same_columns(a: &view::Table, b: &view::Table) -> bool {
+    a.columns.len() == b.columns.len() && a.columns.iter().zip(&b.columns).all(|(left, right)| left.id == right.id)
+}
+
+fn spec(made: &view::Table, sort: Option<&view::Sort>, empty: Option<&Rc<view::Node>>, top: &At, tallest: f32) -> TableSpec {
     let name = SharedString::from(made.id.clone());
     let lines = made.rows.iter().map(|row| {
         let at = At { row: Some((name.clone(), row.id.clone().into())), ..top.clone() };
@@ -76,8 +81,8 @@ fn spec(made: &view::Table, sort: Option<&view::Sort>, top: &At, tallest: f32) -
         sort: sort.map(|sort| Sort { column: sort.column.clone().into(), down: sort.down }),
         picks: !made.on_pick.is_empty(),
         tallest: Some(tallest),
-        empty: made.empty.as_deref().map(|node| {
-            let (node, at) = (Rc::new(node.clone()), top.clone());
+        empty: empty.map(|node| {
+            let (node, at) = (Rc::clone(node), top.clone());
             let draw: Draw = Rc::new(move |window, cx| draw::node(&node, "empty".into(), &at, window, cx));
             draw
         }),
@@ -123,9 +128,14 @@ impl Page {
                 return;
             }
             let sort = made.sort.as_ref().filter(|_| kept.made.sort != made.sort);
-            let spec = spec(made, sort, &top, tallest);
+            let spec = spec(made, sort, empty.as_ref(), &top, tallest);
+            let columns_changed = !same_columns(&kept.made, made);
+            if columns_changed || kept.made.on_width != made.on_width {
+                kept.resize_gen += 1;
+                kept.resizing.clear();
+            }
             let wide = widths(made);
-            let moved = wide != widths(&kept.made);
+            let moved = columns_changed || wide != widths(&kept.made);
             kept.entity.update(cx, |table, cx| {
                 table.respec(spec, cx);
                 if moved {
@@ -136,7 +146,7 @@ impl Page {
             kept.empty = empty;
             return;
         }
-        let given = spec(made, made.sort.as_ref(), &top, tallest);
+        let given = spec(made, made.sort.as_ref(), empty.as_ref(), &top, tallest);
         let entity = cx.new(|cx| Table::new(given, cx));
         let wide = widths(made);
         if !wide.is_empty() {
@@ -144,7 +154,7 @@ impl Page {
         }
         let name = made.id.clone();
         let heard = cx.subscribe(&entity, move |page, _, event: &TableEvent, cx| page.hear_table(&name, event, cx));
-        let kept = TableKept { entity, empty, made: made.clone(), resizing: HashMap::new(), _heard: heard };
+        let kept = TableKept { entity, empty, made: made.clone(), resize_gen: 0, resizing: HashMap::new(), _heard: heard };
         self.kept.tables.insert(made.id.clone(), kept);
     }
 
@@ -167,14 +177,19 @@ impl Page {
                 if kept.made.on_width.is_empty() {
                     return;
                 }
+                let generation = kept.resize_gen;
+                let on_width = kept.made.on_width.clone();
                 let resized = view::Resized::new().with_column(column.to_string()).with_wide(*wide);
                 let name = name.to_owned();
                 let settled = Theme::of(cx).motion.typing;
                 let task = cx.spawn(async move |page, cx| {
                     cx.background_executor().timer(settled).await;
                     let _ = page.update(cx, |page, _| {
-                        if let Some(kept) = page.kept.tables.get(&name) {
-                            At::top(&page.shared).tell(&kept.made.on_width, Some(name.clone()), None, serde_json::to_value(resized).ok());
+                        if let Some(kept) = page.kept.tables.get(&name)
+                            && kept.resize_gen == generation
+                            && kept.made.on_width == on_width
+                        {
+                            At::top(&page.shared).tell(&on_width, Some(name.clone()), None, serde_json::to_value(resized).ok());
                         }
                     });
                 });

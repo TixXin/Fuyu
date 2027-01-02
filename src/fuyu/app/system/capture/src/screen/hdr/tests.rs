@@ -137,3 +137,35 @@ fn a_black_picture_is_taken_again_and_an_exclusive_game_first() {
     let none = pick(false, || Err(Error::failed("locked")), || None);
     assert_eq!(none.unwrap_err().code, Code::Failed);
 }
+
+#[test]
+fn region_capture_falls_back_to_composed_displays_and_keeps_outside_black() {
+    let displays = [
+        Slice {
+            area: rect(0, 0, 2, 1),
+            white: None,
+        },
+        Slice {
+            area: rect(2, 0, 2, 1),
+            white: Some(2.0),
+        },
+    ];
+    let composed = compose_from(rect(-1, 0, 4, 1), &displays, |part, white| {
+        let value = if white.is_some() { 9 } else { 4 };
+        Some(filled(part.width as u32, part.height as u32, value))
+    })
+    .unwrap();
+    let reds: Vec<u8> = composed.rgba.iter().step_by(4).copied().collect();
+    assert_eq!(reds, [0, 4, 4, 9]);
+
+    let single_dot = pick_region(
+        false,
+        false,
+        || Ok(filled(1, 1, 0)),
+        || panic!("1x1 pixel pick outside exclusive fullscreen must not invoke WGC"),
+    );
+    assert_eq!(single_dot.unwrap(), filled(1, 1, 0));
+
+    let game_dot = pick_region(true, false, || panic!("not asked"), || Some(filled(1, 1, 8)));
+    assert_eq!(game_dot.unwrap(), filled(1, 1, 8));
+}

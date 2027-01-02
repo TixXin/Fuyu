@@ -210,3 +210,45 @@ fn the_latest_controls_arriving_before_the_cover_are_used(cx: &mut TestAppContex
     bench.key("enter");
     assert_eq!(*picked.borrow(), Some(latest));
 }
+
+#[gpui::test]
+fn clicking_the_second_screen_transfers_keyboard_without_needing_global_escape(
+    cx: &mut TestAppContext,
+) {
+    let told = Rc::<RefCell<Vec<&'static str>>>::default();
+    let heard = Rc::clone(&told);
+    let (covers, _subscription) = cx.update(|cx| {
+        install(Theme::new(&Spec::default()), cx);
+        let screen = |id, under_pointer| CoverScreen {
+            area: WHOLE,
+            shot: PickScreen {
+                id,
+                picture: Picture::new(192, 108, vec![90; 192 * 108 * 4]).expect("a picture"),
+                scale: 1.0,
+                windows: Vec::new(),
+                chosen: None,
+                under_pointer,
+            },
+        };
+        let covers = Covers::open(PickSpec::default(), vec![screen(7, true), screen(8, false)], cx);
+        let subscription = cx.subscribe(&covers, move |_, event: &CoversEvent, _| {
+            heard.borrow_mut().push(word(event));
+        });
+        (covers, subscription)
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 2);
+    assert_eq!(told.take(), ["needs escape", "has the keyboard"]);
+
+    let second = cx.windows()[1];
+    let mut there = VisualTestContext::from_window(second, cx);
+    there.simulate_click(point(px(200.0), px(200.0)), Modifiers::default());
+    there.run_until_parked();
+    assert!(told.take().is_empty());
+    assert!(there.update(|_, cx| !covers.read(cx).needs_escape()));
+    there.simulate_keystrokes("escape");
+    there.run_until_parked();
+    assert_eq!(told.take(), ["cancelled", "closed"]);
+    assert!(cx.windows().is_empty());
+    assert!(!cx.read(|cx| covers.read(cx).is_open()));
+}

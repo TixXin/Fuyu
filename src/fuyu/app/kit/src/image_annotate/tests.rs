@@ -618,3 +618,56 @@ fn large_frames_are_processed_in_bounded_contiguous_strips() {
     }
     assert_eq!(y, area.y + area.height as i32);
 }
+
+#[gpui::test]
+fn escape_while_composing_keeps_the_text_annotation_open(cx: &mut TestAppContext) {
+    let (view, _, cx) = annotate(cx);
+    cx.press(Role::Button, "文字 (I)");
+    let shown = cx.need(Role::Image, "正在标注的图片").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let middle = point(px(((shown.x0 + shown.x1) / 2.0 / scale) as f32), px(((shown.y0 + shown.y1) / 2.0 / scale) as f32));
+    cx.simulate_mouse_down(middle, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(middle, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_input("已写");
+    cx.update(|window, cx| {
+        let input = view.read(cx).writing.as_ref().expect("writing").input.clone();
+        input.update(cx, |input, cx| input.mark_composing("ni", window, cx));
+    });
+    cx.keys("escape");
+    assert!(cx.update(|_, cx| view.read(cx).writing.is_some()));
+    cx.update(|window, cx| {
+        let input = view.read(cx).writing.as_ref().expect("writing").input.clone();
+        input.update(cx, |input, cx| input.mark_composing("", window, cx));
+    });
+    cx.keys("escape");
+    assert!(cx.update(|_, cx| view.read(cx).writing.is_none()));
+}
+
+#[gpui::test]
+fn toolbar_level_and_color_chips_are_keyboard_focusable(cx: &mut TestAppContext) {
+    let (view, _, cx) = annotate(cx);
+    cx.press(Role::Button, "矩形 (R)");
+    let thick = cx.need(Role::Button, "粗");
+    let blue = cx.need(Role::Button, "颜色 #0A84FF");
+    assert!(thick.supports_action(gpui::accesskit::Action::Focus));
+    assert!(blue.supports_action(gpui::accesskit::Action::Focus));
+    let focused_label = |cx: &mut VisualTestContext| -> Option<String> {
+        cx.redraw();
+        cx.update(|window, _| {
+            let tree = window.last_a11y_tree_update()?;
+            tree.nodes.iter().find(|(id, _)| *id == tree.focus).and_then(|(_, node)| node.label().map(str::to_owned))
+        })
+    };
+    let mut reached = false;
+    for _ in 0..40 {
+        cx.keys("tab");
+        if focused_label(cx).as_deref() == Some("粗") {
+            reached = true;
+            cx.keys("space");
+            break;
+        }
+    }
+    assert!(reached, "Tab never reached the thick brush chip");
+    assert_eq!(cx.update(|_, cx| view.read(cx).style().level), Level::Thick);
+}

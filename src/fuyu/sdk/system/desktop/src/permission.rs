@@ -33,10 +33,12 @@ pub const NOTIFICATIONS: &str = "notifications";
 pub const KEYCHAIN: &str = "keychain";
 /// Reading the Desktop, Downloads and Documents. The system does not tell without asking.
 pub const FILES_AND_FOLDERS: &str = "files-and-folders";
+/// Recording audio from the microphone.
+pub const MICROPHONE: &str = "microphone";
 
 /// Every permission there is. A failure with the code `os-permission` starts its message with one
 /// of these.
-pub const NAMES: [&str; 7] = [
+pub const NAMES: [&str; 8] = [
     ACCESSIBILITY,
     SCREEN_RECORDING,
     AUTOMATION,
@@ -44,6 +46,7 @@ pub const NAMES: [&str; 7] = [
     NOTIFICATIONS,
     KEYCHAIN,
     FILES_AND_FOLDERS,
+    MICROPHONE,
 ];
 
 /// How a permission stands.
@@ -242,6 +245,7 @@ mod tests {
                 "notifications",
                 "keychain",
                 "files-and-folders",
+                "microphone",
             ]
         );
     }
@@ -288,6 +292,12 @@ mod tests {
         for method in ["state", "open_settings"] {
             assert_eq!(call(&wire, method, nothing), Err("bad-params".into()));
         }
-        assert_eq!(fake.opened(), ["accessibility", "notifications"]);
+        let microphone = r#"{"name":"microphone"}"#;
+        assert_eq!(call(&wire, "state", microphone), Ok(r#""not-needed""#.into()));
+        assert_eq!(call(&wire, "open_settings", microphone), Err("unsupported".into()));
+        fake.set(MICROPHONE, None, State::Missing);
+        assert_eq!(call(&wire, "state", microphone), Ok(r#""missing""#.into()));
+        assert_eq!(call(&wire, "open_settings", microphone), Ok("null".into()));
+        assert_eq!(fake.opened(), ["accessibility", "notifications", "microphone"]);
     }
 }

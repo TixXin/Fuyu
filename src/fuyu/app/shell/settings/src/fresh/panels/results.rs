@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use app_kit::{
-    Radius, Ring, Size, Theme, Tone,
+    Radius, Reached, Ring, Size, Theme, Tone,
     button::{Button, ButtonStyle},
     icon::Icon,
     lively, plain_key,
@@ -330,7 +330,7 @@ impl Results {
             .cursor_pointer()
             .when(picked, |row| row.bg(colors.hover).border_color(edge))
             .when(!picked, |row| row.hover(move |style| style.bg(colors.hover).border_color(colors.edge_over)))
-            .on_click(cx.listener(move |this, _, window, cx| {
+            .on_activate(cx.listener(move |this, _, window, cx| {
                 window.focus(&this.focus, cx);
                 this.pick(id.clone(), None, cx);
             }))
@@ -357,9 +357,12 @@ impl Results {
                     let _ = this.update(cx, |this, cx| this.fold(at, !folded, cx));
                 }
             });
+        let heading_focus = self.headings[&at].focus.clone();
+        let held_focus = heading_focus.clone();
+        let key_focus = heading_focus.clone();
         div()
             .id(id)
-            .track_focus(&self.headings[&at].focus.clone().tab_stop(lively(cx)))
+            .track_focus(&heading_focus.tab_stop(lively(cx)))
             .ring(theme)
             .when(picked && !focused, |row| row.border_color(colors.edge_on))
             .when(picked && focused, |row| row.ring_when(true, theme).aria_active_descendant())
@@ -374,18 +377,23 @@ impl Results {
             .rounded(theme.radius(Radius::Medium))
             .cursor_pointer()
             .hover(move |style| style.bg(colors.hover))
-            .on_click(cx.listener(move |this, _, window, cx| {
+            .capture_key_down(move |event: &KeyDownEvent, window, cx| {
+                if held_focus.is_focused(window) && event.is_held && matches!(plain_key(event), Some("enter" | "space")) {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+            })
+            .on_activate(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
                 window.focus(&this.focus, cx);
                 this.open_group(at, cx);
             }))
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                if !key_focus.is_focused(window) {
+                    return;
+                }
                 let Some(key) = plain_key(event) else { return };
                 match key {
-                    "enter" | "space" if !event.is_held => {
-                        cx.stop_propagation();
-                        window.focus(&this.focus, cx);
-                        this.open_group(at, cx);
-                    }
                     "left" | "right" => {
                         cx.stop_propagation();
                         this.fold(at, key == "left", cx);
@@ -414,7 +422,11 @@ impl Render for Results {
             .role(Role::ListBox)
             .aria_label(Word::SearchResults.shared(theme.lang))
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::navigate))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.focus.is_focused(window) {
+                    this.navigate(event, window, cx);
+                }
+            }))
             .size_full()
             .flex().flex_col()
             .px(unit(8.0)).pb(unit(8.0))

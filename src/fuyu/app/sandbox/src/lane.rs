@@ -33,9 +33,14 @@ struct Seat {
     turning: bool,
 }
 
+struct Out {
+    frame: Frame,
+    flushed: Option<mpsc::SyncSender<()>>,
+}
+
 pub struct Lane {
     alone: bool,
-    down: mpsc::Sender<Frame>,
+    down: mpsc::Sender<Out>,
     greeted: Mutex<Option<Reopen>>,
     seats: Mutex<HashMap<u32, Seat>>,
     parted: Mutex<HashMap<u32, Arc<dyn Hears>>>,
@@ -97,11 +102,15 @@ impl Lane {
         let (Some(mut input), Some(output), Some(errors)) = pipes else {
             return Err(Error::other("the plugin process has no pipes"));
         };
-        let (down, queue) = mpsc::channel::<Frame>();
+        let (down, queue) = mpsc::channel::<Out>();
         thread("sandbox-down", move || {
-            while let Ok(frame) = queue.recv() {
-                let last = frame.op == BYE;
-                if frame.write(&mut input).is_err() || last {
+            while let Ok(out) = queue.recv() {
+                let last = out.frame.op == BYE;
+                let wrote = out.frame.write(&mut input);
+                if let Some(flushed) = out.flushed {
+                    let _ = flushed.try_send(());
+                }
+                if wrote.is_err() || last {
                     break;
                 }
             }
@@ -149,6 +158,16 @@ impl Lane {
         self.send(HELLO, 0, serde_json::to_vec(hello).unwrap_or_default());
     }
 
+    pub fn greet_sync(&self, hello: &Hello, limit: Duration) {
+        lock(&self.greeted).clone_from(&hello.reopen);
+        self.send_sync(
+            HELLO,
+            0,
+            serde_json::to_vec(hello).unwrap_or_default(),
+            limit,
+        );
+    }
+
     #[cfg(test)]
     pub fn greeted(&self) -> Option<Reopen> {
         lock(&self.greeted).clone()
@@ -183,7 +202,21 @@ impl Lane {
     }
 
     fn send(&self, op: u8, copy: u32, bytes: Vec<u8>) {
-        drop(self.down.send(Frame::new(op, copy, bytes)));
+        drop(self.down.send(Out {
+            frame: Frame::new(op, copy, bytes),
+            flushed: None,
+        }));
+    }
+
+    fn send_sync(&self, op: u8, copy: u32, bytes: Vec<u8>, limit: Duration) {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let out = Out {
+            frame: Frame::new(op, copy, bytes),
+            flushed: Some(tx),
+        };
+        if self.down.send(out).is_ok() {
+            let _ = rx.recv_timeout(limit);
+        }
     }
 
     pub fn turn(&self, copy: u32, messages: u32, batch: &[u8]) {
@@ -313,7 +346,7 @@ impl Lane {
         if self.dead.swap(true, Ordering::SeqCst) {
             return;
         }
-        self.send(BYE, 0, Vec::new());
+        self.send_sync(BYE, 0, Vec::new(), Duration::from_millis(500));
         self.reap(true);
         self.vacate();
     }

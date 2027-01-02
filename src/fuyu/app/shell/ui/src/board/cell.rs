@@ -10,7 +10,10 @@ use app_kit::{
     text::Text,
     unit,
 };
-use app_shell_core::board::size::{PADDING_X, PADDING_Y, WidgetSize};
+use app_shell_core::board::{
+    size::{PADDING_X, PADDING_Y, WidgetSize},
+    target::nudged,
+};
 use gpui::{
     AnyElement, App, Bounds, Context, Div, InteractiveElement, IntoElement, MouseButton,
     MouseDownEvent, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window,
@@ -22,7 +25,10 @@ use super::{
     view::{Drawn, Scene},
     words::{Word, about, place, size as size_words},
 };
-use crate::{host::Standing, words::Word as Shared};
+use crate::{
+    host::{RetryOffer, Standing},
+    words::Word as Shared,
+};
 
 pub(super) fn placed(drawn: &Drawn) -> Div {
     div()
@@ -123,7 +129,7 @@ impl Board {
             .when(strips, |made| {
                 let buttons = release::Buttons::new(self, id, window, cx);
                 made.child(self.top_strip(id, &name, theme, &buttons, cx))
-                    .child(self.low_strip(id, drawn, scene, theme, &buttons, cx))
+                    .child(self.low_strip(id, theme, &buttons, cx))
             })
             .when(is_here && is_walked, |made| {
                 let ring = div()
@@ -159,10 +165,7 @@ impl Board {
         let (board, id) = (cx.entity().downgrade(), id.to_owned());
         move |event, window, cx| {
             drop(board.update(cx, |board, cx| {
-                if board.is_editing {
-                    window.focus(&board.focus, cx);
-                }
-                board.grab(&id, event.position, cx);
+                board.grab(&id, event.position, window, cx);
             }));
         }
     }
@@ -238,19 +241,51 @@ impl Board {
             (_, Some(kind)) => kind.icon.clone(),
             (_, None) => IconSource::Name("unplug".into()),
         };
-        let is_starting = standing == Some(Standing::Starting);
+        let spin = standing == Some(Standing::Starting)
+            && !self.is_picture()
+            && !self.home_reduced()
+            && !cx.reduce_motion();
         let retry = kind
             .filter(|kind| !self.is_editing && kind.standing == Standing::Stuck)
-            .map(|kind| {
-                let (board, plugin) = (cx.entity().downgrade(), kind.plugin.clone());
-                Button::new("retry", Shared::Retry.text(theme.lang))
-                    .size(Size::Xs)
-                    .on_press(move |_, cx| {
-                        let deed = BoardDeed::Retry {
-                            plugin: plugin.clone(),
-                        };
-                        drop(board.update(cx, |board, cx| board.tell(deed, cx)));
-                    })
+            .and_then(|kind| match self.host.widget_retry(kind, cx) {
+                RetryOffer::Legacy => {
+                    let (board, plugin) = (cx.entity().downgrade(), kind.plugin.clone());
+                    Some(
+                        Button::new("retry", Shared::Retry.text(theme.lang))
+                            .size(Size::Xs)
+                            .on_press(move |_, cx| {
+                                let deed = BoardDeed::Retry {
+                                    plugin: plugin.clone(),
+                                };
+                                drop(board.update(cx, |board, cx| board.tell(deed, cx)));
+                            }),
+                    )
+                }
+                RetryOffer::Ready(action) => {
+                    let board = cx.entity().downgrade();
+                    let (card_id, plugin) = (drawn.id.clone(), kind.plugin.clone());
+                    Some(
+                        Button::new(("retry", action.id()), Shared::Retry.text(theme.lang))
+                            .size(Size::Xs)
+                            .on_press(move |window, cx| {
+                                let live = board
+                                    .read_with(cx, |board, _| {
+                                        !board.is_picture()
+                                            && board.is_shown
+                                            && !board.is_editing
+                                            && board
+                                                .layout
+                                                .item(&card_id)
+                                                .is_some_and(|item| item.plugin == plugin.as_ref())
+                                    })
+                                    .unwrap_or(false);
+                                if live {
+                                    action.run(window, cx);
+                                }
+                            }),
+                    )
+                }
+                RetryOffer::Unavailable => None,
             });
         let name = if !strips && (self.is_ready || self.is_editing) {
             self.name_of(&drawn.id)
@@ -288,12 +323,7 @@ impl Board {
             .gap(gap)
             .text_center()
             .when(room >= with_icon + gap * 2.0, |made| {
-                made.child(
-                    Icon::new(icon)
-                        .size(Size::M)
-                        .paint(Tone::Dim)
-                        .spin(is_starting),
-                )
+                made.child(Icon::new(icon).size(Size::M).paint(Tone::Dim).spin(spin))
             })
             .when(!name.is_empty(), |made| {
                 made.child(div().max_w_full().truncate().child(name))
@@ -319,17 +349,21 @@ impl Board {
         }
     }
 
-    fn pill(&self, id: &str, theme: &Theme, cx: &Context<Self>) -> Div {
+    fn pill_box(theme: &Theme) -> Div {
         div()
             .flex()
             .items_center()
             .min_w_0()
-            .block_mouse_except_scroll()
-            .on_mouse_down(MouseButton::Right, self.asks(id, cx))
             .rounded(theme.radius(Radius::Medium))
             .bg(theme.colors.popup)
             .border_1()
             .border_color(theme.colors.line)
+    }
+
+    fn pill(&self, id: &str, theme: &Theme, cx: &Context<Self>) -> Div {
+        Self::pill_box(theme)
+            .block_mouse_except_scroll()
+            .on_mouse_down(MouseButton::Right, self.asks(id, cx))
     }
 
     fn top_strip(
@@ -343,7 +377,7 @@ impl Board {
         let remove = Button::icon_only("remove", "x", about(Word::Remove, name, theme.lang))
             .size(Size::Xs)
             .on_press(Self::act(buttons, Board::remove));
-        let words = self.pill(id, theme, cx)
+        let words = Self::pill_box(theme)
             .flex_1()
             .h(theme.control_height(Size::Xs))
             .px(theme.space(Size::S))
@@ -367,8 +401,6 @@ impl Board {
     fn low_strip(
         &self,
         id: &str,
-        drawn: &Drawn,
-        scene: &Scene,
         theme: &Theme,
         buttons: &Rc<release::Buttons>,
         cx: &mut Context<Self>,
@@ -382,20 +414,17 @@ impl Board {
             .unwrap_or_default();
         let can_resize = size.next(&self.sizes_of(id)).is_some();
         let label = size_words((size.columns(), size.rows()));
+        let grid = self.grid();
         let step = |forward: bool| {
-            let (key, icon, word, is_last) = if forward {
-                (
-                    "later",
-                    "chevron-right",
-                    Word::Later,
-                    drawn.index + 1 == scene.layout.items.len(),
-                )
+            let (key, icon, word) = if forward {
+                ("later", "chevron-right", Word::Later)
             } else {
-                ("earlier", "chevron-left", Word::Earlier, drawn.index == 0)
+                ("earlier", "chevron-left", Word::Earlier)
             };
+            let disabled = nudged(&self.layout, id, forward, grid).is_none();
             Button::icon_only(key, icon, about(word, &name, lang))
                 .size(Size::Xs)
-                .disabled(is_last)
+                .disabled(disabled)
                 .on_press(Self::act(buttons, move |board, id, cx| board.nudge(id, forward, cx)))
         };
         let resize = Button::new("size", label)

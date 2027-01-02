@@ -19,6 +19,10 @@ impl Movement {
         self.id.is_none()
     }
 
+    pub(super) fn is_active(&self, form: EntityId, side: Side) -> bool {
+        self.form == form && self.side == side && self.commit.is_none()
+    }
+
     pub(super) fn original(&self, form: EntityId, side: Side, value: &Value) -> Option<&LookSnapshot> {
         if self.form != form || self.side != side {
             return None;

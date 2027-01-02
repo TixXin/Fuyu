@@ -4,7 +4,9 @@ use std::{
 };
 
 use app_system_base::Result;
-use fuyu_system_machine::sysinfo::{GpuAdapter, GpuEngine, GpuRequest, GpuSource};
+use fuyu_system_machine::sysinfo::{
+    DedicatedGpu, GpuAdapter, GpuEngine, GpuRequest, GpuSource,
+};
 use windows::Win32::Graphics::Dxgi::{
     CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1,
 };
@@ -16,6 +18,7 @@ use super::{
 };
 
 const FRESH: Duration = Duration::from_millis(400);
+const SHORT_SAMPLE: Duration = Duration::from_millis(200);
 
 #[derive(Default)]
 pub(super) struct Graphics {
@@ -23,6 +26,7 @@ pub(super) struct Graphics {
     tried: bool,
     collected: Option<Instant>,
     last: Option<GpuSource>,
+    last_request: Option<GpuRequest>,
     cards: Vec<(String, Option<String>)>,
     nvidia: Option<Nvidia>,
 }
@@ -37,11 +41,31 @@ impl Graphics {
             self.cards = cards();
             self.nvidia = Nvidia::open();
         }
-        let recent = self.collected.is_some_and(|at| at.elapsed() < FRESH);
-        if let Some(last) = self.last.as_ref().filter(|_| recent) {
-            return Ok(last.clone());
+        let now = Instant::now();
+        let recent = self.collected.is_some_and(|at| now.duration_since(at) < FRESH);
+        if recent
+            && let Some(last) = self.last.as_mut()
+            && let Some(last_request) = self.last_request.as_mut()
+        {
+            if needs_nvidia_refresh(*last_request, request)
+                && let Some(nvidia) = &self.nvidia
+            {
+                let merged = GpuRequest::new()
+                    .with_detail(last_request.detail || request.detail)
+                    .with_memory(last_request.memory || request.memory);
+                last.nvidia = nvidia.read(merged);
+                *last_request = merged;
+            }
+            return Ok(shaped(last, request));
         }
-        let mut source = GpuSource::new().with_nvidia(self.nvidia.as_ref().and_then(|card| card.read(request)));
+        if still_pending(self.counters.is_some(), self.last.is_some(), self.collected, now) {
+            let mut source = GpuSource::new()
+                .with_nvidia(self.nvidia.as_ref().and_then(|card| card.read(request)));
+            source.pending = true;
+            return Ok(source);
+        }
+        let mut source = GpuSource::new()
+            .with_nvidia(self.nvidia.as_ref().and_then(|card| card.read(request)));
         if let Some(counters) = &self.counters {
             if self.collected.is_none() {
                 source.pending = counters.collect().is_ok();
@@ -53,8 +77,45 @@ impl Graphics {
             source.adapters = adapters(&counters.values(0), &counters.values(1), &self.cards);
         }
         self.last = Some(source.clone());
+        self.last_request = Some(request);
         Ok(source)
     }
+}
+
+pub(super) fn needs_nvidia_refresh(last: GpuRequest, ask: GpuRequest) -> bool {
+    (ask.detail && !last.detail) || (ask.memory && !last.memory)
+}
+
+pub(super) fn still_pending(
+    has_counters: bool,
+    has_last: bool,
+    collected: Option<Instant>,
+    now: Instant,
+) -> bool {
+    has_counters
+        && !has_last
+        && collected.is_some_and(|at| now.duration_since(at) < SHORT_SAMPLE)
+}
+
+pub(super) fn shaped(source: &GpuSource, request: GpuRequest) -> GpuSource {
+    let mut out = source.clone();
+    if let Some(card) = out.nvidia.take() {
+        let card = trim_nvidia(card, request);
+        out.nvidia = (card != DedicatedGpu::default()).then_some(card);
+    }
+    out
+}
+
+fn trim_nvidia(mut card: DedicatedGpu, request: GpuRequest) -> DedicatedGpu {
+    if !request.detail {
+        card.name = None;
+        card.power_w = None;
+    }
+    if !request.memory {
+        card.memory_used_bytes = None;
+        card.memory_total_bytes = None;
+    }
+    card
 }
 
 fn cards() -> Vec<(String, Option<String>)> {

@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-const BECOMES: [(&str, &str); 8] = [
+const BECOMES: [(&str, &str); 9] = [
     ("bar-clock", "@fuyu/world-clock#clock"),
     ("unread", "@fuyu/messages#unread"),
     ("mail", "@fuyu/mail#unread"),
@@ -9,6 +9,7 @@ const BECOMES: [(&str, &str); 8] = [
     ("shelf", "@fuyu/file-shelf#count"),
     ("music", "@fuyu/music#playing"),
     ("timer", "@fuyu/timer#timer"),
+    ("session-count", "@fuyu/agents#status"),
 ];
 const USAGE_OF: &str = "usage:";
 const USAGE: &str = "@fuyu/agent-usage#bar";
@@ -37,7 +38,10 @@ pub fn changed(old: &Value) -> Option<Value> {
         let next = json!({ "id": id, "zone": zone, "hidden": item["hidden"] == true, "in_more": item["shelf"] == true });
         match placed.iter().position(|before| before["id"] == id) {
             None => placed.push(next),
-            Some(at) if on_bar(&next) && !on_bar(&placed[at]) => placed[at] = next,
+            Some(at) if on_bar(&next) && !on_bar(&placed[at]) => {
+                placed.remove(at);
+                placed.push(next);
+            }
             Some(_) => {}
         }
     }

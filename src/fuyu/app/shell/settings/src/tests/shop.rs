@@ -721,3 +721,65 @@ fn five_hundred_plugins_draw_what_is_in_sight_and_are_arranged_once(cx: &mut Tes
         assert!(Rc::ptr_eq(&arranged[at], &shown.read_with(cx, |shown, _| shown.arranged())[at]));
     }
 }
+
+#[gpui::test]
+fn empty_english_notes_fall_back_to_chinese_and_fault_drawer_labels_or_hides_mismatched_version(cx: &mut TestAppContext) {
+    use app_kit::Lang;
+
+    assert_eq!(crate::spec::said_or_fallback(&words("中文说明", ""), Lang::En), "中文说明");
+    assert_eq!(crate::spec::said_or_fallback(&words("中文说明", "   "), Lang::En), "中文说明");
+    assert_eq!(crate::spec::said_or_fallback(&words("", "English"), Lang::Zh), "English");
+
+    let mut broken = card("p/broken", Status::Broken { why: "err".into() });
+    broken.version = "1.0.0".into();
+    let mut update = good("p/broken", Some("1.0.0"));
+    update.notes = words("新版说明", "");
+    let (_, _, cx) = show_with(cx, Facts { cards: vec![broken.clone()], ..stocked(vec![update]) }, Target::Page(PLUGINS), 900.0);
+    press_starting(cx, Role::Button, "p/broken");
+    wait(cx);
+    assert!(nodes(cx).iter().any(|node| node.label() == Some("What is new · 2.0.0")));
+    assert!(nodes(cx).iter().any(|node| node.label() == Some("新版说明")));
+
+    let mut beta_only = good("p/broken", Some("1.0.0"));
+    beta_only.version = "2.0.0-beta.1".into();
+    beta_only.can_update = false;
+    beta_only.notes = words("测试版说明", "Beta notes");
+    let (_, _, cx) = show_with(cx, Facts { cards: vec![broken.clone()], ..stocked(vec![beta_only.clone()]) }, Target::Page(PLUGINS), 900.0);
+    press_starting(cx, Role::Button, "p/broken");
+    wait(cx);
+    assert!(!nodes(cx).iter().any(|node| node.label() == Some("Beta notes")));
+
+    let (_, _, cx) = show_with(cx, Facts { cards: vec![broken], ..stocked(vec![beta_only]) }, Target::Page(PLUGINS), 1280.0);
+    press_starting(cx, Role::Button, "p/broken");
+    wait(cx);
+    assert!(!nodes(cx).iter().any(|node| node.label() == Some("Beta notes")));
+}
+
+#[test]
+fn shop_reader_assigns_monotonic_sequence_numbers() {
+    let version = Arc::new(Mutex::new("1.0.0".to_owned()));
+    let v = version.clone();
+    let reader = ShopReader::new(
+        move || {
+            let mut item = good("p/one", None);
+            item.version = v.lock().unwrap().clone();
+            ShopListing {
+                stock: Stock::Ready,
+                rows: vec![(item, Some(1_u8))],
+                by_itself: true,
+                is_checking: false,
+                checked: None,
+                hitch: None,
+            }
+        },
+        |a, b| a == b,
+        |a| *a,
+        |_| Box::pin(async { Ok("1.0.0".into()) }),
+    );
+    let first = reader.read();
+    *version.lock().unwrap() = "2.0.0".into();
+    let second = reader.read();
+    assert!(first.sequence() > 0);
+    assert!(second.sequence() > first.sequence());
+    assert_eq!(second.shop().goods[0].version, "2.0.0");
+}

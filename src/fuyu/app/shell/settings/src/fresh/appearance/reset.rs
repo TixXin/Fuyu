@@ -23,10 +23,23 @@ impl FreshSettings {
         }
         let side = self.side_shown();
         let ready = self.accepts_side(side);
+        let reading_slide = !ready && self.accepts_side_while_reading(side);
+        let form = self.form.entity_id();
         let page = &mut self.appearance;
         page.sides.original = None;
         let seconds = page.registered.remove(SECONDS);
+        let sliding: Vec<_> = if reading_slide {
+            page.registered.iter()
+                .filter(|(row, _)| self.rows.contains(*row) && page.has_active_side_slide(row, form, side))
+                .map(|(row, snap)| (row.clone(), Arc::clone(snap)))
+                .collect()
+        } else {
+            Vec::new()
+        };
         page.registered.clear();
+        for (row, snap) in sliding {
+            page.registered.insert(row, snap);
+        }
         if let Some(previous) = seconds && self.rows.iter().any(|key| key == SECONDS)
             && (page.reading.get() || page.seconds.draft().is_some())
         {
@@ -116,7 +129,8 @@ impl FreshSettings {
         };
         let field = side::field_key(key);
         if side != Side::Open && let Some(name) = field.strip_prefix(look::PREFIX).filter(|name| APART.contains(name)) {
-            let Some(shown) = self.appearance.registered.get(key).cloned().filter(|_| self.accepts_side(side)) else {
+            let can_commit = self.accepts_side(side) || original.is_some() && self.accepts_side_while_reading(side);
+            let Some(shown) = self.appearance.registered.get(key).cloned().filter(|_| can_commit) else {
                 self.fill(window, cx);
                 return;
             };

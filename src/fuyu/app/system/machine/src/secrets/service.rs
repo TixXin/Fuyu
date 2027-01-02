@@ -24,14 +24,17 @@ impl Contract for SecretsService {
         let secrets = self.0.clone();
         in_background(move || {
             let (caller, plugin) = (owner(&caller), request.plugin.as_deref());
-            let value = secrets.get(caller, plugin, &request.name)?;
-            if plugin.is_some_and(|plugin| plugin != caller) && holds_a_key(&value) {
-                let why = "a private key is not read by another plugin";
-                return Err(Error::protected(why));
-            }
-            if is_key(&value) {
-                not_taken_over(&secrets, caller, &request.name)?;
-            }
+            let value = secrets.get_checked(caller, plugin, &request.name, |value, other| {
+                if other && holds_a_key(value) {
+                    return Err(Error::protected(
+                        "a private key is not read by another plugin",
+                    ));
+                }
+                if is_key(value) {
+                    not_taken_over(&secrets, caller, &request.name)?;
+                }
+                Ok(())
+            })?;
             Ok(Secret::new(value))
         })
     }

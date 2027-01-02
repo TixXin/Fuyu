@@ -141,7 +141,7 @@ impl SceneSettings {
             || (on(Scene::Apps) && rule_here.is_some_and(|rule| rule.action.tucks()));
         let for_window = !busy.on_taskbar
             && !busy.card_shown
-            && !filled.somewhere
+            && !filled_here
             && here.is_some_and(|front| {
                 (on(Scene::Maximized) && front.maximized) || (on(Scene::Browser) && front.browser)
             });

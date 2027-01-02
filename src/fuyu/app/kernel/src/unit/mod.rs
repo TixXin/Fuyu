@@ -212,7 +212,7 @@ pub(crate) enum Msg {
     Back {
         package: Option<Arc<Package>>,
         state: State,
-        restore: Option<Status>,
+        restore: Option<(Status, bool)>,
         done: Told<()>,
     },
     Saved(bool),
@@ -509,7 +509,11 @@ impl Unit {
     }
 
     fn show(&self, status: Status) {
-        let changed = self.shared.publish_status(&self.id, &self.status, &status);
+        self.show_with(status, false);
+    }
+
+    pub(super) fn show_with(&self, status: Status, suspended: bool) {
+        let changed = self.shared.publish_status(&self.id, &self.status, &status, suspended);
         if changed {
             if let Some(package) = &self.package {
                 self.shared.services_changed(&package.manifest.provides);

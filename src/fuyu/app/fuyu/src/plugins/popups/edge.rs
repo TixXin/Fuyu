@@ -8,6 +8,7 @@ mod reveal;
 
 pub(super) use monitor::{Dock, Target};
 pub(super) use preference::Declaration;
+pub(super) use update::reject_page_attributes;
 
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 

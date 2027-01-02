@@ -95,6 +95,31 @@ fn a_pasted_picture_goes_to_the_plugin_after_the_words_typed_before_it(cx: &mut 
 }
 
 #[gpui::test]
+fn clear_and_retrying_after_a_bad_picture_do_not_lock_the_textarea_quota(cx: &mut TestAppContext) {
+    let area = textarea("note", "笔记").on("words").pictures(1).on_pictures("kept");
+    let (page, told, cx) = show(cx, column([area]));
+    cx.press(Role::MultilineTextInput, "笔记");
+    let bad = Image::from_bytes(ImageFormat::PNG, Vec::new());
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_image(&bad)));
+    cx.keys("secondary-v");
+    cx.run_until_parked();
+    cx.need(Role::Alert, "没存上 · 图片打不开");
+    assert!(told.take().is_empty());
+
+    assert!(edit(&page, cx, "note", Edit::Clear));
+    assert!(cx.node(Role::Alert, "没存上 · 图片打不开").is_none());
+
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_image(&bad)));
+    cx.keys("secondary-v");
+    cx.run_until_parked();
+    cx.need(Role::Alert, "没存上 · 图片打不开");
+
+    paste_picture(cx, 11);
+    assert_eq!(told.take(), [json!({ "action": "\"kept\"", "value": [11] })]);
+    assert!(cx.node(Role::Alert, "图片够多了").is_none());
+}
+
+#[gpui::test]
 fn a_text_area_inside_a_row_says_which_row(cx: &mut TestAppContext) {
     let row = row_item("r", "行").extra(textarea("in-row", "批注").send(SendWhen::Every).on("words"));
     let (_, told, cx) = show(cx, column([List::of("l", [row])]));
@@ -181,6 +206,42 @@ fn a_form_records_a_shortcut_and_takes_long_text(cx: &mut TestAppContext) {
     type_in(cx, "简介", "你好");
     cx.wait(1_000);
     assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "about", "value": "你好" })]);
+}
+
+struct Holder {
+    page: Option<Entity<Page>>,
+}
+
+impl gpui::Render for Holder {
+    fn render(&mut self, _: &mut gpui::Window, cx: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement, Styled};
+        app_kit::stage(app_kit::Theme::of(cx), gpui::div().size_full().children(self.page.clone()))
+    }
+}
+
+#[gpui::test]
+fn dropping_a_page_while_recording_a_shortcut_stops_listening(cx: &mut TestAppContext) {
+    use gpui::AppContext;
+    let told = crate::support::Told::default();
+    let given = told.clone();
+    cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+    let (holder, cx) = cx.add_window_view(|_, cx| Holder {
+        page: Some(cx.new(|_| Page::new(move |event| given.push(event)))),
+    });
+    cx.simulate_accessibility_activation();
+    let page = cx.update(|_, cx| holder.read(cx).page.clone().expect("page mounted"));
+    set(&page, cx, settings("Ctrl+K"));
+    drop(page);
+    let listening = |on: bool| json!({ "action": "\"listening\"", "row": "open", "value": on });
+    cx.press(Role::Button, "打开, Ctrl+K");
+    assert_eq!(told.take(), [listening(true)]);
+    cx.update(|_, cx| holder.update(cx, |holder, cx| {
+        holder.page = None;
+        cx.notify();
+    }));
+    cx.redraw();
+    cx.run_until_parked();
+    assert_eq!(told.take(), [listening(false)]);
 }
 
 fn named(value: &str) -> Node {

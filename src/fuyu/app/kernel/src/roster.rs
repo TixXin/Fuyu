@@ -61,6 +61,7 @@ pub struct Roster {
     pub plugins: BTreeMap<String, Entry>,
     pub paused: BTreeSet<String>,
     pub missing_runtime: BTreeSet<String>,
+    pub suspended: BTreeSet<String>,
     holders: BTreeMap<String, Vec<String>>,
     vacant: BTreeMap<String, String>,
     deputy: Option<String>,

@@ -13,18 +13,59 @@ use win as system;
 
 use std::{
     collections::BTreeMap,
+    fmt,
     io::{BufRead, BufReader},
     path::Path,
     process::ExitCode,
-    sync::Arc,
+    sync::{Arc, atomic::{AtomicBool, Ordering}},
 };
 
 use nsh_core::storage::{StorageBackend, StorageChange};
-use nsh_engine::{Bundle, HostChannel, Policy, parse_capabilities};
+use nsh_engine::{AppError, Bundle, HostChannel, Policy, Trial, parse_capabilities};
 use talk::{Order, PROTOCOL, Said, Start, Told, say};
+
+#[cfg(test)]
+mod tests;
 
 const CALLS: &str = r#"{"host":["send","ready","close"]}"#;
 pub const SCRIPT_BYTES: usize = 64 << 20;
+
+static FAILED: AtomicBool = AtomicBool::new(false);
+
+pub fn failed() -> bool {
+    FAILED.load(Ordering::Acquire)
+}
+
+pub(crate) fn ignores_show(stopped: bool, visible: bool, miniaturized: bool) -> bool {
+    stopped || visible || miniaturized
+}
+
+struct Watch {
+    failed: Arc<AtomicBool>,
+    on_fail: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl fmt::Debug for Watch {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.debug_struct("Watch").field("failed", &self.failed.load(Ordering::Acquire)).finish()
+    }
+}
+
+impl Watch {
+    fn new(failed: Arc<AtomicBool>, on_fail: impl Fn() + Send + Sync + 'static) -> Arc<Self> {
+        Arc::new(Self { failed, on_fail: Arc::new(on_fail) })
+    }
+}
+
+impl Trial for Watch {
+    fn healthy(&self) {}
+
+    fn failed(&self, error: &AppError) {
+        if error.is_fatal() && !self.failed.swap(true, Ordering::AcqRel) {
+            (self.on_fail)();
+        }
+    }
+}
 
 struct Forgetful;
 
@@ -60,20 +101,39 @@ impl log::Log for ToFuyu {
     fn flush(&self) {}
 }
 
-fn channel(start: &Start) -> HostChannel {
+fn channel_with(
+    look: serde_json::Value,
+    failed: Arc<AtomicBool>,
+    on_show: impl Fn() + Send + Sync + 'static,
+    on_close: impl Fn() + Send + Sync + 'static,
+) -> HostChannel {
     let channel = HostChannel::new();
-    channel.set_params(serde_json::Map::from_iter([("look".to_owned(), start.look.seen.clone())]));
+    channel.set_params(serde_json::Map::from_iter([("look".to_owned(), look)]));
     channel.handle("send", |call| say(&Said::Send(call.data().clone())));
-    channel.handle("ready", |_| system::order(Order::Show));
-    channel.handle("close", |_| system::order(Order::Close));
+    channel.handle("ready", move |_| {
+        if !failed.load(Ordering::Acquire) {
+            on_show();
+        }
+    });
+    channel.handle("close", move |_| on_close());
     channel
 }
 
-fn bundle(start: &Start) -> Result<Bundle, String> {
-    let code = std::fs::read_to_string(Path::new(&start.folder).join(&start.file)).map_err(|error| error.to_string())?;
+fn channel(start: &Start, failed: Arc<AtomicBool>) -> HostChannel {
+    channel_with(start.look.seen.clone(), failed, || system::order(Order::Show), || system::order(Order::Close))
+}
+
+fn bundle_source(code: String, trial: Arc<dyn Trial>) -> Result<Bundle, String> {
     let allowed = || parse_capabilities(CALLS).map(Some).map_err(|error| error.to_string());
     let policy = Policy { declared: allowed()?, granted: allowed()?, ..Default::default() };
-    Ok(Bundle::source(code).with_policy(policy))
+    let mut bundle = Bundle::source(code).with_policy(policy);
+    bundle.trial = Some(trial);
+    Ok(bundle)
+}
+
+fn bundle(start: &Start, trial: Arc<dyn Trial>) -> Result<Bundle, String> {
+    let code = std::fs::read_to_string(Path::new(&start.folder).join(&start.file)).map_err(|error| error.to_string())?;
+    bundle_source(code, trial)
 }
 
 fn listen(lines: impl BufRead, channel: &HostChannel) {
@@ -111,14 +171,19 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     say(&Said::Hello { version: env!("CARGO_PKG_VERSION"), protocol: PROTOCOL });
-    let bundle = match bundle(&start) {
+    let failed = Arc::new(AtomicBool::new(false));
+    let watch = Watch::new(Arc::clone(&failed), || {
+        FAILED.store(true, Ordering::Release);
+        std::process::exit(1);
+    });
+    let bundle = match bundle(&start, watch) {
         Ok(bundle) => bundle,
         Err(error) => {
             log::error!("the page cannot be read: {error}");
             return ExitCode::FAILURE;
         }
     };
-    let channel = channel(&start);
+    let channel = channel(&start, failed);
     let hears = channel.clone();
     let heard = std::thread::Builder::new().name("fuyu".into()).spawn(move || {
         listen(lines, &hears);

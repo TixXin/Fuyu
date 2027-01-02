@@ -1,4 +1,4 @@
-use app_kit::{Radius, Size, Theme, Tone, icon::Icon, unit};
+use app_kit::{Radius, Reached, Size, Theme, Tone, icon::Icon, unit};
 use app_shell_core::tray::{Part, parts};
 use gpui::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, KeyDownEvent,
@@ -16,13 +16,12 @@ pub(super) fn icon(source: impl Into<app_kit::icon::IconSource>, tone: Tone) -> 
 }
 
 impl TrayCard {
-    pub(super) fn tap(
+    pub(super) fn tap_shell(
         &mut self,
         id: impl Into<SharedString>,
         name: SharedString,
         role: Role,
         theme: &Theme,
-        press: impl Fn(&mut Self, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let id = id.into();
@@ -48,7 +47,19 @@ impl TrayCard {
             .hover(move |style| style.bg(hover).border_color(over))
             .focus_visible(move |style| style.border_color(focus))
             .child(self.walk.mark(id, handle))
-            .on_click(cx.listener(move |card, _, _, cx| {
+    }
+
+    pub(super) fn tap(
+        &mut self,
+        id: impl Into<SharedString>,
+        name: SharedString,
+        role: Role,
+        theme: &Theme,
+        press: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        self.tap_shell(id, name, role, theme, cx)
+            .on_activate(cx.listener(move |card, _, _, cx| {
                 cx.stop_propagation();
                 press(card, cx);
             }))

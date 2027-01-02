@@ -7,7 +7,7 @@ use crate::pages::GENERAL;
 
 pub(super) const KEYS: &str = "Ctrl+Z";
 pub(super) const MOST: usize = 50;
-const DRESS: [&str; 13] = ["look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink", "look/font", "look/material", "look/opacity", "look/fade", "look/fade_start", "look/fade_end", "look/fade_floor", "look/fade_curve"];
+const DRESS: [&str; 12] = ["look/shade", "look/accent_from_system", "look/accent", "look/base", "look/ink", "look/material", "look/opacity", "look/fade", "look/fade_start", "look/fade_end", "look/fade_floor", "look/fade_curve"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum UndoOf {
@@ -123,6 +123,9 @@ impl FreshSettings {
             return None;
         }
         if self.theme_pending().is_some() || matches!(self.undos.entries.last(), Some((_, UndoOf::Theme | UndoOf::Dress))) && self.worn.busy() {
+            return None;
+        }
+        if show_restore && self.panels.panel == super::panels::Panel::Changed && self.panels.any_busy() {
             return None;
         }
         let last = self.undos.entries.iter().rev().copied()

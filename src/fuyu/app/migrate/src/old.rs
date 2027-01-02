@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+use crate::history;
 use crate::package::{self, Package};
 use crate::source::Stores;
 
@@ -14,10 +15,6 @@ const POINTER: &str = "home.json";
 const BESIDE: &str = "data";
 const MOVED: &str = "home-migration.json";
 const MOVING: &str = "home-copying";
-const KEPT: [&str; 8] = [
-    "todos.json", "settings.json", "clipboard-history.json", "clipboard-history.db",
-    "clipboard-links.json", "plugins-v3", "plugins-data", "todos.json.bak",
-];
 const PLUGINS: &str = "plugins";
 
 #[derive(Debug, Clone, Default)]
@@ -72,15 +69,17 @@ impl Install {
         {
             return self.used(&folder).then_some(folder);
         }
-        let chosen = self
-            .asked()
+        let asked = self.asked();
+        let chosen = asked
+            .clone()
             .or_else(|| self.pointed())
             .or_else(|| self.profile.as_ref().map(|profile| profile.join(USUAL)))
             .or_else(|| self.app_data.clone())?;
-        if let Some(app_data) = self.app_data.as_ref().filter(|app_data| **app_data != chosen)
+        if asked.is_none()
+            && let Some(app_data) = self.app_data.as_ref().filter(|app_data| **app_data != chosen)
             && !chosen.join(MOVED).is_file()
             && !(self.holds(&chosen) && !chosen.join(MOVING).exists())
-            && KEPT.iter().any(|name| app_data.join(name).exists())
+            && self.holds(app_data)
         {
             return Some(app_data.clone());
         }
@@ -107,8 +106,16 @@ impl Install {
     }
 
     fn holds(&self, folder: &Path) -> bool {
-        KEPT.iter().any(|name| folder.join(name).exists())
-            || (self.app_data.as_deref() != Some(folder) && folder.join(PLUGINS).is_dir())
+        let is_app_data = self.app_data.as_deref() == Some(folder);
+        let Ok(entries) = fs::read_dir(folder) else { return false };
+        entries.flatten().any(|entry| {
+            let name = entry.file_name();
+            let Some(name) = name.to_str() else { return false };
+            if name == PLUGINS {
+                return !is_app_data && entry.file_type().is_ok_and(|kind| kind.is_dir());
+            }
+            history::belongs(name)
+        })
     }
 
     fn used(&self, folder: &Path) -> bool {

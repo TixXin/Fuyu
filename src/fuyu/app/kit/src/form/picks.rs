@@ -1,8 +1,8 @@
 use std::{path::Path, rc::Rc};
 
-use gpui::{AnyElement, Context, ExternalPaths, Hsla, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, div, prelude::FluentBuilder};
+use gpui::{AnyElement, Context, ExternalPaths, Hsla, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, div, prelude::FluentBuilder};
 
-use crate::{reach::Reached, button::{Button, ButtonStyle}, calendar_month::{CalendarMonth, Day}, control::{Cut, Lettered, Ring}, icon::Icon, popover::Popover, slider::Slider, theme::{Radius, Size, Theme, Tone, best_on, hex, unit}, words::{Lang, Word}};
+use crate::{reach::Reached, button::{Button, ButtonStyle}, calendar_month::{CalendarMonth, Day}, control::{Cut, Lettered, Ring}, icon::Icon, popover::Popover, slider::{SlidePhase, Slider}, theme::{Radius, Size, Theme, Tone, best_on, hex, unit}, words::{Lang, Word}};
 
 use super::{Field, Form, FormBrowse, Value};
 
@@ -45,6 +45,14 @@ fn day_words(day: Day, lang: Lang) -> SharedString {
     }
 }
 
+#[derive(Clone, Debug)]
+struct ColorDraft {
+    synced: SharedString,
+    committed: Hsla,
+    hsl: Hsla,
+    dragging: bool,
+}
+
 impl Form {
     fn hand(field: &Field, cx: &Context<Self>) -> Tell {
         let (this, key) = (cx.entity().downgrade(), field.key.clone());
@@ -64,20 +72,45 @@ impl Form {
             })
     }
 
-    pub(super) fn color(field: &Field, value: &SharedString, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn color(&self, field: &Field, value: &SharedString, theme: &Theme, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let off = !field.blocked.is_empty();
         let tell = Self::hand(field, cx);
         let now = parse(value);
         let (name, line) = (field.title.clone(), theme.colors.line_strong);
         let seen = now.or(field.inherited);
-        let words = if now.is_some() { value.clone() } else { seen.map_or_else(|| Word::NotSet.shared(theme.lang), write) };
-        let swatch = div().flex_none().size(theme.control_height(Size::M)).rounded(theme.radius(Radius::Medium)).border_1().border_color(line).when_some(seen, |made, seen| made.bg(seen));
+        let external = seen.unwrap_or(theme.colors.accent);
+        let external_hex = write(external);
+        let draft_key = SharedString::from(format!("color-hsl:{:?}:{}:{}", cx.entity_id(), self.spec.name, field.key));
+        let draft = window.use_keyed_state(draft_key, cx, |_, _| ColorDraft {
+            synced: external_hex.clone(),
+            committed: external,
+            hsl: external,
+            dragging: false,
+        });
+        draft.update(cx, |draft, _| {
+            if !draft.dragging && draft.synced != external_hex {
+                draft.synced = external_hex.clone();
+                draft.committed = external;
+                draft.hsl = external;
+            }
+        });
+        let active = draft.read(cx).clone();
+        let preview = if active.dragging { Some(active.hsl) } else { seen };
+        let words = if active.dragging {
+            write(active.hsl)
+        } else if now.is_some() {
+            value.clone()
+        } else {
+            seen.map_or_else(|| Word::NotSet.shared(theme.lang), write)
+        };
+        let swatch = div().flex_none().size(theme.control_height(Size::M)).rounded(theme.radius(Radius::Medium)).border_1().border_color(line).when_some(preview, |made, preview| made.bg(preview));
         let open = Button::new("open", words.clone()).name(format!("{name} {words}")).disabled(off);
+        let form = cx.weak_entity();
         let picker = Popover::button("color", open, move |_, cx| {
             let theme = Theme::of(cx);
-            let start = seen.unwrap_or(theme.colors.accent);
+            let current = draft.read(cx).hsl;
             let rows = SWATCHES.map(|made| {
-                let (made, tell) = (hex(made), Rc::clone(&tell));
+                let (made, tell, draft) = (hex(made), Rc::clone(&tell), draft.clone());
                 let picked = now.is_some_and(|now| write(now) == write(made));
                 div()
                     .id(write(made))
@@ -95,12 +128,62 @@ impl Form {
                     .bg(made)
                     .text_color(best_on(made))
                     .when(picked, |one| one.child(Icon::new("check").size(Size::S)))
-                    .on_activate(move |_, _, cx| tell(write(made), cx))
+                    .on_activate(move |_, _, cx| {
+                        let written = write(made);
+                        draft.update(cx, |draft, cx| {
+                            draft.committed = made;
+                            draft.hsl = made;
+                            draft.synced = written.clone();
+                            draft.dragging = false;
+                            cx.notify();
+                        });
+                        tell(written, cx);
+                    })
             });
             let slide = |id: &'static str, word: Word, most: f64, value: f32, set: fn(Hsla, f32) -> Hsla| {
-                let tell = Rc::clone(&tell);
+                let (tell, move_draft, change_draft, slide_draft) = (Rc::clone(&tell), draft.clone(), draft.clone(), draft.clone());
+                let (move_form, change_form, slide_form) = (form.clone(), form.clone(), form.clone());
                 let share = most as f32;
-                let slider = Slider::new(id, word.shared(theme.lang), 0.0, most, f64::from((value * share).round())).reading(true).wheel(false).on_change(move |value, _, cx| tell(write(set(start, value as f32 / share)), cx));
+                let slider = Slider::new(id, word.shared(theme.lang), 0.0, most, f64::from((value * share).round()))
+                    .reading(true)
+                    .wheel(false)
+                    .on_move(move |value, _, cx| {
+                        move_draft.update(cx, |draft, cx| {
+                            draft.hsl = set(draft.hsl, value as f32 / share);
+                            draft.dragging = true;
+                            cx.notify();
+                        });
+                        let _ = move_form.update(cx, |_, cx| cx.notify());
+                    })
+                    .on_slide(move |event, _, cx| {
+                        if matches!(event.phase, SlidePhase::Cancel | SlidePhase::Unchanged) {
+                            let reset = slide_draft.update(cx, |draft, cx| {
+                                let changed = draft.dragging || draft.hsl != draft.committed;
+                                draft.dragging = false;
+                                draft.hsl = draft.committed;
+                                if changed {
+                                    cx.notify();
+                                }
+                                changed
+                            });
+                            if reset {
+                                let _ = slide_form.update(cx, |_, cx| cx.notify());
+                            }
+                        }
+                    })
+                    .on_change(move |value, _, cx| {
+                        let written = change_draft.update(cx, |draft, cx| {
+                            let next = set(draft.hsl, value as f32 / share);
+                            draft.committed = next;
+                            draft.hsl = next;
+                            draft.synced = write(next);
+                            draft.dragging = false;
+                            cx.notify();
+                            draft.synced.clone()
+                        });
+                        let _ = change_form.update(cx, |_, cx| cx.notify());
+                        tell(written, cx);
+                    });
                 div().w_full().flex().flex_col().child(div().sized(&theme, Size::S).text_color(theme.colors.dim).child(word.shared(theme.lang))).child(slider)
             };
             div()
@@ -109,9 +192,9 @@ impl Form {
                 .flex_col()
                 .gap(theme.space(Size::M))
                 .child(div().flex().flex_wrap().gap(theme.space(Size::S)).children(rows))
-                .child(slide("hue", Word::Hue, 360.0, start.h, |made, h| Hsla { h, ..made }))
-                .child(slide("strength", Word::Strength, 100.0, start.s, |made, s| Hsla { s, ..made }))
-                .child(slide("light", Word::Light, 100.0, start.l, |made, l| Hsla { l, ..made }))
+                .child(slide("hue", Word::Hue, 360.0, current.h, |made, h| Hsla { h, ..made }))
+                .child(slide("strength", Word::Strength, 100.0, current.s, |made, s| Hsla { s, ..made }))
+                .child(slide("light", Word::Light, 100.0, current.l, |made, l| Hsla { l, ..made }))
                 .into_any_element()
         })
         .name(field.title.clone())

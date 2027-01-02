@@ -123,10 +123,15 @@ impl Covers {
             .and_then(|made| made.panel.clone());
         match borrower.or_else(|| panels.first().cloned()) {
             Some(panel) => panel.soon(move |panel| {
-                panel.give_back_keyboard(Reason::Asked);
-                panels.iter().for_each(|panel| panel.show(false));
+                let holder = panels
+                    .iter()
+                    .find(|one| one.in_front())
+                    .or_else(|| panels.iter().find(|one| one.lender().is_some()))
+                    .unwrap_or(panel);
+                holder.give_back_keyboard(Reason::Asked);
+                panels.iter().for_each(|one| one.show(false));
                 log::info!("the selection windows are hidden");
-                _ = sender.send(!panel.in_front());
+                _ = sender.send(!holder.in_front());
             }),
             None => _ = sender.send(true),
         }
@@ -239,14 +244,26 @@ impl Covers {
     }
 
     fn take_keyboard(&mut self, screen: u64, cx: &mut Context<Self>) {
-        let before = self.typing.and_then(|id| self.panel(id)).cloned();
+        let preferred = self.typing.and_then(|id| self.panel(id)).cloned();
+        let others: Vec<Panel> = self
+            .covers
+            .iter()
+            .filter(|(id, _)| **id != screen)
+            .filter_map(|(_, made)| made.panel.clone())
+            .collect();
         let (sender, answer) = oneshot::channel();
         match self.panel(screen) {
             Some(panel) => panel.soon(move |panel| {
-                if let Some(before) = before {
-                    before.give_back_keyboard(Reason::Asked);
-                }
-                _ = sender.send(panel.take_keyboard(Reason::Asked));
+                let before = others
+                    .iter()
+                    .find(|one| one.in_front())
+                    .or_else(|| others.iter().find(|one| one.lender().is_some()))
+                    .or(preferred.as_ref());
+                let took = match before {
+                    Some(before) => panel.take_keyboard_from(before, Reason::Asked),
+                    None => panel.take_keyboard(Reason::Asked),
+                };
+                _ = sender.send(took);
             }),
             None => _ = sender.send(true),
         }

@@ -27,7 +27,7 @@ pub fn shelf(cx: &mut App) -> Entity<List> {
     cx.new(|cx| {
         let mut list = List::new(spec, cx);
         let ways = Ways {
-            files: Some(Rc::new(move |_, _, _| vec![here.clone()])),
+            files: Some(Rc::new(move |_, _, _| vec![(here.clone(), true)])),
             ..Ways::default()
         };
         list.set_ways(ways, cx);

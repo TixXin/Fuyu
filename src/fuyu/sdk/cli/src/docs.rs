@@ -69,6 +69,7 @@ Hold::new("main".into(), true)
 Stay::new(true)
 UpdateWindow { id: "doc#two".into(), visible: Some(false), ..Default::default() }
 CloseWindow::new("doc#two".into())
+PageMessage::new("doc".into(), serde_json::json!({ "ok": true }))
 
 Node 插件两种都用 open_window / Node plugins use open_window for both
 import { IslandV1 } from '@fuyu-app/plugin'
@@ -88,6 +89,7 @@ cx.run(openBoth(), listed => ({ listed }), error => ({ error: String(error) }))
 异步函数里，更新用 id，关闭用 window / In an async function, update by id or close by window:
 await island.update_window({ id: 'doc#two', visible: false })
 await island.close_window({ window: 'doc#two' })
+await island.send_to_page({ window: 'doc', data: { ok: true } })
 完整示例 / Full example: sdk/examples/window-control"#;
 
 fn describe(service: &Service) -> String {

@@ -362,6 +362,25 @@ impl Queue {
         self.waiting.iter().filter(move |waiting| waiting.parked && !away).map(|waiting| &waiting.banner)
     }
 
+    pub(super) fn rekey(&mut self, plugin: &str, old_id: &str, new_id: &str) -> Option<Banner> {
+        if self.position(plugin, new_id).is_some() {
+            return None;
+        }
+        let index = self.position(plugin, old_id)?;
+        let old = self.waiting[index].banner.clone();
+        self.waiting[index].banner.id = new_id.to_owned();
+        self.waiting[index].banner.title.clear();
+        self.waiting[index].banner.body.clear();
+        if self
+            .shown
+            .as_ref()
+            .is_some_and(|shown| shown.plugin == plugin && shown.id == old_id)
+        {
+            self.shown = None;
+        }
+        Some(old)
+    }
+
     pub fn take(
         &mut self,
         plugin: &str,

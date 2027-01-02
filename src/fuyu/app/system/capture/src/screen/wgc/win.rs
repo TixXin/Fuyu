@@ -29,9 +29,20 @@ use windows::{
     core::{Interface, factory},
 };
 
-use crate::screen::{hdr, shot::Picture};
+use crate::screen::{
+    hdr,
+    shot::{MAX_PIXELS, MAX_SIDE, Picture},
+};
 
 const WAIT: Duration = Duration::from_millis(800);
+
+pub(crate) fn valid_size(width: i32, height: i32) -> bool {
+    width > 0
+        && height > 0
+        && width <= MAX_SIDE
+        && height <= MAX_SIDE
+        && i64::from(width) * i64::from(height) <= MAX_PIXELS
+}
 
 pub enum Item {
     Display(HMONITOR),
@@ -101,7 +112,7 @@ impl Gpu {
             Item::Window(window) => unsafe { interop.CreateForWindow(window) }?,
         };
         let size = item.Size()?;
-        if size.Width <= 0 || size.Height <= 0 {
+        if !valid_size(size.Width, size.Height) {
             return Err(E_FAIL.into());
         }
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&self.direct3d, format, 1, size)?;
@@ -213,4 +224,20 @@ pub fn grab(item: Item, white: Option<f32>, cut: impl FnOnce(Rect) -> Rect) -> O
             None => from_bgra(bytes, pitch, area),
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oversized_and_empty_capture_items_are_refused() {
+        assert!(valid_size(1920, 1080));
+        assert!(valid_size(MAX_SIDE, 1));
+        assert!(!valid_size(0, 100));
+        assert!(!valid_size(-10, 100));
+        assert!(!valid_size(MAX_SIDE + 1, 1));
+        assert!(!valid_size(1, MAX_SIDE + 1));
+        assert!(!valid_size(10_000, 10_000));
+    }
 }

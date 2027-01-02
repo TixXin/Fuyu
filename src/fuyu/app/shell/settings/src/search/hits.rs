@@ -122,13 +122,21 @@ fn fields(page: &'static Page, now: &Now, spells: &Spells) -> Vec<Line> {
         },
         ..*now
     };
-    let sections = page.sections(now);
+    let (hosts, sections): (Vec<Option<String>>, Vec<Section>) = if page.id == PLUGINS {
+        spec::sections(&now.facts.entries, now.lang).into_iter().map(|(host, section)| (Some(host), section)).unzip()
+    } else {
+        page.sections(now).into_iter().map(|section| (None, section)).unzip()
+    };
     let mut lines = conditions::island(page, &sections, now, spells);
     lines.extend(conditions::additional(page, &sections, now, spells));
-    let other = page.sections(&other);
+    let other = if page.id == PLUGINS {
+        spec::sections(&now.facts.entries, other.lang).into_iter().map(|(_, section)| section).collect()
+    } else {
+        page.sections(&other)
+    };
     let keyed = translations(&other);
     let entries: HashMap<&str, &Entry> = if page.id == PLUGINS { now.facts.entries.iter().map(|entry| (entry.plugin.as_str(), entry)).collect() } else { HashMap::new() };
-    for section in &sections {
+    for (host, section) in hosts.iter().zip(&sections) {
         for field in &section.fields {
             if !searchable(field) || matches!(field.control, Control::Credential { .. }) {
                 continue;
@@ -140,8 +148,11 @@ fn fields(page: &'static Page, now: &Now, spells: &Spells) -> Vec<Line> {
             }
             let mut dynamic = page.id == pages::PROVIDERS;
             let mut plugin = None;
+            let mut owned: Vec<SharedString> = Vec::new();
+            let mut raw_title: Option<(&str, &str)> = None;
             if page.id == PLUGINS && let Some((id, key)) = spec::parts(&field.key) {
-                let setting = entries.get(id).and_then(|entry| entry.settings.iter().find(|item| item.key == key));
+                let entry = entries.get(id).copied();
+                let setting = entry.and_then(|entry| entry.settings.iter().find(|item| item.key == key));
                 if setting.is_some_and(|item| item.kind == SettingKind::Password) {
                     continue;
                 }
@@ -151,6 +162,24 @@ fn fields(page: &'static Page, now: &Now, spells: &Spells) -> Vec<Line> {
                 if let Some(card) = now.facts.card(id) {
                     let label = Word::runtime(card.runtime);
                     texts.extend([label.text(Lang::Zh), label.text(Lang::En)]);
+                }
+                if let Some(host_id) = host.as_deref().filter(|host_id| *host_id != id) {
+                    texts.push(host_id);
+                    if let Some(card) = now.facts.card(host_id) {
+                        let label = Word::runtime(card.runtime);
+                        texts.extend([label.text(Lang::Zh), label.text(Lang::En)]);
+                        for lang in [Lang::Zh, Lang::En] {
+                            if let Some(apart) = now.facts.told_apart(card, lang) {
+                                owned.push(apart);
+                            }
+                        }
+                    }
+                    if let Some(block_id) = key.strip_prefix(spec::BLOCK)
+                        && let Some(block) = entry.and_then(|e| e.values.blocks.iter().find(|b| b.id == block_id))
+                        && let Some(title) = &block.title
+                    {
+                        raw_title = Some((title.zh.as_str(), title.en.as_str()));
+                    }
                 }
             }
             if !dynamic {
@@ -167,6 +196,14 @@ fn fields(page: &'static Page, now: &Now, spells: &Spells) -> Vec<Line> {
                 texts.extend([value.as_ref(), shown.as_ref()]);
             }
             let (zh, en) = if now.lang == Lang::Zh { (field, twin) } else { (twin, field) };
+            let (zh_title, en_title) = match raw_title {
+                Some((raw_zh, raw_en)) => {
+                    texts.extend([zh.title.as_ref(), en.title.as_ref()]);
+                    (raw_zh, raw_en)
+                }
+                None => (zh.title.as_ref(), en.title.as_ref()),
+            };
+            texts.extend(owned.iter().map(AsRef::as_ref));
             let hit = Hit {
                 page: page.id,
                 field: Some(field.key.clone()),
@@ -174,7 +211,7 @@ fn fields(page: &'static Page, now: &Now, spells: &Spells) -> Vec<Line> {
                 title: field.title.clone(),
                 help: SharedString::default(),
             };
-            lines.push(Line { text: Text::new(&zh.title, &en.title, &texts, spells), hit, hidden: None, keys });
+            lines.push(Line { text: Text::new(zh_title, en_title, &texts, spells), hit, hidden: None, keys });
         }
     }
     lines

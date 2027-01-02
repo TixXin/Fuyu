@@ -35,6 +35,7 @@ struct Mixed {
     plugins: Told,
     desk: Desk,
     action: Mutex<Action>,
+    fail_general: Mutex<bool>,
     locks: Mutex<Vec<(bool, bool)>>,
     _folder: tempfile::TempDir,
 }
@@ -65,7 +66,8 @@ impl Mixed {
         kept.set("island_off", &true).unwrap();
         kept.set("language", &Language::Chinese).unwrap();
         Arc::new(Self {
-            plugins, desk: Desk::new(kept), action: Mutex::default(), locks: Mutex::default(), _folder: folder,
+            plugins, desk: Desk::new(kept), action: Mutex::default(), fail_general: Mutex::default(),
+            locks: Mutex::default(), _folder: folder,
         })
     }
 
@@ -119,11 +121,24 @@ impl Source for Mixed {
     }
     fn language(&self) -> (Language, Option<String>) { self.desk.language() }
     fn set_language_from(&self, from: Language, to: Language) -> GeneralSave<Language> {
+        if *lock(&self.fail_general) {
+            return GeneralSave::Failed(Some(from));
+        }
         self.desk.set_language_from(from, to)
     }
     fn island_off(&self) -> bool { self.desk.island_off() }
     fn set_island_shown_from(&self, from: bool, to: bool) -> GeneralSave<bool> {
+        if *lock(&self.fail_general) {
+            return GeneralSave::Failed(Some(from));
+        }
         self.desk.set_island_shown_from(from, to)
+    }
+    fn read_look(&self) -> Result<crate::LookSnapshot, crate::LookError> { self.desk.read_look() }
+    fn edit_look(&self, original: &crate::LookSnapshot, key: &str, value: &app_kit::form::Value) -> crate::LookReceipt {
+        self.desk.edit_look(original, key, value)
+    }
+    fn reset_look(&self, original: &crate::LookSnapshot, key: &str) -> crate::LookReceipt {
+        self.desk.reset_look(original, key)
     }
     fn island(&self) -> (IslandSettings, Option<String>) { Default::default() }
     fn look(&self) -> (LookSettings, Option<String>) { Default::default() }
@@ -216,4 +231,65 @@ fn failed_undo_does_not_claim_to_have_relocked(cx: &mut TestAppContext) {
     undo(cx);
     source.check(false, false, &initial);
     assert!(has(cx, "1 undone · 1 skipped"));
+}
+
+#[gpui::test]
+fn undo_shortcut_while_sidebar_undo_is_busy_does_not_fall_through_to_body(cx: &mut TestAppContext) {
+    use app_kit::form::FormReset;
+    use futures::{FutureExt, channel::oneshot};
+
+    let source = Mixed::new(PluginRuntime::Rust);
+    source.desk.kept.set("look", &json!({"island_opacity": 0.7})).unwrap();
+    let (view, cx) = open_on(cx, source.clone(), Target::Page(crate::fresh::pages::MATERIAL), 1080.);
+    view.update_in(cx, |view, window, cx| {
+        let form = view.form.clone();
+        view.look_reset(&form, &FormReset { key: "look/island_opacity".into() }, window, cx);
+    });
+    wait(cx);
+    assert_eq!(source.read_look().unwrap().settings().island_opacity, 1.0);
+    assert!(view.read_with(cx, |view, _| view.tab_undoable()));
+
+    changes(cx);
+    press_starting(cx, Role::Button, "Restore 4 items");
+    wait(cx);
+    press_starting(cx, Role::Button, "Confirm restoring 4 items");
+    wait(cx);
+
+    let (release, held) = oneshot::channel();
+    view.update(cx, |view, cx| {
+        view.writing = cx.spawn(async move |_, _| held.await.unwrap()).shared();
+    });
+    press_starting(cx, Role::Button, "Undo · 2 to undo");
+    cx.simulate_keystrokes("secondary-z");
+    assert_eq!(source.read_look().unwrap().settings().island_opacity, 1.0);
+    assert!(view.read_with(cx, |view, _| !view.tab_undoable()));
+
+    release.send(()).unwrap();
+    wait(cx);
+    assert_eq!(source.read_look().unwrap().settings().island_opacity, 1.0);
+    assert_eq!(source.facts().entries[0].values.get("sound"), Some(&json!(true)));
+
+    cx.simulate_keystrokes("secondary-z");
+    wait(cx);
+    assert!(source.island_off());
+    assert_eq!(source.language().0, Language::Chinese);
+    assert_eq!(source.read_look().unwrap().settings().island_opacity, 1.0);
+}
+
+#[gpui::test]
+fn failed_general_sidebar_undo_keeps_receipt_for_retry(cx: &mut TestAppContext) {
+    let source = Mixed::new(PluginRuntime::Rust);
+    let cx = source.restore(cx);
+    *lock(&source.fail_general) = true;
+    press(cx, Role::Button, "Undo · General · 2 to undo");
+    wait(cx);
+    assert!(!source.island_off());
+    assert_eq!(source.language().0, Language::System);
+    assert!(has(cx, "Undo · General · 2 to undo"));
+
+    *lock(&source.fail_general) = false;
+    press(cx, Role::Button, "Undo · General · 2 to undo");
+    wait(cx);
+    assert!(source.island_off());
+    assert_eq!(source.language().0, Language::Chinese);
 }

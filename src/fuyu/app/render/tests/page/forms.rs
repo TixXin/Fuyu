@@ -109,3 +109,92 @@ fn a_bound_slider_in_a_form_can_be_put_back_too(cx: &mut TestAppContext) {
     cx.press(Role::Button, "恢复默认 音量");
     assert!(told.take().contains(&json!({ "action": "\"changed\"", "row": "volume", "value": 50.0 })));
 }
+
+#[gpui::test]
+fn backspacing_to_the_original_form_text_after_an_early_hand_over_notifies_the_plugin(cx: &mut TestAppContext) {
+    let make = |name: &str, at: &str| {
+        let rows = vec![
+            Field::new("name", "名字", Control::text(name.into(), String::new())),
+            Field::new("at", "时间", Control::time(at.into())),
+        ];
+        column([
+            Node::from(form([Section::new(rows)]).on("changed")),
+            fuyu_view::button("保存").shortcut("Ctrl+Enter").on("save").into(),
+        ])
+    };
+    let (page, told, cx) = show(cx, make("abc", "08:00"));
+    cx.press(Role::TextInput, "名字");
+    cx.keys("end");
+    cx.simulate_input("d");
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [
+        json!({ "action": "\"changed\"", "row": "name", "value": "abcd" }),
+        json!({ "action": "\"save\"" }),
+    ]);
+    set(&page, cx, make("abcd", "08:00"));
+    cx.wait(500);
+    assert!(told.take().is_empty());
+
+    cx.simulate_input("e");
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [
+        json!({ "action": "\"changed\"", "row": "name", "value": "abcde" }),
+        json!({ "action": "\"save\"" }),
+    ]);
+    set(&page, cx, make("abcde", "08:00"));
+    cx.keys("backspace");
+    assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "name", "value": "abcd" })]);
+    cx.simulate_input("e");
+    cx.wait(500);
+    assert_eq!(told.take(), [json!({ "action": "\"changed\"", "row": "name", "value": "abcde" })]);
+
+    cx.press(Role::TextInput, "时间");
+    cx.keys("secondary-a");
+    cx.simulate_input("09:30");
+    cx.keys("secondary-enter");
+    assert_eq!(told.take(), [
+        json!({ "action": "\"changed\"", "row": "at", "value": "09:30" }),
+        json!({ "action": "\"save\"" }),
+    ]);
+    cx.keys("secondary-a");
+    cx.simulate_input("9:");
+    assert!(told.take().is_empty());
+}
+
+#[gpui::test]
+fn a_path_picker_does_not_write_into_a_switched_or_changed_form(cx: &mut TestAppContext) {
+    let tab_a = |disabled: &str, folder: bool| {
+        let row = Field::new("dir", "目录", Control::path(String::new(), folder)).with_disabled(disabled.into());
+        column([form([Section::new(vec![row]).with_title("标签甲".into())]).on("set")])
+    };
+    let tab_b = || {
+        let row = Field::new("dir", "目录", Control::path(String::new(), true));
+        column([form([Section::new(vec![row]).with_title("标签乙".into())]).on("set")])
+    };
+
+    let (page, told, cx) = show(cx, tab_a("", true));
+    cx.press(Role::Button, "选择… 目录");
+    assert!(cx.cx.did_prompt_for_paths());
+    set(&page, cx, tab_b());
+    cx.cx.simulate_path_prompt_response(|_| Some(vec![std::path::PathBuf::from("wrong-tab")]));
+    cx.run_until_parked();
+    assert!(told.take().is_empty());
+
+    set(&page, cx, tab_a("", true));
+    cx.wait(300);
+    cx.press(Role::Button, "选择… 目录");
+    assert!(cx.cx.did_prompt_for_paths());
+    set(&page, cx, tab_a("锁定", true));
+    cx.cx.simulate_path_prompt_response(|_| Some(vec![std::path::PathBuf::from("disabled-row")]));
+    cx.run_until_parked();
+    assert!(told.take().is_empty());
+
+    set(&page, cx, tab_a("", true));
+    cx.wait(300);
+    cx.press(Role::Button, "选择… 目录");
+    assert!(cx.cx.did_prompt_for_paths());
+    set(&page, cx, tab_a("", false));
+    cx.cx.simulate_path_prompt_response(|_| Some(vec![std::path::PathBuf::from("folder-changed")]));
+    cx.run_until_parked();
+    assert!(told.take().is_empty());
+}

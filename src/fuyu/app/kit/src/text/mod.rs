@@ -2,8 +2,8 @@ mod one_line;
 
 use std::{ops::Range, rc::Rc};
 
-use gpui::{App, FontWeight, HighlightStyle, InteractiveElement, InteractiveText, IntoElement, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, StyledText, UnderlineStyle, Window, canvas, div, prelude::FluentBuilder, px};
-use gpui_base::SelectableText;
+use gpui::{App, FontWeight, HighlightStyle, InteractiveElement, InteractiveText, IntoElement, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, StyledText, UnderlineStyle, Window, canvas, div, prelude::FluentBuilder, px};
+use gpui_base::{SelectableText, TextSelection};
 
 use crate::{reach::Reached, control::{Choose, Cut, Lettered, Ring}, theme::{lively, Paint, Size, Theme, Tone, over, unit}, words::Word};
 
@@ -182,7 +182,63 @@ impl RenderOnce for Text {
         let written = if single {
             one_line::OneLine::new(words.clone(), laid.styles).into_any_element()
         } else if self.selectable {
-            SelectableText::new("words", words.clone()).highlights(laid.styles).selection_color(theme.colors.selection).in_paint_order().into_any_element()
+            let needs_layout = (several && !open) || (self.on_link.is_some() && !laid.links.is_empty());
+            if !needs_layout {
+                SelectableText::new("words", words.clone()).highlights(laid.styles).selection_color(theme.colors.selection).in_paint_order().into_any_element()
+            } else {
+                let probe = StyledText::new(words.clone()).with_highlights(laid.styles.clone());
+                let layout = probe.layout().clone();
+                let selectable = SelectableText::new("words", words.clone()).highlights(laid.styles).selection_color(theme.colors.selection).in_paint_order();
+                let mut holder = div().relative().child(div().absolute().inset_0().invisible().child(probe)).child(selectable);
+                if let Some(open_link) = self.on_link.as_ref().filter(|_| !laid.links.is_empty()) {
+                    let down = window.use_keyed_state((self.id.clone(), "link-down"), cx, |_, _| None::<Point<Pixels>>);
+                    let down_press = down.clone();
+                    let link_layout = layout.clone();
+                    let links = laid.links.clone();
+                    let open_link = Rc::clone(open_link);
+                    holder = holder
+                        .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, _, cx| {
+                            down_press.update(cx, |at, _| *at = Some(event.position));
+                        })
+                        .on_mouse_up(MouseButton::Left, move |event: &MouseUpEvent, window, cx| {
+                            let start = down.update(cx, |at, _| at.take());
+                            let stayed = start.is_some_and(|from| (event.position.x - from.x).abs().max((event.position.y - from.y).abs()) <= px(4.0));
+                            if !stayed || TextSelection::has_selection(window, cx) {
+                                return;
+                            }
+                            if let Ok(index) = link_layout.index_for_position(event.position)
+                                && let Some((_, target)) = links.iter().find(|(range, _)| range.contains(&index))
+                            {
+                                open_link(target.clone(), window, cx);
+                            }
+                        });
+                }
+                if several && !open {
+                    let folding = folding.downgrade();
+                    let lines = self.lines;
+                    let whole = words.clone();
+                    holder = holder.child(
+                        canvas(
+                            move |_, _, cx| {
+                                let shown = layout.len();
+                                let over = shown != whole.len() || layout.text() != whole.as_ref() || layout.wrapped_text().lines().count() > lines;
+                                cx.defer(move |cx| {
+                                    let _ = folding.update(cx, |folding, cx| {
+                                        if folding.cut != over {
+                                            folding.cut = over;
+                                            cx.notify();
+                                        }
+                                    });
+                                });
+                            },
+                            |_, (), _, _| {},
+                        )
+                        .absolute()
+                        .size_0(),
+                    );
+                }
+                holder.into_any_element()
+            }
         } else {
             let styled = StyledText::new(words.clone()).with_highlights(laid.styles);
             let layout = styled.layout().clone();

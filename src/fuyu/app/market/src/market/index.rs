@@ -109,7 +109,7 @@ pub struct Release {
     pub categories: Vec<String>,
     #[serde(default)]
     pub license: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "notes")]
     pub notes: Words,
     #[serde(default, deserialize_with = "pictures::listed")]
     pub pictures: Vec<Picture>,
@@ -117,6 +117,18 @@ pub struct Release {
 
 const fn nothing() -> Version {
     Version::new(0, 0, 0)
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct PartialWords {
+    zh: Option<String>,
+    en: Option<String>,
+}
+
+fn notes<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Words, D::Error> {
+    let partial = Option::<PartialWords>::deserialize(deserializer)?.unwrap_or_default();
+    Ok(Words::new(partial.zh.unwrap_or_default(), partial.en.unwrap_or_default()))
 }
 
 #[derive(Deserialize)]

@@ -8,6 +8,9 @@ pub struct Pcm {
 
 const FORMAT_PCM: u16 = 1;
 const FORMAT_EXTENSIBLE: u16 = 0xFFFE;
+const SUBTYPE_PCM: [u8; 16] = [
+    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71,
+];
 
 impl Pcm {
     pub fn block(&self) -> u16 {
@@ -28,19 +31,23 @@ impl Pcm {
             match &header[0..4] {
                 b"fmt " if body.len() >= 16 => {
                     let field = |at: usize| u16::from_le_bytes([body[at], body[at + 1]]);
+                    let kind = field(0);
                     let rate = u32::from_le_bytes([body[4], body[5], body[6], body[7]]);
-                    format = Some((field(0), field(2), rate, field(14)));
+                    let valid = kind == FORMAT_PCM
+                        || (kind == FORMAT_EXTENSIBLE
+                            && body.len() >= 40
+                            && field(16) >= 22
+                            && body[24..40] == SUBTYPE_PCM);
+                    format = valid.then(|| (field(2), rate, field(14)));
                 }
                 b"data" => data = Some(body),
                 _ => {}
             }
             offset = start.saturating_add(size).saturating_add(size & 1);
         }
-        let (kind, channels, sample_rate, bits) = format?;
-        let supported = matches!(kind, FORMAT_PCM | FORMAT_EXTENSIBLE)
-            && matches!(bits, 8 | 16 | 24 | 32)
-            && (1..=8).contains(&channels)
-            && sample_rate > 0;
+        let (channels, sample_rate, bits) = format?;
+        let supported =
+            matches!(bits, 8 | 16 | 24 | 32) && (1..=8).contains(&channels) && sample_rate > 0;
         if !supported {
             return None;
         }
@@ -88,6 +95,80 @@ impl Pcm {
             }
         }
     }
+
+    #[cfg(any(windows, test))]
+    pub fn append_16bit_as_stereo(
+        channels: u16,
+        samples: &[u8],
+        carry: &mut Vec<u8>,
+        into: &mut Vec<u8>,
+        limit: usize,
+    ) -> bool {
+        if channels <= 2 {
+            if into.len().saturating_add(samples.len()) > limit {
+                return false;
+            }
+            into.extend_from_slice(samples);
+            return true;
+        }
+        let ch_count = usize::from(channels);
+        let frame_bytes = ch_count * 2;
+        let frames = carry.len().saturating_add(samples.len()) / frame_bytes;
+        let out_bytes = frames.saturating_mul(4);
+        if into.len().saturating_add(out_bytes) > limit {
+            return false;
+        }
+        into.reserve(out_bytes);
+        let mut rest = samples;
+        if !carry.is_empty() {
+            let need = frame_bytes - carry.len();
+            if rest.len() < need {
+                carry.extend_from_slice(rest);
+                return true;
+            }
+            carry.extend_from_slice(&rest[..need]);
+            rest = &rest[need..];
+            into.extend_from_slice(&fold_frame_16bit(ch_count, carry));
+            carry.clear();
+        }
+        let chunks = rest.chunks_exact(frame_bytes);
+        carry.extend_from_slice(chunks.remainder());
+        for frame in chunks {
+            into.extend_from_slice(&fold_frame_16bit(ch_count, frame));
+        }
+        true
+    }
+}
+
+#[cfg(any(windows, test))]
+fn fold_frame_16bit(channels: usize, frame: &[u8]) -> [u8; 4] {
+    let at = |index: usize| i32::from(i16::from_le_bytes([frame[index * 2], frame[index * 2 + 1]]));
+    let mut left = at(0);
+    let mut right = at(1);
+    if channels == 3 {
+        let center = at(2) * 724 / 1024;
+        left += center;
+        right += center;
+    } else if channels == 4 {
+        left += at(2) * 724 / 1024;
+        right += at(3) * 724 / 1024;
+    } else {
+        let center = at(2) * 724 / 1024;
+        left += center;
+        right += center;
+        for idx in 4..channels {
+            let surround = at(idx) * 724 / 1024;
+            if idx % 2 == 0 {
+                left += surround;
+            } else {
+                right += surround;
+            }
+        }
+    }
+    let clamp = |v: i32| v.clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16;
+    let l = clamp(left).to_le_bytes();
+    let r = clamp(right).to_le_bytes();
+    [l[0], l[1], r[0], r[1]]
 }
 
 #[cfg(test)]

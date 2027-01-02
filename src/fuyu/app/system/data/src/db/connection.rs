@@ -88,6 +88,14 @@ pub fn open(path: Option<&Path>, access: Access) -> Result<Store> {
 }
 
 fn read(path: &Path, flags: OpenFlags) -> Result<Store> {
+    if let Err(error) = std::fs::metadata(path)
+        && matches!(
+            error.kind(),
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+        )
+    {
+        return Err(Error::not_found(format!("{} does not exist", path.display())));
+    }
     let still = frozen::still(path)?;
     let connection = if still.is_some() {
         let real = files::real(path).unwrap_or_else(|_| path.to_path_buf());

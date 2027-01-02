@@ -386,3 +386,78 @@ fn a_command_loan_ends_on_drop_without_cancelling_other_loans() {
     assert_eq!(blobs.copy("reader", id, 1).unwrap(), [7]);
     assert!(blobs.lend_for_command("reader", id, "third").is_err());
 }
+
+#[test]
+fn memory_reads_succeed_even_when_all_disk_slots_are_busy() {
+    use std::{sync::mpsc, time::Duration};
+
+    let dir = TestDir::new("blob-memory-no-busy");
+    let (blobs, _) = blobs(&dir);
+    let mem_id = blobs.put("b", b"icon-bytes".to_vec()).unwrap();
+    let spilled_id = blobs.put("b", large()).unwrap();
+    let budget = Duration::from_secs(10);
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let release_rx = Arc::new(Mutex::new(release_rx));
+    let mut held = Vec::new();
+    for owner in ["a", "a", "a", "a", "c", "c", "c", "c"] {
+        let started = started_tx.clone();
+        let release = Arc::clone(&release_rx);
+        held.push(blobs.inner.calls.run(owner, budget, move |_| {
+            started.send(()).unwrap();
+            let _ = release.lock().unwrap().recv();
+            Ok(())
+        }));
+    }
+    for _ in 0..8 {
+        started_rx.recv_timeout(budget).unwrap();
+    }
+    let service = BlobService(blobs);
+    let b = Caller::of(&Arc::from("b"));
+    assert_eq!(
+        wait(service.read(b.clone(), Range::new(mem_id))),
+        Ok(Bytes(b"icon-bytes".to_vec()))
+    );
+    assert_eq!(
+        wait(service.read(b, Range::new(spilled_id).with_length(Some(4))))
+            .unwrap_err()
+            .code,
+        "busy"
+    );
+    for _ in 0..8 {
+        let _ = release_tx.send(());
+    }
+    for job in held {
+        wait(job).unwrap();
+    }
+}
+
+#[test]
+fn adopted_file_moves_into_spilled_blob_and_respects_quota() {
+    let dir = TestDir::new("blob-adopt");
+    let payload = b"fragmented-mp4-video-bytes";
+    let exact = payload.len() as u64;
+    let blobs = bounded(&dir, LEAST, LEAST);
+    let source = dir.join("recording.mp4");
+    fs::write(&source, payload).unwrap();
+
+    let (id, size) = blobs.adopt("a", &source).unwrap();
+    assert_eq!(size, exact);
+    assert!(!source.exists());
+    assert_eq!(spilled(&dir), 1);
+    assert_eq!(blobs.size("a", id).unwrap(), exact);
+    assert_eq!(blobs.read("a", id, 0, None).unwrap(), payload);
+
+    let extra = dir.join("extra.mp4");
+    fs::write(&extra, b"more").unwrap();
+    assert_eq!(blobs.adopt("a", &extra).unwrap_err().code, Code::Busy);
+    assert!(extra.exists());
+
+    assert!(blobs.remove("a", id));
+    assert_eq!(spilled(&dir), 0);
+    let (id2, _) = blobs.adopt("a", &extra).unwrap();
+    assert!(!extra.exists());
+    blobs.release("a");
+    assert_eq!(blobs.size("a", id2).unwrap_err().code, Code::NotFound);
+    assert_eq!(spilled(&dir), 0);
+}

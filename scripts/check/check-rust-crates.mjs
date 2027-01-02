@@ -13,6 +13,21 @@ const OUTSIDE_ALLOWED = "docs/releases/";
 const UNSAFE = /\bunsafe\s*(?:\{|(?:fn|impl|extern|trait)\b)/;
 const UNSAFE_ALLOWED = /\/(?:win|mac|tests)(?:\.rs$|\/)/;
 const UNSAFE_LEFT = ["app/fuyu/src/goodbye.rs", "app/system/input/src/wheel.rs", "app/system/net/src/sockets.rs"];
+const ON_CLICK = /\.on_click\s*\(/g;
+const ON_CLICK_SKIPPED = /\/tests(?:\.rs$|\/)|^app\/kit\//;
+export const ON_CLICK_ALLOWED = {
+  "app/shell/ui/src/banner.rs": 5,
+  "app/shell/ui/src/banner/receipt.rs": 1,
+  "app/shell/ui/src/bar/press.rs": 1,
+  "app/shell/ui/src/island/lines/press.rs": 1,
+  "app/shell/ui/src/island/look.rs": 1,
+  "app/shell/ui/src/island/more/rows.rs": 1,
+  "app/shell/ui/src/island/stuck.rs": 1,
+  "app/shell/ui/src/island/tags.rs": 1,
+  "app/shell/ui/src/panel.rs": 1,
+  "app/shell/ui/src/tray/retry.rs": 1,
+  "app/shell/ui/src/wing/handle.rs": 1,
+};
 const NODE_KIT = `${NEXT_DIR}/sdk/node/scripts/generate.mjs`;
 const REQUIRED_METADATA = ["id", "title", "summary", "icon", "categories"];
 const PAGE_PROGRAM = { manifest: `${NEXT_DIR}/page/Cargo.toml`, talk: `${NEXT_DIR}/page/src/talk.rs`, contract: `${NEXT_DIR}/sdk/api/src/page.rs` };
@@ -147,6 +162,16 @@ export function sourceProblems(file, text, { packageDir, plugins }) {
   if (UI_WITHOUT_LITERALS.some((dir) => rel.startsWith(`${dir}/`))) {
     if (/\b(?:rgb|rgba|hsla)\s*\(\s*(?:0x|\d)|"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?"/.test(text)) problems.push(`${file}: 颜色值只写在 kit 里`);
     if (/from_millis\s*\(\s*\d/.test(text)) problems.push(`${file}: 毫秒数只写在 kit 里`);
+  }
+  if (rel.startsWith("app/") && !ON_CLICK_SKIPPED.test(rel)) {
+    const prod = text.split(/^\s*#\[cfg\(test\)\]\s+mod\b/m)[0];
+    const found = (prod.match(ON_CLICK) ?? []).length;
+    const allowed = ON_CLICK_ALLOWED[rel] ?? 0;
+    if (found > allowed) {
+      problems.push(`${file}: 不要直接写 .on_click(，读屏点按在滚出可见区或被遮挡时会点错地方；能换现成 kit 组件的换，自己画的改用 app_kit::Reached::on_activate，确需保留（只给鼠标或另写 on_a11y_action）的登记进 ON_CLICK_ALLOWED`);
+    } else if (found < allowed) {
+      problems.push(`${file}: .on_click( 已减到 ${found} 处，把 ON_CLICK_ALLOWED 里的 ${allowed} 改小或删掉`);
+    }
   }
   return problems;
 }

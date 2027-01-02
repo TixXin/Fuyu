@@ -1,7 +1,8 @@
 use std::{cell::{Cell, RefCell}, rc::Rc};
 
-use app_kit::{Size, Theme, icon::Icon, unit};
+use app_kit::{Reached, Size, Theme, icon::Icon, lively, unit};
 use app_shell_core::arbiter::{
+    attention::Cause,
     banner::Closed,
     desk::Reply,
     form::{POINTER_MOST_MS, POINTER_MS, just_acted},
@@ -25,6 +26,7 @@ const EDGE: f32 = 4.0;
 struct Said {
     plugin: String,
     id: String,
+    cause: Cause,
     until: f64,
     window: Option<WindowHandle<Bubble>>,
     _opening: Task<()>,
@@ -126,10 +128,15 @@ impl Render for Bubble {
                 .when(!banner.body.is_empty(), |made| made.child(div().text_color(theme.colors.dim).line_clamp(2).child(banner.body.clone()))))
             .child(self.measured())
             .when(self.opens, |made| {
-                made.cursor_pointer().on_click(cx.listener(|bubble, _, _, cx| {
-                    let island = bubble.island.clone();
-                    cx.defer(move |cx| drop(island.update(cx, Island::press_pointed)));
-                }))
+                let focus = theme.colors.focus;
+                made.tab_index(0)
+                    .tab_stop(lively(cx))
+                    .focus_visible(move |style| style.border_color(focus))
+                    .cursor_pointer()
+                    .on_activate(cx.listener(|bubble, _, _, cx| {
+                        let island = bubble.island.clone();
+                        cx.defer(move |cx| drop(island.update(cx, Island::press_pointed)));
+                    }))
             });
         let fade = Animation::new(theme.motion.fast).with_easing(gpui::ease_out_quint());
         let pill = if still { pill.into_any_element() } else {
@@ -139,7 +146,7 @@ impl Render for Bubble {
             .map(|made| if self.berth.from_right { made.justify_end() } else { made.justify_start() })
             .map(|made| if self.berth.from_bottom { made.items_end() } else { made.items_start() })
             .child(pill);
-        app_kit::scope(theme, placed)
+        app_kit::stage(theme, placed)
     }
 }
 
@@ -151,8 +158,7 @@ impl Island {
     pub(super) fn say_at_pointer(&mut self, notice: &Notice, cx: &mut Context<Self>) -> Option<Reply> {
         let banner = &notice.banner;
         if self.picture.is_some() || self.is_hidden() || self.desk.is_quiet()
-            || !self.desk.switches(&banner.plugin).interrupts
-            || self.desk.wishes_off(&banner.plugin, &banner.id)
+            || self.desk.forbids(banner)
             || self.desk.banners().position(&banner.plugin, &banner.id).is_some()
             || self.mode_of(banner) != Mode::Pointer
         {
@@ -169,6 +175,7 @@ impl Island {
         self.pointed.0 = Some(Said {
             plugin: plugin.clone(),
             id: id.clone(),
+            cause: banner.cause.clone(),
             until,
             window: None,
             _opening: Self::open_bubble(notice.clone(), berth, cx),
@@ -244,6 +251,14 @@ impl Island {
         }
     }
 
+    pub(super) fn prune_pointed(&mut self, cx: &mut Context<Self>) {
+        if self.pointed.0.as_ref().is_some_and(|said| {
+            self.desk.forbids_source(&said.plugin, &said.id, &said.cause)
+        }) {
+            self.end_pointed(Closed::Withdrawn, cx);
+        }
+    }
+
     pub(super) fn take_pointed(&mut self, plugin: &str, id: &str, cx: &mut Context<Self>) -> bool {
         let there = self.pointed.is(plugin, id);
         if there {
@@ -304,5 +319,64 @@ mod tests {
         assert!(corner.area.right <= 1950 && corner.area.bottom <= 1100);
         let top = berth(Spot { x: 0, y: 0 }, &screen);
         assert!(top.area.top >= screen.work.top && top.area.left >= 0);
+    }
+
+    #[gpui::test]
+    fn clickable_bubble_focuses_with_tab_and_activates_from_the_keyboard(cx: &mut gpui::TestAppContext) {
+        let mut bench = crate::tests::bench(cx);
+        let screen = screen();
+        let ground = Ground {
+            screens: Rc::new(move || vec![screen.clone()]),
+            cursor: Rc::new(|| Some(Spot { x: 200, y: 200 })),
+        };
+        bench.host.idle_ms.set(Some(100.0));
+        bench.ask(|island, window, cx| {
+            island.set_ground(ground, cx);
+            island.configure_notices(
+                app_shell_core::arbiter::notices::Notices {
+                    mode: Mode::Pointer,
+                    ..Default::default()
+                },
+                Default::default(),
+                window,
+                cx,
+            );
+            let mut notice = crate::tests::notice("b", "mail");
+            notice.banner.buttons.clear();
+            notice.banner.title = "Mail arrived".into();
+            notice.banner.body.clear();
+            notice.banner.near_pointer = true;
+            notice.page = Some("b".into());
+            assert_eq!(island.notify_user(notice, window, cx), Reply::Shown);
+        });
+        let bubble = bench
+            .ask(|island, _, _| island.pointed.0.as_ref().and_then(|said| said.window))
+            .expect("bubble window");
+        let mut view = gpui::VisualTestContext::from_window(bubble.into(), bench.cx);
+        view.simulate_resize(size(px(WIDE), px(TALL)));
+        view.simulate_accessibility_activation();
+        view.update(|window, _| window.refresh());
+        view.run_until_parked();
+        view.simulate_keystrokes("tab");
+        view.run_until_parked();
+        view.update(|window, _| {
+            let tree = window.last_a11y_tree_update().unwrap();
+            let (id, node) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| node.role() == Role::Button && node.label() == Some("Mail arrived"))
+                .expect("bubble button");
+            assert_eq!(tree.focus, *id);
+            assert!(node.supports_action(gpui::accesskit::Action::Focus));
+            assert!(node.supports_action(gpui::accesskit::Action::Click));
+        });
+        view.simulate_keystrokes("space");
+        view.simulate_event(gpui::KeyUpEvent {
+            keystroke: gpui::Keystroke::parse("space").unwrap(),
+        });
+        view.run_until_parked();
+        bench.wait(500);
+        assert_eq!(bench.face(), crate::Face::Panel);
+        assert_eq!(bench.active().as_deref(), Some("b"));
     }
 }

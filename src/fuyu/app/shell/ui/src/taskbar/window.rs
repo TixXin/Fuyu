@@ -39,29 +39,34 @@ fn options(width: f64) -> WindowOptions {
 }
 
 impl Strip {
-    pub(super) fn make(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn make_slot(&mut self, screen: Rect, cx: &mut Context<Self>) {
+        let Some(slot) = self.slots.get_mut(&screen) else { return };
         let (host, name, light) = (
             Rc::clone(&self.host),
             self.spec.name.clone(),
-            self.seat.light,
+            slot.seat.light,
         );
         let kept: Rc<RefCell<Option<Panel>>> = Rc::default();
-        let slot = Rc::clone(&kept);
+        let handle = Rc::clone(&kept);
         let opening = cx.open_window(options(self.spec.width), move |window: &mut Window, cx| {
             window.set_window_title(&name);
             let panel = Panel::adopt(window, Kind::Taskbar, Rc::new(|_| {}));
-            *slot.borrow_mut() = panel
+            *handle.borrow_mut() = panel
                 .inspect_err(|error| log::error!("nobody can look after the strip: {error}"))
                 .ok();
             cx.new(|_| Sheet::new(host, name, light))
         });
-        let opening_now = Rc::downgrade(self.making.insert(Rc::new(())));
+        let opening_now = Rc::downgrade(slot.making.insert(Rc::new(())));
         cx.spawn(async move |strip, cx| {
             match opening.await {
                 Ok(window) => {
                     let panel = kept.borrow_mut().take();
                     if opening_now.upgrade().is_none()
-                        || strip.update(cx, |strip, cx| strip.ready(Made { window, panel }, cx)).is_err()
+                        || strip
+                            .update(cx, |strip, cx| {
+                                strip.ready_slot(screen, Made { window, panel }, cx)
+                            })
+                            .is_err()
                     {
                         drop(window.update(cx, |_, window, _| window.remove_window()));
                     }

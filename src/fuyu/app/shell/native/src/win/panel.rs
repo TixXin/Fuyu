@@ -69,10 +69,10 @@ unsafe extern "system" fn watch(window: HWND, message: u32, w: WPARAM, l: LPARAM
         Rc::increment_strong_count(about);
         Rc::from_raw(about)
     };
-    if message == WM_MOUSEACTIVATE && !inner.kind.is_quiet() {
+    if message == WM_MOUSEACTIVATE && inner.kind == Kind::Pin {
         return LRESULT(MA_ACTIVATE as isize);
     }
-    if message == WM_MOUSEACTIVATE && !inner.typing.get() {
+    if message == WM_MOUSEACTIVATE && inner.kind.is_quiet() && !inner.typing.get() {
         return LRESULT(MA_NOACTIVATE as isize);
     }
     if message == SOON {
@@ -159,6 +159,34 @@ impl Inner {
         }
     }
 
+    fn prepare_to_type(&self) {
+        if self.kind == Kind::Normal && unsafe { IsIconic(self.window) }.as_bool() {
+            _ = unsafe { ShowWindow(self.window, SW_RESTORE) };
+        }
+        self.typing.set(true);
+        order::restyle(self.window, WINDOW_EX_STYLE(0), WS_EX_NOACTIVATE);
+    }
+
+    fn transfer_keyboard(
+        &self,
+        before: &Self,
+        why: Reason,
+        current: Option<HWND>,
+        bring_forward: impl FnOnce(HWND) -> bool,
+    ) -> bool {
+        self.prepare_to_type();
+        if !bring_forward(self.window) {
+            self.stop_typing();
+            return false;
+        }
+        let inherited = before.borrowed.borrow_mut().take(why);
+        before.stop_typing();
+        self.borrowed
+            .borrow_mut()
+            .note(why, current.map(|front| front.0 as isize).or(inherited));
+        true
+    }
+
     fn cut(&self) {
         self.cut_for(self.scale());
     }
@@ -243,11 +271,13 @@ impl Panel {
             guard: RefCell::default(),
             waiting: RefCell::default(),
         });
-        if kind.is_quiet() {
-            order::restyle(window, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_EX_APPWINDOW);
-        } else {
-            order::restyle(window, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW | WS_EX_NOACTIVATE);
-            order::without_frame(window);
+        match kind {
+            Kind::Normal => order::restyle(window, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE),
+            Kind::Pin => {
+                order::restyle(window, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW | WS_EX_NOACTIVATE);
+                order::without_frame(window);
+            }
+            _ => order::restyle(window, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_EX_APPWINDOW),
         }
         let about = Rc::into_raw(Rc::clone(&inner));
         if !unsafe { SetWindowSubclass(window, Some(watch), SUBCLASS, about as usize) }.as_bool() {
@@ -260,8 +290,8 @@ impl Panel {
             drop(unsafe { SetWindowPos(window, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) });
             match kind {
                 Kind::Desktop => desktop::sit(window),
-                Kind::Label => order::never_topmost(window),
-                _ => _ = order::set_topmost(window, true),
+                Kind::Label | Kind::Normal => order::never_topmost(window),
+                _ => _ = order::set_topmost(window, true, false),
             }
         });
         Ok(panel)
@@ -377,7 +407,7 @@ impl Panel {
 
     pub fn topmost(&self, on: bool) -> bool {
         self.0.0.guard.replace(Guard::default());
-        let done = order::set_topmost(self.0.0.window, on);
+        let done = order::set_topmost(self.0.0.window, on, self.0.0.kind == Kind::Island);
         self.0.0.glass_follows();
         done
     }
@@ -413,7 +443,7 @@ impl Panel {
         };
         let step = self.0.0.guard.borrow_mut().step(now, cover, at);
         if step.raise {
-            order::set_topmost(self.0.0.window, true);
+            order::set_topmost(self.0.0.window, true, false);
             self.0.0.glass_follows();
         }
         step.note
@@ -444,13 +474,28 @@ impl Panel {
             return false;
         }
         let previous = order::front().filter(|front| *front != window);
-        self.0.0.typing.set(true);
-        order::restyle(window, WINDOW_EX_STYLE(0), WS_EX_NOACTIVATE);
+        self.0.0.prepare_to_type();
         if !order::bring_forward(window) {
             self.0.0.stop_typing();
             return false;
         }
         self.0.0.borrowed.borrow_mut().note(why, previous.map(|front| front.0 as isize));
+        drop(unsafe { SetFocus(Some(window)) });
+        true
+    }
+
+    pub fn take_keyboard_from(&self, before: &Self, why: Reason) -> bool {
+        let window = self.0.0.window;
+        if window == before.0.0.window {
+            return self.take_keyboard(why);
+        }
+        if !self.alive() || (why == Reason::Hover && super::left_button_down()) {
+            return false;
+        }
+        let current = order::front().filter(|&front| front != window && front != before.0.0.window);
+        if !self.0.0.transfer_keyboard(&before.0.0, why, current, order::bring_forward) {
+            return false;
+        }
         drop(unsafe { SetFocus(Some(window)) });
         true
     }
@@ -470,10 +515,13 @@ impl Panel {
         if why == Reason::Hover && self.0.0.borrowed.borrow().holds() {
             return;
         }
-        if let Some(previous) = previous
-            && self.in_front()
-        {
-            order::give_front_to(HWND(previous as *mut _));
+        if self.in_front() {
+            if let Some(previous) = previous {
+                order::give_front_to(HWND(previous as *mut _));
+            }
+            if self.in_front() {
+                order::yield_front(self.0.0.window);
+            }
         }
         self.0.0.stop_typing();
     }

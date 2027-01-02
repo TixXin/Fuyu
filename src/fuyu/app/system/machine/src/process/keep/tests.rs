@@ -234,6 +234,26 @@ fn lines_are_put_together_from_pieces_and_long_ones_are_cut() {
     assert_eq!(told[5..], ["end"]);
 }
 
+#[test]
+fn utf16le_output_splits_lines_without_leading_nul_bytes() {
+    let mut raw = vec![0xFF, 0xFE];
+    for unit in "first\r\nsecond 浮屿\nthird".encode_utf16() {
+        raw.extend_from_slice(&unit.to_le_bytes());
+    }
+    let mut told = Vec::new();
+    let mut lines = Lines::default();
+    for piece in raw.chunks(5) {
+        lines.take(piece, |line| told.push(line));
+    }
+    lines.finish(|line| told.push(line));
+    assert_eq!(told, ["first", "second 浮屿", "third"]);
+
+    let mut immediate = Vec::new();
+    let mut single = Lines::default();
+    single.take(b"\n", |line| immediate.push(line));
+    assert_eq!(immediate, [""]);
+}
+
 fn with(input: &str, keep: Keep) -> Keep {
     keep.with_input(Some(input.into()))
 }
@@ -298,6 +318,60 @@ fn delayed_keep_and_let_go_cannot_touch_a_new_run_of_the_same_name() {
     assert!(residents.let_go("a", old, "one").is_err());
     assert_eq!(residents.kept("a"), [current]);
     processes.release("a");
+}
+
+#[test]
+fn one_plugin_waiting_in_keep_does_not_block_another_plugin() {
+    let (processes, _, _) = processes();
+    let residents = Arc::clone(&processes.residents);
+    let (entered, waiting) = mpsc::channel();
+    let (release, resume) = mpsc::channel();
+    let slow = {
+        let residents = Arc::clone(&residents);
+        thread::spawn(move || {
+            let turn = residents.turn("a");
+            let ask = staying("slow", "stay");
+            residents.keep(
+                "a",
+                turn,
+                &ask,
+                None,
+                move || {
+                    let _ = entered.send(());
+                    let _ = resume.recv();
+                    Search::new(std::ffi::OsStr::new(""), Vec::new())
+                },
+                |_| {},
+            )
+        })
+    };
+    waiting.recv_timeout(Duration::from_secs(5)).unwrap();
+    let kept = oneshot::wait(processes.keep("b", staying("fast", "stay"))).unwrap();
+    assert!(oneshot::wait(processes.let_go("b", kept.id)).unwrap());
+    let _ = release.send(());
+    let _ = slow.join().unwrap();
+    processes.release("a");
+    processes.release("b");
+
+    let gate = Arc::new(std::sync::Barrier::new(8));
+    let runs: Vec<_> = (0..8)
+        .map(|_| {
+            let residents = Arc::clone(&residents);
+            let gate = Arc::clone(&gate);
+            thread::spawn(move || {
+                gate.wait();
+                (0..64).map(|_| residents.next_run()).collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    let mut all: Vec<u64> = runs
+        .into_iter()
+        .flat_map(|handle| handle.join().unwrap())
+        .collect();
+    all.sort_unstable();
+    let total = all.len();
+    all.dedup();
+    assert_eq!(all.len(), total);
 }
 
 #[test]

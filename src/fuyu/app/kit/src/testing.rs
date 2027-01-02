@@ -1,36 +1,23 @@
-use std::{cell::RefCell, collections::HashMap, rc::{Rc, Weak}};
+use std::{cell::RefCell, rc::Rc};
 
-use gpui::{AnyElement, App, Context, Entity, Global, Hsla, IntoElement, KeyUpEvent, Keystroke, Modifiers, Pixels, Point, Render, Role, TestAppContext, VisualTestContext, Window, accesskit, point, px, size};
+use gpui::{AnyElement, App, Context, Entity, Hsla, IntoElement, KeyUpEvent, Keystroke, Modifiers, Render, Role, TestAppContext, VisualTestContext, Window, accesskit, point, px, size};
 
-use crate::{Press, Spec, Theme, install, stage};
+use crate::{
+    Spec, Theme, install,
+    reach::{track_reader_presses, trigger_reader_press},
+    stage,
+};
 
 type Draw = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
-type Read = dyn Fn(&mut Window, &mut App);
-
-#[derive(Default)]
-pub struct Readers(HashMap<(i32, i32), Weak<Read>>);
-
-impl Global for Readers {}
-
-impl Readers {
-    fn key(at: Point<Pixels>) -> (i32, i32) {
-        (f32::from(at.x).round() as i32, f32::from(at.y).round() as i32)
-    }
-
-    pub fn note(at: Point<Pixels>, read: Press, cx: &mut App) {
-        cx.default_global::<Self>().0.insert(Self::key(at), Rc::downgrade(&read));
-    }
-
-    fn at(at: Point<Pixels>, cx: &App) -> Option<Press> {
-        let (x, y) = Self::key(at);
-        let held = cx.try_global::<Self>()?;
-        (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (x + dx, y + dy))).find_map(|near| held.0.get(&near).and_then(Weak::upgrade))
-    }
-}
-
 pub struct Shown {
     draw: Draw,
+}
+
+impl Shown {
+    pub fn of<E: IntoElement>(draw: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
+        Self { draw: Box::new(move |window, cx| draw(window, cx).into_any_element()) }
+    }
 }
 
 impl Render for Shown {
@@ -50,7 +37,10 @@ pub fn strong() -> Spec {
 
 pub fn show_as<'a, E: IntoElement>(cx: &'a mut TestAppContext, spec: &Spec, draw: impl Fn(&mut Window, &mut App) -> E + 'static) -> (Entity<Shown>, &'a mut VisualTestContext) {
     let theme = Theme::new(spec);
-    cx.update(|cx| install(theme, cx));
+    cx.update(|cx| {
+        install(theme, cx);
+        track_reader_presses(cx);
+    });
     let (view, cx) = cx.add_window_view(|_, _| Shown { draw: Box::new(move |window, cx| draw(window, cx).into_any_element()) });
     cx.simulate_resize(size(px(360.0), px(400.0)));
     cx.simulate_accessibility_activation();
@@ -130,7 +120,7 @@ impl Seen for VisualTestContext {
         let bounds = self.need(role, label).bounds().expect("a drawn node has bounds");
         let scale = self.update(|window, _| f64::from(window.scale_factor()));
         let middle = point(px(((bounds.x0 + bounds.x1) / 2.0 / scale) as f32), px(((bounds.y0 + bounds.y1) / 2.0 / scale) as f32));
-        match self.update(|_, cx| Readers::at(middle, cx)) {
+        match self.update(|_, cx| trigger_reader_press(middle, cx)) {
             Some(read) => self.update(|window, cx| read(window, cx)),
             None => self.simulate_click(middle, Modifiers::default()),
         }

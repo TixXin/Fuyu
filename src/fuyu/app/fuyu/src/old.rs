@@ -283,7 +283,7 @@ fn merge(current: &mut Value, usual: &Value, old: &Map<String, Value>) {
                     target.insert(key.clone(), child);
                 }
             }
-            ("collapse_by_page" | "page_sizes" | "names" | "docks", Value::Object(inner)) if !inner.is_empty() => {
+            ("collapse_by_page" | "page_sizes" | "names" | "icons" | "docks", Value::Object(inner)) if !inner.is_empty() => {
                 let mut child = match target.get(key) {
                     Some(Value::Object(existing)) => existing.clone(),
                     None | Some(Value::Null) => Map::new(),

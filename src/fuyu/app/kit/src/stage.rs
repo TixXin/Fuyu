@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, ClipboardItem, FocusHandle, Global, InteractiveElement, IntoElement, KeyBinding, ParentElement, RenderOnce, Styled, Window, actions, div, prelude::FluentBuilder};
 use gpui_base::{TextSelection, TextSelectionLayer, input::Copy};
 
-use crate::{control::{frame, note_press}, drag_out, popup::watch_bounds, shortcut, theme::{Area, Scope, Theme, scope}, toast};
+use crate::{control::{frame, note_press, watch_pointer}, drag_out, popup::watch_bounds, shortcut, theme::{Area, Scope, Theme, scope}, toast};
 
 actions!(kit, [NextField, PreviousField]);
 
@@ -82,7 +82,7 @@ impl RenderOnce for Stage {
             .track_focus(&floor)
             .size_full()
             .relative()
-            .capture_any_mouse_down(|event, _, cx| note_press(event.position, cx))
+            .capture_any_mouse_down(|event, window, cx| note_press(window, event.position, cx))
             .capture_key_down(shortcut::key_down)
             .capture_key_up(|event, window, cx| shortcut::lifted(&event.keystroke, window, cx))
             .on_key_down(move |event, window, cx| {
@@ -96,6 +96,7 @@ impl RenderOnce for Stage {
             .child(div().absolute().size_full().child(TextSelectionLayer))
             .child(watch_bounds(move |bounds, _| watched.set(bounds)))
             .child(drag_out::watch())
+            .child(watch_pointer())
             .child(scope(Rc::clone(&theme), self.child).inside(area))
             .children(toast::over(window, cx))
     }

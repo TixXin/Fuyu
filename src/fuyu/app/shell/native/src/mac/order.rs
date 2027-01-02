@@ -28,7 +28,7 @@ pub(super) fn level_of(kind: Kind) -> isize {
         Kind::Island => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR,
         Kind::Popup => NSMainMenuWindowLevel + ABOVE_THE_MENU_BAR + 1,
         Kind::Label => NSNormalWindowLevel,
-        Kind::Pin | Kind::Taskbar => NSFloatingWindowLevel,
+        Kind::Normal | Kind::Pin | Kind::Taskbar => NSFloatingWindowLevel,
         Kind::Desktop => DESKTOP_ICONS + 1,
     }
 }
@@ -38,6 +38,7 @@ pub(super) fn spaces_of(kind: Kind) -> NSWindowCollectionBehavior {
         | NSWindowCollectionBehavior::Stationary
         | NSWindowCollectionBehavior::IgnoresCycle;
     match kind {
+        Kind::Normal => NSWindowCollectionBehavior::empty(),
         Kind::Desktop => everywhere | NSWindowCollectionBehavior::FullScreenNone,
         Kind::Label => NSWindowCollectionBehavior::CanJoinAllSpaces
             | NSWindowCollectionBehavior::Transient
@@ -48,6 +49,12 @@ pub(super) fn spaces_of(kind: Kind) -> NSWindowCollectionBehavior {
 }
 
 pub(super) fn dress(window: &NSWindow, view: &NSView, kind: Kind) {
+    if kind == Kind::Normal {
+        window.setLevel(NSNormalWindowLevel);
+        window.setHidesOnDeactivate(false);
+        window.setAcceptsMouseMovedEvents(true);
+        return;
+    }
     window.setLevel(level_of(kind));
     window.setCollectionBehavior(spaces_of(kind));
     if let Some(panel) = window.downcast_ref::<NSPanel>() {

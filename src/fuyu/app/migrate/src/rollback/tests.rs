@@ -126,7 +126,15 @@ fn favorite_text_comes_from_the_side_table_and_unrelated_history_and_settings_su
     let original = old.join("clipboard-history.db");
     Connection::open(&original).unwrap().execute_batch(r#"
         CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT);
-        INSERT INTO meta VALUES('schema','1'),('settings','{"enabled":true,"maxItems":81,"captureImages":false}');
+        INSERT INTO meta VALUES
+            ('schema','1'),
+            ('settings','{"enabled":true,"maxItems":81,"captureImages":false}'),
+            ('order','["old"]'),
+            ('backupSha256','stale-sha'),
+            ('backupHashes','["h"]'),
+            ('backupSnippets','["a"]'),
+            ('backupSince','1'),
+            ('backupOpenCount','1');
         CREATE TABLE items(id TEXT PRIMARY KEY,hash TEXT,copied_at INTEGER,body TEXT);
         INSERT INTO items VALUES('old','h',1,'{"id":"old","favorite":false}');
     "#).unwrap();
@@ -161,8 +169,18 @@ fn favorite_text_comes_from_the_side_table_and_unrelated_history_and_settings_su
     };
     assert_eq!(query("SELECT value FROM meta WHERE key='settings'")["maxItems"], 81);
     assert_eq!(query("SELECT value FROM meta WHERE key='snippets'")[0]["text"], "two");
+    assert_eq!(query("SELECT value FROM meta WHERE key='order'"), json!(["new", "old"]));
+    let backup_meta: i64 = db.query_row(
+        "SELECT count(*) FROM meta WHERE key IN ('backupSha256','backupHashes','backupSnippets','backupSince','backupOpenCount')",
+        [],
+        |row| row.get(0),
+    ).unwrap();
+    assert_eq!(backup_meta, 0);
     assert_eq!(query("SELECT body FROM items WHERE id='old'")["id"], "old");
-    assert_eq!(query("SELECT body FROM items WHERE id='new'")["text"], "the whole text");
+    let new_fav = query("SELECT body FROM items WHERE id='new'");
+    assert_eq!(new_fav["text"], "the whole text");
+    assert!(new_fav.get("long").is_none());
+    assert!(new_fav.get("html").is_none());
     assert_eq!(db.query_row("SELECT count(*) FROM items", [], |row| row.get::<_,i64>(0)).unwrap(), 2);
     assert_eq!(fs::read(original).unwrap(), before);
 }
@@ -204,4 +222,55 @@ fn a_json_only_clipboard_gets_an_import_file_without_replacing_unmigrated_histor
     assert!(!files.join("clipboard-history.db").exists());
     assert!(!files.join("todos.json").exists());
     assert_eq!(read(&history)["items"][0]["id"], "keep");
+}
+
+#[test]
+fn rollback_journal_trims_titles_validates_calendar_dates_ignores_done_active_and_keeps_notes_only_today() {
+    let (old, data, copy) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (old, data, copy) = (old.path(), data.path(), copy.path());
+    database(data, TODOS, r#"
+        CREATE TABLE meta(key TEXT,value TEXT);
+        INSERT INTO meta VALUES('upgraded','1'),('today','2026-02-31');
+        CREATE TABLE item(bucket INTEGER,day TEXT,ord INTEGER,data TEXT);
+    "#);
+    assert!(stage(old, data, copy).is_err());
+
+    database(data, TODOS, r#"
+        UPDATE meta SET value='2026-02-28' WHERE key='today';
+        INSERT INTO item VALUES
+            (0,'',0,'{"id":"done","title":"  finished  ","completed":true,"createdAt":1,"startedAt":900}'),
+            (0,'',1,'{"id":"live","title":"working ","completed":false,"createdAt":2,"startedAt":500}');
+    "#);
+    let prepared = stage(old, data, copy).unwrap();
+    let doc = read(&copy.join("backups").join(&prepared.id).join("files/todos.json"));
+    assert_eq!(doc["todos"][0]["title"], "finished");
+    assert_eq!(doc["todos"][1]["title"], "working");
+    assert_eq!(doc["activeTodoId"], "live");
+
+    let (old2, data2, copy2) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (old2, data2, copy2) = (old2.path(), data2.path(), copy2.path());
+    fs::write(old2.join("todos.json"), json!({
+        "version": 2, "revision": 1, "date": "2026-12-20", "dailyNote": "",
+        "todos": [], "scheduled": [], "archives": []
+    }).to_string()).unwrap();
+    database(data2, NOTES, r#"
+        CREATE TABLE meta(key TEXT,value TEXT);
+        INSERT INTO meta VALUES('upgraded','1');
+        CREATE TABLE notes(id TEXT,body TEXT);
+        INSERT INTO notes VALUES
+            ('legacy-daily-2026-12-26','{"id":"legacy-daily-2026-12-26","content":"today diary","dailyDate":"2026-12-26","createdAt":1,"modifiedAt":2}'),
+            ('legacy-archive-2026-12-25','{"id":"legacy-archive-2026-12-25","content":"past diary","dailyDate":"2026-12-25","createdAt":1,"modifiedAt":2}'),
+            ('legacy-archive-2026-12-24','{"id":"legacy-archive-2026-12-24","title":"kept","content":"titled","dailyDate":"2026-12-24","createdAt":1,"modifiedAt":2}'),
+            ('free','{"id":"free","content":"standalone","createdAt":3,"modifiedAt":4}');
+        CREATE TABLE days(date TEXT,content TEXT);
+        CREATE TABLE gone(id TEXT,at INTEGER);
+    "#);
+    let notes_only = stage(old2, data2, copy2).unwrap();
+    assert_eq!(notes_only.contents.notes, Some(4));
+    let doc2 = read(&copy2.join("backups").join(&notes_only.id).join("files/todos.json"));
+    assert_eq!(doc2["date"], "2026-12-26");
+    assert_eq!(doc2["dailyNote"], "today diary");
+    assert_eq!(doc2["archives"].as_array().unwrap().len(), 2);
+    let ids: Vec<&str> = doc2["notes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["legacy-daily-2026-12-26", "legacy-archive-2026-12-25", "legacy-archive-2026-12-24", "free"]);
 }

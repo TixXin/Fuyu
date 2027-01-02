@@ -4,7 +4,7 @@ use std::{
     path::Path,
     process::ExitCode,
     rc::Rc,
-    sync::{Mutex, PoisonError, atomic::{AtomicIsize, Ordering}},
+    sync::{Mutex, PoisonError, atomic::{AtomicBool, AtomicIsize, Ordering}},
 };
 
 use nsh_engine::{App, Bundle, HostChannel};
@@ -13,10 +13,10 @@ use windows::{
     Win32::{
         Foundation::{COLORREF, CloseHandle, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::{
-            Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
+            Dwm::{DWMWA_CLOAK, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
             Gdi::{
                 CreateSolidBrush, DeleteObject, FillRect, GetMonitorInfoW, HBRUSH, HDC, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO,
-                MonitorFromPoint,
+                MonitorFromPoint, UpdateWindow,
             },
         },
         Security::{GetTokenInformation, TOKEN_QUERY, TokenIsAppContainer},
@@ -43,8 +43,10 @@ use crate::talk::{Look, Order, Said, Start, leave, say};
 
 const STACK_BYTES: usize = 8 << 20;
 const USUAL_DPI: f64 = 96.0;
+const WM_SHOW: u32 = WM_APP + 1;
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
+static CLOSING: AtomicBool = AtomicBool::new(false);
 static ORDERS: Mutex<Vec<Order>> = Mutex::new(Vec::new());
 
 #[derive(Clone)]
@@ -74,8 +76,25 @@ fn knock() {
 }
 
 pub fn order(order: Order) {
-    ORDERS.lock().unwrap_or_else(PoisonError::into_inner).push(order);
-    knock();
+    match order {
+        Order::Show => {
+            let own = window();
+            if !own.is_invalid() && unsafe { PostMessageW(Some(own), WM_SHOW, WPARAM(0), LPARAM(0)) }.is_ok() {
+                return;
+            }
+            ORDERS.lock().unwrap_or_else(PoisonError::into_inner).push(Order::Show);
+            knock();
+        }
+        Order::Close => {
+            CLOSING.store(true, Ordering::Release);
+            ORDERS.lock().unwrap_or_else(PoisonError::into_inner).push(Order::Close);
+            knock();
+        }
+        other => {
+            ORDERS.lock().unwrap_or_else(PoisonError::into_inner).push(other);
+            knock();
+        }
+    }
 }
 
 pub fn fence(_: &Path) -> io::Result<()> {
@@ -89,21 +108,42 @@ pub fn fence(_: &Path) -> io::Result<()> {
     if is_fenced == 0 { Err(io::Error::other("not in an app container")) } else { Ok(()) }
 }
 
-fn obey(order: Order, own: HWND) {
+fn set_cloaked(own: HWND, cloaked: bool) {
+    let cloaked = BOOL::from(cloaked);
+    unsafe {
+        _ = DwmSetWindowAttribute(own, DWMWA_CLOAK, (&raw const cloaked).cast(), size_of::<BOOL>() as u32);
+    }
+}
+
+fn reveal(own: HWND, child: Option<HWND>, ready: impl FnOnce()) {
+    set_cloaked(own, true);
+    unsafe {
+        _ = ShowWindow(own, SW_SHOW);
+        _ = UpdateWindow(own);
+        if let Some(child) = child {
+            _ = InvalidateRect(Some(child), None, false);
+            _ = UpdateWindow(child);
+        }
+    }
+    set_cloaked(own, false);
+    unsafe {
+        _ = SetForegroundWindow(own);
+    }
+    ready();
+}
+
+fn obey_with(order: Order, own: HWND, child: Option<HWND>, ready: impl FnOnce()) {
     unsafe {
         match order {
-            Order::Show if IsWindowVisible(own).as_bool() => {}
-            Order::Show => {
-                _ = ShowWindow(own, SW_SHOW);
-                _ = SetForegroundWindow(own);
-                say(&Said::Ready(()));
-            }
-            Order::Front => {
+            Order::Show if crate::ignores_show(crate::failed() || CLOSING.load(Ordering::Acquire), IsWindowVisible(own).as_bool(), IsIconic(own).as_bool()) => {}
+            Order::Show => reveal(own, child, ready),
+            Order::Front if IsWindowVisible(own).as_bool() => {
                 if IsIconic(own).as_bool() {
                     _ = ShowWindow(own, SW_RESTORE);
                 }
                 _ = SetForegroundWindow(own);
             }
+            Order::Front => {}
             Order::Look(look) => {
                 if let Some(shown) = shown() {
                     dress(own, &shown.view, &look);
@@ -112,8 +152,21 @@ fn obey(order: Order, own: HWND) {
             }
             Order::Title(title) => _ = SetWindowTextW(own, &HSTRING::from(title)),
             Order::Frame([left, top, width, height]) => set_frame(own, Some([left, top]), f64::from(width), f64::from(height)),
-            Order::Close => _ = PostMessageW(Some(own), WM_CLOSE, WPARAM(0), LPARAM(0)),
+            Order::Close => {
+                CLOSING.store(true, Ordering::Release);
+                _ = PostMessageW(Some(own), WM_CLOSE, WPARAM(0), LPARAM(0));
+            }
         }
+    }
+}
+
+fn dispatch_orders(own: HWND, show_now: bool, child: Option<HWND>, mut ready: impl FnMut()) {
+    let orders = std::mem::take(&mut *ORDERS.lock().unwrap_or_else(PoisonError::into_inner));
+    for order in orders {
+        obey_with(order, own, child, &mut ready);
+    }
+    if show_now {
+        obey_with(Order::Show, own, child, &mut ready);
     }
 }
 
@@ -152,10 +205,7 @@ fn activated(on: bool) {
 
 unsafe extern "system" fn hear(own: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match message {
-        WM_APP => {
-            let orders = std::mem::take(&mut *ORDERS.lock().unwrap_or_else(PoisonError::into_inner));
-            orders.into_iter().for_each(|order| obey(order, own));
-        }
+        WM_APP | WM_SHOW => dispatch_orders(own, message == WM_SHOW, shown().map(|shown| shown.view.hwnd()), || say(&Said::Ready(()))),
         WM_ERASEBKGND => {
             if let Some(shown) = shown() {
                 let mut inner = RECT::default();
@@ -269,9 +319,10 @@ fn show(start: Start, bundle: Bundle, host: HostChannel) -> windows::core::Resul
         SHOWN.replace(Some(Shown { view: view.clone(), ground: HBRUSH::default(), focused: HWND::default() }));
         dress(own, &view, &start.look);
         set_frame(own, start.place, start.width, start.height);
+        CLOSING.store(false, Ordering::Release);
         WINDOW.store(own.0 as isize, Ordering::Release);
-        view.load(App::Js(bundle));
         knock();
+        view.load(App::Js(bundle));
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).as_bool() {
             if closes(&message) {
@@ -302,5 +353,149 @@ pub fn run(start: Start, bundle: Bundle, host: HostChannel) -> ExitCode {
             ExitCode::FAILURE
         }
         _ => ExitCode::FAILURE,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering};
+
+    use windows::Win32::{
+        Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT},
+        UI::WindowsAndMessaging::{DestroyWindow, PM_REMOVE, PeekMessageW, WM_PAINT, WS_CHILD, WS_VISIBLE},
+    };
+
+    use super::*;
+
+    const WM_CHILD_MOUNT: u32 = WM_APP + 2;
+
+    static SERIAL: Mutex<()> = Mutex::new(());
+    static TEST_CHILD: AtomicIsize = AtomicIsize::new(0);
+    static READY_COUNT: AtomicUsize = AtomicUsize::new(0);
+    static CHILD_MOUNTED: AtomicBool = AtomicBool::new(false);
+    static CHILD_PAINTS: AtomicUsize = AtomicUsize::new(0);
+    static PAINTED_AFTER_MOUNT: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "system" fn test_parent_proc(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        match message {
+            WM_APP | WM_SHOW => {
+                let raw = TEST_CHILD.load(Ordering::Acquire);
+                let child = (raw != 0).then_some(HWND(raw as _));
+                dispatch_orders(hwnd, message == WM_SHOW, child, || {
+                    READY_COUNT.fetch_add(1, Ordering::AcqRel);
+                });
+                LRESULT(0)
+            }
+            WM_CLOSE => LRESULT(0),
+            _ => unsafe { DefWindowProcW(hwnd, message, w, l) },
+        }
+    }
+
+    unsafe extern "system" fn count_paint(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        if message == WM_CHILD_MOUNT {
+            CHILD_MOUNTED.store(true, Ordering::Release);
+            unsafe { _ = InvalidateRect(Some(hwnd), None, false) };
+            return LRESULT(0);
+        }
+        if message == WM_PAINT {
+            let mut paint = PAINTSTRUCT::default();
+            unsafe {
+                _ = BeginPaint(hwnd, &mut paint);
+                if CHILD_MOUNTED.load(Ordering::Acquire) {
+                    PAINTED_AFTER_MOUNT.store(true, Ordering::Release);
+                }
+                CHILD_PAINTS.fetch_add(1, Ordering::AcqRel);
+                _ = EndPaint(hwnd, &paint);
+            }
+            return LRESULT(0);
+        }
+        unsafe { DefWindowProcW(hwnd, message, w, l) }
+    }
+
+    fn pump_posted() {
+        let mut msg = MSG::default();
+        unsafe {
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+    }
+
+    #[test]
+    fn reveal_paints_the_child_before_signalling_ready() {
+        let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+        CHILD_PAINTS.store(0, Ordering::Release);
+        CHILD_MOUNTED.store(true, Ordering::Release);
+        PAINTED_AFTER_MOUNT.store(false, Ordering::Release);
+        unsafe {
+            let instance = GetModuleHandleW(None).unwrap().into();
+            let parent_class = w!("FuyuPageRevealTestParent");
+            let child_class = w!("FuyuPageRevealTestChild");
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(test_parent_proc), hInstance: instance, lpszClassName: parent_class, ..Default::default() });
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(count_paint), hInstance: instance, lpszClassName: child_class, ..Default::default() });
+            let own = CreateWindowExW(WINDOW_EX_STYLE(0), parent_class, w!(""), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 0, 0, 240, 160, None, None, Some(instance), None).unwrap();
+            let child = CreateWindowExW(WINDOW_EX_STYLE(0), child_class, w!(""), WS_CHILD | WS_VISIBLE, 0, 0, 200, 120, Some(own), None, Some(instance), None).unwrap();
+            assert_eq!(CHILD_PAINTS.load(Ordering::Acquire), 0);
+
+            let mut painted_at_ready = 0;
+            let mut visible_at_ready = false;
+            reveal(own, Some(child), || {
+                painted_at_ready = CHILD_PAINTS.load(Ordering::Acquire);
+                visible_at_ready = IsWindowVisible(own).as_bool();
+            });
+            _ = DestroyWindow(own);
+
+            assert!(visible_at_ready);
+            assert!(painted_at_ready >= 1);
+        }
+    }
+
+    #[test]
+    fn show_order_waits_behind_earlier_child_mount_and_respects_close() {
+        let _serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
+        ORDERS.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        CLOSING.store(false, Ordering::Release);
+        READY_COUNT.store(0, Ordering::Release);
+        CHILD_MOUNTED.store(false, Ordering::Release);
+        CHILD_PAINTS.store(0, Ordering::Release);
+        PAINTED_AFTER_MOUNT.store(false, Ordering::Release);
+        unsafe {
+            let instance = GetModuleHandleW(None).unwrap().into();
+            let parent_class = w!("FuyuPageOrderTestParent");
+            let child_class = w!("FuyuPageOrderTestChild");
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(test_parent_proc), hInstance: instance, lpszClassName: parent_class, ..Default::default() });
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(count_paint), hInstance: instance, lpszClassName: child_class, ..Default::default() });
+            let own = CreateWindowExW(WINDOW_EX_STYLE(0), parent_class, w!(""), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 0, 0, 240, 160, None, None, Some(instance), None).unwrap();
+            let child = CreateWindowExW(WINDOW_EX_STYLE(0), child_class, w!(""), WS_CHILD | WS_VISIBLE, 0, 0, 200, 120, Some(own), None, Some(instance), None).unwrap();
+            TEST_CHILD.store(child.0 as isize, Ordering::Release);
+            WINDOW.store(own.0 as isize, Ordering::Release);
+
+            order(Order::Title("Board".to_owned()));
+            PostMessageW(Some(child), WM_CHILD_MOUNT, WPARAM(0), LPARAM(0)).unwrap();
+            order(Order::Show);
+            pump_posted();
+
+            let visible = IsWindowVisible(own).as_bool();
+            assert!(visible);
+            assert!(PAINTED_AFTER_MOUNT.load(Ordering::Acquire));
+            assert_eq!(READY_COUNT.load(Ordering::Acquire), 1);
+            _ = DestroyWindow(own);
+
+            let closing = CreateWindowExW(WINDOW_EX_STYLE(0), parent_class, w!(""), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, 0, 0, 240, 160, None, None, Some(instance), None).unwrap();
+            TEST_CHILD.store(0, Ordering::Release);
+            WINDOW.store(closing.0 as isize, Ordering::Release);
+            READY_COUNT.store(0, Ordering::Release);
+            order(Order::Close);
+            order(Order::Show);
+            pump_posted();
+
+            let shown_after_close = IsWindowVisible(closing).as_bool();
+            WINDOW.store(0, Ordering::Release);
+            CLOSING.store(false, Ordering::Release);
+            _ = DestroyWindow(closing);
+            assert!(!shown_after_close);
+            assert_eq!(READY_COUNT.load(Ordering::Acquire), 0);
+        }
     }
 }

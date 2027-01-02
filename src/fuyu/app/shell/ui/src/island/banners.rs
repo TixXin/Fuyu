@@ -272,6 +272,43 @@ impl Island {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn banner_serial(&self) -> u64 {
+        self.shown.scroll.serial
+    }
+
+    pub(crate) fn accessible_open_banner(
+        island: gpui::WeakEntity<Self>,
+        plugin: String,
+        id: String,
+        revision: u64,
+        serial: u64,
+    ) -> impl Fn(Option<&gpui::accesskit::ActionData>, &mut Window, &mut gpui::App) {
+        move |_, window, cx| {
+            drop(island.update(cx, |island, cx| {
+                island.open_banner_from_reader(&plugin, &id, revision, serial, window, cx);
+            }));
+        }
+    }
+
+    pub(crate) fn open_banner_from_reader(
+        &mut self,
+        plugin: &str,
+        id: &str,
+        revision: u64,
+        serial: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_hidden()
+            && !self.popups.is_open()
+            && !self.resize.menu
+            && self.matches_banner(plugin, id, revision, serial)
+        {
+            self.open_banner(plugin, id, window, cx);
+        }
+    }
+
     pub fn open_banner(
         &mut self,
         plugin: &str,
@@ -377,7 +414,7 @@ impl Island {
         for one in told {
             match one {
                 Told::Shown(banner) => {
-                    if self.draws_a_card() {
+                    if self.draws_a_card() || self.is_open() {
                         self.leaving = None;
                     }
                     self.listing = false;

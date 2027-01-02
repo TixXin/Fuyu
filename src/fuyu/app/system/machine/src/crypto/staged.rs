@@ -3,6 +3,7 @@ use std::{collections::BTreeMap, sync::PoisonError};
 use app_system_base::{Error, contract::Failure};
 use fuyu_system_base::Bytes;
 use fuyu_system_machine::crypto::{MAX_SEALED, PIECE, Stage};
+use zeroize::Zeroizing;
 
 use super::{Crypto, Done, stopped};
 
@@ -17,7 +18,7 @@ pub(super) struct Jobs {
 
 struct Job {
     plugin: String,
-    data: Vec<u8>,
+    data: Zeroizing<Vec<u8>>,
     taken: usize,
 }
 
@@ -29,7 +30,7 @@ impl Jobs {
             .ok_or_else(|| Failure::new("gone", "nothing is waiting under that number"))
     }
 
-    fn held(&self, plugin: &str) -> usize {
+    pub(super) fn held(&self, plugin: &str) -> usize {
         self.jobs
             .values()
             .filter(|job| job.plugin == plugin)
@@ -37,7 +38,7 @@ impl Jobs {
             .sum()
     }
 
-    fn start(&mut self, plugin: &str, data: Vec<u8>) -> Done<u64> {
+    fn start(&mut self, plugin: &str, data: Zeroizing<Vec<u8>>) -> Done<u64> {
         let count = self.jobs.values().filter(|job| job.plugin == plugin).count();
         if count >= MAX_JOBS || self.held(plugin) + data.len() > MAX_WAITING {
             return Err(Error::busy("too much is waiting already").into());
@@ -69,7 +70,7 @@ impl Crypto {
         }
         let Stage { job, data, .. } = stage;
         if job == 0 {
-            return jobs.start(plugin, data.0);
+            return jobs.start(plugin, Zeroizing::new(data.0));
         }
         let waiting = jobs.of(plugin, job)?.data.len();
         if waiting + data.0.len() > MAX_SEALED {
@@ -91,7 +92,11 @@ impl Crypto {
         } else {
             let mut jobs = self.jobs();
             jobs.of(plugin, job)?;
-            let mut waiting = jobs.jobs.remove(&job).map(|job| job.data).unwrap_or_default();
+            let mut waiting = jobs
+                .jobs
+                .remove(&job)
+                .map(|mut job| std::mem::take(&mut *job.data))
+                .unwrap_or_default();
             waiting.extend_from_slice(&last);
             waiting
         };
@@ -102,14 +107,26 @@ impl Crypto {
         Ok(all)
     }
 
-    pub(super) fn first_piece(&self, plugin: &str, mut all: Vec<u8>) -> Done<(Bytes, u64, u64)> {
+    pub(super) fn first_piece(
+        &self,
+        plugin: &str,
+        run: u64,
+        mut all: Zeroizing<Vec<u8>>,
+    ) -> Done<(Bytes, u64, u64)> {
         if all.len() <= PIECE {
-            return Ok((Bytes(all), 0, 0));
+            if self.run(plugin) != run {
+                return Err(stopped().into());
+            }
+            return Ok((Bytes(std::mem::take(&mut *all)), 0, 0));
         }
-        let rest = all.split_off(PIECE);
+        let rest = Zeroizing::new(all.split_off(PIECE));
         let left = rest.len() as u64;
-        let job = self.jobs().start(plugin, rest)?;
-        Ok((Bytes(all), job, left))
+        let mut jobs = self.jobs();
+        if self.run(plugin) != run {
+            return Err(stopped().into());
+        }
+        let job = jobs.start(plugin, rest)?;
+        Ok((Bytes(std::mem::take(&mut *all)), job, left))
     }
 
     pub(crate) fn fetch(&self, plugin: &str, job: u64) -> Done<Bytes> {

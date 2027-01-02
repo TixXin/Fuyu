@@ -744,3 +744,51 @@ fn closing_or_dropping_the_last_relay_releases_the_endpoint_and_the_pump() {
     third.shutdown();
     third.shutdown();
 }
+
+#[test]
+fn failed_flush_keeps_report_order_even_when_newer_reports_arrive() {
+    struct Flaky {
+        reject_first: AtomicBool,
+        sent: Mutex<Vec<String>>,
+    }
+
+    impl Events for Flaky {
+        fn emit(&self, _owner: &str, _service: &str, event: &str, body: Value) -> bool {
+            if event != event::TOLD {
+                return true;
+            }
+            if self.reject_first.swap(false, Ordering::SeqCst) {
+                return false;
+            }
+            self.sent.lock().unwrap().push(body["body"].as_str().unwrap_or_default().to_owned());
+            true
+        }
+    }
+
+    let home = Home::new();
+    let flaky = Arc::new(Flaky {
+        reject_first: AtomicBool::new(true),
+        sent: Mutex::default(),
+    });
+    let setup = Setup {
+        home: home.0.clone(),
+        program: std::env::current_exe().unwrap(),
+        bundled: None,
+        patience: Duration::from_secs(60),
+        grace: Duration::from_secs(20),
+        phones: phones::nobody(),
+    };
+    let relay = Relay::open(setup, flaky.clone(), Arc::new(Chosen::default())).unwrap();
+    for text in ["ToolUse", "Stop"] {
+        assert_eq!(send(&home.0, &request("status", "claudeCode", false, text)).join().unwrap(), Outcome::HandBack);
+    }
+    let until = Instant::now() + Duration::from_secs(5);
+    while relay.state().report_count() < 2 {
+        assert!(Instant::now() < until, "reports did not arrive");
+        thread::sleep(Duration::from_millis(10));
+    }
+    listen(&relay, "claudeCode");
+    assert!(flaky.sent.lock().unwrap().is_empty());
+    relay.flush("@a/b");
+    assert_eq!(*flaky.sent.lock().unwrap(), ["ToolUse", "Stop"]);
+}

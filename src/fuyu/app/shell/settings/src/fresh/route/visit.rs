@@ -3,7 +3,7 @@ use std::{cell::Cell, rc::Rc};
 use app_kit::form::FormTyped;
 use gpui::{App, Context, SharedString, Subscription, WeakFocusHandle, Window};
 
-use super::{FreshSettings, Target, needs_plugin, stop};
+use super::{FreshSettings, Target, needs_plugin};
 use crate::widget_target::CheckedVisit;
 
 pub(in crate::fresh) enum Later {
@@ -13,7 +13,7 @@ pub(in crate::fresh) enum Later {
 
 pub(in crate::fresh) struct Waiting {
     visit: CheckedVisit,
-    point: Option<SharedString>,
+    landed: Option<(SharedString, SharedString)>,
     focus: Option<WeakFocusHandle>,
     changes: u64,
     interrupted: Rc<Cell<bool>>,
@@ -23,7 +23,7 @@ pub(in crate::fresh) struct Waiting {
 
 impl Waiting {
     fn new(
-        view: &FreshSettings, visit: CheckedVisit, point: Option<SharedString>,
+        view: &FreshSettings, visit: CheckedVisit, landed: Option<(SharedString, SharedString)>,
         window: &Window, cx: &mut Context<FreshSettings>,
     ) -> Self {
         let focus = window.focused(cx).map(|handle| handle.downgrade());
@@ -32,7 +32,7 @@ impl Waiting {
         let keys = interrupted.clone();
         let typed = interrupted.clone();
         Self {
-            visit, point, focus, changes: view.changes, interrupted,
+            visit, landed, focus, changes: view.changes, interrupted,
             _keys: cx.intercept_keystrokes(move |_, window, _| {
                 if window.window_handle() == here {
                     keys.set(true);
@@ -82,21 +82,23 @@ impl FreshSettings {
 
     pub fn visit_checked(&mut self, visit: CheckedVisit, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let ready = self.has_original_page(&visit);
-        let point = if ready {
+        let landed = if ready {
             if !self.turn_checked(&visit, window, cx) {
                 return false;
             }
-            self.wanted.take()
+            self.cancel_locate_focus();
+            self.wanted.take().map(|point| (self.at.clone(), point))
         } else {
             if !self.accepts(&visit, cx) {
                 return false;
             }
             self.wanted = None;
+            self.cancel_locate_focus();
+            self.land(window, cx);
             None
         };
-        if !ready || point.is_some() {
-            self.later = Some(Later::Checked(Box::new(Waiting::new(self, visit, point, window, cx))));
-        }
+        self.later = (!ready || landed.is_some())
+            .then(|| Later::Checked(Box::new(Waiting::new(self, visit, landed, window, cx))));
         self.reload(cx);
         true
     }
@@ -115,13 +117,13 @@ impl FreshSettings {
             return;
         }
         let visit = waiting.visit;
-        let point = match waiting.point {
-            Some(point) => Some(point),
-            None if self.turn_checked(&visit, window, cx) => self.wanted.take(),
+        let (page, point) = match waiting.landed {
+            Some((page, point)) => (page, Some(point)),
+            None if self.turn_checked(&visit, window, cx) => (self.at.clone(), self.wanted.take()),
             None => return,
         };
         if let Some(point) = point
-            && self.at.as_ref() == stop(&visit.target).page && self.accepts(&visit, cx)
+            && self.at == page && self.accepts(&visit, cx)
         {
             self.wanted = Some(point);
             self.point_wanted(window, cx);

@@ -83,6 +83,10 @@ impl Shown {
         if same && (self.given.1, self.given.2) == (writing, limited) {
             return;
         }
+        let growing = writing && !self.given.0.is_empty() && source.starts_with(self.given.0.as_ref());
+        if !same && !growing && !self.given.0.is_empty() {
+            self.pictures.update(cx, |seen, cx| seen.reset(cx));
+        }
         self.given = (source.clone(), writing, limited);
         let (done, tail) = match (writing, limited) {
             (true, false) => {

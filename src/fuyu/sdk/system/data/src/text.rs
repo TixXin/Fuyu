@@ -18,8 +18,8 @@ pub const SERVICE: &str = "text/v1";
 
 /// The most texts in one call.
 pub const MAX_TEXTS: usize = 500;
-/// How many characters of each text `pinyin` reads; the rest is left out. `simplify` works on
-/// the whole of a text.
+/// How many characters of each text `pinyin` reads; the rest is left out. `simplify` and
+/// `to_traditional` work on the whole of a text.
 pub const MAX_CHARS: usize = 4_000;
 
 /// 一次最多接收 256 KiB 的 HTML，按 UTF-8 计。
@@ -184,6 +184,13 @@ service! {
         /// `显著`, and `妳` becomes `你`. What has no simplified form stays as it is, and so does
         /// a whole line that has Japanese kana in it.
         async fn simplify(Texts) -> Vec<String>;
+        /// Turn the simplified Chinese characters of each text into traditional ones, one answer
+        /// per text, in the order given. An answer has as many characters as its text, so a
+        /// position in one holds in the other. Characters are chosen by the word they stand in:
+        /// `头发` becomes `頭髮` and `发现` becomes `發現`; `干净` becomes `乾淨` and `干活`
+        /// becomes `幹活`. What has no traditional form stays as it is, and so does a whole line
+        /// that has Japanese kana in it. Older hosts may return `unsupported` or `no-method`.
+        async fn to_traditional(Texts) -> Vec<String>;
         /// Read one TOML document. A table comes back as an object, a date or time as an object
         /// that holds its text, a number JSON cannot hold as null. `None` for what is not TOML.
         async fn toml(String) -> Option<Value>;
@@ -193,14 +200,17 @@ service! {
 }
 
 /// Text work for plugin tests: it records what was asked and answers with what was queued by
-/// [`FakeText::answer`] and [`FakeText::answer_simplify`]; with nothing queued every spelling is
-/// empty and every text comes back unchanged. `toml` really reads the document.
+/// [`FakeText::answer`], [`FakeText::answer_simplify`] and [`FakeText::answer_to_traditional`];
+/// with nothing queued every spelling is empty and every text comes back unchanged. `toml` really
+/// reads the document.
 #[derive(Default)]
 pub struct FakeText {
     asked: Mutex<Vec<Texts>>,
     answers: Mutex<VecDeque<Vec<Spelling>>>,
     asked_to_simplify: Mutex<Vec<Texts>>,
     simplified: Mutex<VecDeque<Vec<String>>>,
+    asked_to_traditional: Mutex<Vec<Texts>>,
+    traditional: Mutex<VecDeque<Vec<String>>>,
     asked_html: Mutex<Vec<HtmlRequest>>,
     articles: Mutex<VecDeque<Article>>,
 }
@@ -235,6 +245,22 @@ impl FakeText {
     /// Every `simplify` call made so far.
     pub fn asked_to_simplify(&self) -> Vec<Texts> {
         self.asked_to_simplify
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Queue the answer of the next `to_traditional` call.
+    pub fn answer_to_traditional(&self, texts: Vec<String>) {
+        self.traditional
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(texts);
+    }
+
+    /// Every `to_traditional` call made so far.
+    pub fn asked_to_traditional(&self) -> Vec<Texts> {
+        self.asked_to_traditional
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -292,6 +318,26 @@ impl Text for FakeText {
                 .push(request);
             let answer = self
                 .simplified
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .pop_front();
+            Ok(answer.unwrap_or(unchanged))
+        })
+    }
+
+    fn to_traditional(
+        &self,
+        _caller: Caller,
+        request: Texts,
+    ) -> BoxFuture<'_, Result<Vec<String>, Failure>> {
+        Box::pin(async move {
+            let unchanged = request.texts.clone();
+            self.asked_to_traditional
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(request);
+            let answer = self
+                .traditional
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .pop_front();

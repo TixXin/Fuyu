@@ -40,11 +40,99 @@ fn serve_pac(mut socket: TcpStream, delay: Duration) {
     let _ = socket.read(&mut buffer);
 }
 
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    static kCFTypeDictionaryKeyCallBacks: c_void;
+    static kCFTypeDictionaryValueCallBacks: c_void;
+    static kCFTypeArrayCallBacks: c_void;
+    fn CFNumberCreate(allocator: CfType, kind: CfIndex, value: *const c_void) -> CfType;
+    fn CFArrayCreate(
+        allocator: CfType,
+        values: *const CfType,
+        count: CfIndex,
+        callbacks: *const c_void,
+    ) -> CfType;
+    fn CFDictionaryCreate(
+        allocator: CfType,
+        keys: *const CfType,
+        values: *const CfType,
+        count: CfIndex,
+        key_callbacks: *const c_void,
+        value_callbacks: *const c_void,
+    ) -> CfType;
+}
+
+fn cf_num(value: i32) -> Owned {
+    owned(unsafe {
+        CFNumberCreate(
+            std::ptr::null(),
+            NUMBER_SINT32,
+            (&raw const value).cast::<c_void>(),
+        )
+    })
+    .expect("cf number")
+}
+
+fn cf_array(items: &[Owned]) -> Owned {
+    let raw: Vec<CfType> = items.iter().map(|item| item.0).collect();
+    owned(unsafe {
+        CFArrayCreate(
+            std::ptr::null(),
+            raw.as_ptr(),
+            raw.len() as CfIndex,
+            &raw const kCFTypeArrayCallBacks,
+        )
+    })
+    .expect("cf array")
+}
+
+fn cf_dict(entries: &[(&str, Owned)]) -> Owned {
+    let keys: Vec<Owned> = entries
+        .iter()
+        .map(|(key, _)| cf_string(key).expect("key"))
+        .collect();
+    let raw_keys: Vec<CfType> = keys.iter().map(|item| item.0).collect();
+    let raw_values: Vec<CfType> = entries.iter().map(|(_, value)| value.0).collect();
+    owned(unsafe {
+        CFDictionaryCreate(
+            std::ptr::null(),
+            raw_keys.as_ptr(),
+            raw_values.as_ptr(),
+            entries.len() as CfIndex,
+            &raw const kCFTypeDictionaryKeyCallBacks,
+            &raw const kCFTypeDictionaryValueCallBacks,
+        )
+    })
+    .expect("cf dict")
+}
+
 #[test]
-fn parses_scutil_proxy_sections_and_simple_hostnames() {
-    let text = "<dictionary> {\n  ExcludeSimpleHostnames : 1\n  ExceptionsList : <array> {\n    0 : *.local\n    1 : 169.254/16\n  }\n  HTTPEnable : 1\n  HTTPPort : 7890\n  HTTPProxy : 127.0.0.1\n  HTTPSEnable : 1\n  HTTPSPort : 7891\n  HTTPSProxy : fd00::1\n  ProxyAutoConfigEnable : 1\n  ProxyAutoConfigURLString : http://pac.corp.example/proxy.pac\n  ProxyAutoDiscoveryEnable : 1\n}\n";
-    let os = parse(text);
-    assert_eq!(os.server.as_deref(), Some("http://[fd00::1]:7891"));
+fn parses_dynamic_store_proxy_dictionary_and_watches_network_changes() {
+    let exceptions = cf_array(&[
+        cf_string("*.local").unwrap(),
+        cf_string("169.254/16").unwrap(),
+    ]);
+    let dict = cf_dict(&[
+        ("ExcludeSimpleHostnames", cf_num(1)),
+        ("ExceptionsList", exceptions),
+        ("HTTPEnable", cf_num(1)),
+        ("HTTPPort", cf_num(7890)),
+        ("HTTPProxy", cf_string("127.0.0.1").unwrap()),
+        ("HTTPSEnable", cf_num(1)),
+        ("HTTPSPort", cf_num(7891)),
+        ("HTTPSProxy", cf_string("fd00::1").unwrap()),
+        ("ProxyAutoConfigEnable", cf_num(1)),
+        (
+            "ProxyAutoConfigURLString",
+            cf_string("http://pac.corp.example/proxy.pac").unwrap(),
+        ),
+        ("ProxyAutoDiscoveryEnable", cf_num(1)),
+    ]);
+    let os = parse_dict(dict.0);
+    assert_eq!(
+        os.server.as_deref(),
+        Some("http=http://127.0.0.1:7890;https=http://[fd00::1]:7891")
+    );
     assert_eq!(os.bypass.as_deref(), Some("*.local,169.254/16,<local>"));
     assert_eq!(
         os.script.as_deref(),
@@ -52,25 +140,28 @@ fn parses_scutil_proxy_sections_and_simple_hostnames() {
     );
     assert!(os.auto_detect);
 
-    let socks = "<dictionary> {\n  SOCKSEnable : 1\n  SOCKSPort : 1080\n  SOCKSProxy : 127.0.0.1\n  ProxyAutoConfigEnable : 0\n  ProxyAutoConfigURLString : http://ignored/x.pac\n}\n";
-    let os = parse(socks);
-    assert_eq!(os.server.as_deref(), Some("socks5h://127.0.0.1:1080"));
+    let socks = cf_dict(&[
+        ("HTTPEnable", cf_num(1)),
+        ("HTTPPort", cf_num(0)),
+        ("HTTPProxy", cf_string("127.0.0.1").unwrap()),
+        ("SOCKSEnable", cf_num(1)),
+        ("SOCKSPort", cf_num(1080)),
+        ("SOCKSProxy", cf_string("127.0.0.1").unwrap()),
+        ("ProxyAutoConfigEnable", cf_num(0)),
+        (
+            "ProxyAutoConfigURLString",
+            cf_string("http://ignored/x.pac").unwrap(),
+        ),
+    ]);
+    let os = parse_dict(socks.0);
+    assert_eq!(os.server.as_deref(), Some("socks=socks5h://127.0.0.1:1080"));
     assert_eq!(os.bypass, None);
     assert_eq!(os.script, None);
     assert!(!os.auto_detect);
-}
 
-#[test]
-fn ignores_scoped_subdictionaries_and_zero_ports_in_scutil_output() {
-    let scoped = "<dictionary> {\n  HTTPEnable : 1\n  HTTPPort : 0\n  HTTPProxy : 127.0.0.1\n  __SCOPED__ : <dictionary> {\n    en0 : <dictionary> {\n      HTTPEnable : 1\n      HTTPPort : 8888\n      HTTPProxy : 10.0.0.1\n      ExceptionsList : <array> {\n        0 : scoped.example\n      }\n    }\n  }\n  SOCKSEnable : 1\n  SOCKSPort : 1080\n  SOCKSProxy : 127.0.0.1\n}\n";
-    let os = parse(scoped);
-    assert_eq!(os.server.as_deref(), Some("socks5h://127.0.0.1:1080"));
-    assert_eq!(os.bypass, None);
-
-    let scoped_only = "<dictionary> {\n  __SCOPED__ : <dictionary> {\n    en0 : <dictionary> {\n      HTTPEnable : 1\n      HTTPPort : 8888\n      HTTPProxy : 10.0.0.1\n    }\n  }\n}\n";
-    let os = parse(scoped_only);
-    assert_eq!(os.server, None);
-    assert_eq!(os.bypass, None);
+    let _ = detect();
+    let watched = watch(Arc::new(|| {})).expect("nw_path_monitor watch");
+    drop(watched);
 }
 
 #[test]

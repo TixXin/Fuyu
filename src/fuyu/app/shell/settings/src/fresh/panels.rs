@@ -7,7 +7,7 @@ mod changed {
     mod plugin_restore;
     mod restore_scope;
 
-    use super::{Again, Before, FreshSettings, Known, Panel, Word, docks, gestures, pages};
+    use super::{Before, FreshSettings, Known, Panel, Word, docks, gestures, pages};
     use general_restore::List as Panels;
 }
 use changed::{general_restore, look_restore};
@@ -37,7 +37,7 @@ use gpui::{
 
 pub(super) use self::looking::Found;
 use self::results::{Results, TO_CHANGED};
-use super::{FreshSettings, before::{Again, Before}, known::Known, marks, pages, topics::{docks, gestures}};
+use super::{FreshSettings, before::Before, known::Known, marks, pages, topics::{docks, gestures}};
 use crate::{Facts, Word, search::text::Spells};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -274,6 +274,14 @@ impl Panels {
         }
     }
 
+    pub(in crate::fresh) fn search_focused(&self, window: &Window, cx: &App) -> bool {
+        self.search.read(cx).is_focused(window, cx)
+    }
+
+    pub(in crate::fresh) fn any_busy(&self) -> bool {
+        self.list.busy() || self.look.pending() || self.bar.busy()
+    }
+
     pub(super) fn is_in_list(&self, window: &Window, cx: &App) -> bool {
         match self.panel {
             Panel::Menu => self.menu.read(cx).is_focused(window),
@@ -472,8 +480,9 @@ impl Panels {
                         let repeated = repeated.clone();
                         let bar = bar.clone();
                         list = list.on_act(move |id, window, cx| {
+                            let from_keyboard = window.last_input_was_keyboard();
                             let before = pressed.take().unwrap_or(revision);
-                            if repeated.take() && !window.last_input_was_keyboard() && (id == bar_restore::ID || general_restore::target(&id).is_some() || look_restore::field(&id)) {
+                            if repeated.take() && !from_keyboard && (id == bar_restore::ID || general_restore::target(&id).is_some() || look_restore::field(&id)) {
                                 return;
                             }
                             if pages::Index::on_page_only(&id) { return; }
@@ -481,6 +490,9 @@ impl Panels {
                                 if id == bar_restore::ID {
                                     this.ask_bar(&bar, before, on_right, window, cx);
                                 } else if !this.panels.bar.busy() {
+                                    if from_keyboard {
+                                        this.panels.changed.update(cx, |list, cx| list.focus(window, cx));
+                                    }
                                     if let Some(row) = docks.get(&id) {
                                         this.restore_dock(row.clone(), window, cx);
                                     } else {
@@ -579,6 +591,16 @@ impl FreshSettings {
         true
     }
 
+    #[cfg(test)]
+    pub(super) fn follow_search_for_test(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        self.panels.panel = Panel::Search;
+        self.panels.found.update(cx, |list, cx| {
+            list.replace(vec![NavSection::new([NavItem::new(id.clone(), "Run act")])], true, cx);
+            list.first(cx);
+        });
+        self.follow(Panel::Search, &id, window, cx);
+    }
+
     fn follow(&mut self, panel: Panel, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if !self.panels.selected(panel, id, cx) {
             return;
@@ -599,13 +621,34 @@ impl FreshSettings {
         if !window.last_input_was_keyboard() {
             self.land(window, cx);
         }
-        let page = if panel == Panel::Changed && look_restore::field(id) {
-            self.panels.index.changed_target(id).and_then(pages::moved).unwrap_or_else(|| pages::page_of(id))
+        let mut page = if panel == Panel::Changed && look_restore::field(id) {
+            self.panels.index.changed_target(id).and_then(pages::moved).unwrap_or_else(|| pages::page_of(id)).to_owned()
         } else {
-            pages::page_of(id)
+            pages::page_of(id).to_owned()
         };
-        let entering = self.at != page;
-        self.go(page.to_owned().into(), window, cx);
+        if panel == Panel::Search
+            && let Some(target_plugin) = pages::plugin_of(&page)
+            && let Some(field) = self.panels.index.target(id).or_else(|| pages::field_of(id))
+        {
+            let redirected = crate::search::redirect(field, &self.known.now(Theme::of(cx).lang));
+            let fallback = redirected.as_deref()
+                .and_then(crate::spec::parts)
+                .map(|(owner, _)| owner)
+                .filter(|owner| *owner != target_plugin && self.known.facts.has_plugin(owner))
+                .or_else(|| {
+                    if self.known.facts.has_plugin(target_plugin) {
+                        None
+                    } else {
+                        crate::spec::parts(field).map(|(owner, _)| owner)
+                    }
+                })
+                .filter(|owner| self.known.facts.has_plugin(owner));
+            if let Some(owner) = fallback {
+                page = pages::plugin_page(owner);
+            }
+        }
+        let entering = self.at.as_ref() != page.as_str();
+        self.go(page.clone().into(), window, cx);
         if let Some(good) = pages::good_of(id) {
             self.show_good(good.to_owned(), window, cx);
             return;
@@ -617,7 +660,7 @@ impl FreshSettings {
             }
         }
         let waiting = self.panels.after_read.take().is_some();
-        if self.loaded && pages::is_notices(page) && pages::field_of(id).is_some() && (entering || waiting) {
+        if self.loaded && pages::is_notices(&page) && pages::field_of(id).is_some() && (entering || waiting) {
             self.panels.after_read = Some(Jump {
                 id: id.clone(), panel, request: self.reading.get(), changes: self.changes,
             });

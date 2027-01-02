@@ -251,6 +251,9 @@ pub(super) const BEHAVIOR: &str = "behavior";
 pub(super) const TABS: &str = "layout.pages";
 
 pub(super) fn home_of(old: &str) -> Option<&'static str> {
+    if let Some(page) = known(old) {
+        return Some(page.0);
+    }
     let old = crate::pages::find(old)?.id;
     let inner = INSIDE.iter().map(|(_, page)| page);
     PAGES.iter().chain([&ABOUT]).chain(inner).find(|page| page.3.contains(&old)).map(|page| page.0)

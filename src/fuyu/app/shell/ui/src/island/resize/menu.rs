@@ -102,6 +102,12 @@ impl Island {
         if self.resize.owner.as_ref().is_some_and(|menu| !menu.current(self)) {
             self.resize.close_menu();
         }
+        if !self.pulls_bar()
+            && self.resize.bar_noted.is_some_and(|noted| noted != (self.settings.bar_mode, self.settings.bar_fixed_width))
+        {
+            self.resize.bar_noted = None;
+            self.resize.note = None;
+        }
     }
 
     fn take_size_menu(

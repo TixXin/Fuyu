@@ -377,6 +377,38 @@ impl SaveIssues {
         self.0.publish(state);
         true
     }
+
+    #[cfg(test)]
+    pub(crate) fn hold_lock_for_test(&self) -> LockHold<'_> {
+        LockHold { shared: &self.0, state: Some(self.0.lock()), notify: false }
+    }
+}
+
+#[cfg(test)]
+pub(crate) struct LockHold<'a> {
+    shared: &'a Shared,
+    state: Option<MutexGuard<'a, State>>,
+    notify: bool,
+}
+
+#[cfg(test)]
+impl LockHold<'_> {
+    pub(crate) fn revise_for_test(&mut self) {
+        if let Some(state) = &mut self.state {
+            state.revise();
+            self.notify = true;
+        }
+    }
+}
+
+#[cfg(test)]
+impl Drop for LockHold<'_> {
+    fn drop(&mut self) {
+        self.state.take();
+        if self.notify {
+            self.shared.notify();
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

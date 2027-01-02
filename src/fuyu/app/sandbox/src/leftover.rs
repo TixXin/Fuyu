@@ -41,6 +41,11 @@ pub struct Crowd<P> {
     pub plugins: Vec<Arc<str>>,
 }
 
+pub struct Pending<P> {
+    pub done: fuyu_api::BoxFuture<'static, ()>,
+    pub leaving: Option<Weak<P>>,
+}
+
 pub(crate) async fn wait_over(mut gone: watch::Receiver<()>) {
     while gone.changed().await.is_ok() {}
 }
@@ -143,10 +148,17 @@ impl<P> Leftovers<P> {
     }
 
     pub fn pending(&self, plugin: &str) -> Option<fuyu_api::BoxFuture<'static, ()>> {
+        self.pending_process(plugin).map(|pending| pending.done)
+    }
+
+    pub fn pending_process(&self, plugin: &str) -> Option<Pending<P>> {
         let mut copies = lock(&self.copies);
         copies.retain(|_, trace| !trace.over());
         let trace = copies.values().find(|trace| *trace.plugin == *plugin)?;
-        Some(Box::pin(wait_over(trace.gone.clone())))
+        Some(Pending {
+            done: Box::pin(wait_over(trace.gone.clone())),
+            leaving: trace.leaving.is_some().then(|| trace.process.clone()),
+        })
     }
 
     pub async fn room_for(&self, plugin: &str, clear: impl Fn()) {

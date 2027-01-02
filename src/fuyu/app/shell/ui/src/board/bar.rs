@@ -162,13 +162,17 @@ impl Board {
         });
         let add = add(compact)
             .disabled(is_full || self.kinds.is_empty())
-            .expanded(self.menu_for.is_none() && self.menu().is_some_and(|menu| menu.read(cx).is_open()))
+            .expanded(
+                self.adding_menu && self.menu().is_some_and(|menu| menu.read(cx).is_open()),
+            )
             .on_press(press(cx, |board, window, cx| {
-                let low = px(board.room.height as f32 - ADD_TALL);
-                let place = Bounds::new(
-                    board.origin + point(px(0.0), low),
-                    size(px(ADD_WIDE), px(ADD_TALL)),
-                );
+                let place = board.add_button.unwrap_or_else(|| {
+                    let low = px(board.board_room().height as f32 - ADD_TALL);
+                    Bounds::new(
+                        board.origin + point(px(0.0), low),
+                        size(px(ADD_WIDE), px(ADD_TALL)),
+                    )
+                });
                 board.open_adding(place, window, cx);
             }));
         let undo = undo()
@@ -186,10 +190,16 @@ impl Board {
         let button = theme.control_height(Size::S).to_pixels(rem);
         let wraps = tight && theme.text_size(Size::S).to_pixels(rem) <= tall / 2.0;
         let top = theme.space(Size::M).to_pixels(rem).min((tall - button).max(px(0.0)));
+        let track_add = cx.entity().downgrade();
         row.h(tall)
             .pt(if wraps { px(0.0) } else { top })
             .bottom((button - tall).max(px(0.0)) / 2.0)
             .gap(gap)
+            .on_children_prepainted(move |children, _, cx| {
+                if let Some(&bounds) = children.first() {
+                    drop(track_add.update(cx, |board, _| board.add_button = Some(bounds)));
+                }
+            })
             .child(add)
             .child(undo)
             .child(
@@ -225,8 +235,18 @@ impl Board {
             }
             let ids = carry.lifted.pushed(&target, grid);
             if let Some(first) = ids.first().and_then(|id| target.layout.index(id)) {
-                let page = Plan::of(&target.layout, grid).page_of(first);
-                let names: Vec<_> = ids.iter().map(|id| self.name_of(id)).collect();
+                let after = Plan::of(&target.layout, grid);
+                let page = after.page_of(first);
+                let names: Vec<_> = ids
+                    .iter()
+                    .filter(|id| {
+                        target
+                            .layout
+                            .index(id)
+                            .is_some_and(|at| after.page_of(at) == page)
+                    })
+                    .map(|id| self.name_of(id))
+                    .collect();
                 return pushed(&names, page + 1, lang);
             }
             return self.describe_in(&scene.layout, &carry.id, lang);

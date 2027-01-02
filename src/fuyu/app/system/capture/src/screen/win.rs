@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, atomic::AtomicU64};
 
 use app_system_base::{Error, Result, subscription::Subscription, window::Messages};
 use fuyu_system_capture::screen::{Brightness, Display, Rect};
@@ -31,16 +31,15 @@ impl Monitors for System {
     }
 
     fn open_reader(&self) -> Reader {
-        let panel = Panel::open();
-        let mut settable = None;
+        self.open_reader_with(Arc::new(AtomicU64::new(0)))
+    }
+
+    fn open_reader_with(&self, writes: Arc<AtomicU64>) -> Reader {
+        let mut panel = Panel::open_with(writes);
         Box::new(move || {
-            let reading = match settable {
-                Some(settable) => panel.percent().map(|percent| (percent, settable)),
-                None => panel.read(),
-            };
-            let (percent, can_set) = reading
+            let (percent, can_set) = panel
+                .read()
                 .ok_or_else(|| Error::unsupported("no display offers its brightness to be read"))?;
-            settable = Some(can_set);
             Ok(Brightness::new(percent as f32 / 100.0, can_set))
         })
     }
@@ -109,9 +108,15 @@ fn visible_part(window: HWND, whole: Rect) -> Rect {
 impl Camera for System {
     fn region(&self, area: Rect) -> Result<Picture> {
         let _physical = gdi::Physical::enter();
-        hdr::compose(area, &color::displays(), gdi::grab, |part, white| {
-            composed(part, Some(white))
-        })
+        let displays = color::displays();
+        let exclusive = exclusive_fullscreen();
+        let allow_black = area.width > 1 || area.height > 1;
+        hdr::pick_region(
+            exclusive,
+            allow_black,
+            || hdr::compose(area, &displays, gdi::grab, |part, white| composed(part, Some(white))),
+            || hdr::compose_from(area, &displays, composed),
+        )
     }
 
     fn display(&self, display: &Display) -> Result<Picture> {
@@ -140,6 +145,9 @@ impl Camera for System {
         let area = shown::frame(window)
             .and_then(shown::rect)
             .ok_or_else(|| Error::gone("the window is closed"))?;
+        if !wgc::valid_size(area.width, area.height) {
+            return Err(Error::invalid("the window is too large"));
+        }
         let white = color::of(unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) });
         let part = |whole| visible_part(window, whole);
         let picture = white

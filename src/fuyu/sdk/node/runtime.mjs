@@ -1,18 +1,12 @@
 import { createAnswers } from './answer.mjs'
-import { decode, encode, error, failure, frames, json, messageLimit, parseWire, size, stringifyWire } from './codec.mjs'
+import { decode, encode, error, failure, frames, json, messageLimit, parseWire, size, stringifyWire, synced } from './codec.mjs'
 import { points, protocol } from './generated/services.mjs'
+import { createOutbox } from './outbox.mjs'
 import { Services, blobs, settingsWriter } from './service.mjs'
 import { checkRows, checkView, surface } from './view.mjs'
 import { keyOf, Surfaces } from './widgets.mjs'
 
 const slots = { [points.Collapsed]: 'Trail', [points.Line]: 'Line', [points.Banner]: 'Banner', [points.Hover]: 'Hover', [points.SideDock]: 'WingAction' }
-const synced = result => {
-  if (typeof result?.then === 'function') {
-    Promise.resolve(result).catch(() => {})
-    throw TypeError('Use cx.run for asynchronous work')
-  }
-  return result
-}
 function snapshot(value) {
   const body = json(value, false)
   const text = JSON.stringify(body)
@@ -28,8 +22,7 @@ export function createRuntime(plugin, options = {}) {
   const life = new AbortController()
   let state, saved, kept, memory, started = false, stopped = false
   let dirty = false, retrySave = false, queued = false, busy = false, out = []
-  const pending = []
-  let retry, pendingBytes = 0, features = []
+  let features = []
   const env = {
     settings: {}, locale: '', system: '', dataDir: '', frame: { width: 0, height: 0, dark: false },
     utcOffsetMinutes: 0,
@@ -59,48 +52,40 @@ export function createRuntime(plugin, options = {}) {
     }
   })
 
-  function tryPush(frame) {
-    try { push(frame) }
-    catch (e) {
-      if (e?.code === 'busy') return false
-      diagnostic(failure(e))
+  const outbox = createOutbox({
+    push,
+    diagnostic,
+    live: () => !stopped,
+    onDrained() {
+      if (started && !stopped) { dirty = true; schedule() }
     }
-    return true
-  }
+  })
 
-  function flush() {
-    while (pending.length && !stopped) {
-      const { frame, cost } = pending[0]
-      if (!tryPush(frame)) {
-        retry = setTimeout(flush, 20)
-        return
-      }
-      pending.shift()
-      pendingBytes -= cost
-    }
-    retry = undefined
-  }
-
-  function deliver(frame) {
-    if (!pending.length && tryPush(frame)) return
-    const cost = size(stringifyWire(frame)) + 1024
-    if (pendingBytes + cost > 2 * (messageLimit + 1024)) {
-      diagnostic(failure('Pending Node messages exceed 8 MiB', 'busy'))
-      return
-    }
-    pending.push({ frame, cost })
-    pendingBytes += cost
-    retry ??= setTimeout(flush, 20)
-  }
   function schedule() {
-    if (!busy && !queued && !stopped && push) {
+    if (!busy && !queued && !stopped && push && !outbox.waiting()) {
       queued = true
       queueMicrotask(() => {
         queued = false
-        if (stopped || (!out.length && !posted.length && !dirty)) return
+        if (stopped || outbox.waiting() || (!out.length && !posted.length && !dirty)) return
         const batch = turn([])
-        if (batch.length) {
-          for (const frame of frames(batch)) deliver(frame)
+        for (const frame of frames(batch)) {
+          if (!frame.length || outbox.deliver(frame)) continue
+          if (frame.some(m => m.state)) {
+            saved = undefined
+            outbox.markMissed()
+            if (plugin.stateSaved) {
+              try { update('stateSaved', [false]) }
+              catch (problem) { diagnostic(failure(problem)) }
+            }
+          }
+          if (frame.some(m => m.memory)) {
+            kept = undefined
+            outbox.markMissed()
+          }
+          if (frame.some(m => m.changed)) {
+            outbox.markMissed()
+            for (const m of frame) if (m.changed) changed(m.changed.surface, m.changed.list)
+          }
         }
       })
     }
@@ -141,7 +126,7 @@ export function createRuntime(plugin, options = {}) {
         const finish = (callback, value) => {
           if (stopped) return
           if (!callback) return diagnostic(failure(value))
-          const act = callback(value)
+          const act = synced(callback(value))
           if (act !== undefined) post(act, during)
         }
         const image = images.get(during)
@@ -215,37 +200,56 @@ export function createRuntime(plugin, options = {}) {
       kept = next.text
     }
   }
+  function saveState() {
+    const next = snapshot(state)
+    if (next.text !== saved) {
+      send({ state: { body: next.body } })
+      saved = next.text
+      retrySave = false
+    }
+  }
   function save() {
     dirty = false
     try {
-      const next = snapshot(state)
-      if (next.text !== saved && !retrySave) {
-        send({ state: { body: next.body } })
-        saved = next.text
-      }
-      saveMemory()
+      saveState()
     } catch (e) {
       diagnostic(failure(e))
-      try { synced(plugin.stateSaved?.(state, false, context())) }
-      catch (problem) { diagnostic(failure(problem)) }
+      if (plugin.stateSaved) {
+        try {
+          update('stateSaved', [false])
+          if (!stopped) drainPosted()
+          dirty = false
+          try { saveState() } catch {}
+        } catch (problem) { diagnostic(failure(problem)) }
+      }
+    }
+    try { saveMemory() }
+    catch (e) { diagnostic(failure(e)) }
+  }
+  function drainPosted(redraw = true) {
+    for (let round = 0; round < 32 && posted.length && !stopped; round++) {
+      for (const { act, during } of posted.splice(0)) {
+        try { update('act', [act], during, undefined, redraw) } catch (e) { diagnostic(failure(e)) }
+      }
+    }
+    if (posted.length) diagnostic(failure('Too many posted actions', 'busy'))
+  }
+  function runCleanups() {
+    for (const fn of cleanups.splice(0).reverse()) {
+      try { synced(fn()) } catch (e) { diagnostic(failure(e)) }
     }
   }
   function dispose() {
     if (stopped) return
-    stopped = true
-    clearTimeout(retry)
-    pending.length = 0
-    pendingBytes = 0
     surfaces.clear()
+    runCleanups()
+    stopped = true
+    outbox.clear()
     life.abort()
     answers.clear()
     settings.dispose()
     services.dispose()
     posted.length = 0
-    for (const fn of cleanups.reverse()) {
-      try { synced(fn()) } catch (e) { diagnostic(failure(e)) }
-    }
-    cleanups.length = 0
   }
   function dispatch(tag, m) {
     if (stopped) throw error('not-ready', 'Stopped')
@@ -298,17 +302,23 @@ export function createRuntime(plugin, options = {}) {
           images.set(m.id, { pending: 0 })
         }
         answers.during(m.id, () => update('command', [m.command], m.id, Object.hasOwn(m, 'input') ? { value } : {}))
+        drainPosted()
         if (answers.has(m.id) || images.get(m.id)?.pending) return
         images.delete(m.id)
         return done(m.id, null)
       }
       case 'saved':
-        update('stateSaved', [m.saved])
-        retrySave = !m.saved
+        try { update('stateSaved', [m.saved]) }
+        finally { retrySave = !m.saved }
         return
       case 'stop':
         update('stop', [], m.id, {}, false)
-        saveMemory()
+        drainPosted(false)
+        surfaces.clear()
+        runCleanups()
+        drainPosted(false)
+        if (outbox.hasMemory()) kept = undefined
+        try { saveMemory() } catch (e) { diagnostic(failure(e)) }
         return done(m.id, snapshot(state).body)
       default: throw error('unsupported', tag)
     }
@@ -333,30 +343,21 @@ export function createRuntime(plugin, options = {}) {
       else diagnostic(failure(e))
     } finally {
       if (tag === 'stop' || (tag === 'start' && !started)) dispose()
+      else if (started && !stopped) drainPosted()
     }
   }
   function turn(batch) {
     if (busy) throw error('busy', 'Recursive turn')
     busy = true
     try {
-      if (pending.length && Array.isArray(batch) && batch.length) {
-        clearTimeout(retry)
-        retry = undefined
-        out = pending.flatMap(item => item.frame).concat(out)
-        pending.length = 0
-        pendingBytes = 0
-      }
+      const incoming = Array.isArray(batch) && batch.length > 0
       if (!Array.isArray(batch)) diagnostic(failure('Expected array', 'unsupported'))
       else for (const item of batch) receive(item)
-      for (let round = 0; round < 32 && posted.length && !stopped; round++) {
-        for (const { act, during } of posted.splice(0)) {
-          try { update('act', [act], during) } catch (e) { diagnostic(failure(e)) }
-        }
-      }
-      if (posted.length) diagnostic(failure('Too many posted actions', 'busy'))
+      if (!stopped) drainPosted()
       if (started && !stopped && dirty) save()
       const result = out
       out = []
+      if (incoming && result.length) outbox.dropStale(result)
       return result
     } finally { busy = false }
   }

@@ -7,7 +7,7 @@ use crate::{context_menu::{Menu, MenuPicked, MenuSpec, asks_for_menu}, input::{I
 use super::{List, ListDone, pick::How, rows::Item};
 
 pub type RowMenu = Rc<dyn Fn(&[SharedString], &mut Window, &mut App) -> MenuSpec>;
-pub type RowFiles = Rc<dyn Fn(&[SharedString], &mut Window, &mut App) -> Vec<PathBuf>>;
+pub type RowFiles = Rc<dyn Fn(&[SharedString], &mut Window, &mut App) -> Vec<(PathBuf, bool)>>;
 
 pub(super) struct Renaming {
     pub id: SharedString,
@@ -120,6 +120,13 @@ impl List {
     }
 
     pub fn rename(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        if self.acts.renaming.as_ref().is_some_and(|renaming| renaming.id == *id) {
+            return;
+        }
+        if self.held.place(id).and_then(|at| self.held.current(at)).is_none() {
+            return;
+        }
+        self.renamed(true, window, cx);
         let Some(at) = self.held.place(id) else {
             return;
         };
@@ -145,7 +152,7 @@ impl List {
         let Some(renaming) = self.acts.renaming.take() else {
             return;
         };
-        if renaming.input.focus_handle(cx).is_focused(window) {
+        if renaming.input.focus_handle(cx).is_focused(window) || crate::shortcut::on_floor(window, cx) {
             window.focus(&self.home().clone(), cx);
         }
         if let Some(at) = self.held.place(&renaming.id) {

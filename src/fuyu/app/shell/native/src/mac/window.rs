@@ -21,8 +21,14 @@ use crate::rules::{
     mac::{KeyHolder, nobody_types_in_fuyu},
 };
 
-fn activate_self(app: &NSApplication) {
+pub(super) fn activate_self(app: &NSApplication) {
     let _: () = unsafe { msg_send![app, activateIgnoringOtherApps: true] };
+}
+
+#[derive(Clone, Copy)]
+struct Dock {
+    settings: bool,
+    normal_windows: usize,
 }
 
 struct Outside {
@@ -31,6 +37,7 @@ struct Outside {
 }
 
 thread_local! {
+    static DOCK: Cell<Dock> = const { Cell::new(Dock { settings: false, normal_windows: 0 }) };
     static OUTSIDE: RefCell<Option<Outside>> = const { RefCell::new(None) };
 }
 
@@ -70,7 +77,11 @@ fn wear_icon_without_bundle(app: &NSApplication) {
     }
 }
 
-pub fn in_dock(on: bool) {
+pub(super) fn outside_process() -> Option<isize> {
+    OUTSIDE.with_borrow(|outside| outside.as_ref().and_then(|outside| outside.process.get()))
+}
+
+fn apply_dock(on: bool) {
     let Some(marker) = MainThreadMarker::new() else { return };
     let app = NSApplication::sharedApplication(marker);
     let keyboard = Keyboard::follow(marker);
@@ -86,6 +97,28 @@ pub fn in_dock(on: bool) {
     let outside = OUTSIDE.take().and_then(|outside| outside.process.get());
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
     keyboard.leave_when_closed(move |before_closing| leave(&app, before_closing, outside));
+}
+
+pub fn in_dock(on: bool) {
+    let mut dock = DOCK.get();
+    dock.settings = on;
+    DOCK.set(dock);
+    if on || dock.normal_windows == 0 {
+        apply_dock(on);
+    }
+}
+
+pub(super) fn normal_in_dock(on: bool) {
+    let mut dock = DOCK.get();
+    dock.normal_windows = if on {
+        dock.normal_windows.saturating_add(1)
+    } else {
+        dock.normal_windows.saturating_sub(1)
+    };
+    DOCK.set(dock);
+    if on || (!dock.settings && dock.normal_windows == 0) {
+        apply_dock(on);
+    }
 }
 
 pub fn give_back_canvases(window: &impl HasWindowHandle) {

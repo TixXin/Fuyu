@@ -75,7 +75,8 @@
     "world-clock": ["世界时钟", "World clock"],
     "launcher": ["应用启动台", "App launcher"],
     "system-monitor": ["系统监控", "System monitor"],
-    "sync": ["跨设备同步", "Sync"]
+    "sync": ["跨设备同步", "Sync"],
+    "local-api": ["本机接口", "Local API"]
   },
   "changes": [
     ["0.1.0", "首页可以直接选插件。断网后会记住还缺哪些。", "Choose plugins from Home. Fuyu remembers what is missing when you go offline."]

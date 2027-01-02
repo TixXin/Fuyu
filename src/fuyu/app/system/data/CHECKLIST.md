@@ -46,7 +46,8 @@
 - [x] `simplify` 繁转简一次一批：条数、顺序、每条字数都不变，500 段一批；按词转（乾淨→干净、乾隆不动），`著`→`着`（显著、著名这类读 zhù 的不动），`妳`→`你`；带假名的行当日文原样返回
 - [x] 用 crate `hanconv`（代码 MIT，词表是 OpenCC 的，Apache-2.0，编进程序约 40 KB、不联网），两个系统同一份结果；旧版用 Windows 的 `LCMapStringEx`，逐字转
 - [ ] `專著`、`論著` 之外没列进表的“著（zhù）”词会被转成 `着`
-- [ ] `to_traditional`、`detect_encoding`、`decode`：以后
+- [x] `to_traditional` 简转繁一次一批：条数、顺序、每条字数都不变，500 段一批；按词组转（头发→頭髮、发现→發現、干净→乾淨、干活→幹活），带假名的行当日文原样返回；用 `hanconv` 的 OpenCC `STPhrases` + `STCharacters`，不留常驻缓存，两个系统同一份结果
+- [ ] `detect_encoding`、`decode`：以后
 
 ## scan
 

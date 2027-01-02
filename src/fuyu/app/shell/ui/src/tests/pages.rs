@@ -485,3 +485,56 @@ fn hiding_a_manual_panel_stops_and_restores_the_page_and_header(cx: &mut TestApp
     assert!(bench.deeds().contains(&seen("a", true)));
     assert_eq!(bench.host.headers.take(), [vec![SharedString::from("all")]]);
 }
+
+#[gpui::test]
+fn page_arrows_stay_inside_the_panel_at_every_corner_radius(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    for radius in [8.0, 20.0, 32.0] {
+        let settings = IslandSettings {
+            corner_radius: radius,
+            ..crate::tests::plain()
+        };
+        bench.ask(|island, _, cx| island.set_settings(settings, cx));
+        bench.redraw();
+        let (panel_left, _, panel_right, _) = bench.sides("浮屿").expect("island");
+        let (prev_left, _, prev_right, _) = bench.sides("上一页：page c").expect("previous arrow");
+        let (next_left, _, next_right, _) = bench.sides("下一页：page b").expect("next arrow");
+        assert!(prev_left >= panel_left + 3.0, "radius {radius}: prev {prev_left} vs {panel_left}");
+        assert!(prev_right - prev_left >= 16.0, "radius {radius}: prev width");
+        assert!(next_right <= panel_right - 3.0, "radius {radius}: next {next_right} vs {panel_right}");
+        assert!(next_right - next_left >= 16.0, "radius {radius}: next width");
+    }
+}
+
+#[gpui::test]
+fn a_single_trackpad_swipe_turns_only_one_panel_page(cx: &mut TestAppContext) {
+    let mut bench = opened(cx);
+    let (left, top, right, bottom) = bench.sides("浮屿").expect("island");
+    let center = point(px(((left + right) / 2.0) as f32), px(((top + bottom) / 2.0) as f32));
+    let send = |bench: &mut Bench<'_>, phase: gpui::TouchPhase, dx: f32| {
+        bench.cx.simulate_event(gpui::ScrollEvent {
+            position: center,
+            delta: gpui::ScrollDelta::Pixels(point(px(dx), px(0.0))),
+            touch_phase: phase,
+            ..gpui::ScrollEvent::default()
+        });
+        bench.wait(16);
+    };
+    send(&mut bench, gpui::TouchPhase::Started, 0.0);
+    send(&mut bench, gpui::TouchPhase::Started, -16.0);
+    send(&mut bench, gpui::TouchPhase::Moved, -32.0);
+    send(&mut bench, gpui::TouchPhase::Moved, -48.0);
+    send(&mut bench, gpui::TouchPhase::Moved, -36.0);
+    send(&mut bench, gpui::TouchPhase::Ended, 0.0);
+    for dx in [-10.0, -24.0, -34.0, -28.0, 3.0, -20.0, -36.0, -40.0, -24.0] {
+        send(&mut bench, gpui::TouchPhase::Moved, dx);
+    }
+    assert_eq!(bench.active().as_deref(), Some("b"));
+
+    send(&mut bench, gpui::TouchPhase::Started, 0.0);
+    send(&mut bench, gpui::TouchPhase::Started, -25.0);
+    send(&mut bench, gpui::TouchPhase::Moved, -40.0);
+    send(&mut bench, gpui::TouchPhase::Moved, -40.0);
+    send(&mut bench, gpui::TouchPhase::Ended, 0.0);
+    assert_eq!(bench.active().as_deref(), Some("c"));
+}

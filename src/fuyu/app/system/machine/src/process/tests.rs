@@ -310,6 +310,34 @@ fn a_run_that_cannot_start_says_why() {
     assert_eq!(code_of(answer(&processes, acting("speak"))), "busy");
 }
 
+#[test]
+fn concurrent_starts_never_exceed_the_per_plugin_limit() {
+    use std::sync::Barrier;
+
+    let (processes, _, _) = processes();
+    let total = RUNS_AT_ONCE * 2;
+    let gate = Arc::new(Barrier::new(total));
+    let handles: Vec<_> = (0..total)
+        .map(|index| {
+            let going = Arc::clone(&processes.going);
+            let gate = Arc::clone(&gate);
+            thread::spawn(move || {
+                gate.wait();
+                going
+                    .try_start("a", index.to_string(), Arc::new(AtomicBool::new(false)))
+                    .is_ok()
+            })
+        })
+        .collect();
+    let accepted = handles
+        .into_iter()
+        .map(|handle| handle.join().unwrap())
+        .filter(|ok| *ok)
+        .count();
+    assert_eq!(accepted, RUNS_AT_ONCE);
+    assert_eq!(processes.going.count("a"), RUNS_AT_ONCE);
+}
+
 #[cfg(windows)]
 #[test]
 fn a_batch_program_is_found_by_its_bare_name_and_its_arguments_stay_arguments() {
@@ -429,6 +457,21 @@ fn the_end_of_a_process_is_told_once_with_its_code() {
 }
 
 #[test]
+fn watch_exit_stops_polling_even_when_sending_fails() {
+    let (processes, _, poller) = processes();
+    let mut child = start("wait");
+    let pid = child.id();
+    let started = system::details(pid).unwrap().started;
+    let dead_out = Out::new(app_system_base::contract::Parts::default());
+    let mut flow = processes.watch_exit(Watch::new(pid).with_started(started), dead_out);
+    assert!(begin(&mut flow).is_pending());
+    child.stdin.take().unwrap().write_all(b"\n").unwrap();
+    assert!(until(|| (!poller.is_running()).then_some(())).is_some());
+    child.wait().unwrap();
+    drop(flow);
+}
+
+#[test]
 fn text_that_is_not_utf8_is_still_read() {
     assert_eq!(run::text("浮屿".as_bytes(), false), "浮屿");
     assert_eq!(run::text(b"\xEF\xBB\xBFok", false), "ok");
@@ -461,4 +504,12 @@ fn an_expired_run_does_not_even_look_up_or_start_a_program() {
     run.program = "fuyu-missing-on-purpose".into();
     assert_eq!(code_of(answer(&processes, run)), "timeout");
     assert!(traced.take().is_empty());
+}
+
+#[test]
+fn an_explicit_empty_path_does_not_fall_back_to_host_path() {
+    let (processes, _, _) = processes();
+    let shell = if cfg!(windows) { "cmd" } else { "sh" };
+    let run = Run::new(shell.into()).with_env([("PATH".to_owned(), String::new())].into());
+    assert_eq!(code_of(answer(&processes, run)), "not-found");
 }

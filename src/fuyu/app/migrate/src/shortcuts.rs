@@ -47,7 +47,11 @@ const fn shot(pointer: &'static str, command: &'static str, usual: &'static [&'s
     row(At::Stored(SCREENSHOT, pointer), "@fuyu/screenshot", command, usual)
 }
 
-const TABLE: [Row; 22] = [
+const fn snap(command: &'static str, usual: &'static [&'static str]) -> Row {
+    row(At::Override(&["@fuyu/window-snap", "window-snap"], command), "@fuyu/window-snap", command, usual)
+}
+
+const TABLE: [Row; 34] = [
     row(At::Stored(TRANSLATION, "/shortcut"), "@fuyu/translation", "open", &["Ctrl+Shift+F", "Alt+Space", "Alt+C"]),
     row(At::Stored(TRANSLATION, "/selectionShortcut"), "@fuyu/translation", "selection", &["Ctrl+Alt+T"]),
     row(At::Stored(SCREENSHOT, "/shortcuts/translate"), "@fuyu/translation", "region", &["Ctrl+Shift+4"]),
@@ -68,6 +72,18 @@ const TABLE: [Row; 22] = [
     row(At::Override(&["github-issues", "@fuyu/github-issues"], "refresh"), "@fuyu/github-issues", "refresh", &[""]),
     row(At::Override(&["text-actions", "@fuyu/text-actions"], "open"), "@fuyu/text-actions", "open", &["Alt+Shift+S"]),
     row(At::Override(&["@fuyu/selection-ask", "selection-ask"], "ask"), "@fuyu/text-actions", "explain", &["Ctrl+Alt+D"]),
+    snap("left-half", &["Ctrl+Alt+Left"]),
+    snap("right-half", &["Ctrl+Alt+Right"]),
+    snap("top-half", &["Ctrl+Alt+Up"]),
+    snap("bottom-half", &["Ctrl+Alt+Down"]),
+    snap("top-left", &["Ctrl+Alt+U"]),
+    snap("top-right", &["Ctrl+Alt+I"]),
+    snap("bottom-left", &["Ctrl+Alt+J"]),
+    snap("bottom-right", &["Ctrl+Alt+M"]),
+    snap("maximize", &["Ctrl+Alt+Enter"]),
+    snap("center", &["Ctrl+Alt+C"]),
+    snap("next-display", &["Ctrl+Alt+Shift+Right"]),
+    snap("previous-display", &["Ctrl+Alt+Shift+Left"]),
     row(At::Stored(SETTINGS, "/islandExpandShortcut"), "fuyu", "open-island", &[""]),
     row(At::Picked("/islandLayerShortcut", "/islandLayerShortcutChosen"), "fuyu", "island-layer", &[""]),
 ];
@@ -128,37 +144,74 @@ fn changed(row: &Row, sources: &Sources) -> Option<String> {
 
 pub(crate) fn unquoted(raw: &str) -> Option<String> {
     let raw = raw.trim();
-    if let Some(rest) = raw.strip_prefix('"') {
-        return serde_json::from_str(&format!("\"{}\"", &rest[..rest.find('"')?])).ok();
+    if raw.starts_with('"') {
+        let mut stream = serde_json::Deserializer::from_str(raw).into_iter::<String>();
+        let value = stream.next()?.ok()?;
+        let tail = raw[stream.byte_offset()..].trim();
+        return (tail.is_empty() || tail.starts_with('#')).then_some(value);
     }
     if let Some(rest) = raw.strip_prefix('\'') {
-        return Some(rest[..rest.find('\'')?].to_owned());
+        let mut out = String::new();
+        let mut chars = rest.char_indices();
+        while let Some((at, ch)) = chars.next() {
+            if ch == '\'' {
+                if rest[at + 1..].starts_with('\'') {
+                    chars.next();
+                    out.push('\'');
+                    continue;
+                }
+                let tail = rest[at + 1..].trim();
+                return (tail.is_empty() || tail.starts_with('#')).then_some(out);
+            }
+            out.push(ch);
+        }
+        return None;
     }
     let plain = raw.split(" #").next().unwrap_or_default().trim();
     (!plain.is_empty() && plain != "~" && plain != "null").then(|| plain.to_owned())
 }
 
 fn configured(list: &str, plugin: &str, key: &str) -> Option<String> {
-    if list.trim_start().starts_with('[') {
-        let items = serde_json::from_str::<Vec<Value>>(list).ok()?;
+    if let Some(parsed) = crate::switches::json_array(list) {
+        let items = parsed.ok()?;
         let entry = items.iter().find(|entry| entry["id"] == plugin)?;
         return entry["config"][key].as_str().map(str::to_owned);
     }
-    let mut mine = false;
+    let mut current_id = None;
+    let mut found = None;
     let mut inside = false;
-    for line in list.lines() {
-        let line = line.trim_end();
-        if let Some(item) = line.strip_prefix("- ") {
-            mine = item.trim().strip_prefix("id:").and_then(unquoted).as_deref() == Some(plugin);
+    let mut block = false;
+    for line in list.lines().map(str::trim_end).chain(["-"]) {
+        if line.is_empty() || line.trim_start().starts_with('#') || line == "---" {
+            continue;
+        }
+        let field = if line == "-" || line.starts_with("- ") {
+            if block && current_id.as_deref() == Some(plugin) && found.is_some() {
+                return found;
+            }
+            block = true;
+            current_id = None;
+            found = None;
             inside = false;
-        } else if mine && line.starts_with("    ") && inside {
-            if let Some((name, value)) = line.trim_start().split_once(':')
+            line[1..].trim_start()
+        } else if block && line.starts_with("    ") {
+            if inside
+                && let Some((name, value)) = line.trim_start().split_once(':')
                 && name == key
             {
-                return unquoted(value);
+                found = unquoted(value);
             }
-        } else if mine {
-            inside = line.trim() == "config:";
+            continue;
+        } else if block && line.starts_with("  ") {
+            inside = false;
+            &line[2..]
+        } else {
+            continue;
+        };
+        if let Some(value) = field.strip_prefix("id:") {
+            current_id = unquoted(value);
+        } else if field == "config:" {
+            inside = true;
         }
     }
     None

@@ -7,10 +7,10 @@ use app_kernel::OpenTarget;
 use app_shell_core::{place::Rect, taskbar::State};
 use app_shell_ui::{Popup, PopupDeed, PopupHost, Stays, taskbar::{Strip, StripHost}};
 use fuyu_api::Failure;
-use fuyu_contracts_island::WindowInfo;
+use fuyu_contracts_island::{TaskbarWindow, WindowInfo};
 use gpui::{AnyElement, AnyWindowHandle, App, Entity, IntoElement, ParentElement, Styled, Window, div};
 
-use super::{Answer, At, Bridge, bounds, busy, edge, native::{NativePage, Trouble}, reconcile, unsupported, web};
+use super::{Answer, At, Bridge, bounds, edge, native::{NativePage, Trouble}, reconcile, unsupported, web};
 
 #[derive(Clone)]
 pub(super) enum Native {
@@ -35,9 +35,11 @@ impl Held {
 }
 
 pub(super) struct Inside {
+    pub(super) me: Weak<Self>,
     pub(super) bridge: Weak<Bridge>,
     pub(super) at: At,
     pub(super) edge: Option<edge::Dock>,
+    pub(super) taskbar: Option<TaskbarWindow>,
     pub(super) window: Cell<Option<AnyWindowHandle>>,
     pub(super) stays: Stays,
     pub(super) parent: Option<At>,
@@ -45,18 +47,36 @@ pub(super) struct Inside {
     pub(super) hidden: Cell<bool>,
     pub(super) quiet: Cell<bool>,
     pub(super) ready: Cell<bool>,
+    pub(super) auto_opened: Cell<bool>,
     pub(super) opening: RefCell<Option<OpenTarget>>,
     pub(super) pending: RefCell<Vec<Answer<()>>>,
     pub(super) page: RefCell<Option<web::PageFile>>,
+    pub(super) page_owner: RefCell<Option<std::sync::Weak<fuyu_api::Manifest>>>,
+    pub(super) getting_seq: Cell<u64>,
+    pub(super) getting: RefCell<Option<super::native::Getting>>,
     pub(super) pane: RefCell<Option<Entity<web::WebPane>>>,
     pub(super) readers: RefCell<Option<web::Readers>>,
     pub(super) trouble: Cell<Option<Trouble>>,
 }
 
 impl Inside {
+    fn trouble_answer(&self) -> Option<Failure> {
+        match self.trouble.get()? {
+            Trouble::Misfit(_) => Some(unsupported()),
+            Trouble::Fell { .. } => Some(Failure::new("failed", "the page did not open")),
+            Trouble::NoProgram => match &*self.getting.borrow() {
+                Some(super::native::Getting::Now { .. } | super::native::Getting::Opening) => None,
+                Some(super::native::Getting::Stopped) => Some(Failure::new(Failure::CANCELLED, "the page program download was cancelled")),
+                Some(super::native::Getting::Failed(_)) | None => Some(Failure::new(Failure::NOT_READY, "the page program is not ready")),
+            },
+        }
+    }
+
     pub(super) fn answer_when_shown(&self, send: Answer<()>) {
         if self.info.borrow().closed {
             _ = send.send(Err(reconcile::closed()));
+        } else if let Some(error) = self.trouble_answer() {
+            _ = send.send(Err(error));
         } else if self.info.borrow().visible {
             _ = send.send(Ok(()));
         } else {
@@ -109,8 +129,11 @@ impl Inside {
             self.publish(bridge);
         }
         if seen {
+            self.auto_opened.set(false);
             self.ready.set(true);
-            self.answered(Ok(()));
+            if self.trouble_answer().is_none() {
+                self.answered(Ok(()));
+            }
         }
     }
 
@@ -148,10 +171,20 @@ impl StripHost for Inside {
             self.seen(&bridge, Some(window), cx);
             drop(window.update(cx, |_, window, _| window.refresh()));
         } else if !self.ready.get() && !self.hidden.get() {
-            let why = if matches!(state, State::Upright | State::NoBar) { unsupported() } else { busy() };
+            let why = super::taskbar::refusal(state, bridge.taskbar_supported());
+            if self.auto_opened.get() && matches!(state, State::NoBar | State::BarHidden | State::Covered) {
+                self.answered(Err(why));
+                self.seen(&bridge, None, cx);
+                return;
+            }
             self.reject(&bridge, why, cx);
         } else {
-            self.answered(Err(busy()));
+            let why = if self.hidden.get() {
+                Failure::new(Failure::CANCELLED, "window hidden")
+            } else {
+                super::taskbar::refusal(state, bridge.taskbar_supported())
+            };
+            self.answered(Err(why));
             self.seen(&bridge, None, cx);
         }
     }
@@ -178,7 +211,13 @@ impl PopupHost for Inside {
     }
 
     fn told(&self, deed: PopupDeed, window: &mut Window, cx: &mut App) {
-        let Some(bridge) = self.callback(cx).filter(|bridge| !bridge.runs_page(&self.at)) else { return };
+        let Some(bridge) = self.callback(cx) else { return };
+        if let Some(page) = bridge.page_at(&self.at) {
+            if deed == PopupDeed::Seen(false) && page.cover_closed(cx) {
+                self.close_covered(&bridge, &page, cx);
+            }
+            return;
+        }
         match deed {
             PopupDeed::Pinned(place) if self.stays != Stays::UntilClosed => bridge.put_down(&self.at, place, cx),
             PopupDeed::Pinned(_) => {}
@@ -210,7 +249,7 @@ impl PopupHost for Inside {
     }
 
     fn failed(&self, cx: &mut App) {
-        if self.bridge().is_some_and(|bridge| !bridge.runs_page(&self.at)) {
+        if self.bridge().is_some_and(|bridge| bridge.page_at(&self.at).is_none_or(|page| page.has_cover())) {
             self.fail(unsupported(), cx);
         }
     }

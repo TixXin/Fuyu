@@ -9,7 +9,7 @@ use windows::{
 use super::{fullscreen, order, screens::screens};
 use crate::{
     desktop::{Desk, Seen, hides},
-    rules::{fullscreen::windows::Report, topmost::SHELL_CLASSES},
+    rules::fullscreen::windows::{Look, Report},
 };
 
 const DEEPEST: usize = 1024;
@@ -76,6 +76,9 @@ fn right_after(window: HWND, icons: HWND) -> HWND {
 
 pub(super) fn hold(window: HWND, change: &mut WINDOWPOS) {
     change.flags |= SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+    if !change.flags.contains(SWP_NOZORDER) && change.hwndInsertAfter == HWND_NOTOPMOST && order::is_topmost(window) {
+        return;
+    }
     let Some(icons) = icons() else {
         change.hwndInsertAfter = HWND_BOTTOM;
         change.flags &= !SWP_NOZORDER;
@@ -111,13 +114,15 @@ pub(super) fn settle(window: HWND) -> bool {
     !is_right
 }
 
+fn covers_desk(look: &Look) -> bool {
+    look.is_program() && !look.owned && !look.overlay && !HELPERS.contains(&look.class.as_str())
+}
+
 #[must_use]
 pub fn desks() -> Vec<Desk> {
     let away = fullscreen::report() == Report::Away;
     let full = if away { Vec::new() } else { super::covered() };
-    let all = fullscreen::all(&[]);
-    let ordinary = |class: &str| !SHELL_CLASSES.contains(&class) && !HELPERS.contains(&class);
-    let windows: Vec<_> = all.into_iter().filter(|look| !look.owned && !look.overlay && ordinary(&look.class)).collect();
+    let windows: Vec<_> = fullscreen::all(&[]).into_iter().filter(covers_desk).collect();
     screens()
         .into_iter()
         .map(|screen| {

@@ -12,7 +12,7 @@ use app_shell_core::arbiter::banner::Closed as BannerClosed;
 use app_shell_core::{pages::layout::PageLayout, tray::Deed as TrayDeed};
 use app_shell_settings::widget_target::Selection;
 use app_shell_ui::{AnswerCard, AnswerReceipt, AnswerReply, AnswerRequest};
-use app_shell_ui::{CenterEntry, Deed, HeaderEntry, Host, IslandRoute, PageEntry, TrailReply, TrailSubmission, TrailTarget, tray::TrayCard};
+use app_shell_ui::{CenterEntry, Deed, HeaderEntry, Host, IslandRoute, PageEntry, RetryOffer, TrailReply, TrailSubmission, TrailTarget, tray::TrayCard};
 use app_system_base::blob::Blobs;
 use fuyu_api::{Closed, DeliveryState, Point, Surface, UserAct};
 use fuyu_contracts_island::WindowHost;
@@ -52,6 +52,7 @@ pub(super) enum Msg {
     TrayCards,
     Drawn { at: At, serial: u64, request: Box<Request>, tree: Result<Box<Node>, super::failed::Issue> },
     Recovery(super::recovery::Reply),
+    RetryFailed(super::asked::RetryNotice),
     RetryView(At),
     Rows { load: Arc<Load>, rows: Option<Rows> },
     Built { plugin: Arc<str>, failure: Option<String> },
@@ -119,6 +120,7 @@ pub struct Bridge {
     messages: RefCell<Option<UnboundedReceiver<Msg>>>,
     windows: Arc<OnceLock<Arc<dyn WindowHost>>>,
     pub(super) views: RefCell<HashMap<At, Entity<Page>>>,
+    pub(super) trees: RefCell<HashSet<At>>,
     pub(super) failed: RefCell<HashSet<At>>,
     pub(super) failures: RefCell<HashMap<Arc<str>, Entity<Page>>>,
     pub(super) replacing: RefCell<HashSet<String>>,
@@ -133,6 +135,7 @@ pub struct Bridge {
     rejected_page: RefCell<Option<SharedString>>,
     pub(super) rooms: RefCell<HashMap<At, (u32, u32)>>,
     pub(super) refresh: RefCell<Refresh>,
+    pub(super) retries: RefCell<super::asked::Retries>,
     pub(super) recovery: super::recovery::Recovery,
     pub(super) svgs: assets::Svgs,
     pub(super) pictures: pictures::Registry,
@@ -182,6 +185,7 @@ impl Bridge {
             messages: RefCell::new(Some(messages)),
             windows: Arc::clone(&teller.windows),
             views: RefCell::default(),
+            trees: RefCell::default(),
             failed: RefCell::default(),
             failures: RefCell::default(),
             replacing: RefCell::default(),
@@ -196,6 +200,7 @@ impl Bridge {
             rejected_page: RefCell::default(),
             rooms: RefCell::default(),
             refresh: RefCell::default(),
+            retries: RefCell::default(),
             recovery: super::recovery::Recovery::default(),
             svgs: assets::Svgs::default(),
             pictures: pictures::Registry::default(),
@@ -345,6 +350,7 @@ impl Bridge {
         if at.surface.point == Point::Banner && !self.read.borrow().contains(at) {
             view.update(cx, |page, cx| page.set_read(false, cx));
         }
+        self.trees.borrow_mut().remove(at);
         self.views.borrow_mut().insert(at.clone(), view.clone());
         view
     }
@@ -439,11 +445,16 @@ impl Bridge {
         div().relative().w(size.width).min_h(size.height).children(failure).children(missing).children(inside).children(toasts).into_any_element()
     }
 
-    fn holds_body(&self, at: &At, cx: &App) -> bool {
+    pub(super) fn has_page_body(&self, at: &At) -> bool {
         !self.failed.borrow().contains(at)
             && !self.failures.borrow().contains_key(&at.plugin)
             && !self.replacing.borrow().contains(&*at.plugin)
-            && self.element(at).is_some_and(|view| view.read(cx).has_tree())
+            && self.views.borrow().contains_key(at)
+            && self.trees.borrow().contains(at)
+    }
+
+    fn holds_body(&self, at: &At, cx: &App) -> bool {
+        self.has_page_body(at) && self.element(at).is_some_and(|view| view.read(cx).has_tree())
     }
 
     pub(super) fn act(&self, at: &At, action: Action, seal: String) {
@@ -522,10 +533,21 @@ impl Host for Bridge {
         (element, filled)
     }
 
+    fn page_has_body(&self, page: &PageEntry) -> bool {
+        page.standing == app_shell_ui::Standing::Ready
+            && (page.key == home::HOME
+                || page.key == home::glance::GLANCE
+                || At::of(Point::IslandPage, &page.key).is_some_and(|at| self.has_page_body(&at)))
+    }
+
     fn page_foot(&self, page: &PageEntry, window: &mut Window, cx: &mut App) -> Option<AnyElement> { self.lifted_foot(page, window, cx) }
 
     fn page_picture(&self, page: &PageEntry, size: Size<Pixels>, window: &mut Window, cx: &mut App) -> AnyElement {
         self.preview(page, size, window, cx)
+    }
+
+    fn page_retry(&self, page: &PageEntry, _: &App) -> RetryOffer {
+        self.retry_offer(&page.plugin)
     }
 
     fn banner(&self, plugin: &str, id: &str, _: &mut Window, _: &mut App) -> AnyElement {
@@ -707,93 +729,133 @@ impl Host for Bridge {
 mod bar_tests;
 
 #[cfg(test)]
-#[gpui::test]
-fn only_the_corrected_request_can_answer_after_an_invalid_replacement(cx: &mut gpui::TestAppContext) {
-    use app_shell_ui::{Island, Room};
-    use fuyu_api::{Inbound, Outbound, raw};
-    use fuyu_view::{Banner, Button, Level, button};
-    use crate::offer::fake;
+mod answer_tests {
+    use super::*;
 
-    const PLUGIN: &str = "@one/review";
-    const KEY: &str = "Ctrl+Alt+N";
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-    let world = runtime.block_on(async {
-        let world = fake::World::new();
-        world.fakes.script("review", || fake::plain(&[], |message, out| {
-            if let Inbound::Command { id, input, .. } = message {
-                if let Some(card) = input {
-                    out.said.push(Outbound::Put { surface: Surface::new(Point::Banner, "ask"), content: raw(card).unwrap() });
+    #[gpui::test]
+    fn only_the_corrected_request_can_answer_after_an_invalid_replacement(cx: &mut gpui::TestAppContext) {
+        use app_shell_ui::{Island, Room};
+        use fuyu_api::{Inbound, Outbound, raw};
+        use fuyu_view::{Banner, Button, Level, button};
+        use crate::offer::fake;
+
+        const PLUGIN: &str = "@one/review";
+        const KEY: &str = "Ctrl+Alt+N";
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let world = runtime.block_on(async {
+            let world = fake::World::new();
+            world.fakes.script("review", || fake::plain(&[], |message, out| {
+                if let Inbound::Command { id, input, .. } = message {
+                    if let Some(card) = input {
+                        out.said.push(Outbound::Put { surface: Surface::new(Point::Banner, "ask"), content: raw(card).unwrap() });
+                    }
+                    out.done(*id, serde_json::Value::Null);
                 }
-                out.done(*id, serde_json::Value::Null);
-            }
-            Ok(())
-        }));
-        world.install(PLUGIN, "review", r#"
-            points = [{ kind = "island.banner/v2", id = "ask", title = { zh = "审批", en = "Review" } }]
-            commands = [{ id = "post", title = { zh = "发送", en = "Post" } }]"#).await;
-        world.up(PLUGIN).await;
-        world
-    });
-    let (bridge, _) = Bridge::new(true);
-    bridge.kernel.replace(Some(world.kernel.clone()));
-    let host = bridge.clone();
-    cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
-    let (island, cx) = cx.add_window_view(move |_, _| {
-        Island::new(host, Default::default(), Default::default(), Room { width: 1000.0, height: 700.0 })
-    });
-    cx.simulate_resize(gpui::size(gpui::px(1000.0), gpui::px(700.0)));
-    let at = At::new(PLUGIN, Point::Banner, "ask");
-    let post = |cx: &mut gpui::VisualTestContext, deny: Button| {
-        let card = Banner::new().with_title("Review".into()).with_level(Level::Urgent)
-            .with_buttons(vec![button("允许").on(true).seals("draft"), deny.shortcut(KEY)]);
-        runtime.block_on(world.kernel.command(PLUGIN, "post", Some(serde_json::json!(card)))).unwrap();
-        cx.update(|window, cx| island.update(cx, |island, cx| bridge.placed(&at, island, window, cx)));
+                Ok(())
+            }));
+            world.install(PLUGIN, "review", r#"
+                points = [{ kind = "island.banner/v2", id = "ask", title = { zh = "审批", en = "Review" } }]
+                commands = [{ id = "post", title = { zh = "发送", en = "Post" } }]"#).await;
+            world.up(PLUGIN).await;
+            world
+        });
+        let (bridge, _) = Bridge::new(true);
+        bridge.kernel.replace(Some(world.kernel.clone()));
+        let host = bridge.clone();
+        cx.update(|cx| app_kit::install(app_kit::Theme::new(&app_kit::Spec::default()), cx));
+        let (island, cx) = cx.add_window_view(move |_, _| {
+            Island::new(host, Default::default(), Default::default(), Room { width: 1000.0, height: 700.0 })
+        });
+        cx.simulate_resize(gpui::size(gpui::px(1000.0), gpui::px(700.0)));
+        let at = At::new(PLUGIN, Point::Banner, "ask");
+        let post = |cx: &mut gpui::VisualTestContext, deny: Button| {
+            let card = Banner::new().with_title("Review".into()).with_level(Level::Urgent)
+                .with_buttons(vec![button("允许").on(true).seals("draft"), deny.shortcut(KEY)]);
+            runtime.block_on(world.kernel.command(PLUGIN, "post", Some(serde_json::json!(card)))).unwrap();
+            cx.update(|window, cx| island.update(cx, |island, cx| bridge.placed(&at, island, window, cx)));
+            cx.run_until_parked();
+            cx.update(|_, cx| island.read(cx).desk().banners().shown().cloned().unwrap())
+        };
+        let press = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| island.update(cx, |island, cx| island.press_card_key(KEY, window, cx)))
+        };
+        let deny = Button::icon_only("x", "拒绝");
+        let unnamed = post(cx, Button::icon_only("x", "\u{200b}").on(false));
+        assert!(unnamed.buttons.is_empty());
+        assert!(!press(cx));
+        let first = post(cx, deny.clone().on("old"));
+        assert_eq!(first.buttons[1].shortcut, KEY);
+        let failed = post(cx, deny.clone());
+        assert!(failed.buttons.is_empty() && failed.has_view);
+        assert!(!press(cx));
+        assert!(!world.kernel.take_banner_action(PLUGIN, "ask", failed.revision));
+        let fixed = post(cx, deny.on(false));
+        assert_eq!(fixed.buttons[1].label, "拒绝");
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.update(|window, _| window.refresh());
         cx.run_until_parked();
-        cx.update(|_, cx| island.read(cx).desk().banners().shown().cloned().unwrap())
-    };
-    let press = |cx: &mut gpui::VisualTestContext| {
-        cx.update(|window, cx| island.update(cx, |island, cx| island.press_card_key(KEY, window, cx)))
-    };
-    let deny = Button::icon_only("x", "拒绝");
-    let unnamed = post(cx, Button::icon_only("x", "\u{200b}").on(false));
-    assert!(unnamed.buttons.is_empty());
-    assert!(!press(cx));
-    let first = post(cx, deny.clone().on("old"));
-    assert_eq!(first.buttons[1].shortcut, KEY);
-    let failed = post(cx, deny.clone());
-    assert!(failed.buttons.is_empty() && failed.has_view);
-    assert!(!press(cx));
-    assert!(!world.kernel.take_banner_action(PLUGIN, "ask", failed.revision));
-    let fixed = post(cx, deny.on(false));
-    assert_eq!(fixed.buttons[1].label, "拒绝");
-    cx.executor().advance_clock(std::time::Duration::from_secs(1));
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    assert!(press(cx));
-    press(cx);
-    for _ in 0..3 {
-        runtime.block_on(world.kernel.command(PLUGIN, "post", None)).unwrap();
-        cx.run_until_parked();
-    }
-    runtime.block_on(world.kernel.command(PLUGIN, "post", None)).unwrap();
-    let mut deliveries = Vec::new();
-    let mut answers = Vec::new();
-    let mut closed = Vec::new();
-    for (_, text) in fake::lock(&world.fakes.heard).iter() {
-        match serde_json::from_str::<Inbound>(text).unwrap() {
-            Inbound::Delivery { revision, state, .. } => deliveries.push((revision, state)),
-            Inbound::Act { act, .. } => answers.push(act.action),
-            Inbound::Closed { why, .. } => closed.push(why),
-            _ => {}
+        assert!(press(cx));
+        press(cx);
+        for _ in 0..3 {
+            runtime.block_on(world.kernel.command(PLUGIN, "post", None)).unwrap();
+            cx.run_until_parked();
         }
+        runtime.block_on(world.kernel.command(PLUGIN, "post", None)).unwrap();
+        let mut deliveries = Vec::new();
+        let mut answers = Vec::new();
+        let mut closed = Vec::new();
+        for (_, text) in fake::lock(&world.fakes.heard).iter() {
+            match serde_json::from_str::<Inbound>(text).unwrap() {
+                Inbound::Delivery { revision, state, .. } => deliveries.push((revision, state)),
+                Inbound::Act { act, .. } => answers.push(act.action),
+                Inbound::Closed { why, .. } => closed.push(why),
+                _ => {}
+            }
+        }
+        assert_eq!(deliveries, [
+            (unnamed.revision, DeliveryState::Unavailable),
+            (first.revision, DeliveryState::Shown),
+            (failed.revision, DeliveryState::Unavailable),
+            (fixed.revision, DeliveryState::Shown),
+        ]);
+        assert_eq!(answers, [Action::of(&false)]);
+        assert_eq!(closed, [Closed::Acted]);
+        runtime.block_on(world.kernel.close());
     }
-    assert_eq!(deliveries, [
-        (unnamed.revision, DeliveryState::Unavailable),
-        (first.revision, DeliveryState::Shown),
-        (failed.revision, DeliveryState::Unavailable),
-        (fixed.revision, DeliveryState::Shown),
-    ]);
-    assert_eq!(answers, [Action::of(&false)]);
-    assert_eq!(closed, [Closed::Acted]);
-    runtime.block_on(world.kernel.close());
+
+    #[gpui::test]
+    fn page_has_body_requires_an_installed_unfailed_tree(cx: &mut gpui::TestAppContext) {
+        use app_kit::icon::IconSource;
+        use app_shell_ui::Standing;
+
+        let (bridge, _) = Bridge::new(true);
+        let at = At::new("@a/head", Point::IslandPage, "main");
+        let entry = PageEntry {
+            key: "@a/head#main".into(),
+            plugin: "@a/head".into(),
+            title: "Main".into(),
+            icon: IconSource::Name("layers".into()),
+            rank: None,
+            height: None,
+            takes_files: false,
+            standing: Standing::Ready,
+        };
+        assert!(!bridge.page_has_body(&entry));
+        let page = cx.new(|_| Page::new(|_| {}));
+        bridge.views.borrow_mut().insert(at.clone(), page);
+        assert!(!bridge.page_has_body(&entry));
+        bridge.trees.borrow_mut().insert(at.clone());
+        assert!(bridge.page_has_body(&entry));
+        bridge.failed.borrow_mut().insert(at.clone());
+        assert!(!bridge.page_has_body(&entry));
+        bridge.failed.borrow_mut().remove(&at);
+        bridge.replacing.borrow_mut().insert("@a/head".to_owned());
+        assert!(!bridge.page_has_body(&entry));
+        bridge.replacing.borrow_mut().clear();
+        assert!(bridge.page_has_body(&entry));
+        assert!(!bridge.page_has_body(&PageEntry {
+            standing: Standing::Starting,
+            ..entry
+        }));
+    }
 }

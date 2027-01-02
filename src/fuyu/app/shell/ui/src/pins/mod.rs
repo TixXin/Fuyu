@@ -257,6 +257,7 @@ impl Pin {
             drop(pin.update_in(cx, |pin, window, cx| {
                 let resized = pin.bound();
                 if pin.reach() || resized {
+                    pin.reframe_ink(window, cx);
                     pin.apply(window, cx);
                 }
                 pin.load(window, cx);
@@ -268,14 +269,20 @@ impl Pin {
     pub fn set(&mut self, change: PinChange, window: &mut Window, cx: &mut Context<Self>) {
         if change.zoom.is_some() || change.folded.is_some() {
             self.leave(window, cx);
+            self.shut_menu(window, cx);
+            if matches!(self.room, Some(Room::Menu(_))) {
+                self.room = None;
+            }
         }
+        let before = self.shown();
         if let Some(zoom) = change.zoom {
-            let before = self.shown();
             self.zoom = rules::zoom(zoom);
-            self.origin = rules::centred(before, self.size());
         }
         if let Some(folded) = change.folded {
             self.folded = folded;
+        }
+        if change.zoom.is_some() {
+            self.origin = rules::centred(before, self.size());
         }
         if let Some(opacity) = change.opacity {
             self.opacity = rules::opacity(opacity);
@@ -394,8 +401,13 @@ impl Pin {
             _ => return,
         };
         self.drag = None;
+        self.shut_menu(window, cx);
+        if matches!(self.room, Some(Room::Menu(_))) {
+            self.room = None;
+        }
         let resized = self.bound();
         let moved = self.reach() || resized;
+        self.reframe_ink(window, cx);
         self.apply(window, cx);
         if moved {
             self.settle(window, cx);

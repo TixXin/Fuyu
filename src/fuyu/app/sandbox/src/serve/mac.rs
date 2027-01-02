@@ -74,6 +74,11 @@ pub fn target_identity(place: &Path) -> IoResult<Identity> {
 }
 
 #[cfg(target_os = "macos")]
+pub fn is_link(place: &Path) -> bool {
+    place.is_symlink()
+}
+
+#[cfg(target_os = "macos")]
 pub fn place_of(file: &File) -> IoResult<PathBuf> {
     use std::os::{fd::AsRawFd, unix::ffi::OsStringExt};
     let mut name = vec![0u8; libc::PATH_MAX as usize];

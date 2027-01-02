@@ -1,4 +1,4 @@
-pub const BACKUP_KEYS: [&str; 43] = [
+pub const BACKUP_KEYS: [&str; 44] = [
     "fuyu-actions",
     "fuyu-agent-approval",
     "fuyu-agent-push",
@@ -11,6 +11,7 @@ pub const BACKUP_KEYS: [&str; 43] = [
     "fuyu-collapsed-items",
     "fuyu-collapsed-text",
     "fuyu-custom-panels",
+    "fuyu-daily-widgets",
     "fuyu-desktop-widgets",
     "fuyu-island-pages",
     "fuyu-locale",
@@ -46,7 +47,7 @@ pub const BACKUP_KEYS: [&str; 43] = [
 
 pub const UPDATE_CHANNEL: &str = "fuyu-update-channel";
 
-pub const ONE_TIME_KEYS: [&str; 13] = [
+pub const ONE_TIME_KEYS: [&str; 12] = [
     "fuyu-settings-focus",
     "fuyu-translation-handoff",
     "fuyu-position-reset",
@@ -59,7 +60,6 @@ pub const ONE_TIME_KEYS: [&str; 13] = [
     "fuyu-todo-project-edit",
     "fuyu-calendar-refresh-at",
     "fuyu-rollback-started",
-    "fuyu-community-copy",
 ];
 
 pub fn kept_in_settings(key: &str) -> bool {

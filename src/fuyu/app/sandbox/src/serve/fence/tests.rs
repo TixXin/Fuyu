@@ -160,6 +160,41 @@ fn other_spellings_of_a_folder_are_the_same_folder() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn case_and_short_path_variants_cannot_escape_own_folder_links() {
+    let ground = Ground::new();
+    use std::os::windows::process::CommandExt;
+    link(&ground.data.join("out"), &ground.at("other"));
+    link(&ground.data.join("inner/out"), &ground.at("other"));
+    let into = ground.at("alias of inner");
+    link(&into, &ground.data.join("inner"));
+    let short = std::process::Command::new("cmd")
+        .raw_arg("/c for %A in (.) do @echo %~sA")
+        .current_dir(&ground.data)
+        .output()
+        .unwrap();
+    let short = PathBuf::from(String::from_utf8_lossy(&short.stdout).trim());
+    let plain = ground.data.to_string_lossy().into_owned();
+    let lower = PathBuf::from(plain.to_lowercase());
+    let upper = PathBuf::from(plain.to_uppercase());
+    let device = PathBuf::from(format!(r"\\?\{plain}"));
+    for own in [short, lower, upper, device] {
+        for sub in ["out", "out/x", "out/new"] {
+            assert_eq!(
+                ground.fence.pass(&own.join(sub), Wish::Follow),
+                Err(ACCES),
+                "{} / {sub}",
+                own.display()
+            );
+        }
+    }
+    for wish in ALL {
+        assert_eq!(ground.fence.pass(&into.join("out/x"), wish), Err(ACCES), "{wish:?}");
+        assert!(ground.fence.pass(&into.join("new"), wish).is_ok(), "{wish:?}");
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn symlinks_and_case_variants_cannot_escape_or_change_own_folder() {

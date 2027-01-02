@@ -162,10 +162,11 @@ impl Island {
             }
             return;
         }
+        let overlay = self.popups.is_open() || self.resize.menu;
         let digit = pressed_digit(press.key, held, press.repeat, &self.settings.digits)
             .and_then(|digit| self.book().for_digit(digit))
             .map(str::to_owned);
-        if !self.resizing() && let Some(page) = digit {
+        if !self.resizing() && !overlay && let Some(page) = digit {
             cx.stop_propagation();
             self.go(&page, window, cx);
             return;
@@ -174,7 +175,7 @@ impl Island {
         let cycled = pressed_cycle(press.key, held, press.repeat, next, previous);
         let plain = action(&press, true, focus)
             .filter(|_| self.settings.arrow_keys && press.key != "tab");
-        if plain == Some(KeyAction::Collapse) {
+        if !overlay && plain == Some(KeyAction::Collapse) {
             cx.stop_propagation();
             if covered {
                 self.card_up(window, cx);
@@ -187,10 +188,12 @@ impl Island {
             Some(KeyAction::Turn(step)) => Some(step),
             _ => None,
         };
-        if !self.resizing() && let Some(step) = cycled.or(turned) {
+        if !self.resizing() && !overlay && let Some(step) = cycled.or(turned) {
             cx.stop_propagation();
             self.step(step == Step::Forward, window, cx);
-        } else if !matches!(focus, Focus::FilledText | Focus::ArrowOwner) && !modifiers.modified()
+        } else if !overlay
+            && !matches!(focus, Focus::FilledText | Focus::ArrowOwner)
+            && !modifiers.modified()
             && matches!(press.key, "pageup" | "pagedown")
         {
             cx.stop_propagation();
@@ -263,7 +266,7 @@ impl Island {
             return;
         }
         let (x, y) = (f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)));
-        self.page_swipe(-x, -y, window, cx);
+        self.page_swipe(-x, -y, event.touch_phase, window, cx);
     }
 }
 

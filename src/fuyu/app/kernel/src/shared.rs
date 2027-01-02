@@ -432,7 +432,11 @@ impl Shared {
             };
             let retrying = !matches!(
                 failure.code.as_str(),
-                Failure::BAD_PARAMS | Failure::NO_METHOD | Failure::UNSUPPORTED
+                Failure::BAD_PARAMS
+                    | Failure::NO_METHOD
+                    | Failure::UNSUPPORTED
+                    | Failure::NOT_FOUND
+                    | "gone"
             );
             {
                 let Some(shared) = me.upgrade() else { return };
@@ -492,14 +496,22 @@ impl Shared {
             return;
         };
         if package.code.is_some() && !self.runner.available(package.manifest.runtime) {
-            lock(&self.book).roster.missing_runtime.insert(id.to_string());
+            {
+                let mut book = lock(&self.book);
+                book.roster.suspended.remove(&**id);
+                book.roster.missing_runtime.insert(id.to_string());
+            }
             let status = Status::Broken { why: Status::NODE_UNAVAILABLE.into() };
             lock(&unit.status).clone_from(&status);
             self.tell(News::Status { plugin: Arc::clone(id), status });
             self.holder_changed();
             return;
         }
-        lock(&self.book).roster.missing_runtime.remove(&**id);
+        {
+            let mut book = lock(&self.book);
+            book.roster.missing_runtime.remove(&**id);
+            book.roster.suspended.remove(&**id);
+        }
         if !self.is_needed(&package) {
             *lock(&unit.status) = Status::NotNeeded;
             self.holder_changed();

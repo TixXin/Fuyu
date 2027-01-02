@@ -21,15 +21,15 @@ use app_shell_core::{
     wing::{HeaderLook, View, WingSettings},
 };
 use gpui::{
-    AnimationExt, AnyElement, Context, Div, Entity, InteractiveElement, IntoElement,
+    AnimationExt, AnyElement, App, Context, Div, Entity, InteractiveElement, IntoElement,
     KeyDownEvent, ParentElement, Render, Role, ScrollDelta, ScrollEvent, SharedString,
     StatefulInteractiveElement, Styled, WeakEntity, Window, div, prelude::FluentBuilder, px, size,
 };
 
-use super::{SideWing, WingDeed, strip::strip, words::wing_name};
+use super::{SideWing, WingDeed, WingHost, strip::strip, words::wing_name};
 use super::source::Source;
 use crate::{
-    host::{PageEntry, Standing},
+    host::{PageEntry, RetryOffer, Standing},
     letters::lettered,
     window::closes_a_window,
     words::{Word, turn_to},
@@ -130,38 +130,61 @@ impl Drawer {
         if press.composing {
             return;
         }
-        if pressed.key == "escape" && !modifiers.modified() || closes_a_window(&pressed) {
+        let escapes = pressed.key == "escape" && !modifiers.modified();
+        if escapes || closes_a_window(&pressed) {
             cx.stop_propagation();
             if !event.is_held {
+                if escapes {
+                    let layers = {
+                        let wing = wing.read(cx);
+                        source.current_drawer(wing, window).then(|| wing.layers.clone())
+                    };
+                    if layers.is_some_and(|layers| layers.dismiss(window, cx)) {
+                        return;
+                    }
+                }
                 wing.update(cx, |wing, cx| source.escape(wing, window, cx));
             }
             return;
         }
         if modifiers.secondary(cx) && pressed.key == "," && !event.is_held {
             cx.stop_propagation();
-            wing.update(cx, |wing, cx| wing.tell(WingDeed::SettingsWanted, cx));
+            wing.update(cx, |wing, cx| source.settings(wing, window, cx));
             return;
         }
         if let Some(digit) = pressed_digit(&pressed.key, held, event.is_held, DIGITS) {
             cx.stop_propagation();
-            wing.update(cx, |wing, cx| wing.go_to(digit, cx));
+            wing.update(cx, |wing, cx| source.turn_to(digit, wing, window, cx));
             return;
         }
         if pressed.key != "tab"
             && let Some(KeyAction::Turn(step)) = action(&press, true, focus)
         {
             cx.stop_propagation();
-            wing.update(cx, |wing, cx| wing.step(step, cx));
+            wing.update(cx, |wing, cx| source.step(step, wing, window, cx));
         }
     }
 
-    fn scrolled(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn scrolled(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let ScrollDelta::Pixels(delta) = event.delta else {
             return;
         };
+        if event.modifiers.modified() {
+            return;
+        }
+        let handle = window.window_handle();
         let (x, y) = (f64::from(f32::from(delta.x)), f64::from(f32::from(delta.y)));
+        let phase = crate::island::touch_phase(event.touch_phase);
         self.ask(cx, |wing, cx| {
-            if let Some(step) = wing.swipe.feed(-x, -y, crate::island::now(cx)) {
+            let at = crate::island::now(cx);
+            if !wing.shows_drawer_in(handle)
+                || wing.awaits_tray_arrival()
+                || wing.layers.is_open()
+            {
+                wing.swipe.track_inertia_phase(-x, phase, at);
+                return;
+            }
+            if let Some(step) = wing.swipe.feed_phase(-x, -y, phase, at) {
                 wing.step(step, cx);
             }
         });
@@ -255,23 +278,59 @@ impl Drawer {
         )
     }
 
-    fn not_ready(&self, page: &PageEntry, theme: &Theme) -> AnyElement {
+    fn not_ready(
+        &self,
+        opening: usize,
+        page: &PageEntry,
+        host: &dyn WingHost,
+        theme: &Theme,
+        cx: &App,
+    ) -> AnyElement {
         if page.standing == Standing::Starting {
             let words = Word::Starting.text(theme.lang);
             return centered(Empty::new("starting", EmptyKind::Loading, words));
         }
-        let (wing, plugin) = (self.wing.clone(), page.plugin.clone());
-        let retry = Button::new("retry", Word::Retry.text(theme.lang))
-            .style(ButtonStyle::Primary)
-            .on_press(move |_, cx| {
-                let deed = WingDeed::Retry(plugin.clone());
-                drop(wing.update(cx, |wing, cx| wing.tell(deed, cx)));
-            });
-        centered(
-            Empty::new("stuck", EmptyKind::Failed, Word::Stuck.text(theme.lang))
-                .hint(Word::StuckHint.text(theme.lang))
-                .action(retry),
-        )
+        let retry = match host.page_retry(page, cx) {
+            RetryOffer::Legacy => {
+                let (wing, plugin) = (self.wing.clone(), page.plugin.clone());
+                Some(
+                    Button::new("retry", Word::Retry.text(theme.lang))
+                        .style(ButtonStyle::Primary)
+                        .on_press(move |_, cx| {
+                            let deed = WingDeed::Retry(plugin.clone());
+                            drop(wing.update(cx, |wing, cx| wing.tell(deed, cx)));
+                        }),
+                )
+            }
+            RetryOffer::Ready(action) => {
+                let (wing, key, plugin) =
+                    (self.wing.clone(), page.key.clone(), page.plugin.clone());
+                Some(
+                    Button::new(("retry", action.id()), Word::Retry.text(theme.lang))
+                        .style(ButtonStyle::Primary)
+                        .on_press(move |window, cx| {
+                            let current = wing
+                                .read_with(cx, |wing, _| {
+                                    wing.shows_drawer_in(window.window_handle())
+                                        && wing.openings == opening
+                                        && wing.active().is_some_and(|now| {
+                                            now.key == key && now.plugin == plugin
+                                        })
+                                })
+                                .unwrap_or(false);
+                            if current {
+                                action.run(window, cx);
+                            }
+                        }),
+                )
+            }
+            RetryOffer::Unavailable => None,
+        };
+        let mut empty = Empty::new("stuck", EmptyKind::Failed, Word::Stuck.text(theme.lang));
+        if let Some(retry) = retry {
+            empty = empty.hint(Word::StuckHint.text(theme.lang)).action(retry);
+        }
+        centered(empty)
     }
 }
 
@@ -283,6 +342,8 @@ impl Render for Drawer {
             return div().into_any_element();
         };
         let wing = entity.read(cx);
+        let layers = wing.layers.clone();
+        layers.clear();
         let Some(pieces) = wing.pieces.filter(|_| {
             wing.visible()
                 && wing.drawer.visible()
@@ -313,7 +374,9 @@ impl Render for Drawer {
             let room = page_size(at);
             let inside = match &page {
                 None => self.nothing(&theme),
-                Some(page) if page.standing != Standing::Ready => self.not_ready(page, &theme),
+                Some(page) if page.standing != Standing::Ready => {
+                    self.not_ready(opening, page, &*host, &theme, cx)
+                }
                 Some(_) if waiting => div().into_any_element(),
                 Some(page) => host.page(page, room, window, cx),
             };
@@ -372,7 +435,7 @@ impl Render for Drawer {
             .on_key_down(cx.listener(move |drawer, event, window, cx| {
                 drawer.key_down(&source, event, window, cx);
             }))
-            .child(stage(theme, whole))
+            .child(stage(theme, whole).track_popups(Some(layers)))
             .into_any_element()
     }
 }

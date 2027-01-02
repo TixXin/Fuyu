@@ -35,6 +35,8 @@ pnpm heavy -- cargo run --manifest-path src/fuyu/Cargo.toml -p fuyu-command -- p
 - 依次是测插件和 `sdk`、测主程序、编插件。改 `page/` 写 `--manifest-path src/fuyu/page/Cargo.toml`，看效果用 `pnpm dev:next --page`；它单独发版，改了消息格式或换了 NSH 都要加 `PROTOCOL`，见 `app/packaging/README.md`「发原生页面的小程序」。clippy 带 `--all-targets -- -D warnings`。
 - 只编改到的包：编整个工作区占的核多一倍。测试开发中不跑，推 PR 时由 CI 跑（根 `AGENTS.md`「验证」）。
 - **完工前读 `dev:next` 编译日志**（用户定）：`pnpm dev:next` 每次编译都会把最新结果写到 `src/fuyu/app/target/dev/last-build.log`（含 `status: building|ok|failed` 和去色后的完整编译输出）。改完 `src/fuyu/` 准备提交前，若存在该日志且同目录 `watch.pid` 存活（说明用户正开着 `pnpm dev:next`），读取它确认自己改过的文件没有编译错误或新警告：若 `status` 仍是 `building` 或 `started` 早于自己最后一次保存，等它落盘再看；只修落在自己文件上的问题，不要顺手改其他会话未提交文件的报错（在汇报中说明即可）。不要自己另起 `cargo` 抢核。
+- **改了插件要让用户在开发版的岛上当场看到**（用户定）：用户开着 `pnpm dev:next` 时，开发版里开着的官方插件保存后自动重编、就地换上，改 `sdk/` 也会带上它们。交活前读同目录的 `last-plugins.log`（插件的编译单独记在这里），再看开发版数据目录的 `logs/fuyu.log` 里这个插件在自己最后一次保存之后又有一行 `Running`，没有就不算交活。插件在开发版里关着或没装时不替用户打开，汇报里写明要去设置里打开才看得到。在独立克隆里改的，搬回主工作区才会进岛。
+- **改了只在 Mac 上编的代码**（`cfg(target_os = "macos")`、`mac.rs`），提交前让远程按 Mac 目标查一遍，不然第一次编就是在用户的开发版里：`pnpm heavy -- cargo check --manifest-path src/fuyu/app/Cargo.toml --target aarch64-apple-darwin -p <包名> --tests`。`kit`、`kernel`、`shell/` 下的包、`sandbox` 都能查；要编 C 代码的包（报 `aws-lc-sys`、`zstd-sys`、`objc2-exception-helper` 编不了，如 `system/net`、`system/machine`、`system/capture`、`system/sound`、`page/`、主程序）查不了，在汇报里写明没编过。
 - 构建目录是 `src/fuyu/target/agents` 和 `src/fuyu/app/target/agents`，`pnpm heavy` 按 `--manifest-path` 选，不手设。
 
 ## 改契约

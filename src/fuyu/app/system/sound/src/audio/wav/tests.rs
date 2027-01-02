@@ -74,3 +74,91 @@ fn full_or_unknown_volume_leaves_the_samples_alone() {
     pcm.scale(3.0);
     assert_eq!(pcm.data, original);
 }
+
+fn extensible(bits: u16, channels: u16, cb_size: u16, subtype: &[u8], data: &[u8]) -> Vec<u8> {
+    let block = channels * (bits / 8);
+    let rate = 48_000u32;
+    let mut fmt = Vec::new();
+    fmt.extend_from_slice(&FORMAT_EXTENSIBLE.to_le_bytes());
+    fmt.extend_from_slice(&channels.to_le_bytes());
+    fmt.extend_from_slice(&rate.to_le_bytes());
+    fmt.extend_from_slice(&(rate * u32::from(block)).to_le_bytes());
+    fmt.extend_from_slice(&block.to_le_bytes());
+    fmt.extend_from_slice(&bits.to_le_bytes());
+    fmt.extend_from_slice(&cb_size.to_le_bytes());
+    fmt.extend_from_slice(&bits.to_le_bytes());
+    fmt.extend_from_slice(&3u32.to_le_bytes());
+    fmt.extend_from_slice(subtype);
+    let mut out = Vec::new();
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(12 + fmt.len() as u32 + 8 + data.len() as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&(fmt.len() as u32).to_le_bytes());
+    out.extend_from_slice(&fmt);
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(data);
+    out
+}
+
+#[test]
+fn extensible_wav_accepts_only_integer_pcm_subformat() {
+    let float_subtype: [u8; 16] = [
+        0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B,
+        0x71,
+    ];
+    let sample = 0.5f32.to_le_bytes();
+    assert_eq!(Pcm::parse(&extensible(32, 1, 22, &float_subtype, &sample)), None);
+    assert_eq!(Pcm::parse(&extensible(16, 1, 16, &SUBTYPE_PCM, &[0, 0])), None);
+    assert_eq!(Pcm::parse(&extensible(16, 1, 22, &SUBTYPE_PCM[..8], &[0, 0])), None);
+    let pcm = Pcm::parse(&extensible(16, 2, 22, &SUBTYPE_PCM, &words(&[100, -100]))).expect("pcm");
+    assert_eq!((pcm.sample_rate, pcm.channels, pcm.bits), (48_000, 2, 16));
+}
+
+#[test]
+fn multichannel_16bit_pcm_downmixes_to_clamped_stereo_across_split_chunks() {
+    let six_ch = words(&[10_000, -8_000, 4_096, 30_000, 2_048, -2_048]);
+    let mut carry = Vec::new();
+    let mut stereo = Vec::new();
+    assert!(Pcm::append_16bit_as_stereo(
+        6,
+        &six_ch[..5],
+        &mut carry,
+        &mut stereo,
+        1024
+    ));
+    assert!(stereo.is_empty());
+    assert!(Pcm::append_16bit_as_stereo(
+        6,
+        &six_ch[5..],
+        &mut carry,
+        &mut stereo,
+        1024
+    ));
+    assert!(carry.is_empty());
+    let l = i16::from_le_bytes([stereo[0], stereo[1]]);
+    let r = i16::from_le_bytes([stereo[2], stereo[3]]);
+    assert_eq!(l, 10_000 + 2_896 + 1_448);
+    assert_eq!(r, -8_000 + 2_896 - 1_448);
+
+    let loud = words(&[30_000, -30_000, 20_000]);
+    let mut clamped = Vec::new();
+    assert!(Pcm::append_16bit_as_stereo(
+        3,
+        &loud,
+        &mut Vec::new(),
+        &mut clamped,
+        4
+    ));
+    assert_eq!(
+        i16::from_le_bytes([clamped[0], clamped[1]]),
+        i16::MAX
+    );
+    assert!(!Pcm::append_16bit_as_stereo(
+        3,
+        &loud,
+        &mut Vec::new(),
+        &mut clamped,
+        4
+    ));
+}
