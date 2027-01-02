@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
@@ -6,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use app_kernel::{Did, Kernel, KernelRef, Trail};
 use app_system_base::{Code, Error};
-use app_system_machine::secrets::{Secrets, Vault, read_whole};
+use app_system_machine::secrets::{Secrets, Vault, read_whole, room_for_keys};
 use fuyu_system_base::{BoxFuture, Caller, Failure};
 use fuyu_system_legacy::{Home, Legacy, LegacyV1, Settings, Wanted, secret_name};
 use fuyu_system_machine::secrets::name_fits;
@@ -27,19 +28,24 @@ struct Named<'a> {
     from: &'a str,
     to: &'a str,
     with: Option<(&'a str, &'a str)>,
+    crypto_key: bool,
 }
 
 impl<'a> Named<'a> {
     const fn same(name: &'a str) -> Self {
-        Self { from: name, to: name, with: None }
+        Self { from: name, to: name, with: None, crypto_key: false }
     }
 
     const fn rename(from: &'a str, to: &'a str) -> Self {
-        Self { from, to, with: None }
+        Self { from, to, with: None, crypto_key: false }
     }
 
     const fn with(name: &'a str, companion: &'a str) -> Self {
-        Self { from: name, to: name, with: Some((companion, companion)) }
+        Self { from: name, to: name, with: Some((companion, companion)), crypto_key: false }
+    }
+
+    const fn crypto_key(name: &'a str) -> Self {
+        Self { from: name, to: name, with: None, crypto_key: true }
     }
 }
 
@@ -78,7 +84,7 @@ const BARK_SECRETS: [Named<'static>; 1] = [Named::same("device-key")];
 
 const PHONE_SECRETS: [Named<'static>; 3] = [Named::same("identity"), Named::same("relayAccessCode"), Named::same("relayRooms")];
 
-const SYNC_SECRETS: [Named<'static>; 2] = [Named::same("webdav-password"), Named::same("encryption-data-key")];
+const SYNC_SECRETS: [Named<'static>; 2] = [Named::same("webdav-password"), Named::crypto_key("encryption-data-key")];
 
 const ADOPTABLE: [Adoptable; 10] = [
     Adoptable { plugin: "@fuyu/actions", service: "plugin.actions", source: Source::Indexed("actions") },
@@ -406,6 +412,38 @@ fn read_old<'a>(keys: &Keys, old: &str, name: &'a str) -> Result<Option<(&'a str
     Ok(read_whole(&*keys.old, old, name)?.filter(|value| !value.is_empty()).map(|value| (name, value)))
 }
 
+fn target_owner<'a>(plugin: &'a str, entry: Named<'_>) -> Cow<'a, str> {
+    if entry.crypto_key { Cow::Owned(room_for_keys(plugin)) } else { Cow::Borrowed(plugin) }
+}
+
+fn encode_symmetric_key(hex: &str) -> Result<String, Error> {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let trimmed = hex.trim();
+    if trimmed.len() != 64 || !trimmed.is_ascii() {
+        return Err(Error::damaged("the old encryption key is damaged"));
+    }
+    let mut bytes = [0u8; 32];
+    for (index, slot) in bytes.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(&trimmed[index * 2..index * 2 + 2], 16)
+            .map_err(|_| Error::damaged("the old encryption key is damaged"))?;
+    }
+    let mut out = String::with_capacity(47);
+    out.push_str("sym:");
+    for chunk in bytes.chunks_exact(3) {
+        let triple = (u32::from(chunk[0]) << 16) | (u32::from(chunk[1]) << 8) | u32::from(chunk[2]);
+        out.push(char::from(TABLE[((triple >> 18) & 0x3f) as usize]));
+        out.push(char::from(TABLE[((triple >> 12) & 0x3f) as usize]));
+        out.push(char::from(TABLE[((triple >> 6) & 0x3f) as usize]));
+        out.push(char::from(TABLE[(triple & 0x3f) as usize]));
+    }
+    let tail = (u32::from(bytes[30]) << 8) | u32::from(bytes[31]);
+    out.push(char::from(TABLE[((tail >> 10) & 0x3f) as usize]));
+    out.push(char::from(TABLE[((tail >> 4) & 0x3f) as usize]));
+    out.push(char::from(TABLE[((tail << 2) & 0x3f) as usize]));
+    bytes.fill(0);
+    Ok(out)
+}
+
 fn move_one<'a>(keys: &Keys, plugin: &str, service: &str, entry: Named<'a>) -> Result<Vec<(&'a str, &'a str)>, Error> {
     let (place, mark) = (secret_name(service), secret_name(entry.from));
     if keys.new.was_carried(plugin, &place, &mark)? {
@@ -418,9 +456,10 @@ fn move_one<'a>(keys: &Keys, plugin: &str, service: &str, entry: Named<'a>) -> R
     } else {
         copy_one(keys, plugin, &old, entry, &pending)?
     };
-    let primary = exists_in_new(keys, plugin, entry.to)?;
+    let owner = target_owner(plugin, entry);
+    let primary = exists_in_new(keys, &owner, entry.to)?;
     if let Some((_, name)) = entry.with && keys.new.was_carried(plugin, &pending, &mark)?
-        && (!primary || !exists_in_new(keys, plugin, name)?)
+        && (!primary || !exists_in_new(keys, &owner, name)?)
     {
         return Err(Error::failed("the interrupted pair is not complete"));
     }
@@ -457,15 +496,17 @@ fn resume_pair<'a>(
 }
 
 fn copy_one<'a>(keys: &Keys, plugin: &str, old: &str, entry: Named<'a>, pending: &str) -> Result<Vec<(&'a str, &'a str)>, Error> {
-    if exists_in_new(keys, plugin, entry.to)? {
+    let owner = target_owner(plugin, entry);
+    if exists_in_new(keys, &owner, entry.to)? {
         return Ok(Vec::new());
     }
     if let Some((_, comp_to)) = entry.with
-        && exists_in_new(keys, plugin, comp_to)?
+        && exists_in_new(keys, &owner, comp_to)?
     {
         return Ok(Vec::new());
     }
-    let Some((_, value)) = read_old(keys, old, entry.from)? else { return Ok(Vec::new()) };
+    let Some((_, raw)) = read_old(keys, old, entry.from)? else { return Ok(Vec::new()) };
+    let value = if entry.crypto_key { encode_symmetric_key(&raw)? } else { raw };
     let companion = match entry.with {
         None => None,
         Some((comp_from, comp_to)) => read_old(keys, old, comp_from)?.map(|(_, value)| (comp_from, comp_to, value)),
@@ -473,11 +514,11 @@ fn copy_one<'a>(keys: &Keys, plugin: &str, old: &str, entry: Named<'a>, pending:
     if companion.is_some() {
         keys.new.mark_carried(plugin, pending, &secret_name(entry.from))?;
     }
-    keys.new.set(plugin, entry.to, &value)?;
+    keys.new.set(&owner, entry.to, &value)?;
     let mut done = vec![(entry.from, entry.to)];
     if let Some((comp_from, comp_to, comp_value)) = companion {
-        if let Err(error) = keys.new.set(plugin, comp_to, &comp_value) {
-            let _ = keys.new.remove(plugin, entry.to);
+        if let Err(error) = keys.new.set(&owner, comp_to, &comp_value) {
+            let _ = keys.new.remove(&owner, entry.to);
             return Err(error);
         }
         done.push((comp_from, comp_to));

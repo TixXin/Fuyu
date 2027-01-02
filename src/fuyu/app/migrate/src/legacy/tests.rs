@@ -837,18 +837,25 @@ async fn the_mail_passwords_come_over_under_names_that_do_not_show_the_address()
 
 #[tokio::test(flavor = "multi_thread")]
 async fn sync_secrets_move_only_to_the_sync_plugin() {
+    use app_system_machine::crypto::{Crypto, CryptoService};
+    use fuyu_system_machine::crypto::{Check, Crypto as _, Erase, LoadSecret};
+    use sha2::{Digest, Sha256};
+
     const SYNC: &str = "@fuyu/sync";
     let computer = Computer::new();
     let old = Arc::new(MemoryVault::default());
     let service = format!("{SPACE}sync");
+    let raw_key = [0x42u8; 32];
+    let hex_key: String = raw_key.iter().map(|byte| format!("{byte:02x}")).collect();
     old.write(&service, "webdav-password", "FAKE-SECRET-DAV").unwrap();
-    old.write(&service, "encryption-data-key", "FAKE-SECRET-KEY").unwrap();
+    old.write(&service, "encryption-data-key", &hex_key).unwrap();
     old.write(&service, "unrelated", "FAKE-SECRET-OTHER").unwrap();
     computer.write("me/.fuyu/home-migration.json", "{}");
-    let (keys, new) = keys(&computer, Arc::clone(&old));
+    let (keys_arg, new) = keys(&computer, Arc::clone(&old));
     let kernel = computer.kernel();
-    provide(&kernel, computer.install(), Some(keys)).unwrap();
+    provide(&kernel, computer.install(), Some(keys_arg)).unwrap();
     let legacy = kernel.service::<LegacyV1>();
+    let crypto = CryptoService(Crypto::new(new.clone()));
 
     assert!(legacy.adopt_secrets(caller("@someone/sync"), ()).await.unwrap().is_empty());
     assert_eq!(
@@ -856,12 +863,38 @@ async fn sync_secrets_move_only_to_the_sync_plugin() {
         ["webdav-password", "encryption-data-key"]
     );
     assert_eq!(new.get(SYNC, None, "webdav-password").unwrap(), "FAKE-SECRET-DAV");
-    assert_eq!(new.get(SYNC, None, "encryption-data-key").unwrap(), "FAKE-SECRET-KEY");
+    assert!(new.get(SYNC, None, "encryption-data-key").is_err());
     assert!(new.get(SYNC, None, "unrelated").is_err());
+    let handle = crypto
+        .load_secret(caller(SYNC), LoadSecret::new("encryption-data-key".into()))
+        .await
+        .unwrap()
+        .expect("migrated symmetric encryption key");
+    let check = crypto
+        .check_value(caller(SYNC), Check::new().with_key(handle).with_domain("fuyu-sync-key-check-v1:".into()))
+        .await
+        .unwrap();
+    let mut expected = Sha256::new();
+    expected.update(b"fuyu-sync-key-check-v1:");
+    expected.update(raw_key);
+    assert_eq!(check.0, expected.finalize().as_slice());
+
+    crypto.erase(caller(SYNC), Erase::new("encryption-data-key".into())).await.unwrap();
     assert!(legacy.adopt_secrets(caller(SYNC), ()).await.unwrap().is_empty());
+    assert!(crypto.load_secret(caller(SYNC), LoadSecret::new("encryption-data-key".into())).await.unwrap().is_none());
     let noted = kernel.trail().of(SYNC);
     assert_eq!(noted.len(), 2);
-    assert!(noted.iter().all(|trace| !trace.what.contains("FAKE")));
+    assert!(noted.iter().all(|trace| !trace.what.contains("FAKE") && !trace.what.contains(&hex_key)));
+
+    let broken_computer = Computer::new();
+    let broken_old = Arc::new(MemoryVault::default());
+    broken_old.write(&service, "encryption-data-key", "not-a-hex-key").unwrap();
+    broken_computer.write("me/.fuyu/home-migration.json", "{}");
+    let (broken_keys, _) = keys(&broken_computer, broken_old);
+    let broken_kernel = broken_computer.kernel();
+    provide(&broken_kernel, broken_computer.install(), Some(broken_keys)).unwrap();
+    let err = broken_kernel.service::<LegacyV1>().adopt_secrets(caller(SYNC), ()).await.unwrap_err();
+    assert_eq!(err.code, "damaged");
 }
 
 #[tokio::test(flavor = "multi_thread")]
