@@ -10,6 +10,7 @@ pub mod flow;
 #[cfg(target_os = "macos")]
 #[path = "front/mac.rs"]
 pub mod front;
+pub mod held;
 pub mod ledger;
 pub mod main_thread;
 pub mod oneshot;

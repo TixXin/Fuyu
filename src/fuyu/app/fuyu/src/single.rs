@@ -36,7 +36,7 @@ pub enum Turn {
 fn try_lock(data: &Path) -> io::Result<Option<File>> {
     fs::create_dir_all(data)?;
     let file = OpenOptions::new().create(true).truncate(false).write(true).open(data.join(home::LOCAL_LOCK))?;
-    match file.try_lock() {
+    match app_system_base::held::hold(&file) {
         Ok(()) => Ok(Some(file)),
         Err(TryLockError::WouldBlock) => Ok(None),
         Err(TryLockError::Error(error)) => Err(error),
@@ -244,5 +244,19 @@ mod tests {
         hear(io::repeat(b' '), &handed);
         hear(&b"{}"[..], &handed);
         assert_eq!(take.try_iter().collect::<Vec<_>>(), [Asks::default()]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_lock_just_released_is_not_mistaken_for_a_running_instance() {
+        let folder = tempfile::tempdir().unwrap();
+        let places = Places { data: folder.path().to_path_buf(), plugins: None };
+        let mine = take_turn(&places, None, Duration::ZERO).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(40));
+            drop(mine);
+        });
+        assert!(matches!(take_turn(&places, None, Duration::ZERO).unwrap(), Turn::Mine(_)));
+        release.join().unwrap();
     }
 }

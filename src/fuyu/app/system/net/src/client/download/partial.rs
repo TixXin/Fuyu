@@ -9,7 +9,7 @@ use std::{
 };
 
 use app_system_base::{
-    Error, Result, files,
+    Error, Result, files, held,
     path::from_slash,
     place::failed,
     replace::{reach_disk, refuse_link},
@@ -92,7 +92,7 @@ impl Partial {
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let file = options.open(&part).map_err(|e| failed(&part, &e))?;
-        file.try_lock().map_err(|e| match e {
+        held::hold(&file).map_err(|e| match e {
             TryLockError::WouldBlock => Error::busy("already downloading to that file"),
             TryLockError::Error(e) => failed(&part, &e),
         })?;
