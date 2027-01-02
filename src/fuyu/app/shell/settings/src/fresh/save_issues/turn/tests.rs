@@ -105,7 +105,7 @@ fn marking_read_while_the_log_lock_is_busy_succeeds_after_it_releases(cx: &mut T
     let holder = std::thread::spawn(move || {
         let _guard = held_log.hold_lock_for_test();
         locked_tx.send(()).unwrap();
-        std::thread::sleep(Duration::from_millis(80));
+        std::thread::sleep(Duration::from_secs(1) / 12);
     });
     locked_rx.recv().unwrap();
 
@@ -137,7 +137,7 @@ fn marking_read_while_the_log_lock_is_busy_prompts_to_recheck_when_content_chang
     let holder = std::thread::spawn(move || {
         let _guard = held_log.hold_lock_for_test();
         locked_tx.send(()).unwrap();
-        std::thread::sleep(Duration::from_millis(80));
+        std::thread::sleep(Duration::from_secs(1) / 12);
         kept_bg.set("island", &json!({"arrows": false})).unwrap();
     });
     locked_rx.recv().unwrap();
@@ -154,7 +154,7 @@ fn marking_read_while_the_log_lock_is_busy_prompts_to_recheck_when_content_chang
     let holder = std::thread::spawn(move || {
         let mut guard = held_log.hold_lock_for_test();
         locked_tx.send(()).unwrap();
-        std::thread::sleep(Duration::from_millis(80));
+        std::thread::sleep(Duration::from_secs(1) / 12);
         guard.revise_for_test();
     });
     locked_rx.recv().unwrap();
