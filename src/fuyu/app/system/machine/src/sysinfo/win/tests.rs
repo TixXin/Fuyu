@@ -169,3 +169,48 @@ fn display_setting_reads_unaligned_dword_and_rejects_short_data() {
     }
     assert_eq!(unsafe { display_status(raw) }, Some(false));
 }
+
+#[test]
+fn graphics_cache_respects_request_fields_and_first_sample_window() {
+    use fuyu_system_machine::sysinfo::DedicatedGpu;
+
+    let minimal = GpuRequest::new().with_detail(false).with_memory(false);
+    let detailed = GpuRequest::new().with_detail(true).with_memory(true);
+    assert!(graphics::needs_nvidia_refresh(minimal, detailed));
+    assert!(!graphics::needs_nvidia_refresh(detailed, minimal));
+
+    let full = GpuSource::new().with_nvidia(Some(
+        DedicatedGpu::new()
+            .with_name(Some("RTX".into()))
+            .with_percent(Some(42.0))
+            .with_power_w(Some(95.0))
+            .with_memory_used_bytes(Some(1024))
+            .with_memory_total_bytes(Some(8192)),
+    ));
+    let trimmed = graphics::shaped(&full, minimal).nvidia.unwrap();
+    assert_eq!(trimmed.percent, Some(42.0));
+    assert_eq!(trimmed.name, None);
+    assert_eq!(trimmed.power_w, None);
+    assert_eq!(trimmed.memory_used_bytes, None);
+    assert_eq!(trimmed.memory_total_bytes, None);
+
+    let start = Instant::now();
+    assert!(graphics::still_pending(
+        true,
+        false,
+        Some(start),
+        start + Duration::from_millis(50)
+    ));
+    assert!(!graphics::still_pending(
+        true,
+        false,
+        Some(start),
+        start + Duration::from_millis(250)
+    ));
+    assert!(!graphics::still_pending(
+        true,
+        true,
+        Some(start),
+        start + Duration::from_millis(50)
+    ));
+}
