@@ -87,6 +87,8 @@ fn a_late_delivery_cannot_discard_the_newer_visit(cx: &mut TestAppContext) {
     let (view, cx) = open_on(cx, desk.clone(), Target::Page(GENERAL), 980.);
     view.update_in(cx, |view, window, cx| {
         view.connect_plugins(desk.plugin_kernel().unwrap(), cx);
+        view.expect_locate_focus(window, cx);
+        view.arm_locate_focus("general/language".into());
         view.reload(cx);
         let openings = desk.widget_targets().unwrap();
         let original = request(openings, Rc::new(RefCell::new(widget(Place::Home))), cx);
@@ -95,6 +97,7 @@ fn a_late_delivery_cannot_discard_the_newer_visit(cx: &mut TestAppContext) {
         let next = CheckedVisit::new(Target::Plugin(FIRST.into()), owner(&desk, FIRST), |_| true).with_request(latest.clone());
         let wrong = CheckedVisit::new(Target::Plugin(SECOND.into()), owner(&desk, SECOND), |_| true).with_request(latest);
         assert!(view.visit_checked(next, window, cx));
+        assert!(view.locate_focus.is_none());
         assert!(!view.visit_checked(old, window, cx));
         assert!(!view.visit_checked(wrong, window, cx));
         assert_eq!(view.at, GENERAL);

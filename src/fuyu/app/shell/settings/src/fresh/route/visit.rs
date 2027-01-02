@@ -86,12 +86,15 @@ impl FreshSettings {
             if !self.turn_checked(&visit, window, cx) {
                 return false;
             }
+            self.cancel_locate_focus();
             self.wanted.take()
         } else {
             if !self.accepts(&visit, cx) {
                 return false;
             }
             self.wanted = None;
+            self.cancel_locate_focus();
+            self.land(window, cx);
             None
         };
         self.later = (!ready || point.is_some())

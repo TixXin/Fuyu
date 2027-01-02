@@ -122,13 +122,13 @@ const fn nothing() -> Version {
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct PartialWords {
-    zh: String,
-    en: String,
+    zh: Option<String>,
+    en: Option<String>,
 }
 
 fn notes<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Words, D::Error> {
     let partial = Option::<PartialWords>::deserialize(deserializer)?.unwrap_or_default();
-    Ok(Words::new(partial.zh, partial.en))
+    Ok(Words::new(partial.zh.unwrap_or_default(), partial.en.unwrap_or_default()))
 }
 
 #[derive(Deserialize)]

@@ -334,10 +334,11 @@ impl Runtime {
             let result = blocking(move || worker.install(action, &report)).await;
             let mut slot = inner.job();
             let pending = matches!(*inner.state.borrow(), State::Downloading(_));
+            *slot = None;
+            drop(slot);
             if pending && let Err(why) = &result {
                 inner.show(&Err(why.clone()));
             }
-            *slot = None;
             done.send_replace(Some(result));
         });
         Ok(answer)

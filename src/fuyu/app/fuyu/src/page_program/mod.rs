@@ -120,19 +120,38 @@ pub struct InUse {
 
 impl Drop for InUse {
     fn drop(&mut self) {
-        if self.program.in_use.fetch_sub(1, Ordering::AcqRel) == 1 && self.committed {
-            self.program.keeps_up();
+        if self.program.in_use.fetch_sub(1, Ordering::AcqRel) == 1 {
+            if self.committed {
+                self.program.keeps_up();
+            }
             self.program.notify_change();
         }
     }
 }
 
-struct NotifyOnDrop(PageProgram);
-
-impl Drop for NotifyOnDrop {
-    fn drop(&mut self) {
-        self.0.notify_change();
+fn state_mark(state: &State) -> (bool, bool, Option<String>) {
+    match state {
+        State::Downloading(at) => (true, at.have > 0, None),
+        State::Ready(program) => (false, false, Some(program.version.clone())),
+        State::Missing | State::Broken(_) => (false, false, None),
     }
+}
+
+fn watch_state(
+    mut state: tokio::sync::watch::Receiver<State>,
+    on_change: Arc<dyn Fn() + Send + Sync>,
+    on: &Handle,
+) {
+    let mut last = state_mark(&state.borrow_and_update());
+    on.spawn(async move {
+        while state.changed().await.is_ok() {
+            let next = state_mark(&state.borrow_and_update());
+            if next != last {
+                last = next;
+                on_change();
+            }
+        }
+    });
 }
 
 fn is_trusted(plugin: &Plugin) -> bool {
@@ -201,6 +220,7 @@ impl PageProgram {
             }
         };
         let Some(runtime) = page::open(data, net, usage, trial).map_err(|why| why.to_string())? else { return Ok(None) };
+        watch_state(runtime.subscribe(), Arc::clone(&on_change), on);
         let program = Self { from: Origin::Kept { runtime: runtime.clone(), on: on.clone() }, in_use, on_change: Some(on_change) };
         let later = program.clone();
         on.spawn(async move {
@@ -240,15 +260,14 @@ impl PageProgram {
     }
 
     pub fn take(&self, program: &Path) -> io::Result<InUse> {
-        let previous = self.in_use.fetch_add(1, Ordering::AcqRel);
+        if self.in_use.fetch_add(1, Ordering::AcqRel) == 0 {
+            self.notify_change();
+        }
         let mut held = InUse { program: self.clone(), committed: false };
         if let Origin::Kept { runtime, .. } = &self.from {
             runtime.verify_launch(program).map_err(io::Error::other)?;
         }
         held.committed = true;
-        if previous == 0 {
-            self.notify_change();
-        }
         Ok(held)
     }
 
@@ -286,10 +305,7 @@ impl PageProgram {
             }
             Origin::Kept { runtime, on } => {
                 let runtime = runtime.clone();
-                let program = self.clone();
                 on.spawn(async move {
-                    let _done = NotifyOnDrop(program.clone());
-                    program.notify_change();
                     let mut state = runtime.subscribe();
                     let mut work = std::pin::pin!(runtime.prepare());
                     let mut last = None;
@@ -348,9 +364,15 @@ impl PageProgram {
     fn keeps_up(&self) {
         let Origin::Kept { runtime, on } = &self.from else { return };
         let runtime = runtime.clone();
+        let on_change = self.on_change.clone();
         on.spawn(async move {
             match runtime.keep_up().await {
-                Ok(()) | Err(Failure::Missing | Failure::NoPlugins | Failure::Busy | Failure::Cancelled) => {}
+                Ok(()) => {
+                    if let Some(tell) = &on_change {
+                        tell();
+                    }
+                }
+                Err(Failure::Missing | Failure::NoPlugins | Failure::Busy | Failure::Cancelled) => {}
                 Err(why) => log::warn!("the page program was not brought up to date: {why}"),
             }
         });
@@ -471,5 +493,44 @@ mod tests {
         assert_eq!(notices.load(Ordering::SeqCst), 1);
         drop(second);
         assert_eq!(notices.load(Ordering::SeqCst), 2);
+
+        let committed = program.take(Path::new("page")).unwrap();
+        assert_eq!(notices.load(Ordering::SeqCst), 3);
+        program.in_use.fetch_add(1, Ordering::AcqRel);
+        let uncommitted = InUse { program: program.clone(), committed: false };
+        drop(committed);
+        assert_eq!(notices.load(Ordering::SeqCst), 3);
+        drop(uncommitted);
+        assert_eq!(notices.load(Ordering::SeqCst), 4);
+    }
+
+    #[tokio::test]
+    async fn watch_state_notifies_on_download_first_bytes_cancel_and_ready_without_chunk_spam() {
+        use app_market::program::{Program, Progress};
+
+        let notices = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&notices);
+        let (tx, rx) = tokio::sync::watch::channel(State::Missing);
+        watch_state(rx, Arc::new(move || { count.fetch_add(1, Ordering::SeqCst); }), &Handle::current());
+
+        tx.send_replace(State::Downloading(Progress { phase: Phase::Waiting, have: 0, all: 100 }));
+        tokio::task::yield_now().await;
+        assert_eq!(notices.load(Ordering::SeqCst), 1);
+
+        tx.send_replace(State::Downloading(Progress { phase: Phase::Download("s".into()), have: 20, all: 100 }));
+        tokio::task::yield_now().await;
+        assert_eq!(notices.load(Ordering::SeqCst), 2);
+
+        tx.send_replace(State::Downloading(Progress { phase: Phase::Download("s".into()), have: 80, all: 100 }));
+        tokio::task::yield_now().await;
+        assert_eq!(notices.load(Ordering::SeqCst), 2);
+
+        tx.send_replace(State::Missing);
+        tokio::task::yield_now().await;
+        assert_eq!(notices.load(Ordering::SeqCst), 3);
+
+        tx.send_replace(State::Ready(Program { path: PathBuf::from("p"), version: "0.1.0".into(), protocol: 1 }));
+        tokio::task::yield_now().await;
+        assert_eq!(notices.load(Ordering::SeqCst), 4);
     }
 }
