@@ -337,16 +337,20 @@ mod tests {
         let key: Key = ("b".into(), "job".into());
         let parked = key.clone();
         bench.ask(|island, window, cx| {
+            let route = app_shell_core::arbiter::notices::Route {
+                mode: Some(Mode::Tag),
+                ..Default::default()
+            };
             island.configure_notices(
                 app_shell_core::arbiter::notices::Notices {
-                    mode: Mode::Tag,
+                    routes: [("b#job".to_owned(), route)].into(),
                     ..Default::default()
                 },
                 Default::default(),
                 window,
                 cx,
             );
-            island.notify_user(crate::tests::notice("b", "job"), window, cx);
+            island.notify_user(crate::tests::question_like("b", "job"), window, cx);
             island.stuck.0.push(Label {
                 window: 7,
                 keys: vec![parked],

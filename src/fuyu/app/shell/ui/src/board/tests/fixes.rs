@@ -93,18 +93,20 @@ fn add_button_tracks_its_real_bounds_and_only_marks_expanded_for_add_menu(
     assert!(right_edge.x > px(100.0));
     bench.cx.simulate_click(right_edge, Modifiers::default());
     bench.wait(500);
-    assert!(bench.shows("The a"));
+    assert!(bench.shows("The d"));
     assert_eq!(add_expanded(&mut bench), Some(true));
     bench.cx.simulate_click(right_edge, Modifiers::default());
     bench.wait(500);
-    assert!(!bench.shows("The a"));
+    assert!(!bench.shows("The d"));
+    assert_eq!(add_expanded(&mut bench), Some(false));
 
     bench.ask(|board, cx| board.set_room(size(380.0, 250.0), cx));
     bench.keys("space");
     bench.press("Add widget");
-    assert!(bench.shows("The a"));
+    assert!(bench.shows("The d"));
     bench.press("Undo");
-    assert!(!bench.shows("The a"));
+    assert!(!bench.shows("The d"));
+    assert_eq!(add_expanded(&mut bench), Some(false));
 }
 
 #[gpui::test]

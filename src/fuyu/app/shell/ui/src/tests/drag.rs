@@ -669,7 +669,7 @@ fn waiting_over_the_arrows_and_bottom_tabs_still_turns_pages(cx: &mut TestAppCon
     for (x, y, page) in [
         (right - 8.0, 179, "b"),
         (left + 8.0, 179, "a"),
-        (right - 2.0, 179, "b"),
+        (right - 5.0, 179, "b"),
         (left + 24.0, 18, "a"),
     ] {
         let at = (x as i32, top as i32 + y);

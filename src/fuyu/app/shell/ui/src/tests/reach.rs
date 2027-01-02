@@ -1,8 +1,8 @@
 use app_kit::text::Span;
-use app_shell_core::arbiter::notices::{Mode, Notices};
+use app_shell_core::arbiter::notices::{Mode, Notices, Route};
 use gpui::{Role, TestAppContext, accesskit};
 
-use super::{Bench, bench, notice};
+use super::{Bench, bench, notice, question_like};
 use crate::{Deed, Face, Island, LineEntry};
 
 fn serial(bench: &mut Bench<'_>) -> u64 {
@@ -102,16 +102,20 @@ fn reader_open_banner_opens_matching_card_and_ignores_stale_or_hidden_actions(cx
 fn reader_pull_tag_opens_the_hanging_tag_card(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
     bench.ask(|island, window, cx| {
+        let route = Route {
+            mode: Some(Mode::Tag),
+            ..Route::default()
+        };
         island.configure_notices(
             Notices {
-                mode: Mode::Tag,
+                routes: [("b#tag-one".to_owned(), route)].into(),
                 ..Notices::default()
             },
             Default::default(),
             window,
             cx,
         );
-        island.notify_user(notice("b", "tag-one"), window, cx);
+        island.notify_user(question_like("b", "tag-one"), window, cx);
     });
     bench.wait(500);
     assert_eq!(bench.face(), Face::Bar);

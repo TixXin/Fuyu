@@ -295,7 +295,7 @@ fn clicking_another_widget_to_dismiss_a_menu_does_not_resize_it(cx: &mut TestApp
     bench.edit();
     bench.deeds();
     let first = cell(&mut bench, 0.0, 0.0);
-    let far = cell(&mut bench, 4.5, 0.5);
+    let far = cell(&mut bench, 4.0, 0.5);
     bench
         .cx
         .simulate_mouse_down(first, MouseButton::Right, Modifiers::default());
@@ -489,13 +489,13 @@ fn cross_page_drop_lands_on_turned_page_outside_grid_and_after_scrolling(
     two.items[4].new_page = true;
     bench.ask(|board, cx| {
         board.set_layout(two, cx);
-        board.set_room(gpui::size(560.0, 190.0), cx);
+        board.set_room(gpui::size(500.0, 190.0), cx);
         board.turn_to(0, cx);
     });
     bench.wheel(400.0);
     assert!(bench.ask(|board, _| board.down > 50.0));
     let bottom = bench.middle("The c, 3 of 7, 1 by 1");
-    let edge = point(px(548.0), px(36.0));
+    let edge = point(px(488.0), px(36.0));
     bench.down(bottom);
     bench.drag_to(point(px(300.0), px(36.0)));
     bench.wait(1000);

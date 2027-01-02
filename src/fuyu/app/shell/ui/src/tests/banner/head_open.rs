@@ -58,17 +58,19 @@ fn open_head_page_with_body_hides_only_its_deputys_plain_reminder_and_restores_o
 #[gpui::test]
 fn loading_unrendered_or_failed_head_page_still_shows_deputy_reminder(cx: &mut TestAppContext) {
     let mut bench = bench(cx);
-    for standing in [Standing::Starting, Standing::Stuck] {
+    for (standing, id) in [(Standing::Starting, "s1"), (Standing::Stuck, "s2")] {
         let mut entry = page("a");
         entry.standing = standing;
         bench.ask(|island, window, cx| {
             island.set_pages(vec![entry, page("b")], cx);
             island.unfold(OpenedBy::Click, window, cx);
-            island.notify_user(deputy_notice("@sub/part", "s1", "a"), window, cx);
+            island.notify_user(deputy_notice("@sub/part", id, "a"), window, cx);
         });
         bench.wait(500);
-        assert!(bench.shows("title s1") && bench.shows("go s1"));
-        bench.ask(|island, window, cx| island.withdraw("@sub/part", "s1", window, cx));
+        let title = format!("title {id}");
+        let go = format!("go {id}");
+        assert!(bench.shows(&title) && bench.shows(&go));
+        bench.ask(|island, window, cx| island.withdraw("@sub/part", id, window, cx));
     }
 
     bench.host.drawn_pages.borrow_mut().remove("a");
@@ -76,16 +78,16 @@ fn loading_unrendered_or_failed_head_page_still_shows_deputy_reminder(cx: &mut T
     bench.ask(|island, window, cx| {
         island.set_pages(vec![page("a"), page("b")], cx);
         island.unfold(OpenedBy::Click, window, cx);
-        island.notify_user(deputy_notice("@sub/part", "s2", "a"), window, cx);
+        island.notify_user(deputy_notice("@sub/part", "s3", "a"), window, cx);
     });
     bench.wait(500);
-    assert!(bench.shows("title s2") && bench.shows("go s2"));
+    assert!(bench.shows("title s3") && bench.shows("go s3"));
 
     bench.host.missing_body.borrow_mut().remove("a");
     bench.redraw();
     bench.redraw();
     assert!(bench.shows("inside a"));
-    assert!(!bench.shows("title s2"));
+    assert!(!bench.shows("title s3"));
 }
 
 #[gpui::test]
@@ -145,6 +147,24 @@ fn closing_a_tall_blocking_card_shows_queued_deputy_reminder_without_leaving_gho
     bench.redraw();
     assert!(!bench.shows("title long") && !bench.shows("go long"));
     assert!(bench.shows("title after") && bench.shows("go after"));
+
+    bench.host.missing_body.borrow_mut().remove("a");
+    bench.ask(|island, window, cx| island.withdraw("@sub/part", "after", window, cx));
+    bench.redraw();
+    assert!(bench.shows("inside a"));
+
+    let mut second_tall = asking("long2");
+    second_tall.banner.cause = Cause::NeedsAnswer;
+    bench.ask(|island, window, cx| {
+        island.notify_user(second_tall, window, cx);
+        island.notify_user(deputy_notice("@sub/part", "after2", "a"), window, cx);
+    });
+    bench.wait(1_000);
+    assert!(bench.shows("title long2") && !bench.shows("inside a"));
+    bench.press("go long2");
+    bench.redraw();
+    assert!(!bench.shows("title long2") && !bench.shows("title after2"));
+    assert!(bench.shows("inside a"));
 }
 
 #[gpui::test]

@@ -329,6 +329,7 @@ mod tests {
             screens: Rc::new(move || vec![screen.clone()]),
             cursor: Rc::new(|| Some(Spot { x: 200, y: 200 })),
         };
+        bench.host.idle_ms.set(Some(100.0));
         bench.ask(|island, window, cx| {
             island.set_ground(ground, cx);
             island.configure_notices(

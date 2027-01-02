@@ -850,18 +850,20 @@ fn stale_page_order_reopening_and_pending_tray_reject_turn_keys(cx: &mut TestApp
     });
     bench.draw();
     bench.heard.deeds.take();
-    bench.cx.update(|cx| {
-        bench.wing.update(cx, |wing, cx| {
-            wing.set_pages(vec![page("first"), page("third"), page("second")], Vec::new(), cx);
-        });
-    });
     let window = bench.drawer().expect("no drawer");
-    {
-        let mut there = VisualTestContext::from_window(window, bench.cx);
-        there.simulate_keystrokes("alt-2");
-        there.simulate_keystrokes("right");
-        there.run_until_parked();
-    }
+    window
+        .update(bench.cx, |_, window, cx| {
+            bench.wing.update(cx, |wing, cx| {
+                wing.set_pages(vec![page("first"), page("third"), page("second")], Vec::new(), cx);
+            });
+            let os = cx.platform_info().os;
+            for keys in ["alt-2", "right"] {
+                let stroke = gpui::Keystroke::parse_with_os(keys, os).unwrap();
+                window.dispatch_keystroke(stroke, cx);
+            }
+        })
+        .unwrap();
+    bench.cx.run_until_parked();
     assert_eq!(
         bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
         Some("first".into())
@@ -881,18 +883,20 @@ fn stale_page_order_reopening_and_pending_tray_reject_turn_keys(cx: &mut TestApp
 
     bench.draw();
     bench.heard.deeds.take();
-    bench.cx.update(|cx| {
-        bench.wing.update(cx, |wing, cx| {
-            wing.close(cx);
-            wing.open_page(&"second".into(), true, cx);
-        });
-    });
-    {
-        let mut there = VisualTestContext::from_window(window, bench.cx);
-        there.simulate_keystrokes("alt-1");
-        there.simulate_keystrokes("right");
-        there.run_until_parked();
-    }
+    window
+        .update(bench.cx, |_, window, cx| {
+            bench.wing.update(cx, |wing, cx| {
+                wing.close(cx);
+                wing.open_page(&"second".into(), true, cx);
+            });
+            let os = cx.platform_info().os;
+            for keys in ["alt-1", "right"] {
+                let stroke = gpui::Keystroke::parse_with_os(keys, os).unwrap();
+                window.dispatch_keystroke(stroke, cx);
+            }
+        })
+        .unwrap();
+    bench.cx.run_until_parked();
     assert_eq!(
         bench.cx.read(|cx| bench.wing.read(cx).active().map(|entry| entry.key.clone())),
         Some("second".into())
@@ -986,6 +990,9 @@ fn settings_sync_during_handle_drag_keeps_the_dragged_position(cx: &mut TestAppC
 fn hover_drawer_stays_open_while_a_popup_or_drag_is_active(cx: &mut TestAppContext) {
     let mut bench = bench(on(Side::default()), cx);
     bench.heard.select.set(true);
+    bench.ask(|wing, cx| {
+        wing.set_pages(vec![page("first"), page("second")], Vec::new(), cx);
+    });
     bench.point(ON_HANDLE);
     bench.after(700);
     assert!(bench.open());
@@ -1014,7 +1021,6 @@ fn hover_drawer_stays_open_while_a_popup_or_drag_is_active(cx: &mut TestAppConte
         let mut hover_item = wing.settings.clone();
         hover_item.reveals = app_shell_core::wing::Reveals::HoverItem;
         wing.set_settings(hover_item, true, cx);
-        wing.set_pages(vec![page("first"), page("second")], Vec::new(), cx);
     });
     bench.draw();
     assert!(bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
