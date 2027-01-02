@@ -749,3 +749,19 @@ fn renaming_keeps_edits_on_switch_and_returns_focus_after_blur_click(cx: &mut Te
     cx.keys("enter");
     assert_eq!(log.take(), [press(0)]);
 }
+
+#[test]
+fn external_drag_payload_uses_preprobed_entries_without_touching_disk() {
+    use std::path::PathBuf;
+    use gpui::ExternalDragPayload;
+
+    assert!(super::outside(Vec::new()).is_none());
+    let file = PathBuf::from(r"\\offline-share\docs\report.pdf");
+    let folder = PathBuf::from(r"\\offline-share\docs\archive");
+    let Some(ExternalDragPayload::Files(paths)) =
+        super::outside(vec![(file.clone(), false), (folder.clone(), true)])
+    else {
+        panic!("expected file drag payload");
+    };
+    assert_eq!(paths.entries(), &[(file, false), (folder, true)]);
+}

@@ -7,7 +7,7 @@ use crate::{context_menu::{Menu, MenuPicked, MenuSpec, asks_for_menu}, input::{I
 use super::{List, ListDone, pick::How, rows::Item};
 
 pub type RowMenu = Rc<dyn Fn(&[SharedString], &mut Window, &mut App) -> MenuSpec>;
-pub type RowFiles = Rc<dyn Fn(&[SharedString], &mut Window, &mut App) -> Vec<PathBuf>>;
+pub type RowFiles = Rc<dyn Fn(&[SharedString], &mut Window, &mut App) -> Vec<(PathBuf, bool)>>;
 
 pub(super) struct Renaming {
     pub id: SharedString,

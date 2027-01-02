@@ -707,8 +707,7 @@ pub(crate) fn takes_files(made: Stateful<Div>, theme: &Theme, take: impl Fn(&Ext
     made.border(unit(1.5)).border_color(gpui::transparent_black()).rounded(theme.radius(Radius::Medium)).drag_over::<ExternalPaths>(move |style, _, _, _| style.border_color(over)).on_drop(take)
 }
 
-pub(crate) fn outside(paths: Vec<std::path::PathBuf>) -> Option<ExternalDragPayload> {
-    let there: Vec<_> = paths.into_iter().filter_map(|path| path.metadata().ok().map(|about| (path, about.is_dir()))).collect();
+pub(crate) fn outside(there: Vec<(std::path::PathBuf, bool)>) -> Option<ExternalDragPayload> {
     (!there.is_empty()).then(|| ExternalDragPayload::Files(FileDragPaths::new(there)))
 }
 
