@@ -802,6 +802,8 @@ fn respec_keeps_blurred_error_draft_and_updates_clean_focused_input(cx: &mut Tes
         }
     }
     let (form, log, cx) = form_of(cx, || make(false, "old", "old-note"));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     cx.press(Role::TextInput, "时间");
     cx.keys("secondary-a");
     cx.simulate_input("25:00");
@@ -822,17 +824,17 @@ fn respec_keeps_blurred_error_draft_and_updates_clean_focused_input(cx: &mut Tes
     cx.wait(400);
     assert_eq!(log.take(), [change("name", Value::Text("new2".into()))]);
 
-    cx.press(Role::TextInput, "备注");
+    cx.press(Role::MultilineTextInput, "备注");
     cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(true, "new2", "fresh"), window, cx)));
     cx.redraw();
-    assert_eq!(cx.need(Role::TextInput, "备注").value(), Some("fresh"));
+    assert_eq!(cx.need(Role::MultilineTextInput, "备注").value(), Some("fresh"));
     cx.keys("end");
     cx.simulate_input("!");
     cx.wait(400);
     assert_eq!(log.take(), [change("note", Value::Text("fresh!".into()))]);
     cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(true, "new2", "fresh"), window, cx)));
     cx.redraw();
-    assert_eq!(cx.need(Role::TextInput, "备注").value(), Some("fresh!"));
+    assert_eq!(cx.need(Role::MultilineTextInput, "备注").value(), Some("fresh!"));
     cx.simulate_input("?");
     cx.update(|window, cx| window.blur(cx));
     cx.wait(400);

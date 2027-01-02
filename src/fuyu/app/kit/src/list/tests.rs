@@ -734,6 +734,8 @@ fn a_row_without_a_double_action_is_pressed_on_every_click(cx: &mut TestAppConte
 #[gpui::test]
 fn renaming_keeps_edits_on_switch_and_returns_focus_after_blur_click(cx: &mut TestAppContext) {
     let (list, log, cx) = filled(cx, ListSpec { name: "会话".into(), total: 2, ..ListSpec::default() }, Ways { renames: true, ..Ways::default() }, 2);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     cx.keys("f2");
     cx.redraw();
     cx.simulate_input("甲改");

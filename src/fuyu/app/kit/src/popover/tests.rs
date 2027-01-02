@@ -337,6 +337,8 @@ fn opening_searchable_select_or_menu_inside_keeps_popover_open(cx: &mut TestAppC
             .child(Popover::button("pop", Button::new("open", "打开"), inner).name("外层弹层"))
             .when_some(outside, |made, handle| made.child(div().size(px(8.0)).track_focus(&handle)))
     });
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     cx.press(Role::Button, "打开");
     cx.need(Role::Dialog, "外层弹层");
     cx.press(Role::ComboBox, "带搜索");

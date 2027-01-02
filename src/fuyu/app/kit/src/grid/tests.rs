@@ -447,7 +447,9 @@ fn a_reader_press_on_a_tick_not_yet_shown_ticks_it(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn renaming_keeps_edits_on_switch_and_returns_focus_after_blur_click(cx: &mut TestAppContext) {
-    let (grid, log, cx) = drawn(cx, by(3, 5), Ways { renames: true, ..Ways::default() }, 600.0);
+    let (grid, log, cx) = drawn(cx, by(3, 5), Ways { renames: true, ..Ways::default() }, 330.0);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     cx.keys("f2");
     cx.redraw();
     cx.simulate_input("甲改");

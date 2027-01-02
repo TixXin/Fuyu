@@ -150,6 +150,8 @@ fn refreshing_and_canceling_never_commit_a_shortcut(cx: &mut TestAppContext) {
 #[gpui::test]
 fn deactivating_window_stops_capture(cx: &mut TestAppContext) {
     let (_, log, cx) = form(cx);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     cx.press(Role::Button, "甲, F7");
     assert_eq!(log.take(), [listening(RUST, true)]);
     cx.deactivate_window();
