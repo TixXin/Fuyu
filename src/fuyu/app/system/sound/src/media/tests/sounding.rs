@@ -85,6 +85,28 @@ fn a_program_with_a_session_is_left_out() {
 }
 
 #[test]
+fn session_matching_uses_whole_tokens_and_known_system_aliases() {
+    let list = vec![
+        program(70, 2, "app.exe"),
+        program(71, 2, "music.exe"),
+        program(72, 2, "Media.Player.exe"),
+        program(73, 2, "Spotify.exe"),
+    ];
+    let outputs = [loud(70), loud(71), loud(72), loud(73)];
+    let apps = vec![
+        "Maker.Player_8x!App".to_owned(),
+        "Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic".to_owned(),
+        "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify".to_owned(),
+    ];
+    let mut audible = Audible::default();
+    let names: Vec<String> = sounding(&outputs, &list, &own(), &apps, &mut audible, 0)
+        .into_iter()
+        .map(|one| one.program)
+        .collect();
+    assert_eq!(names, ["app.exe", "music.exe"]);
+}
+
+#[test]
 fn a_short_silence_still_counts_as_sound_and_a_stop_does_not() {
     let mut audible = Audible::default();
     let quiet = Output {

@@ -106,17 +106,51 @@ fn main_program<'a>(
     chosen
 }
 
+const ALIASES: &[(&str, &str)] = &[
+    ("media.player", "zunemusic"),
+    ("music.ui", "zunemusic"),
+    ("video.ui", "zunevideo"),
+];
+
+fn alias(stem: &str) -> Option<&'static str> {
+    ALIASES
+        .iter()
+        .find(|(program, _)| *program == stem)
+        .map(|(_, target)| *target)
+}
+
+fn matches_app_id(stem: &str, app: &str) -> bool {
+    let (package, entry) = match app.split_once('!') {
+        Some((package, entry)) => (package, Some(entry)),
+        None => (app, None),
+    };
+    let family = package.split_once('_').map_or(package, |(head, _)| head);
+    let in_tokens = |text: &str| {
+        text == stem
+            || text
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|part| !part.is_empty() && part == stem)
+    };
+    in_tokens(family) || entry.is_some_and(|entry| entry != "app" && in_tokens(entry))
+}
+
 fn covered(program: &str, apps: &[String]) -> bool {
     let program = program.to_lowercase();
     let stem = program.strip_suffix(".exe").unwrap_or(&program);
-    !stem.is_empty()
-        && apps.iter().any(|app| {
-            let app = app.to_lowercase();
-            match app.strip_suffix(".exe") {
-                Some(path) => path.rsplit(['\\', '/']).next() == Some(stem),
-                None => app.contains(stem),
+    if stem.is_empty() {
+        return false;
+    }
+    let mapped = alias(stem);
+    apps.iter().any(|app| {
+        let app = app.to_lowercase();
+        match app.strip_suffix(".exe") {
+            Some(path) => path.rsplit(['\\', '/']).next() == Some(stem),
+            None => {
+                matches_app_id(stem, &app)
+                    || mapped.is_some_and(|target| matches_app_id(target, &app))
             }
-        })
+        }
+    })
 }
 
 pub(super) fn sounding(
