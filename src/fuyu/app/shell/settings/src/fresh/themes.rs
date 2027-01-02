@@ -253,7 +253,10 @@ impl FreshSettings {
             .child(div().flex_none().w(relative(0.45)).when_some(self.appearance.theme_focus.as_ref(), |made, focus| made.track_focus(focus))
                 .child(super::body::headed(Word::Themes.shared(theme.lang), wall, theme)))
             .child(div().flex_1().min_w_0().when_some(self.appearance.form_focus.as_ref(), |made, focus| made.track_focus(focus))
-                .children(form));
+                .child(div().w_full()
+                    .track_focus(&self.form_focus)
+                    .capture_key_down(super::route::ignore_held_activation)
+                    .children(form)));
         Some(div().w_full().flex().flex_col().gap(theme.space(Size::S))
             .children((self.side_shown() == Side::Open).then(|| color_tip(theme.lang)))
             .child(columns)
