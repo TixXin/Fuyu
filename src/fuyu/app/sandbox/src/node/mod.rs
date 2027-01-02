@@ -23,7 +23,7 @@ use tokio::sync::oneshot;
 use crate::{
     frame::{Frame, TURN},
     lane::Note,
-    leftover::{Alive, Leftovers, SLOW},
+    leftover::{Alive, Leftovers, SLOW, wait_over},
     lock,
 };
 
@@ -127,6 +127,7 @@ struct Instance {
     host: Arc<Host>,
     copy: u32,
     stopped: Arc<AtomicBool>,
+    gone: tokio::sync::watch::Receiver<()>,
 }
 
 impl Running for Instance {
@@ -150,6 +151,10 @@ impl Running for Instance {
             self.manager.leftovers.leaving(self.copy);
             drop(self.host.events.send(Event::Stop(self.copy)));
         }
+    }
+
+    fn stopped(&self) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        Box::pin(wait_over(self.gone.clone()))
     }
 }
 
@@ -240,7 +245,7 @@ impl Manager {
         let (ready, result) = oneshot::channel();
         let copy = self.next.fetch_add(1, Ordering::Relaxed);
         let stopped = Arc::new(AtomicBool::new(false));
-        let host = {
+        let (host, gone) = {
             let mut registry = lock(&self.registry);
             if let Some(done) = self.leftovers.pending(&plugin) {
                 return Err(Refusal::Later { why: Crowded::SamePlugin, room: done });
@@ -248,6 +253,7 @@ impl Manager {
             let slot = self.reserve(&mut registry, &plugin, program, root)?;
             let host = Arc::clone(&slot.host);
             let alive = self.leftovers.born(&plugin, copy, &host);
+            let gone = alive.until_gone();
             let request = Request {
                 plugin,
                 hears,
@@ -258,9 +264,9 @@ impl Manager {
             };
             host.events.send(Event::Load(copy, request)).map_err(failed)?;
             slot.count += 1;
-            host
+            (host, gone)
         };
-        let instance = Arc::new(Instance { manager: Arc::clone(self), host, copy, stopped });
+        let instance = Arc::new(Instance { manager: Arc::clone(self), host, copy, stopped, gone });
         result.await.map_err(|_| Refusal::Failed("Node stopped during startup".into()))??;
         Ok(instance)
     }

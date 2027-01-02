@@ -360,6 +360,19 @@ async fn closing_sandbox_removes_node_host_scripts_and_cleans_stale_ones() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn stopping_a_node_copy_waits_for_worker_exit_in_stopped() {
+    let Some(bench) = bench() else { return };
+    let mut one = bench.node("@t/node-stopped", ECHO, 64).await;
+    assert_eq!(one.ask(ASK).await, answer(REPLY));
+    one.copy.stop();
+    tokio::time::timeout(Duration::from_secs(8), one.copy.stopped())
+        .await
+        .expect("Instance::stopped timed out");
+    assert_eq!(bench.sandbox.left_behind(), 0);
+    assert!(bench.sandbox.node_usage().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "1000 Worker restarts with a shared host"]
 async fn repeated_stops_release_workers_and_the_last_process() {
     let Some(bench) = bench() else { return };
