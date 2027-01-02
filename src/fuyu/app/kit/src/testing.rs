@@ -33,6 +33,12 @@ pub struct Shown {
     draw: Draw,
 }
 
+impl Shown {
+    pub fn of<E: IntoElement>(draw: impl Fn(&mut Window, &mut App) -> E + 'static) -> Self {
+        Self { draw: Box::new(move |window, cx| draw(window, cx).into_any_element()) }
+    }
+}
+
 impl Render for Shown {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let child = (self.draw)(window, cx);

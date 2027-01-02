@@ -174,8 +174,29 @@ fn the_name_of_a_button_does_not_cover_what_it_opened(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(there + gpui::point(px(1.0), px(0.0)), None, gpui::Modifiers::default());
     assert!(!named(cx), "not after a press");
     cx.simulate_mouse_move(gpui::point(px(200.0), px(200.0)), None, gpui::Modifiers::default());
-    cx.simulate_mouse_move(gpui::point(px(24.0), px(10.0)), None, gpui::Modifiers::default());
-    assert!(named(cx), "again when the pointer comes back");
+    cx.simulate_mouse_move(there, None, gpui::Modifiers::default());
+    assert!(named(cx), "again when the pointer comes back to the same spot");
+}
+
+#[gpui::test]
+fn pressing_in_one_window_does_not_silence_the_tip_in_another(cx: &mut TestAppContext) {
+    cx.update(|cx| crate::install(Theme::new(&crate::Spec::default()), cx));
+    let mut make = || {
+        let handle = cx.add_window(|_, _| crate::testing::Shown::of(|_, _| Button::icon_only("more", "ellipsis", "更多").on_press(|_, _| {})));
+        let mut view = gpui::VisualTestContext::from_window(handle.into(), cx);
+        view.simulate_resize(gpui::size(px(360.0), px(400.0)));
+        view.simulate_accessibility_activation();
+        view.run_until_parked();
+        handle.into()
+    };
+    let (first, second): (gpui::AnyWindowHandle, gpui::AnyWindowHandle) = (make(), make());
+    let there = gpui::point(px(10.0), px(10.0));
+    gpui::VisualTestContext::from_window(first, cx).simulate_click(there, gpui::Modifiers::default());
+    let mut other = gpui::VisualTestContext::from_window(second, cx);
+    other.simulate_mouse_move(there, None, gpui::Modifiers::default());
+    other.wait(700);
+    other.redraw();
+    assert!(other.debug_bounds("tip").is_some());
 }
 
 #[gpui::test]
