@@ -323,3 +323,27 @@ async fn escaped_quotes_in_plugins_yml_do_not_block_shortcut_migration() {
     assert_eq!(bring(&kernel, &computer.install()), Ok(1));
     assert_eq!(computer.keys()["@fuyu/timer"]["open"], "Ctrl+Alt+M");
 }
+
+#[tokio::test]
+async fn window_snap_overrides_come_over_and_defaults_stay_behind() {
+    let computer = Computer::new();
+    let overrides = json!({
+        "@fuyu/window-snap": {
+            "left-half": "Alt+Shift+Left",
+            "right-half": "Ctrl+Alt+Right",
+            "maximize": "",
+            "next-display": "Alt+Shift+Right"
+        }
+    });
+    computer.write("me/.fuyu/plugins-v3/keybindings.json", &overrides.to_string());
+    let kernel = computer.kernel();
+    assert_eq!(bring(&kernel, &computer.install()), Ok(3));
+    assert_eq!(
+        computer.keys()["@fuyu/window-snap"],
+        json!({
+            "left-half": "Alt+Shift+Left",
+            "maximize": "",
+            "next-display": "Alt+Shift+Right"
+        })
+    );
+}

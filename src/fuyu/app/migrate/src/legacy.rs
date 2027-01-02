@@ -78,7 +78,9 @@ const BARK_SECRETS: [Named<'static>; 1] = [Named::same("device-key")];
 
 const PHONE_SECRETS: [Named<'static>; 3] = [Named::same("identity"), Named::same("relayAccessCode"), Named::same("relayRooms")];
 
-const ADOPTABLE: [Adoptable; 9] = [
+const SYNC_SECRETS: [Named<'static>; 2] = [Named::same("webdav-password"), Named::same("encryption-data-key")];
+
+const ADOPTABLE: [Adoptable; 10] = [
     Adoptable { plugin: "@fuyu/actions", service: "plugin.actions", source: Source::Indexed("actions") },
     Adoptable { plugin: "@fuyu/calendar", service: "calendar", source: Source::Listed("calendar-sources.json") },
     Adoptable { plugin: "@fuyu/ai-services", service: "translation", source: Source::Fixed(&AI_SECRETS) },
@@ -88,6 +90,7 @@ const ADOPTABLE: [Adoptable; 9] = [
     Adoptable { plugin: "@fuyu/mail", service: "qq-mail", source: Source::Mailboxes("fuyu-qq-mail-settings") },
     Adoptable { plugin: "@fuyu/mobile-bridge", service: "plugin.@fuyu/mobile-bridge", source: Source::Fixed(&PHONE_SECRETS) },
     Adoptable { plugin: "@fuyu/push", service: "bark", source: Source::Fixed(&BARK_SECRETS) },
+    Adoptable { plugin: "@fuyu/sync", service: "sync", source: Source::Fixed(&SYNC_SECRETS) },
 ];
 
 pub struct Keys {

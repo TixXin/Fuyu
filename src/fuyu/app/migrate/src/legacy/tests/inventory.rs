@@ -16,7 +16,7 @@ const OLD_SERVICES: [&str; 10] = [
 ];
 const OLD_PLUGINS_WITH_SECRETS: [&str; 2] = ["actions", "@fuyu/mobile-bridge"];
 const BY_THE_APP: [&str; 1] = ["network-proxy"];
-const NOT_YET: [&str; 2] = ["mcp", "sync"];
+const NOT_YET: [&str; 1] = ["mcp"];
 
 #[test]
 fn every_old_secret_store_is_carried_or_listed_as_waiting() {

@@ -14,11 +14,12 @@ mod tests;
 const PLUGINS: &str = "plugins-v3";
 const LIST: &str = "plugins.yml";
 const NOTICES: &str = "app-notices";
+const LOCAL_API: &str = "local-api";
 const ROSTER: &str = "fuyu-market-plugins";
 const BREAKS: &str = "@breaks";
 const BREAK_REMINDERS: &str = "fuyu-break-reminders";
 
-const SOURCES: [(&str, &[&str]); 57] = [
+const SOURCES: [(&str, &[&str]); 59] = [
     ("@fuyu/actions", &["actions"]),
     ("@fuyu/agent-antigravity", &["agents"]),
     ("@fuyu/agent-claude", &["agents"]),
@@ -53,6 +54,7 @@ const SOURCES: [(&str, &[&str]); 57] = [
     ("@fuyu/image-host", &["@fuyu/image-host"]),
     ("@fuyu/keep-awake", &["agents"]),
     ("@fuyu/launcher", &["@fuyu/launcher"]),
+    ("@fuyu/local-api", &[LOCAL_API]),
     ("@fuyu/lyrics", &["music"]),
     ("@fuyu/mail", &["messages"]),
     ("@fuyu/messages", &["messages", NOTICES]),
@@ -66,6 +68,7 @@ const SOURCES: [(&str, &[&str]); 57] = [
     ("@fuyu/snippets", &["clipboard"]),
     ("@fuyu/ssh-hosts", &["ssh-tunnel"]),
     ("@fuyu/stock", &["@fuyu/stock"]),
+    ("@fuyu/sync", &["sync"]),
     ("@fuyu/system-indicators", &["system-levels", "caps-lock", "device-use"]),
     ("@fuyu/system-monitor", &["@fuyu/system-monitor", "system-widgets"]),
     ("@fuyu/teleprompter", &["@fuyu/teleprompter"]),
@@ -91,7 +94,7 @@ pub struct Switches(BTreeMap<String, bool>);
 
 impl Switches {
     fn on(&self, old: &str) -> bool {
-        self.0.get(old).copied().unwrap_or(!old.starts_with('@') && old != NOTICES)
+        self.0.get(old).copied().unwrap_or(!old.starts_with('@') && old != NOTICES && old != LOCAL_API)
     }
 
     pub fn plugins(&self) -> impl Iterator<Item = (&str, bool)> {

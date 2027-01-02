@@ -812,3 +812,32 @@ async fn the_mail_passwords_come_over_under_names_that_do_not_show_the_address()
         assert!(!noted.is_empty() && noted.iter().all(|trace| !trace.what.contains('@') && !trace.what.contains("FAKE")));
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn sync_secrets_move_only_to_the_sync_plugin() {
+    const SYNC: &str = "@fuyu/sync";
+    let computer = Computer::new();
+    let old = Arc::new(MemoryVault::default());
+    let service = format!("{SPACE}sync");
+    old.write(&service, "webdav-password", "FAKE-SECRET-DAV").unwrap();
+    old.write(&service, "encryption-data-key", "FAKE-SECRET-KEY").unwrap();
+    old.write(&service, "unrelated", "FAKE-SECRET-OTHER").unwrap();
+    computer.write("me/.fuyu/home-migration.json", "{}");
+    let (keys, new) = keys(&computer, Arc::clone(&old));
+    let kernel = computer.kernel();
+    provide(&kernel, computer.install(), Some(keys)).unwrap();
+    let legacy = kernel.service::<LegacyV1>();
+
+    assert!(legacy.adopt_secrets(caller("@someone/sync"), ()).await.unwrap().is_empty());
+    assert_eq!(
+        legacy.adopt_secrets(caller(SYNC), ()).await.unwrap(),
+        ["webdav-password", "encryption-data-key"]
+    );
+    assert_eq!(new.get(SYNC, None, "webdav-password").unwrap(), "FAKE-SECRET-DAV");
+    assert_eq!(new.get(SYNC, None, "encryption-data-key").unwrap(), "FAKE-SECRET-KEY");
+    assert!(new.get(SYNC, None, "unrelated").is_err());
+    assert!(legacy.adopt_secrets(caller(SYNC), ()).await.unwrap().is_empty());
+    let noted = kernel.trail().of(SYNC);
+    assert_eq!(noted.len(), 2);
+    assert!(noted.iter().all(|trace| !trace.what.contains("FAKE")));
+}

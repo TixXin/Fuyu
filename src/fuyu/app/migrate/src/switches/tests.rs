@@ -142,3 +142,14 @@ fn escaped_quotes_in_config_and_commented_empty_json_list_remain_intact() {
         assert_eq!(switches.wanted("@fuyu/messages"), Some(true), "{empty:?}");
     }
 }
+
+#[test]
+fn sync_and_local_api_follow_their_old_switches() {
+    let default_list = old("- id: timer\n");
+    assert_eq!(default_list.wanted("@fuyu/sync"), Some(true));
+    assert_eq!(default_list.wanted("@fuyu/local-api"), Some(false));
+
+    let explicit = old("- id: sync\n  disabled: true\n- id: local-api\n  disabled: false\n");
+    assert_eq!(explicit.wanted("@fuyu/sync"), Some(false));
+    assert_eq!(explicit.wanted("@fuyu/local-api"), Some(true));
+}
