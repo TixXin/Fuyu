@@ -151,6 +151,6 @@ node scripts/v4/official.mjs --fuyu <浮屿仓库> --commit <main 上的提交> 
 ## 还没有的
 
 - 动作、推荐套装、主题还没进新目录。
-- 其余官方插件还没上架。首次启动时挑插件、从市场下的流程已经写好（`src/fuyu/app/fuyu/src/app/first.rs`，名单在 `packaging/first.json`），没上架的下不到。
+- 其余 49 个官方插件还没上架，分批计划见[其余官方插件怎么上架](market-official-plugins.md)。首次启动时挑插件、从市场下的流程已经写好（`src/fuyu/app/fuyu/src/app/first.rs`，名单在 `packaging/first.json`），没上架的下不到。
 - 别人做的插件走另一条流水线（投稿检查、从源码编、审核），12-28 已合进 `fuyu-plugins`，还没开放投稿，开放前差什么见[别人做的插件怎么上架](market-third-party.md#开放前后要做的)。本页的 `build` 只在本机试的时候用。
 - 撤下插件时列出「它动过什么、建议换哪几把密码」没做，现在只写撤下的理由。
