@@ -722,6 +722,59 @@ fn slider_escape_emits_form_canceled(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn temporarily_blocking_a_slider_keeps_its_slot_and_focus(cx: &mut TestAppContext) {
+    fn make(value: f64, blocked: &'static str) -> FormSpec {
+        let control = Control::Slider { value, limits: Limits { min: 0.0, max: 100.0, step: 10.0 }, unit: "%".into(), bound: None };
+        let field = Field::new("opacity", "不透明度", control).blocked(blocked);
+        FormSpec { name: "外观".into(), search: false, sections: vec![Section { fields: vec![field], ..Section::default() }] }
+    }
+    let (moved, canceled) = (Log::default(), Log::default());
+    let (form, changed, cx) = form_of(cx, || make(40.0, ""));
+    let (tell_move, tell_cancel) = (moved.clone(), canceled.clone());
+    cx.update(|_, cx| {
+        cx.subscribe(&form, move |_, event: &FormMoved, _| tell_move.add(event.value)).detach();
+        cx.subscribe(&form, move |_, event: &FormCanceled, _| tell_cancel.add(event.key.clone())).detach();
+    });
+
+    let bounds = cx.need(Role::Slider, "不透明度").bounds().unwrap();
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let at = |share: f64| gpui::point(gpui::px(((bounds.x0 + (bounds.x1 - bounds.x0) * share) / scale) as f32), gpui::px(((bounds.y0 + bounds.y1) / (scale * 2.0)) as f32));
+    cx.simulate_mouse_down(at(0.7), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    assert!(!moved.take().is_empty());
+    let (slot, focus) = cx.update(|window, cx| (form.read(cx).sliders["opacity"].entity_id(), window.focused(cx).expect("slider focused")));
+
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(40.0, "正在保存"), window, cx)));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|_, cx| form.read(cx).sliders["opacity"].entity_id()), slot);
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), Some(focus.clone()));
+    assert_eq!(canceled.take(), ["opacity"]);
+
+    cx.simulate_mouse_move(at(0.8), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_up(at(0.8), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.keys("right");
+    cx.wait(300);
+    assert!(moved.take().is_empty() && changed.take().is_empty());
+
+    cx.update(|window, cx| form.update(cx, |form, cx| form.respec(make(40.0, ""), window, cx)));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|_, cx| form.read(cx).sliders["opacity"].entity_id()), slot);
+    assert_eq!(cx.update(|window, cx| window.focused(cx)), Some(focus));
+
+    cx.keys("right");
+    cx.wait(300);
+    assert_eq!(moved.take(), [50.0]);
+    assert_eq!(changed.take(), [change("opacity", Value::Number(50.0))]);
+
+    cx.simulate_mouse_down(at(0.2), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_move(at(0.8), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.simulate_mouse_up(at(0.8), gpui::MouseButton::Left, gpui::Modifiers::default());
+    cx.run_until_parked();
+    assert!(!moved.take().is_empty());
+    assert_eq!(changed.take().len(), 1);
+}
+
+#[gpui::test]
 fn respec_keeps_blurred_error_draft_and_updates_clean_focused_input(cx: &mut TestAppContext) {
     fn make(on: bool, text: &'static str, note: &'static str) -> FormSpec {
         FormSpec {

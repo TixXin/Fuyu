@@ -514,12 +514,12 @@ impl RenderOnce for Slider {
                 made.child(div().flex_none().min_w(unit(36.0)).text_right().whitespace_nowrap().font_features(even_digits()).sized(&theme, Size::S).text_color(colors.dim).flex().flex_col().items_end().child(div().h_0().overflow_hidden().invisible().child(widest)).child(words))
             })
             .when(off, |made| made.opacity(FADED))
+            .when(lively(cx), |made| made.track_focus(&hold.clone().tab_stop(!off)))
             .when(!off, |made| {
                 let notch = self.wheel_step.unwrap_or_else(|| range.step());
                 let (down, keys, more, less, wheel) = (hand.clone(), hand.clone(), hand.clone(), hand.clone(), hand);
                 let focus = hold.clone();
-                made.track_focus(&hold.clone().tab_stop(lively(cx)))
-                    .cursor_pointer()
+                made.cursor_pointer()
                     .focus_visible(move |style| style.border_color(colors.focus))
                     .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, window, cx| {
                         cx.stop_propagation();

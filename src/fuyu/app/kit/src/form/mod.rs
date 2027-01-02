@@ -144,7 +144,7 @@ impl Form {
                 continue;
             }
             let target = fields.get(&field.key).and_then(|(_, target)| *target);
-            if target.is_none() || target != slider_target(field) {
+            if switched || target.is_none() || target != slider_target(field) {
                 self.sliders.remove(&field.key);
             }
         }
@@ -691,7 +691,7 @@ impl Form {
 
 fn slider_target(field: &Field) -> Option<(crate::input::Limits, Option<gpui::EntityId>)> {
     let Control::Slider { limits, bound, .. } = &field.control else { return None };
-    field.blocked.is_empty().then(|| (*limits, bound.as_ref().map(Entity::entity_id)))
+    Some((*limits, bound.as_ref().map(Entity::entity_id)))
 }
 
 fn typed(control: &Control) -> Option<SharedString> {
