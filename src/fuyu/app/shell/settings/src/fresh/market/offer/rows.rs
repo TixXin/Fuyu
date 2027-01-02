@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use app_kit::{
-    Lang, Ring, Size, Theme, Tone, badge::Badge, button::{Button, ButtonStyle}, entry::{Entry, Shape},
+    Lang, Reached, Ring, Size, Theme, Tone, badge::Badge, button::{Button, ButtonStyle}, entry::{Entry, Shape},
     icon::{Icon, IconSource}, stack::Stack, text::Text, toggle::Toggle, unit,
 };
 use gpui::{
@@ -188,7 +188,7 @@ impl FreshSettings {
             .ring(theme)
             .cursor_pointer()
             .hover(move |style| style.bg(colors.hover.opacity(0.5)))
-            .on_click(move |_, _, cx| {
+            .on_activate(move |_, _, cx| {
                 let _ = this.update(cx, |this, cx| {
                     if this.duplicate_listing(&id, lang, cx) {
                         return;

@@ -1,10 +1,10 @@
 use app_kit::{
-    Radius, Size, Theme, Tone, badge::{Badge, BadgeKind}, button::{Button, ButtonStyle}, form::naming, icon::Icon,
-    side_shell::SideShell, tab_pill::TabPill, text::Text, unit,
+    Radius, Reached, Ring, Size, Theme, Tone, badge::{Badge, BadgeKind}, button::{Button, ButtonStyle}, form::naming,
+    icon::Icon, lively, side_shell::SideShell, tab_pill::TabPill, text::Text, unit,
 };
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
+    StatefulInteractiveElement, Styled, Toggled, div, prelude::FluentBuilder,
 };
 
 use super::{Filter, ListenMode, Tab, copy};
@@ -52,9 +52,13 @@ impl FreshSettings {
                 .id(id)
                 .role(Role::Button)
                 .aria_label(label.clone())
+                .aria_toggled(Toggled::from(active))
+                .focusable()
+                .tab_stop(lively(cx))
                 .h(theme.control_height(Size::S))
                 .px(theme.space(Size::M))
                 .rounded(theme.radius(Radius::Small))
+                .ring(theme)
                 .flex()
                 .items_center()
                 .gap(theme.space(Size::Xs))
@@ -63,7 +67,7 @@ impl FreshSettings {
                 .when(!active, |made| made.text_color(colors.dim).hover(move |style| style.text_color(colors.text)))
                 .children(dot.then(|| Badge::new(BadgeKind::Dot).paint(Tone::Danger)))
                 .child(Text::plain("label", label).size(Size::S))
-                .on_click(move |_, _, cx| {
+                .on_activate(move |_, _, cx| {
                     let _ = this.update(cx, |this, cx| {
                         this.shortcuts.filter = kind;
                         cx.notify();

@@ -1,10 +1,7 @@
 use std::sync::Arc;
 
-use app_kit::{Radius, Size, Theme, Tone, button::{Button, ButtonStyle}, icon::Icon, text::Text, unit};
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, div,
-};
+use app_kit::{Radius, Size, Theme, Tone, button::{Button, ButtonStyle}, icon::Icon, stack::{Fill, Stack}, text::Text, unit};
+use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, div};
 
 use super::{RELEASES_URL, section_block};
 use crate::{Stage, Target, fresh::{FreshSettings, update_words::UpdateWord}, pages::TROUBLE};
@@ -141,23 +138,11 @@ impl FreshSettings {
         let make_card = |(id, icon, word, help, link): AboutLink| {
             let source = Arc::clone(&self.source);
             let open_dialog = id == "history" && has_dialog;
-            let hover = theme.colors.hover;
-            div()
-                .id(SharedString::from(format!("about-link-{id}")))
-                .role(Role::Button)
-                .aria_label(word.shared(lang))
-                .flex_1()
-                .min_w_0()
-                .px(unit(16.0))
-                .py(unit(14.0))
-                .rounded(theme.radius(Radius::Large))
-                .bg(theme.colors.card)
-                .cursor_pointer()
-                .hover(move |style| style.bg(hover))
-                .flex()
-                .items_center()
-                .gap(unit(12.0))
-                .on_click(move |_, _, cx| {
+            Stack::new(SharedString::from(format!("about-link-{id}")))
+                .name(word.shared(lang))
+                .fill(Fill::Card)
+                .grow(true)
+                .on_press(move |_, cx| {
                     if open_dialog {
                         source.open_update_dialog();
                     } else {
@@ -166,26 +151,35 @@ impl FreshSettings {
                 })
                 .child(
                     div()
-                        .flex_none()
-                        .size(unit(36.0))
-                        .rounded(theme.radius(Radius::Medium))
-                        .bg(theme.wash(Tone::Accent))
+                        .w_full()
+                        .px(unit(16.0))
+                        .py(unit(14.0))
                         .flex()
                         .items_center()
-                        .justify_center()
-                        .child(Icon::new(icon).size(Size::S).paint(Tone::Accent)),
+                        .gap(unit(12.0))
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(unit(36.0))
+                                .rounded(theme.radius(Radius::Medium))
+                                .bg(theme.wash(Tone::Accent))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(Icon::new(icon).size(Size::S).paint(Tone::Accent)),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(unit(2.0))
+                                .child(Text::plain(SharedString::from(format!("lt-{id}")), word.shared(lang)).size(Size::S).bold(true))
+                                .child(Text::plain(SharedString::from(format!("lh-{id}")), help.shared(lang)).size(Size::Xs).paint(Tone::Dim).lines(1)),
+                        )
+                        .child(Icon::new("arrow-up-right").size(Size::S).paint(Tone::Dim)),
                 )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(unit(2.0))
-                        .child(Text::plain(SharedString::from(format!("lt-{id}")), word.shared(lang)).size(Size::S).bold(true))
-                        .child(Text::plain(SharedString::from(format!("lh-{id}")), help.shared(lang)).size(Size::Xs).paint(Tone::Dim).lines(1)),
-                )
-                .child(Icon::new("arrow-up-right").size(Size::S).paint(Tone::Dim))
         };
         let rows = LINK_ROWS.map(|pair| {
             div()

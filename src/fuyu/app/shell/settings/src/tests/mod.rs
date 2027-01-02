@@ -1,3 +1,4 @@
+mod activate;
 mod deputy;
 mod desk;
 mod desktop;

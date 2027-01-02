@@ -2,11 +2,12 @@ use std::collections::{HashMap, HashSet};
 
 use app_kernel::Status;
 use app_kit::{
-    Keys, Lang, Radius, Size, Theme, Tone,
+    Keys, Lang, Radius, Reached, Ring, Size, Theme, Tone,
     badge::{Badge, BadgeKind},
     button::{Button, ButtonStyle},
     form::{Value, naming},
     icon::{Icon, IconSource},
+    lively,
     text::Text,
     unit,
 };
@@ -564,6 +565,7 @@ impl FreshSettings {
             .items_center()
             .justify_center()
             .rounded(theme.radius(Radius::Medium))
+            .ring(theme)
             .border_1()
             .border_color(border_color)
             .bg(bg_color)
@@ -577,14 +579,16 @@ impl FreshSettings {
                 }
             })
             .when(off, |made| made.opacity(0.45))
-            .when_some(focus, |made, focus| made.track_focus(&focus))
             .when(!off, |made| {
-                made.focusable()
-                    .cursor_pointer()
-                    .hover(move |style| style.border_color(hover_border))
-                    .on_click(move |_, window, cx| {
-                        let _ = this.update(cx, |this, cx| this.listen_shortcut(ListenMode::Record(record_key.clone()), window, cx));
-                    })
+                made.map(|made| match focus {
+                    Some(focus) => made.track_focus(&focus),
+                    None => made.focusable().tab_stop(lively(cx)),
+                })
+                .cursor_pointer()
+                .hover(move |style| style.border_color(hover_border))
+                .on_activate(move |_, window, cx| {
+                    let _ = this.update(cx, |this, cx| this.listen_shortcut(ListenMode::Record(record_key.clone()), window, cx));
+                })
             });
 
         div()
