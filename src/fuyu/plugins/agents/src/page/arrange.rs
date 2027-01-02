@@ -472,7 +472,7 @@ pub fn arrange(
     let parents: Vec<Option<usize>> = nest::parents(&sessions, &vec![true; sessions.len()])
         .into_iter()
         .enumerate()
-        .map(|(at, parent)| parent.filter(|&parent| store.sort != Sort::Status || status_rank(sessions[at]) >= status_rank(sessions[parent])))
+        .map(|(at, parent)| parent.filter(|&parent| store.sort != Sort::Status || status_rank(sessions[at]) == status_rank(sessions[parent])))
         .collect();
     let filtered: Vec<Entry> = nest::order(&parents).into_iter().map(|at| found[at].clone()).collect();
 
