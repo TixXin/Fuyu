@@ -41,15 +41,40 @@ impl Index {
         })
     }
 
-    pub fn add_or_start_over(&self, plugin: &str, name: &str) -> Result<bool> {
+    pub fn add_or_start_over(&self, plugin: &str, name: &str) -> Result<(bool, bool)> {
         let _turn = self.turn();
-        let all = match self.all() {
-            Err(error) if error.code == Code::Damaged => All::new(),
-            all => all?,
+        let (all, started_over) = match self.all() {
+            Err(error) if error.code == Code::Damaged => (All::new(), true),
+            all => (all?, false),
         };
-        self.changed(all, plugin, |names| {
+        let added = self.changed(all, plugin, |names| {
             names.insert(name.to_owned());
-        })
+        })?;
+        Ok((added, started_over))
+    }
+
+    pub fn rollback_added(&self, plugin: &str, name: &str, started_over: bool) {
+        let _turn = self.turn();
+        let Ok(mut all) = self.all() else {
+            return;
+        };
+        let mut names = listed(&all, plugin);
+        if !names.remove(name) {
+            return;
+        }
+        if names.is_empty() {
+            all.remove(plugin);
+        } else {
+            all.insert(plugin.to_owned(), names.into_iter().collect());
+        }
+        if started_over && all.is_empty() {
+            let _ = fs::remove_file(&self.0);
+            let _ = fs::remove_file(with_suffix(&self.0, "bak"));
+            return;
+        }
+        if store::save(&self.0, &all).is_ok() {
+            sync_backup(&self.0, &all);
+        }
     }
 
     pub fn drop_name(&self, plugin: &str, name: &str) -> Result<bool> {

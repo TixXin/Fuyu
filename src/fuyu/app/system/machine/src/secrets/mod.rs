@@ -154,10 +154,10 @@ impl Secrets {
             }
         }
         let old = self.pieces(&service, name)?;
-        let added = self.inner.index.add_or_start_over(plugin, name)?;
+        let (added, started_over) = self.inner.index.add_or_start_over(plugin, name)?;
         let written = self.write(&service, name, value, old);
         if written.is_err() && added && !known {
-            let _ = self.inner.index.drop_name(plugin, name);
+            self.inner.index.rollback_added(plugin, name, started_over);
         }
         written
     }

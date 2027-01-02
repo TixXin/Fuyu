@@ -432,6 +432,12 @@ fn a_damaged_index_without_listing_restores_from_backup_or_refuses_silent_purge(
     assert_eq!(code(secrets.purge(MAIL)), Code::Damaged);
     assert_eq!(bench.vault.accounts_held(), ["token"]);
 
+    bench.vault.writes_left.store(0, Ordering::SeqCst);
+    assert_eq!(code(secrets.set(MAIL, "new", "kept")), Code::Failed);
+    assert_eq!(code(secrets.list(MAIL, None)), Code::Damaged);
+    assert_eq!(code(secrets.purge(MAIL)), Code::Damaged);
+    bench.vault.writes_left.store(NEVER, Ordering::SeqCst);
+
     secrets.set(MAIL, "new", "kept").unwrap();
     assert_eq!(secrets.get(MAIL, None, "new").unwrap(), "kept");
     assert_eq!(secrets.get(MAIL, None, "token").unwrap(), "secret");
