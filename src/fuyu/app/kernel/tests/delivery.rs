@@ -156,6 +156,36 @@ async fn a_source_that_fails_or_finishes_reconnects_without_a_new_watch() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_source_that_answers_not_found_or_gone_stops_without_retrying() {
+    for code in [Failure::NOT_FOUND, "gone"] {
+        let world = World::new();
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let started = Arc::clone(&attempts);
+        world.kernel.system("bells", |_| {}, move |ctx| {
+            ctx.provide::<BellsV1>(Arc::new(BellsSource)).event(BellsV1::rang(), move |_, (), _| {
+                started.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async move { Err(Failure::new(code, "no longer exists")) })
+            });
+            Ok(())
+        }).unwrap();
+        world.fakes.script("reader", || plain(&[], |message, out| {
+            if let Inbound::Start(_) = message {
+                out.watch("bells/v1", "rang", SignalKind::Event);
+            }
+            Ok(())
+        }));
+        world.install(READER, "reader", "").await;
+        world.until(|w| w.heard(READER, "\"retrying\":false") == 1).await;
+        tokio::time::advance(tokio::time::Duration::from_secs(60)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(attempts.load(Ordering::SeqCst), 1, "{code}");
+        assert_eq!(world.heard(READER, "\"watch-failed\""), 1, "{code}");
+        assert_eq!(world.heard(READER, "\"retrying\":true"), 0, "{code}");
+        world.kernel.close().await;
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_important_event_is_confirmed_only_after_both_copies_finish() {
     let world = World::new();
     let confirms = Arc::new(AtomicUsize::new(0));

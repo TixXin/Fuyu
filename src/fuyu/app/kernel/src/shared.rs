@@ -432,7 +432,11 @@ impl Shared {
             };
             let retrying = !matches!(
                 failure.code.as_str(),
-                Failure::BAD_PARAMS | Failure::NO_METHOD | Failure::UNSUPPORTED
+                Failure::BAD_PARAMS
+                    | Failure::NO_METHOD
+                    | Failure::UNSUPPORTED
+                    | Failure::NOT_FOUND
+                    | "gone"
             );
             {
                 let Some(shared) = me.upgrade() else { return };
