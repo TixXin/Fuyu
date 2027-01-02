@@ -798,3 +798,21 @@ fn files_dropped_anywhere_on_a_card_that_takes_them_reach_the_host(cx: &mut Test
     bench.drop_file();
     assert_eq!(bench.heard.dropped.take(), [("1".to_owned(), vec![PathBuf::from("甲.txt")])]);
 }
+
+#[gpui::test]
+fn an_added_card_waiting_for_screens_survives_external_settings_sync(cx: &mut TestAppContext) {
+    let mut bench = bench(cx);
+    bench.put(&[("main", frame(16.0, 16.0))]);
+    let before = bench.cx.read(|cx| bench.desktop.read(cx).cards().clone());
+    bench.does(|desktop, cx| {
+        desktop.look(cx);
+        desktop.add("@a/daily", "sun", Some(0), cx);
+        desktop.set(on(), before, cx);
+    });
+    assert_eq!(bench.windows(), 2);
+    assert!(bench.stored("2").1.is_good());
+    let saved = bench.heard.deeds.take().into_iter().any(|deed| {
+        matches!(deed, DesktopDeed::Changed(cards) if cards.get("2").is_some_and(|card| card.frame.is_good()))
+    });
+    assert!(saved);
+}

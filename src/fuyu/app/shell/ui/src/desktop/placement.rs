@@ -25,7 +25,10 @@ impl Desktop {
         let cursor = (self.eyes.cursor)().map(|at| (at.x, at.y));
         let mut changed = false;
         for (id, size) in waiting {
-            changed |= plan::place_new(&mut self.cards, &self.grounds, &id, size, cursor);
+            if plan::place_new(&mut self.cards, &self.grounds, &id, size, cursor) {
+                self.pending_adds.retain(|pending| pending != &id);
+                changed = true;
+            }
         }
         if changed {
             self.tell(DesktopDeed::Changed(self.cards.clone()), cx);
