@@ -193,3 +193,26 @@ fn a_size_between_the_bar_and_the_panel_moves_without_a_jump() {
         assert!((pair[1].1 - pair[0].1).abs() < 6.0);
     }
 }
+
+#[test]
+fn dragging_a_bottom_docked_island_to_the_side_keeps_its_screen_below_an_upper_monitor() {
+    let upper = Screen::new(
+        3,
+        Rect::new(0, -1080, 1920, 1080),
+        Rect::new(0, -1080, 1920, 1080),
+        1.0,
+    );
+    let screens = [LAPTOP, upper];
+    let docked_bottom = dropped(&Stage::default(), &screens, 960, 1010);
+    assert_eq!(docked_bottom.attached_edge, Some(Edge::Bottom));
+
+    let docked_left = dropped(&docked_bottom, &screens, 20, 500);
+    let (left, top, edge) = {
+        let placed = placed(&docked_left, &screens);
+        let island = placed.island_on_screen();
+        (island.left, island.top, placed.stage.attached_edge)
+    };
+    assert_eq!(edge, Some(Edge::Left));
+    assert_eq!(left, 0.0);
+    assert!(top > 0.0, "{top}");
+}
