@@ -6,7 +6,7 @@ use windows::{
             Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
         },
         System::Threading::{AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId},
-        UI::WindowsAndMessaging::*,
+        UI::{Input::KeyboardAndMouse::SetFocus, WindowsAndMessaging::*},
     },
     core::BOOL,
 };
@@ -14,7 +14,7 @@ use windows::{
 use crate::{
     rules::{
         focus::may_get_it_back,
-        topmost::{Above, Cover, covers, is_lost},
+        topmost::{Above, Cover, SHELL_CLASSES, covers, is_lost},
     },
     screen::Pixels,
 };
@@ -173,6 +173,44 @@ pub(super) fn give_front_to(window: HWND) {
             let calm = FLASHWINFO { cbSize: size_of::<FLASHWINFO>() as u32, hwnd: window, dwFlags: FLASHW_STOP, ..Default::default() };
             _ = FlashWindowEx(&calm);
         }
+    }
+}
+
+fn can_take_front(window: HWND, excluded_process: u32) -> bool {
+    let valid = unsafe { IsWindow(Some(window)).as_bool() && IsWindowVisible(window).as_bool() && !IsIconic(window).as_bool() };
+    if !valid || is_cloaked(window) || owner_process(window) == excluded_process {
+        return false;
+    }
+    let extra = style(window);
+    if (extra & (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT)).0 != 0 {
+        return false;
+    }
+    !SHELL_CLASSES.contains(&class(window).as_str()) && frame(window).is_some_and(|area| !area.is_empty())
+}
+
+pub(super) fn next_front_candidate(window: HWND, excluded_process: u32) -> Option<HWND> {
+    std::iter::successors(Some(window), |at| unsafe { GetWindow(*at, GW_HWNDNEXT) }.ok().filter(|found| !found.is_invalid()))
+        .skip(1)
+        .take(1024)
+        .find(|candidate| can_take_front(*candidate, excluded_process))
+}
+
+pub(super) fn yield_front(window: HWND) {
+    if !is_front(window) {
+        return;
+    }
+    let own = unsafe { GetCurrentProcessId() };
+    if let Some(other) = next_front_candidate(window, own) {
+        give_front_to(other);
+    }
+    if is_front(window) {
+        let shell = unsafe { GetShellWindow() };
+        if !shell.is_invalid() && shell != window {
+            _ = unsafe { SetForegroundWindow(shell) };
+        }
+    }
+    if is_front(window) {
+        drop(unsafe { SetFocus(None) });
     }
 }
 

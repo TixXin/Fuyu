@@ -470,10 +470,13 @@ impl Panel {
         if why == Reason::Hover && self.0.0.borrowed.borrow().holds() {
             return;
         }
-        if let Some(previous) = previous
-            && self.in_front()
-        {
-            order::give_front_to(HWND(previous as *mut _));
+        if self.in_front() {
+            if let Some(previous) = previous {
+                order::give_front_to(HWND(previous as *mut _));
+            }
+            if self.in_front() {
+                order::yield_front(self.0.0.window);
+            }
         }
         self.0.0.stop_typing();
     }
