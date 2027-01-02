@@ -83,29 +83,34 @@ impl Ground {
 
 pub fn under(grounds: &[Ground], x: i32, y: i32) -> Option<usize> {
     (0..grounds.len())
-        .min_by_key(|at| grounds[*at].away(x, y))
         .filter(|&at| grounds[at].is_usable())
+        .min_by_key(|at| grounds[*at].away(x, y))
 }
 
 fn only(grounds: &[Ground], is_it: impl Fn(&Ground) -> bool) -> Option<usize> {
-    let mut found = (0..grounds.len()).filter(|at| is_it(&grounds[*at]));
+    let mut found = (0..grounds.len()).filter(|at| grounds[*at].is_usable() && is_it(&grounds[*at]));
     found.next().filter(|_| found.next().is_none())
 }
 
 pub fn own(home: &Home, grounds: &[Ground]) -> Option<usize> {
     let origin = home.key.split_once(':').map(|(origin, _)| origin);
-    let by_id = || only(grounds, |ground| ground.id == home.id);
-    let by_key = || only(grounds, |ground| ground.key() == home.key);
+    let by_id = || {
+        (!home.id.is_empty())
+            .then(|| only(grounds, |ground| ground.id == home.id))
+            .flatten()
+    };
+    let by_key = || {
+        (!home.key.is_empty())
+            .then(|| only(grounds, |ground| ground.key() == home.key))
+            .flatten()
+    };
     let by_origin = || {
-        let origin = origin?;
+        let origin = origin.filter(|origin| !origin.is_empty())?;
         only(grounds, |ground| {
             ground.key().split_once(':').map(|(start, _)| start) == Some(origin)
         })
     };
-    by_id()
-        .or_else(by_key)
-        .or_else(by_origin)
-        .filter(|&at| grounds[at].is_usable())
+    by_id().or_else(by_key).or_else(by_origin)
 }
 
 pub fn first(grounds: &[Ground]) -> Option<usize> {

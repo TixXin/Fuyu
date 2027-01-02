@@ -2,7 +2,7 @@ use super::{frame, screen, two};
 use crate::{
     desktop::{
         cards::Cards,
-        ground::{Home, own, under},
+        ground::{Ground, Home, own, under},
         plan::plan,
     },
     place::Rect,
@@ -69,4 +69,22 @@ fn a_screen_with_another_resolution_keeps_its_cards_inside() {
     );
     let spot = &plan(&cards, &small)[0];
     assert!(spot.frame.right() <= 1264.0 && spot.frame.bottom() <= 656.0);
+}
+
+#[test]
+fn empty_ids_never_match_nameless_screens_and_under_skips_unusable_screens() {
+    let nameless = screen("", Rect::new(0, 0, 1920, 1080), 1.0, true);
+    let second = screen("ext", Rect::new(1920, 0, 1920, 1080), 1.0, false);
+    let grounds = [nameless.clone(), second.clone()];
+    assert_eq!(own(&Home::default(), &grounds), None);
+    assert_eq!(own(&home("", &second.key()), &grounds), Some(1));
+
+    let asleep = Ground {
+        id: "sleep".into(),
+        area: Rect::new(1920, 0, 1920, 1080),
+        work: Rect::new(1920, 0, 0, 0),
+        unit: 1.0,
+        primary: false,
+    };
+    assert_eq!(under(&[nameless, asleep], 2_000, 500), Some(0));
 }
