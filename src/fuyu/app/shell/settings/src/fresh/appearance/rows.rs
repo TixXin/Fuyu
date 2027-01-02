@@ -15,7 +15,7 @@ fn reload(key: SharedString, title: SharedString, lang: Lang, reading: bool) -> 
     let button = Control::Button { label: Word::ReadAgain.shared(lang), tone: Tone::Accent, confirm: None };
     let mut field = Field::new(key, title, button);
     if reading {
-        field.blocked = Word::ReadingSetting.shared(lang);
+        field.help = Word::ReadingSetting.shared(lang);
     }
     field
 }
@@ -187,8 +187,9 @@ impl Page {
             idle_details(group, snapshot, lang);
             for field in &mut group.fields {
                 if !field.blocked.is_empty() {
+                    let hint = if self.reading.get() { Word::ReadingSetting } else { Word::LookInvalid };
                     *field = reload(field.key.clone(), field.title.clone(), lang, self.reading.get())
-                        .help(Word::LookInvalid.shared(lang));
+                        .help(hint.shared(lang));
                     continue;
                 }
                 gate(field, snapshot, lang);

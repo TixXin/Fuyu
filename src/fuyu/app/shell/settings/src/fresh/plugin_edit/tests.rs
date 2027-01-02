@@ -385,3 +385,47 @@ fn failed_table_undo_does_not_claim_undone(cx: &mut TestAppContext) {
         assert!(view.plugin_edit.failed.contains_key(PLUGIN));
     });
 }
+
+#[gpui::test]
+fn typing_on_a_plugin_page_during_an_in_flight_reload_survives_or_flags_external_change(cx: &mut TestAppContext) {
+    use futures::{FutureExt, channel::oneshot};
+    for changed_outside in [false, true] {
+        let folder = tempfile::tempdir().unwrap();
+        let (source, view, cx) = opened(folder.path(), cx);
+        let note = key("note");
+        let (release, held) = oneshot::channel();
+        view.update_in(cx, |view, window, cx| {
+            view.go(crate::pages::LOOK.into(), window, cx);
+            view.writing = cx.spawn(async move |_, _| held.await.unwrap()).shared();
+            view.reload(cx);
+            view.go(PAGE.into(), window, cx);
+            let form = view.form.clone();
+            view.note_typed(&form, &FormTyped { key: note.clone(), value: Some(Value::Text("99".into())) }, window, cx);
+            view.plugin_event(&FormEvent::Change { key: note.clone(), value: Value::Text("99".into()) }, window, cx);
+            view.note_typed(&form, &FormTyped { key: note.clone(), value: None }, window, cx);
+            assert_eq!(view.form.read(cx).value(&note), Some(Value::Text("99".into())));
+        });
+        if changed_outside {
+            lock(&source.facts).entries[0].values.insert("note".into(), json!("theirs"));
+        }
+        release.send(()).unwrap();
+        cx.run_until_parked();
+        let writes: Vec<_> = source.take().into_iter().filter_map(|said| match said {
+            Said::Set(_, name, value) if name == "note" => Some(value),
+            _ => None,
+        }).collect();
+        if changed_outside {
+            assert!(writes.is_empty());
+            view.read_with(cx, |view, _| {
+                assert_eq!(view.plugin_edit.failed[PLUGIN].reason, Word::PluginEditChanged);
+                assert_eq!(view.plugin_edit.failed[PLUGIN].drafts[&note].value(Lang::En), "99");
+            });
+        } else {
+            assert_eq!(writes, [Some(json!("99"))]);
+            view.read_with(cx, |view, cx| {
+                assert_eq!(view.form.read(cx).value(&note), Some(Value::Text("99".into())));
+                assert!(!view.plugin_edit.failed.contains_key(PLUGIN));
+            });
+        }
+    }
+}

@@ -259,3 +259,82 @@ fn side_edits_keep_undo_stack_validate_short_hex_and_undo_after_corner_fades(cx:
         assert!(!reset::side_override(&view.known.look.shown, Side::Closed, "base"));
     });
 }
+
+#[gpui::test]
+fn reloading_with_a_seconds_draft_runs_reload_and_flags_external_conflict(cx: &mut TestAppContext) {
+    use app_kit::form::FormTyped;
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    kept.set("look", &json!({"idle_dim": true, "idle_dim_seconds": 30, "opacity": 2.0})).unwrap();
+    let source = Arc::new(Desk::new(kept.clone()));
+    let opened = OpenFresh { source, kept: kept.clone(), island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec::default()), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::make(opened, true, window, cx));
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| view.go(pages::MATERIAL.into(), window, cx));
+    cx.run_until_parked();
+
+    let before_reading = view.read_with(cx, |view, _| view.reading.get());
+    view.update_in(cx, |view, window, cx| {
+        view.seconds_typed(&FormTyped { key: SECONDS.into(), value: Some(Value::Number(45.0)) }, window, cx);
+        view.appearance_event(&FormEvent::Change { key: SECONDS.into(), value: Value::Number(45.0) }, window, cx);
+        assert!(view.appearance.pending.contains(SECONDS));
+        view.appearance_event(&FormEvent::Press("look/opacity".into()), window, cx);
+        assert!(view.reading.get() > before_reading);
+    });
+    cx.run_until_parked();
+    assert_eq!(kept.get::<serde_json::Value>("look").unwrap().unwrap()["idle_dim_seconds"], json!(45.0));
+
+    view.update_in(cx, |view, window, cx| {
+        view.seconds_typed(&FormTyped { key: SECONDS.into(), value: Some(Value::Number(50.0)) }, window, cx);
+    });
+    kept.set("look", &json!({"idle_dim": true, "idle_dim_seconds": 60, "opacity": 2.0})).unwrap();
+    view.update_in(cx, |view, window, cx| {
+        view.appearance_event(&FormEvent::Press("look/opacity".into()), window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(kept.get::<serde_json::Value>("look").unwrap().unwrap()["idle_dim_seconds"], json!(60));
+    view.read_with(cx, |view, _| {
+        assert!(view.appearance.notices.iter().any(|notice| notice.key == SECONDS
+            && matches!(notice.outcome, Outcome::Error(LookError::Conflict))));
+    });
+}
+
+#[gpui::test]
+fn reloading_in_side_view_or_from_reload_button_keeps_keyboard_focus_off_the_floor(cx: &mut TestAppContext) {
+    use app_kit::input::{EditorFocus, editor_focus};
+    use gpui::{Role, px, size};
+    use crate::tests::screen::{press, wait};
+    let dir = tempfile::tempdir().unwrap();
+    let kept = Preferences::open(dir.path().join("settings.json")).0;
+    let source = Arc::new(Desk::new(kept.clone()));
+    let opened = OpenFresh { source: source.clone(), kept: kept.clone(), island: None };
+    cx.update(|cx| app_kit::install(Theme::new(&Spec { lang: Lang::En, ..Spec::default() }), cx));
+    let (view, cx) = cx.add_window_view(move |window, cx| FreshSettings::make(opened, true, window, cx));
+    cx.simulate_resize(size(px(1100.0), px(900.0)));
+    cx.simulate_accessibility_activation();
+    cx.run_until_parked();
+
+    view.update_in(cx, |view, window, cx| {
+        view.stage.side = Side::Closed;
+        view.go(pages::COLORS.into(), window, cx);
+    });
+    wait(cx);
+    let before_rows = view.read_with(cx, |view, _| view.rows.clone());
+    view.update_in(cx, |view, _, cx| view.reload(cx));
+    wait(cx);
+    let after_rows = view.read_with(cx, |view, _| view.rows.clone());
+    assert_eq!(before_rows, after_rows);
+
+    kept.set("look", &json!("wrong")).unwrap();
+    view.update_in(cx, |view, window, cx| {
+        view.stage.side = Side::Open;
+        view.go(pages::TEXT.into(), window, cx);
+        view.reload(cx);
+    });
+    wait(cx);
+    kept.set("look", &json!({"font_scale": 1.0})).unwrap();
+    press(cx, Role::Button, "Reload");
+    wait(cx);
+    assert_ne!(cx.update(|window, cx| editor_focus(window, cx)), EditorFocus::Floor);
+}

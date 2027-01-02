@@ -88,6 +88,9 @@ impl FreshSettings {
 
     fn take_in(&mut self, taken: Taken, window: &mut Window, cx: &mut Context<Self>) {
         let Taken { request, restocked, known, found, is_bar_unreadable, layouts } = taken;
+        if super::pages::is_look(&self.at) {
+            self.appearance.capture_focus(window, cx);
+        }
         self.stage.set_layouts(layouts);
         self.general.reloaded(&known);
         if let Some(review) = &mut self.issues {
@@ -118,6 +121,8 @@ impl FreshSettings {
         self.tour(window, cx);
         self.prepare_appearance(window, cx);
         self.fill(window, cx);
+        self.flush_plugin_submitted(window, cx);
+        self.restore_look_focus(window, cx);
         self.fill_trail(cx);
         self.panels.adopt(found, &self.known, cx);
         if is_shop_newer || !self.known.is_proxy_saved() {

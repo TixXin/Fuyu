@@ -255,6 +255,11 @@ impl FreshSettings {
                         }
                         row.help = if row.help.is_empty() { Word::SavingSetting.shared(lang) }
                             else { format!("{} · {}", Word::SavingSetting.text(lang), row.help).into() };
+                    } else if state.submitted.contains(&row.key)
+                        && let Some(input) = state.typing.get(&row.key)
+                        && !super::options::dynamic(field)
+                    {
+                        display(&mut row.control, &input.value);
                     } else if let Some(invalid) = state.invalid.get(&row.key) {
                         if !state.typing.contains_key(&row.key) {
                             display(&mut row.control, &Given::Plain(invalid.value.clone()));

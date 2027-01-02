@@ -291,7 +291,7 @@ impl FreshSettings {
             known: Known::opening(),
             general: general::General::default(),
             issues: None,
-            appearance: appearance::Page::new(hidden),
+            appearance: appearance::Page::new(hidden, cx),
             notices: notices::Page::default(),
             topics: topics::Topics::default(),
             market: market::Market::new(&kept, Theme::of(cx).lang, window, cx),

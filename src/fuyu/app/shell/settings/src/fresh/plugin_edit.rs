@@ -17,7 +17,7 @@ mod undo;
 
 pub(super) use undo::topic_status;
 
-use std::{collections::{BTreeMap, HashMap}, mem, sync::{Arc, OnceLock}};
+use std::{collections::{BTreeMap, BTreeSet, HashMap}, mem, sync::{Arc, OnceLock}};
 
 use app_kernel::{SettingIssue, Status};
 use app_kit::{Lang, form::{Field, Form, FormEvent, FormSpec, FormTyped, Value}};
@@ -212,6 +212,7 @@ pub(super) struct State {
     picker: Option<Word>,
     picking: Option<Task<()>>,
     typing: BTreeMap<SharedString, Input>,
+    submitted: BTreeSet<SharedString>,
     released: HashMap<SharedString, Target>,
     cells: BTreeMap<SharedString, tables::Typing>,
     tables: BTreeMap<SharedString, tables::Held>,
@@ -278,6 +279,7 @@ impl State {
         for (_, input) in self.typing.extract_if(.., |_, i| i.target.plugin() == plugin).collect::<Vec<_>>() {
             self.retain_draft(input, reason);
         }
+        self.submitted.retain(|key| self.typing.contains_key(key));
         self.clear_invalid(plugin);
         self.stop_tables(plugin, reason);
     }
@@ -345,7 +347,7 @@ impl FreshSettings {
             || owner.confirmed.values().get(name) != Some(entry.now(field)) {
             return None;
         }
-        if !is_table(field) && (state.read != self.reading.get() || owner.stopped.get().is_some()
+        if !is_table(field) && (state.read == 0 || owner.stopped.get().is_some()
             || !state.origin.as_ref().is_some_and(|origin| origin.same_owner(&owner.confirmed))) {
             return None;
         }
@@ -371,7 +373,8 @@ impl FreshSettings {
     }
 
     fn current_target(&self, target: &Target) -> bool {
-        target.form == self.form.entity_id() && target.read == self.plugin_edit.read
+        self.plugin_edit.has_read(self.reading.get())
+            && target.form == self.form.entity_id() && target.read == self.plugin_edit.read
             && target.page == self.at && self.plugin_row(&target.row.key).is_some_and(|(owner, _, field)| {
                 field == &target.field && owner.session.same_session(&target.session)
                     && owner.confirmed.same_owner(&target.snapshot)
@@ -382,9 +385,10 @@ impl FreshSettings {
     pub(super) fn plugin_typed(&mut self, event: &FormTyped, cx: &mut Context<Self>) {
         self.watch_sidebar_input(cx);
         self.plugin_edit.released.remove(&event.key);
-        let typing = &mut self.plugin_edit.typing;
         let Some(value) = &event.value else {
-            if let Some(input) = typing.remove(&event.key) {
+            if !self.plugin_edit.submitted.contains(&event.key)
+                && let Some(input) = self.plugin_edit.typing.remove(&event.key)
+            {
                 let key = event.key.clone();
                 let form = input.target.form;
                 self.plugin_edit.released.insert(key.clone(), input.target);
@@ -399,7 +403,8 @@ impl FreshSettings {
             }
             return;
         };
-        if let Some(input) = typing.get_mut(&event.key) {
+        self.plugin_edit.submitted.remove(&event.key);
+        if let Some(input) = self.plugin_edit.typing.get_mut(&event.key) {
             input.value = value.clone().into();
         } else if let Some(target) = self.plugin_target(&event.key)
             && !options::dynamic(&target.field) && !is_table(&target.field) {
@@ -645,6 +650,7 @@ impl FreshSettings {
     }
 
     pub(super) fn field_ready(&self, key: &SharedString, step: &FieldStep) -> bool {
+        if !self.plugin_edit.has_read(self.reading.get()) { return false; }
         let Some((owner, _, field)) = self.plugin_row(key) else { return false };
         let Some(entry) = self.known.facts.entries.iter().find(|entry| entry.plugin == owner.confirmed.plugin()) else { return false };
         let state = &self.plugin_edit;
@@ -692,7 +698,20 @@ impl FreshSettings {
         true
     }
 
+    pub(super) fn flush_plugin_submitted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.plugin_edit.has_read(self.reading.get()) {
+            return;
+        }
+        let keys: Vec<_> = mem::take(&mut self.plugin_edit.submitted).into_iter().collect();
+        for key in keys {
+            if let Some(input) = self.plugin_edit.typing.remove(&key) {
+                self.submit_plugin(input, window, cx);
+            }
+        }
+    }
+
     pub(super) fn send_plugin_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.plugin_edit.submitted.clear();
         for (_, input) in mem::take(&mut self.plugin_edit.typing) {
             self.submit_plugin(input, window, cx);
         }
@@ -701,6 +720,7 @@ impl FreshSettings {
     }
 
     pub(super) fn finish_plugin_edits(&mut self) {
+        self.plugin_edit.submitted.clear();
         let typed = mem::take(&mut self.plugin_edit.typing).into_values();
         let inputs: Vec<_> = typed.chain(self.finished_tables()).collect();
         for input in inputs {

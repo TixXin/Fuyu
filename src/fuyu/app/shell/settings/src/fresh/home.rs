@@ -466,7 +466,9 @@ impl FreshSettings {
             .children(motion.as_deref().and_then(|fields| self.openings(fields, narrow, theme, cx)))
             .children(motion.as_deref().and_then(|fields| self.sides(fields, narrow, theme, cx)))
             .children(self.topic_links(theme, cx))
-            .children((!self.bare).then(|| self.form.clone()))
+            .children((!self.bare).then(|| div().w_full()
+                .when_some(self.appearance.form_focus.as_ref().filter(|_| pages::is_look(&self.at)), |made, focus| made.track_focus(focus))
+                .child(self.form.clone())))
             .children(motion.as_deref().and_then(|fields| self.switching(fields, theme, cx)))
             .children(pages::is_size(&self.at).then(|| self.exact_toggle(theme, cx))).into_any_element()
     }

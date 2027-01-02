@@ -206,7 +206,7 @@ impl Page {
         let button = Button::new(("look-action", action as usize), label)
             .name(name)
             .size(Size::S)
-            .disabled(self.reading.get() || !self.pending.is_empty())
+            .disabled(self.reading.get() || (action != Action::Reload && !self.pending.is_empty()))
             .on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| this.look_action(serial, action, expected, window, cx));
             });
@@ -291,7 +291,7 @@ impl FreshSettings {
         let page = &mut self.appearance;
         let look = &self.known.look;
         let Some(index) = page.notices.iter().position(|notice| notice.serial == serial) else { return };
-        if page.reading.get() || !page.pending.is_empty() {
+        if page.reading.get() || (action != Action::Reload && !page.pending.is_empty()) {
             return;
         }
         if action == Action::Next && index > 0 && index + 1 == page.notices.len() {

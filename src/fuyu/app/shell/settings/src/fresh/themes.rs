@@ -16,7 +16,7 @@ use app_kit::{
     unit,
 };
 use app_shell_core::settings::{FadePreset, IslandSettings, LookSettings, Material, PRESETS, Preset, Side};
-use gpui::{AnyElement, App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, relative, rgb};
+use gpui::{AnyElement, App, Context, Div, Hsla, InteractiveElement, IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, relative, rgb};
 
 use super::{FreshSettings, pages, undo::UndoOf};
 pub(super) use receipt::{History, View};
@@ -127,6 +127,7 @@ impl FreshSettings {
     }
 
     pub(super) fn change_side(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
+        self.send_look_typed(window, cx);
         self.stop_replay();
         self.end_act(window, cx);
         self.stage.opacity = None;
@@ -249,8 +250,10 @@ impl FreshSettings {
             app_kit::form::Form::in_scroll(&self.form, &self.scroll).into_any_element()
         });
         let columns = div().w_full().flex().items_start().gap(theme.space(Size::L))
-            .child(div().flex_none().w(relative(0.45)).child(super::body::headed(Word::Themes.shared(theme.lang), wall, theme)))
-            .child(div().flex_1().min_w_0().children(form));
+            .child(div().flex_none().w(relative(0.45)).when_some(self.appearance.theme_focus.as_ref(), |made, focus| made.track_focus(focus))
+                .child(super::body::headed(Word::Themes.shared(theme.lang), wall, theme)))
+            .child(div().flex_1().min_w_0().when_some(self.appearance.form_focus.as_ref(), |made, focus| made.track_focus(focus))
+                .children(form));
         Some(div().w_full().flex().flex_col().gap(theme.space(Size::S))
             .children((self.side_shown() == Side::Open).then(|| color_tip(theme.lang)))
             .child(columns)
@@ -275,14 +278,17 @@ impl FreshSettings {
         let this = cx.weak_entity();
         let lang = theme.lang;
         let reload = Button::new("reload-theme", Word::ReadAgain.shared(lang))
-            .name(Word::ThemeReload.shared(lang)).size(Size::S).on_press(move |_, cx| {
+            .name(Word::ThemeReload.shared(lang)).size(Size::S).busy(self.appearance.is_reading()).on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| {
+                    this.send_look_typed(window, cx);
+                    this.appearance.mark_reload_focus(true);
                     this.show_tried(None, cx);
                     this.reload(cx);
                     cx.notify();
                 });
             });
         div().id("theme-warning").role(Role::Status).aria_label(word.shared(lang))
+            .when_some(self.appearance.theme_focus.as_ref(), |made, focus| made.track_focus(focus))
             .w_full().flex().items_center().gap(theme.space(Size::S))
             .child(div().flex_1().min_w_0().child(Text::plain("theme-message", word.shared(lang)).size(Size::S).lines(2)))
             .child(reload).into_any_element()
@@ -380,7 +386,9 @@ impl FreshSettings {
             }
             self.reveal_card(group.child(wall), reveal, page, room, theme, window)
         });
-        div().w_full().flex().flex_col().gap(theme.space(Size::L)).children(parts).into_any_element()
+        div().w_full().flex().flex_col().gap(theme.space(Size::L))
+            .when_some(self.appearance.theme_focus.as_ref(), |made, focus| made.track_focus(focus))
+            .children(parts).into_any_element()
     }
 
     fn dressing(&self, card: LookCard, dress: Dress, cx: &Context<Self>) -> LookCard {

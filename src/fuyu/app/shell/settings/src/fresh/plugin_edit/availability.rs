@@ -148,6 +148,7 @@ impl State {
             self.pending.remove(&key);
             self.retain_draft(input, why);
         }
+        self.submitted.retain(|key| self.typing.contains_key(key));
         let cells: Vec<_> = self.cells.iter().filter(|(_, cell)| cell.target.plugin() == plugin)
             .map(|(key, _)| key.clone()).collect();
         for key in cells {

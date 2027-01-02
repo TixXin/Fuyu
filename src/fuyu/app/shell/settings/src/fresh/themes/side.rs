@@ -141,7 +141,7 @@ impl FreshSettings {
         if side == Side::Open {
             return id.to_owned().into();
         }
-        format!("{side:?}-{}-{}-{id}", self.appearance.sides.visit, self.known.stamp).into()
+        format!("{side:?}-{}-{id}", self.appearance.sides.visit).into()
     }
 
     pub(super) fn dress_target(&self) -> Drawn {
@@ -230,7 +230,7 @@ impl FreshSettings {
                 let hint = say(("已单独指定。还原后跟随展开。", "Set separately. Reset to follow Open."), lang);
                 field.help = if field.help.is_empty() { hint } else { format!("{}\n{hint}", field.help).into() };
             }
-            field.key = format!("{prefix}-{}-{}/{key}", sides.visit, self.known.stamp).into();
+            field.key = format!("{prefix}-{}/{key}", sides.visit).into();
         }
     }
 
