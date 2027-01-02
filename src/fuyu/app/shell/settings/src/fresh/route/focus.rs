@@ -43,8 +43,10 @@ impl FocusIntent {
             changes: view.changes,
             pointer: view.locate_pointer.get(),
             interrupted,
-            _keys: cx.intercept_keystrokes(move |_, window, _| {
-                if window.window_handle() == owner {
+            _keys: cx.intercept_keystrokes(move |event, window, _| {
+                let plain_activate = !event.keystroke.modifiers.modified()
+                    && matches!(event.keystroke.key.as_str(), "enter" | "space");
+                if window.window_handle() == owner && !plain_activate {
                     keys.set(true);
                 }
             }),
@@ -93,11 +95,21 @@ impl FreshSettings {
         let intent = self.locate_focus.as_ref()?;
         let click = self.locate_pointer.clone();
         let scroll = self.locate_pointer.clone();
+        let keys = intent.interrupted.clone();
         let ready = intent.ready();
         let this = cx.weak_entity();
         Some(canvas(|_, _, _| (), move |_, (), window, cx| {
             let click = click.clone();
             let scroll = scroll.clone();
+            let keys = keys.clone();
+            window.on_key_event(move |event: &KeyDownEvent, phase, _, _| {
+                let held_activate = event.is_held
+                    && !event.keystroke.modifiers.modified()
+                    && matches!(event.keystroke.key.as_str(), "enter" | "space");
+                if phase.capture() && !held_activate {
+                    keys.set(true);
+                }
+            });
             window.on_mouse_event(move |_: &MouseDownEvent, phase, _, _| {
                 if phase.capture() {
                     click.set(click.get() + 1);

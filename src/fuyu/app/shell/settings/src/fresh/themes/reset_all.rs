@@ -123,6 +123,7 @@ impl FreshSettings {
                         let theme = prior.then(|| std::mem::take(&mut this.worn));
                         this.appearance.set_all_aside();
                         this.appearance.expire_font_face_undo();
+                        this.expire_sidebar_font_face_undo();
                         this.dresses.push(Worn {
                             before: previous,
                             after: Default::default(),
@@ -136,6 +137,7 @@ impl FreshSettings {
                         let prior = this.dresses.pop().and_then(|step| step.prior);
                         this.undid(UndoOf::Dress);
                         this.appearance.expire_font_face_undo();
+                        this.expire_sidebar_font_face_undo();
                         if here && let Some(history) = prior.and_then(|saved| saved.theme) {
                             this.worn = history;
                         }

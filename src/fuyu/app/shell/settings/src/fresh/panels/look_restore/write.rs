@@ -121,13 +121,23 @@ impl Request {
 impl Row {
     fn matches(&self, current: &LookSnapshot, undo: Option<&LookUndo>) -> bool {
         match undo {
-            Some(undo) => undo.is_current(current) && current.is_explicit(&self.key) == Ok(false) && allowed(current, &self.key),
+            Some(undo) => {
+                undo.is_current(current)
+                    && (self.key == "look/font" || current.is_explicit(&self.key) == Ok(false))
+                    && allowed(current, &self.key)
+            }
             None => current.same_raw(&self.key, &self.original) == Ok(true) && allowed(current, &self.key),
         }
     }
 }
 
 impl Report {
+    pub fn expire_font_face_undo(&mut self) -> bool {
+        let before = self.saved.len();
+        self.saved.retain(|item| !item.undo.restores_face());
+        self.saved.len() != before
+    }
+
     pub fn expire(&mut self, now: Option<&LookSnapshot>) -> bool {
         if now.is_some_and(|now| self.saved.iter().all(|item| item.valid(now, &self.saved))) {
             return false;

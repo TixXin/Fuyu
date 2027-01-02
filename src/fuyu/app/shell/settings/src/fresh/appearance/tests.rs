@@ -433,9 +433,12 @@ fn releasing_side_slider_while_other_side_reply_triggers_reload_does_not_drop_dr
     });
 
     release_peek.send(()).unwrap();
+    wait(cx);
     view.update_in(cx, |view, window, cx| {
+        assert!(!view.appearance.sides.busy());
         view.appearance.begin_read();
         view.worn.begin_read();
+        assert!(!view.accepts_side(Side::Closed));
         view.fill(window, cx);
         view.look_slide(form_id.clone(), &FormSlide {
             key: row.clone(),

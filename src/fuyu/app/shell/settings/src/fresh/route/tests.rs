@@ -368,12 +368,33 @@ fn attached_action_routes_through_field_target_stale_redirect_and_host_removal(c
     );
 
     *lock(&source.facts) = cross_plugin_facts(false, true);
-    view.update_in(cx, |view, _, cx| view.reload(cx));
+    view.update_in(cx, |view, window, cx| {
+        view.go(crate::GENERAL.into(), window, cx);
+        view.reload(cx);
+    });
     cx.run_until_parked();
     assert_eq!(
         asked(&view, Target::Field { page: PLUGINS, plugin: Some("@b/yi".into()), key: "@a/jia block act".into() }, cx),
         (pages::plugin_page("@a/jia"), Some(Word::TurnOnFirst.text(Lang::En).to_owned()))
     );
+    view.update_in(cx, |view, window, cx| view.step(true, window, cx));
+    view.read_with(cx, |view, _| assert_eq!(view.at, crate::GENERAL));
+
+    assert_eq!(
+        asked(&view, Target::Field { page: PLUGINS, plugin: Some("@a/jia".into()), key: "block act".into() }, cx),
+        (pages::plugin_page("@a/jia"), Some(Word::TurnOnFirst.text(Lang::En).to_owned()))
+    );
+    view.update_in(cx, |view, window, cx| view.step(true, window, cx));
+    view.read_with(cx, |view, _| assert_eq!(view.at, crate::GENERAL));
+
+    view.update_in(cx, |view, window, cx| {
+        let stale: SharedString = format!("{}|@a/jia block act", pages::plugin_page("@b/yi")).into();
+        view.follow_search_for_test(stale, window, cx);
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.at, pages::plugin_page("@a/jia")));
+    view.update_in(cx, |view, window, cx| view.step(true, window, cx));
+    view.read_with(cx, |view, _| assert_eq!(view.at, crate::GENERAL));
 
     *lock(&source.facts) = cross_plugin_facts(true, false);
     view.update_in(cx, |view, _, cx| view.reload(cx));

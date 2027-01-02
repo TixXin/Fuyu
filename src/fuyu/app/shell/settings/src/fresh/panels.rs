@@ -274,8 +274,12 @@ impl Panels {
         }
     }
 
-    pub(super) fn search_focused(&self, window: &Window, cx: &App) -> bool {
+    pub(in crate::fresh) fn search_focused(&self, window: &Window, cx: &App) -> bool {
         self.search.read(cx).is_focused(window, cx)
+    }
+
+    pub(in crate::fresh) fn any_busy(&self) -> bool {
+        self.list.busy() || self.look.pending() || self.bar.busy()
     }
 
     pub(super) fn is_in_list(&self, window: &Window, cx: &App) -> bool {
@@ -620,12 +624,24 @@ impl FreshSettings {
         };
         if panel == Panel::Search
             && let Some(target_plugin) = pages::plugin_of(&page)
-            && !self.known.facts.has_plugin(target_plugin)
-            && let Some(field) = pages::field_of(id)
-            && let Some((owner, _)) = crate::spec::parts(field)
-            && self.known.facts.has_plugin(owner)
+            && let Some(field) = self.panels.index.target(id).or_else(|| pages::field_of(id))
         {
-            page = pages::plugin_page(owner);
+            let redirected = crate::search::redirect(field, &self.known.now(Theme::of(cx).lang));
+            let fallback = redirected.as_deref()
+                .and_then(crate::spec::parts)
+                .map(|(owner, _)| owner)
+                .filter(|owner| *owner != target_plugin && self.known.facts.has_plugin(owner))
+                .or_else(|| {
+                    if self.known.facts.has_plugin(target_plugin) {
+                        None
+                    } else {
+                        crate::spec::parts(field).map(|(owner, _)| owner)
+                    }
+                })
+                .filter(|owner| self.known.facts.has_plugin(owner));
+            if let Some(owner) = fallback {
+                page = pages::plugin_page(owner);
+            }
         }
         let entering = self.at.as_ref() != page.as_str();
         self.go(page.clone().into(), window, cx);

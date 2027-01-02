@@ -125,7 +125,7 @@ impl FreshSettings {
         if self.theme_pending().is_some() || matches!(self.undos.entries.last(), Some((_, UndoOf::Theme | UndoOf::Dress))) && self.worn.busy() {
             return None;
         }
-        if show_restore && self.panels.panel == super::panels::Panel::Changed && self.panels.busy() {
+        if show_restore && self.panels.panel == super::panels::Panel::Changed && self.panels.any_busy() {
             return None;
         }
         let last = self.undos.entries.iter().rev().copied()

@@ -235,6 +235,7 @@ impl FreshSettings {
                 self.appearance.set_all_aside();
                 if matches!(dress, Dress::Colors(_)) {
                     self.appearance.expire_font_face_undo();
+                    self.expire_sidebar_font_face_undo();
                 }
                 self.worn.steps.push(Step { dress, undo: step });
                 let extra = self.worn.steps.len().saturating_sub(MOST);
@@ -245,6 +246,7 @@ impl FreshSettings {
             Ok(ThemeSave::Undone) if undo && latest.is_ok() => {
                 if matches!(dress, Dress::Colors(_)) {
                     self.appearance.expire_font_face_undo();
+                    self.expire_sidebar_font_face_undo();
                 }
                 None
             }

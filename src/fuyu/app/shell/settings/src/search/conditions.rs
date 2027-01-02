@@ -94,7 +94,7 @@ pub(super) fn plugins(now: &Now, spells: &Spells) -> Vec<Line> {
             }
             let Some(parent) = unmet_parent(entry, &tests) else { continue };
             let Some(title) = &block.title else { continue };
-            let host = spec::block_host(&now.facts.entries, &entry.plugin, &block.id);
+            let host = spec::declared_block_host(&now.facts.entries, &entry.plugin, &block.id);
             let mut texts = vec![
                 entry.plugin.as_str(), entry.title.zh.as_str(), entry.title.en.as_str(), block.id.as_str(),
             ];

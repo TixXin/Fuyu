@@ -744,7 +744,12 @@ fn empty_english_notes_fall_back_to_chinese_and_fault_drawer_labels_or_hides_mis
     beta_only.version = "2.0.0-beta.1".into();
     beta_only.can_update = false;
     beta_only.notes = words("测试版说明", "Beta notes");
-    let (_, _, cx) = show_with(cx, Facts { cards: vec![broken], ..stocked(vec![beta_only]) }, Target::Page(PLUGINS), 900.0);
+    let (_, _, cx) = show_with(cx, Facts { cards: vec![broken.clone()], ..stocked(vec![beta_only.clone()]) }, Target::Page(PLUGINS), 900.0);
+    press_starting(cx, Role::Button, "p/broken");
+    wait(cx);
+    assert!(!nodes(cx).iter().any(|node| node.label() == Some("Beta notes")));
+
+    let (_, _, cx) = show_with(cx, Facts { cards: vec![broken], ..stocked(vec![beta_only]) }, Target::Page(PLUGINS), 1280.0);
     press_starting(cx, Role::Button, "p/broken");
     wait(cx);
     assert!(!nodes(cx).iter().any(|node| node.label() == Some("Beta notes")));

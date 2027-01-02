@@ -81,9 +81,23 @@ fn target(block: &SettingsBlock) -> Option<&str> {
     block.extra.get("target").and_then(Json::as_str).filter(|id| *id != "self")
 }
 
+pub(crate) fn declared_block_host<'a>(entries: &'a [Entry], owner: &str, block_id: &str) -> Option<&'a str> {
+    let source = entries.iter().find(|entry| entry.plugin == owner && !entry.values.failed)?;
+    let block = source.values.blocks.iter().find(|block| block.id == block_id)?;
+    let requested = target(block)?;
+    entries.iter().find(|entry| entry.plugin == requested && !entry.values.failed).map(|entry| entry.plugin.as_str())
+}
+
 pub(crate) fn block_host<'a>(entries: &'a [Entry], owner: &str, block_id: &str) -> Option<&'a str> {
     let source = entries.iter().find(|entry| entry.plugin == owner && !entry.values.failed)?;
     let block = source.values.blocks.iter().find(|block| block.id == block_id)?;
+    let tests = block.show_if();
+    let missing = tests.as_ref().is_err() || tests.as_ref().is_ok_and(|tests| tests.iter().any(|t| {
+        !source.settings.iter().any(|s| s.key == t.key && s.kind != Kind::Password)
+    }));
+    if !missing && tests.is_ok_and(|tests| !conditions_hold(&source.settings, &tests, &|s| source.now(s).clone())) {
+        return None;
+    }
     let requested = target(block)?;
     entries.iter().find(|entry| entry.plugin == requested && !entry.values.failed).map(|entry| entry.plugin.as_str())
 }

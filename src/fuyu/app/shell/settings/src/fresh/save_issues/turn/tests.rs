@@ -203,12 +203,43 @@ fn locating_a_turn_issue_from_review_focuses_the_target_switch_not_the_top_butto
 fn interrupting_during_locate_reload_cancels_focus_landing(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let kept = Preferences::open(folder.path().join("settings.json")).0;
-    let desk = Arc::new(Desk::new(kept));
+    kept.set("island", &json!({"arrows": true})).unwrap();
+    let desk = Arc::new(Desk::new(kept.clone()));
     let log = desk.save_issues().unwrap();
     let original = desk.island_snapshot();
     let old = log.window().begin_turn(&original, Arrows, Change(false)).unwrap();
-    let (view, cx) = open_on(cx, desk.clone(), Target::Page(crate::GENERAL), 1100.);
+    let (view, cx) = open_on(cx, desk, Target::Page(crate::GENERAL), 1100.);
     old.finish(Rejected, &original);
+    wait(cx);
+    press_starting(cx, Role::Button, "Review unsaved changes");
+    wait(cx);
+    let (release_held, wait_held) = oneshot::channel();
+    view.update(cx, |view, cx| {
+        view.writing = cx.spawn(async move |_, _| wait_held.await.unwrap()).shared();
+    });
+    press_starting(cx, Role::Button, "Go to setting");
+    cx.update(|window, cx| {
+        window.dispatch_event(gpui::PlatformInput::KeyDown(gpui::KeyDownEvent {
+            keystroke: gpui::Keystroke::parse("enter").unwrap(),
+            is_held: true,
+            prefer_character_input: false,
+        }), cx);
+    });
+    release_held.send(()).unwrap();
+    wait(cx);
+    let landed_after_held = cx.update(|window, cx| {
+        let on_arrows = window.context_stack().iter().any(|part| part.get("FormField").is_some_and(|key| key.as_ref() == Arrows.key()));
+        window.dispatch_event(gpui::PlatformInput::KeyDown(gpui::KeyDownEvent {
+            keystroke: gpui::Keystroke::parse("space").unwrap(),
+            is_held: true,
+            prefer_character_input: false,
+        }), cx);
+        on_arrows
+    });
+    assert!(landed_after_held);
+    assert_eq!(kept.get::<serde_json::Value>("island").unwrap().unwrap(), json!({"arrows": true}));
+
+    view.update_in(cx, |view, window, cx| view.go(crate::GENERAL.into(), window, cx));
     wait(cx);
     press_starting(cx, Role::Button, "Review unsaved changes");
     wait(cx);
