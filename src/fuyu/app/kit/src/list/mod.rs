@@ -551,17 +551,19 @@ impl List {
             .child(middle)
             .when(!trail.is_empty() || !below.is_empty() || digit.is_some() || over_trail.is_some(), |made| {
                 let across = || div().flex().items_center().justify_end().gap(theme.space(Size::S));
+                let (upper, lower) = (theme.line_height(Size::M), theme.line_height(Size::S));
+                let least = if below.is_empty() { theme.control_height(Size::Xs) } else { upper };
                 let first = match row.keeps {
                     None => across().children(trail),
                     Some(keeps) => {
                         let mut kept = trail;
                         let yields = kept.split_off(keeps.min(kept.len()));
-                        let room = across().min_w(unit(ACTIONS_WIDE)).min_h(theme.control_height(Size::Xs)).children(yields);
+                        let room = across().min_w(unit(ACTIONS_WIDE)).min_h(least).children(yields);
                         let room = if shown { room.invisible() } else { room.group_hover("row", |style| style.invisible()) };
                         across().children(kept).child(div().relative().child(room).children(over_trail))
                     }
                 };
-                let beside = if below.is_empty() { first } else { div().flex().flex_col().gap(unit(2.0)).child(first).child(across().children(below)) };
+                let beside = if below.is_empty() { first } else { div().flex().flex_col().gap(unit(2.0)).child(first.h(upper)).child(across().h(lower).children(below)) };
                 let digit = digit.map(|digit| div().relative().self_stretch().flex().items_center().child(digit).children(over_digit));
                 made.child(across().flex_none().whitespace_nowrap().sized(theme, Size::S).text_color(colors.dim).child(beside).children(digit))
             })
