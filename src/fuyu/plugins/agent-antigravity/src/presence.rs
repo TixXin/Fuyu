@@ -6,7 +6,7 @@ use fuyu_system_relay::{Reply, Told};
 use crate::approval::{DEADLINE_TIMER_ID, STALE_TIMER_ID};
 use crate::services::{FsV1, TimerV1};
 use crate::sessions::{
-    AGENT, BG_STALE_MS, ORCA_WAITING_STALE_MS, apply_hook, find_or_insert, in_orca, parse_hook_payload, place_host,
+    AGENT, BG_STALE_MS, LOOK_MS, ORCA_WAITING_STALE_MS, SILENT_MS, apply_hook, find_or_insert, in_orca, parse_hook_payload, place_host,
 };
 use crate::transcript::{enrich_session, parse_statusline_snapshot};
 use crate::{Act, Antigravity};
@@ -112,6 +112,7 @@ impl Antigravity {
         }
 
         let mut next_stale: Option<u64> = None;
+        let mut quiet = Vec::new();
         for session in &mut self.sessions {
             if session.agent != AGENT {
                 AGENT.clone_into(&mut session.agent);
@@ -132,11 +133,28 @@ impl Antigravity {
 
             let carded = self.queue.has_session(&session.id);
             let left = !carded && !session.ended && session.status == Status::Waiting && in_orca(session);
-            let due = session.updated_ms.saturating_add(ORCA_WAITING_STALE_MS);
-            session.stale = left && now >= due;
-            if left && !session.stale {
+            let extra = self.extras.get_mut(&session.id);
+            let waits = extra.as_ref().is_some_and(|extra| extra.bg_waiting_since.is_some());
+            let runs = !carded && !session.ended && session.status == Status::Working && !waits;
+            let silent = session.updated_ms.saturating_add(if runs { SILENT_MS } else { ORCA_WAITING_STALE_MS });
+            let stale = (left || runs) && now >= silent;
+            let mut due = silent;
+            if runs && let Some(extra) = extra {
+                let look = session.updated_ms.saturating_add(LOOK_MS);
+                if now < look {
+                    due = look;
+                } else if extra.looked_ms != session.updated_ms || (stale && !session.stale) {
+                    extra.looked_ms = session.updated_ms;
+                    quiet.push(session.id.clone());
+                }
+            }
+            session.stale = stale;
+            if (left || runs) && !stale {
                 next_stale = Some(next_stale.map_or(due, |cur| cur.min(due)));
             }
+        }
+        for id in quiet {
+            self.schedule_enrich(&id, false, cx);
         }
 
         if next_stale != self.stale_alarm {

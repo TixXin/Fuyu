@@ -19,7 +19,8 @@ pub const TITLE_LIMIT: usize = 60;
 pub const DETAIL_LIMIT: usize = 100;
 pub const PROMPT_LIMIT: usize = 200;
 pub const REPLY_LIMIT: usize = 200;
-pub const WORKING_STALE_MS: u64 = 30 * 60_000;
+pub const SILENT_MS: u64 = 10 * 60_000;
+pub const LOOK_MS: u64 = 2 * 60_000;
 pub const BG_STALE_MS: u64 = 10 * 60_000;
 pub const ORCA_WAITING_STALE_MS: u64 = 60 * 60_000;
 
@@ -68,6 +69,8 @@ pub struct SessionExtra {
     pub bg_waiting_since: Option<u64>,
     pub question_waiting: bool,
     pub turn_over: bool,
+    #[serde(skip)]
+    pub looked_ms: u64,
 }
 
 impl SessionExtra {
@@ -434,7 +437,7 @@ pub fn apply_hook(
         session.ended = false;
     }
 
-    extra.turn_over = false;
+    let was_over = std::mem::take(&mut extra.turn_over);
     let happened = match payload.phase.as_str() {
         "SessionStart" => {
             session.status = Status::Idle;
@@ -460,8 +463,15 @@ pub fn apply_hook(
             Happened::Nothing
         }
         "PreInvocation" | "UserPromptSubmit" => {
+            let goes_on = match session.status {
+                Status::Working => true,
+                Status::Waiting => !was_over,
+                _ => false,
+            };
+            if !goes_on || session.turn_ms == 0 || payload.phase == "UserPromptSubmit" {
+                session.turn_ms = now;
+            }
             session.status = Status::Working;
-            session.turn_ms = now;
             extra.bg_waiting_since = None;
             extra.question_waiting = false;
             if let Some(prompt) = &payload.prompt {
@@ -594,6 +604,13 @@ pub fn apply_enrichment(
     if let Some(tail) = enrichment.tail {
         if let Some(started) = tail.turn_started_ms {
             session.turn_ms = started;
+        }
+        if session.status == Status::Working && extra.bg_waiting_since.is_none() {
+            session.updated_ms = session.updated_ms.max(tail.latest_ms.min(now));
+            if tail.interrupted && now.saturating_sub(session.updated_ms) >= LOOK_MS {
+                session.status = Status::Idle;
+                extra.question_waiting = false;
+            }
         }
         if session.status == Status::Working
             && !extra.question_waiting
