@@ -45,6 +45,7 @@ pub struct System {
 impl Bays for System {
     fn external(&self) -> Result<Vec<Volume>> {
         let _quiet = Quiet::new();
+        let (sys_letter, sys_disk) = eject::system_drive_and_disk();
         let found = letters(unsafe { GetLogicalDrives() })
             .into_iter()
             .filter_map(|letter| {
@@ -52,7 +53,7 @@ impl Bays for System {
                 let kind = unsafe { GetDriveTypeW(&root) };
                 let outside =
                     kind == REMOVABLE || (kind == FIXED && external_kind(letter).is_some());
-                if !outside {
+                if !outside || is_system_volume(letter, sys_letter, sys_disk, eject::disk_of) {
                     return None;
                 }
                 let (volume, empty_slot) = describe(letter, &root);
@@ -125,6 +126,18 @@ fn classify_bus(bus: i32, hotplug: bool) -> Option<ExternalKind> {
     } else {
         None
     }
+}
+
+fn is_system_volume(
+    letter: char,
+    system_letter: Option<char>,
+    system_disk: Option<u32>,
+    volume_disk: impl FnOnce(char) -> Option<u32>,
+) -> bool {
+    if system_letter == Some(letter) {
+        return true;
+    }
+    system_disk.is_some() && volume_disk(letter) == system_disk
 }
 
 fn open_device(letter: char) -> Result<Owned<HANDLE>> {
@@ -341,5 +354,9 @@ mod tests {
         assert!(is_empty_slot(&WinError::from_hresult(ERROR_NO_MEDIA_IN_DRIVE.to_hresult())));
         assert!(!is_empty_slot(&WinError::from_hresult(ERROR_ACCESS_DENIED.to_hresult())));
         assert!(!is_empty_slot(&WinError::from_hresult(ERROR_UNRECOGNIZED_VOLUME.to_hresult())));
+        assert!(is_system_volume('C', Some('C'), Some(0), |_| Some(0)));
+        assert!(is_system_volume('D', Some('C'), Some(0), |_| Some(0)));
+        assert!(!is_system_volume('E', Some('C'), Some(0), |_| Some(1)));
+        assert!(!is_system_volume('E', Some('C'), None, |_| None));
     }
 }

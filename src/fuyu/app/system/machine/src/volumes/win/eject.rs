@@ -64,6 +64,17 @@ pub(super) fn eject(root: &str) -> Result<()> {
     }
 }
 
+pub(super) fn system_drive_and_disk() -> (Option<char>, Option<u32>) {
+    let Ok(letter) = system_letter() else {
+        return (None, None);
+    };
+    (Some(letter), disk_number(&volume(letter)).ok())
+}
+
+pub(super) fn disk_of(letter: char) -> Option<u32> {
+    disk_number(&volume(letter)).ok()
+}
+
 fn letter(root: &str) -> Option<char> {
     let mut chars = root.chars();
     let letter = chars.next()?.to_ascii_uppercase();
