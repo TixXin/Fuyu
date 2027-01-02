@@ -118,7 +118,7 @@ impl Shown {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let inside = cx.focus_handle();
         let left = cx.on_focus_out(&inside, window, |this, _, window, cx| {
-            if this.trapping {
+            if this.trapping || !window.is_window_active() {
                 return;
             }
             let Some(focused) = window.focused(cx) else {
