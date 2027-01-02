@@ -175,3 +175,27 @@ fn a_path_written_with_disk_is_that_path_and_not_a_name_in_the_data_folder() {
     assert_eq!((reached.path, reached.outside), (theirs, true));
     assert_eq!(seen.lock().unwrap().len(), 1);
 }
+
+#[test]
+fn climbing_past_a_missing_folder_behind_a_link_still_reaches_outside() {
+    let dir = TestDir::new("place-link-climb");
+    let (places, seen) = places(&dir);
+    let other = dir.join("other");
+    fs::create_dir_all(&other).unwrap();
+    let real_other = files::real(&other).unwrap();
+    fs::write(other.join("a.pdf"), "secret").unwrap();
+    let data = places.data_folder("a").unwrap();
+    link_dir(&data.join("door"), &other);
+
+    let through = places
+        .reach("a", "door/no_dir/../a.pdf", Touch::Delete)
+        .unwrap();
+    assert_eq!(
+        (through.outside, &through.path),
+        (true, &real_other.join("a.pdf"))
+    );
+    assert_eq!(seen.lock().unwrap().len(), 1);
+
+    let parent = places.reach("a", "door/no_dir/..", Touch::Delete).unwrap();
+    assert_eq!((parent.outside, &parent.path), (true, &real_other));
+}
