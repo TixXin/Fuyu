@@ -5,8 +5,8 @@ use app_kit::{Lang, Spec, Theme, install, track_reader_presses, trigger_reader_p
 use app_shell_core::settings::Language;
 use fuyu_api::SettingKind;
 use gpui::{
-    KeyUpEvent, Keystroke, Modifiers, Role, TestAppContext, VisualTestContext, accesskit, point,
-    px, size,
+    KeyUpEvent, Keystroke, Modifiers, Role, ScrollDelta, ScrollEvent, TestAppContext,
+    VisualTestContext, accesskit, point, px, size,
 };
 use serde_json::json;
 
@@ -128,8 +128,13 @@ fn no_compiled_settings_file_uses_bare_on_click() {
 
 #[gpui::test]
 fn about_link_cards_and_market_list_rows_activate_out_of_view(cx: &mut TestAppContext) {
-    let mut goods: Vec<_> = (0..12).map(|i| good(&format!("item-{i}"), None)).collect();
-    goods[11].notes = words("十一详情", "Detail of item 11");
+    let goods: Vec<_> = (0..30)
+        .map(|i| {
+            let mut item = good(&format!("item-{i:02}"), None);
+            item.notes = words(&format!("详情 {i}"), &format!("Detail of item {i}"));
+            item
+        })
+        .collect();
     let shop = Shop { stock: Stock::Ready, goods, by_itself: true, ..Shop::default() };
     let state = Facts { shop: Some(shop), ..facts() };
     let (_, shown, cx) = show_with(cx, state, Target::Page(pages::UPDATES), 980.0);
@@ -146,20 +151,44 @@ fn about_link_cards_and_market_list_rows_activate_out_of_view(cx: &mut TestAppCo
     cx.update(|window, cx| shown.update(cx, |view, cx| view.visit(Target::Page(pages::MARKET), window, cx)));
     cx.run_until_parked();
     press(cx, Role::Tab, "List");
-    assert!(!has(cx, "Detail of item 11"));
-    cx.simulate_resize(size(px(980.0), px(240.0)));
+    tab_to(cx, Role::Button, "item-00: Details");
+    let scale = cx.update(|window, _| f64::from(window.scale_factor()));
+    let before_bounds = nodes(cx)
+        .into_iter()
+        .find(|node| node.role() == Role::Button && node.label() == Some("item-00: Details"))
+        .and_then(|node| node.bounds())
+        .expect("focused market list row in view");
+    let before_y = (before_bounds.y0 + before_bounds.y1) / 2.0 / scale;
+    assert!((200.0..872.0).contains(&before_y), "expected item-00 in view, got before_y={before_y}");
+    for _ in 0..2 {
+        cx.simulate_event(ScrollEvent {
+            position: point(px(600.0), px(600.0)),
+            delta: ScrollDelta::Pixels(point(px(0.0), px(-2000.0))),
+            ..ScrollEvent::default()
+        });
+        cx.run_until_parked();
+    }
     enable_readers(cx);
-    reader_press(cx, Role::Button, "item-11: Details");
-    assert!(has(cx, "Detail of item 11") && has(cx, "Close"));
+    let bounds = nodes(cx)
+        .into_iter()
+        .find(|node| node.role() == Role::Button && node.label() == Some("item-00: Details"))
+        .and_then(|node| node.bounds())
+        .expect("focused market list row stays mounted out of view");
+    let center_y = (bounds.y0 + bounds.y1) / 2.0 / scale;
+    assert!(!(200.0..872.0).contains(&center_y), "expected item-00 scrolled out of view, got center_y={center_y}");
+    assert!(!has(cx, "Detail of item 0"));
+    reader_press(cx, Role::Button, "item-00: Details");
+    assert!(has(cx, "Detail of item 0") && has(cx, "Close"));
 }
 
 #[gpui::test]
 fn shortcuts_controls_work_out_of_view_and_keep_keyboard_focus_after_listening(cx: &mut TestAppContext) {
     let mut state = facts();
+    state.commands.clear();
     for i in 0..10 {
         state.commands.push(Command {
-            plugin: "demo".into(),
-            plugin_title: words("演示", "Demo"),
+            plugin: crate::island_keys::OWNER.into(),
+            plugin_title: crate::island_keys::title(),
             id: format!("open-{i}"),
             title: words("打开", &format!("Open {i}")),
             hint: words("", ""),
@@ -209,7 +238,7 @@ fn shortcuts_controls_work_out_of_view_and_keep_keyboard_focus_after_listening(c
     send_key(cx, "enter");
     assert_eq!(
         focused_node(cx).and_then(|node| node.label().map(str::to_owned)).as_deref(),
-        Some("Open 0, Press new shortcut"),
+        Some("Open 0, Press the new keys"),
     );
     send_key(cx, "escape");
     assert_eq!(
@@ -223,7 +252,7 @@ fn shortcuts_controls_work_out_of_view_and_keep_keyboard_focus_after_listening(c
     assert!(
         nodes(cx)
             .iter()
-            .any(|node| node.role() == Role::Button && node.label() == Some("Open 9, Press new shortcut")),
+            .any(|node| node.role() == Role::Button && node.label() == Some("Open 9, Press the new keys")),
     );
 }
 
@@ -297,12 +326,13 @@ fn search_results_fold_button_does_not_open_group_and_out_of_view_row_activates(
     cx.simulate_input("plugin");
     wait(cx);
 
-    let fold_label = "Fold or unfold · plugin-0";
+    let group_label = "Plugins › plugin-0";
+    let fold_label = "Fold or unfold · Plugins › plugin-0";
     tab_to(cx, Role::Button, fold_label);
     send_key(cx, "enter");
     let heading = nodes(cx)
         .into_iter()
-        .find(|node| node.role() == Role::Button && node.label() == Some("plugin-0"))
+        .find(|node| node.role() == Role::Button && node.label() == Some(group_label))
         .expect("group heading");
     assert_eq!(heading.is_expanded(), Some(false));
     assert_eq!(shown.read_with(cx, |view, _| view.shown_page()), pages::GENERAL);
@@ -310,7 +340,7 @@ fn search_results_fold_button_does_not_open_group_and_out_of_view_row_activates(
     send_key(cx, "shift-tab");
     let focused = focused_node(cx).expect("focused heading");
     assert_eq!(focused.role(), Role::Button);
-    assert_eq!(focused.label(), Some("plugin-0"));
+    assert_eq!(focused.label(), Some(group_label));
     send_key(cx, "enter");
     assert_eq!(shown.read_with(cx, |view, _| view.shown_page()), "plugin:plugin-0");
 
@@ -330,7 +360,7 @@ fn changed_sidebar_restore_action_is_reachable_without_selection_and_returns_foc
     cx.run_until_parked();
     changes(cx);
 
-    tab_to_starting(cx, Role::Button, "Restore · ");
+    tab_to_starting(cx, Role::Button, "Restore default · ");
     send_key(cx, "enter");
     wait(cx);
     assert_eq!(told.take(), [Said::Language(Language::System)]);
