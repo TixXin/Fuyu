@@ -281,6 +281,26 @@ fn pictures_are_joined_and_scrolled_views_keep_each_row_once() {
         vec![Step::Stitch(Stitch::new(vec![inline(&page(120, 200, 5000))]).with_direction(Direction::Down).with_overlap(true))],
     );
     assert_eq!(lost, Code::NotFound);
+
+    let mut blinking = page(120, 200, 60);
+    for y in 80..85 {
+        for x in 55..58 {
+            blinking.put_pixel(x, y, Rgba([255, 255, 255, 255]));
+        }
+    }
+    let steady = desk.run(
+        inline(&page(120, 200, 0)),
+        vec![Step::Stitch(
+            Stitch::new(vec![
+                inline(&page(120, 200, 60)),
+                inline(&blinking),
+                inline(&page(120, 200, 120)),
+            ])
+            .with_direction(Direction::Down)
+            .with_overlap(true),
+        )],
+    );
+    assert_eq!(steady, page(120, 320, 0));
 }
 
 #[test]

@@ -180,3 +180,36 @@ fn when_it_may_not_scroll_it_says_so_and_joins_what_is_scrolled_by_hand() {
     assert_eq!(roll.toggle().phase, Phase::Scrolling, "it can be tried again");
     assert_eq!(clock.feed(&mut roll, view(30)).wheel, Some(360));
 }
+
+#[test]
+fn a_blinking_cursor_at_the_bottom_ends_cleanly_instead_of_bouncing() {
+    let blink = |scroll, on: bool| {
+        let mut picture = view(scroll);
+        if on {
+            for y in 40..44 {
+                for x in 70..73 {
+                    let at = ((y * WIDE + x) * 4) as usize;
+                    picture.rgba[at..at + 4].copy_from_slice(&[255, 255, 255, 255]);
+                }
+            }
+        }
+        picture
+    };
+    let mut roll = Roll::new(blink(0, false)).expect("a picture");
+    let mut clock = Clock(Duration::ZERO);
+    roll.toggle();
+    assert_eq!(clock.feed(&mut roll, blink(0, false)).wheel, Some(360));
+    clock.settle(&mut roll, || blink(20, false));
+    let mut ended = false;
+    for step in 0..60 {
+        let on = (step / 4) % 2 == 1;
+        let tick = clock.feed(&mut roll, blink(20, on));
+        assert!(tick.wheel.is_none_or(|amount| amount > 0), "bounced back: {tick:?}");
+        if let Some(progress) = tick.progress {
+            assert_eq!((progress.phase, progress.paused), (Phase::End, true));
+            ended = true;
+            break;
+        }
+    }
+    assert!(ended, "never finished while cursor blinked");
+}
