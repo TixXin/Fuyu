@@ -1,4 +1,4 @@
-use app_kit::{DragOut, Keys, Lang, input::{EditorFocus, editor_focus}, strip::StripButton};
+use app_kit::{DragOut, Keys, Lang, editing::Undo, input::{EditorFocus, editor_focus, undo_passes_to_page}, strip::StripButton};
 use gpui::{App, Context, Global, KeyBinding, KeyDownEvent, Modifiers, SharedString, Window};
 
 use super::{FreshSettings, pages, panels::Panel};
@@ -95,6 +95,25 @@ impl FreshSettings {
         true
     }
 
+    pub(super) fn try_undo_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if cx.has_active_drag() || DragOut::is_on(cx)
+            || self.asking_quit || self.options || app_kit::has_open_popup(cx)
+            || self.sides.read(cx).is_drawer_open()
+            || !pages::is_tab(&self.at) || !self.tab_undoable()
+            || !undo_passes_to_page(window, cx)
+        {
+            return false;
+        }
+        self.undo_tab(window, cx);
+        true
+    }
+
+    pub(super) fn undo_action(&mut self, _: &Undo, window: &mut Window, cx: &mut Context<Self>) {
+        if self.try_undo_tab(window, cx) {
+            cx.stop_propagation();
+        }
+    }
+
     pub(super) fn back_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if window.default_prevented() || cx.has_active_drag() || DragOut::is_on(cx) {
             return;
@@ -121,11 +140,8 @@ impl FreshSettings {
         }
         let command = if cfg!(target_os = "macos") { held.platform } else { held.control };
         if command && held.number_of_modifiers() == 1 && key.eq_ignore_ascii_case("z")
-            && !event.is_held && !drawer_open
-            && pages::is_tab(&self.at) && self.tab_undoable()
-            && matches!(focus, EditorFocus::Floor | EditorFocus::Control)
+            && !event.is_held && self.try_undo_tab(window, cx)
         {
-            self.undo_tab(window, cx);
             cx.stop_propagation();
             return;
         }
@@ -183,5 +199,43 @@ mod tests {
             assert_eq!(turns(focus, true), [None, None]);
             assert_eq!(turns(focus, false), [Some(true), Some(false)]);
         }
+    }
+
+    #[gpui::test]
+    fn undo_after_adding_an_app_works_while_focused_in_the_empty_box(cx: &mut gpui::TestAppContext) {
+        use std::sync::Arc;
+        use app_kernel::Preferences;
+        use gpui::Role;
+        use crate::{Desk, Target, fresh::open_apps, tests::screen::{open_on, press_starting, wait}};
+
+        let folder = tempfile::tempdir().unwrap();
+        let kept = Preferences::open(folder.path().join("settings.json")).0;
+        let desk = Arc::new(Desk::new(kept));
+        let (view, cx) = open_on(cx, desk, Target::Page(open_apps::PAGE), 1100.0);
+        press_starting(cx, Role::TextInput, "Add ");
+        cx.simulate_input("app-a");
+        cx.simulate_keystrokes("enter");
+        wait(cx);
+        view.read_with(cx, |view, _| assert_eq!(view.known.island.scenes.apps.len(), 1));
+
+        cx.simulate_keystrokes("secondary-z");
+        wait(cx);
+        view.read_with(cx, |view, _| assert!(view.known.island.scenes.apps.is_empty()));
+
+        cx.simulate_input("app-a");
+        cx.simulate_keystrokes("enter");
+        wait(cx);
+        view.read_with(cx, |view, _| assert_eq!(view.known.island.scenes.apps.len(), 1));
+
+        cx.simulate_input("app-b");
+        cx.simulate_keystrokes("secondary-z");
+        wait(cx);
+        view.read_with(cx, |view, _| assert_eq!(view.known.island.scenes.apps.len(), 1));
+
+        cx.simulate_input("x");
+        cx.simulate_keystrokes("backspace");
+        cx.simulate_keystrokes("secondary-z");
+        wait(cx);
+        view.read_with(cx, |view, _| assert_eq!(view.known.island.scenes.apps.len(), 1));
     }
 }

@@ -1,6 +1,6 @@
 use std::{rc::Rc, sync::Arc, time::Duration};
 
-use app_kit::input::{EditorFocus, editor_focus};
+use app_kit::input::undo_passes_to_page;
 use gpui::{Context, SharedString, Window};
 
 use super::{Before, Done, FreshSettings, Stage, UndoOf, pages};
@@ -138,7 +138,7 @@ impl FreshSettings {
     }
 
     pub(super) fn detail_blocked(&self, window: &Window, cx: &Context<Self>) -> bool {
-        self.table_modal(cx) || !matches!(editor_focus(window, cx), EditorFocus::Floor | EditorFocus::Control)
+        self.table_modal(cx) || !undo_passes_to_page(window, cx)
     }
 
     pub(super) fn detail_ready(&self) -> Option<bool> {

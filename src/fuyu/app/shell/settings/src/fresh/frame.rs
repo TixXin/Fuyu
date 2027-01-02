@@ -188,6 +188,8 @@ impl Render for FreshSettings {
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Back), cx.listener(|this, _, window, cx| this.step(true, window, cx)))
             .on_mouse_down(MouseButton::Navigate(NavigationDirection::Forward), cx.listener(|this, _, window, cx| this.step(false, window, cx)))
             .on_key_down(cx.listener(Self::back_key))
+            .capture_action(cx.listener(Self::undo_action))
+            .on_action(cx.listener(Self::undo_action))
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())

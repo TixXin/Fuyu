@@ -365,3 +365,50 @@ fn an_old_pause_cannot_send_after_the_rules_change(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[gpui::test]
+fn undo_passes_to_the_page_only_from_a_clean_empty_box(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler;
+    let undone = Log::default();
+    let given = undone.clone();
+    let made: Rc<RefCell<Option<Entity<Input>>>> = Rc::default();
+    let kept = Rc::clone(&made);
+    let cx = show(cx, move |window, cx| {
+        let log = given.clone();
+        let input = kept.borrow_mut().get_or_insert_with(|| {
+            cx.new(|cx| Input::new(InputSpec { name: "名单".into(), send: SendWhen::Enter, ..InputSpec::default() }, window, cx))
+        }).clone();
+        div().child(input).child(Button::undo("undo", "撤销", "Ctrl+Z").on_press(move |_, _| log.add(())))
+    });
+    let input = made.borrow().clone().expect("the input was drawn");
+    cx.update(|window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| undo_passes_to_page(window, cx)));
+    cx.keys("secondary-z");
+    assert_eq!(undone.take().len(), 1);
+
+    cx.simulate_input("app-a");
+    assert!(!cx.update(|window, cx| undo_passes_to_page(window, cx)));
+    cx.keys("secondary-z");
+    assert!(undone.take().is_empty());
+
+    cx.update(|window, cx| input.update(cx, |input, cx| input.set_text("", window, cx)));
+    cx.run_until_parked();
+    assert!(cx.update(|window, cx| undo_passes_to_page(window, cx)));
+    cx.keys("secondary-z");
+    assert_eq!(undone.take().len(), 1);
+
+    cx.simulate_input("x");
+    cx.keys("backspace");
+    assert_eq!(cx.update(|_, cx| input.read(cx).text(cx)), "");
+    assert!(!cx.update(|window, cx| undo_passes_to_page(window, cx)));
+    cx.keys("secondary-z");
+    assert!(undone.take().is_empty());
+
+    cx.update(|window, cx| input.update(cx, |input, cx| input.set_text("", window, cx)));
+    let state = cx.update(|_, cx| input.read(cx).state.clone());
+    cx.update(|window, cx| state.update(cx, |state, cx| state.replace_and_mark_text_in_range(None, "ni", None, window, cx)));
+    assert!(!cx.update(|window, cx| undo_passes_to_page(window, cx)));
+    cx.keys("secondary-z");
+    assert!(undone.take().is_empty());
+}

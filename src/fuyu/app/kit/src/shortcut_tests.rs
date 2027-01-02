@@ -22,9 +22,12 @@ fn released_editors_leave_no_keyboard_checks(cx: &mut gpui::TestAppContext) {
 #[test]
 fn a_closed_list_keeps_letters_but_not_shortcuts() {
     let picking = [KeyContext::parse(PICKING).unwrap()];
-    let elsewhere = |keys: &str| belongs_elsewhere(&read(keys).unwrap(), &picking, false);
+    let elsewhere = |keys: &str| belongs_elsewhere(&read(keys).unwrap(), &picking, false, false);
     assert!(elsewhere("K") && elsewhere("Down"));
     assert!(!elsewhere("Ctrl+Z") && !elsewhere("F5"));
+    let input = [KeyContext::parse("Input").unwrap()];
+    assert!(belongs_elsewhere(&read("Ctrl+Z").unwrap(), &input, false, false));
+    assert!(!belongs_elsewhere(&read("Ctrl+Z").unwrap(), &input, false, true));
 }
 
 #[test]

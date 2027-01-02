@@ -4,11 +4,11 @@ mod words;
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{AppContext, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Subscription, Task, Window, div, prelude::FluentBuilder, transparent_black};
-use gpui_base::input::{Escape, Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp};
+use gpui_base::input::{Escape, Input as Editor, InputAccessibility, InputEditorStyle, InputEvent, InputState, MoveDown, MoveUp, Undo};
 
 use crate::{button::Button, control::{Cut, Draw, Edged, FADED, Lettered, even_digits, ring_width}, icon::Icon, paste_hold::InTurn, shortcut, theme::{Radius, Size, Theme, Tone, unit}, words::Word};
 
-pub use crate::shortcut::{EditorFocus, editor_focus};
+pub use crate::shortcut::{EditorFocus, editor_focus, undo_passes_to_page};
 pub use crate::shortcut::picking::{MenuActivity, MenuSample};
 pub use autofocus::Autofocus;
 pub use words::{InputKind, Limits, number_text};
@@ -70,6 +70,8 @@ pub struct Input {
     problem: Option<Word>,
     shown: bool,
     applied: (bool, bool),
+    edited: Rc<Cell<bool>>,
+    setting: bool,
     most: Rc<Cell<usize>>,
     _heard: Vec<Subscription>,
 }
@@ -135,7 +137,7 @@ impl Input {
             }),
         ];
         let (sent, applied) = (spec.value.clone(), (false, spec.kind == InputKind::Password));
-        Self { spec, autofocus: None, state, past: Past::default(), sent, offered: None, waiting: None, problem: None, shown: false, applied, most, _heard: heard }
+        Self { spec, autofocus: None, state, past: Past::default(), sent, offered: None, waiting: None, problem: None, shown: false, applied, edited: Rc::new(Cell::new(false)), setting: false, most, _heard: heard }
     }
 
     pub fn text(&self, cx: &gpui::App) -> SharedString {
@@ -160,7 +162,11 @@ impl Input {
         self.problem = None;
         self.sent = text.clone();
         self.offered = None;
+        self.setting = true;
+        self.edited.set(false);
         self.state.update(cx, |state, cx| state.set_value(text, window, cx));
+        self.setting = false;
+        self.edited.set(false);
         cx.emit(Told::Reset);
         cx.notify();
     }
@@ -235,6 +241,9 @@ impl Input {
     fn hear(&mut self, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             InputEvent::Change => {
+                if !self.setting {
+                    self.edited.set(true);
+                }
                 if let Some(request) = &self.autofocus && self.state.focus_handle(cx).is_focused(window) {
                     request.cancel(window);
                 }
@@ -403,7 +412,8 @@ impl Render for Input {
                 .when_some(self.spec.after.clone(), |made, after| made.child(after(window, cx)))
                 .into_any_element();
         }
-        self.state.update(cx, |state, cx| shortcut::input(state, false, window, cx));
+        let edited = Rc::clone(&self.edited);
+        self.state.update(cx, |state, cx| shortcut::input_with_history(state, false, edited, window, cx));
         let secret = self.spec.kind == InputKind::Password;
         dress(&self.state, &theme, &self.spec.name, &self.spec.placeholder, secret, cx);
         let off = self.spec.disabled;
@@ -474,6 +484,12 @@ impl Render for Input {
             }))
             .capture_action(cx.listener(|this, _: &Escape, window, cx| {
                 if this.clear(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &Undo, _, cx| {
+                let state = this.state.read(cx);
+                if !this.edited.get() && !state.is_composing() && state.value().is_empty() {
                     cx.stop_propagation();
                 }
             }))
