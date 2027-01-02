@@ -44,7 +44,10 @@ fn serve_pac(mut socket: TcpStream, delay: Duration) {
 fn parses_scutil_proxy_sections_and_simple_hostnames() {
     let text = "<dictionary> {\n  ExcludeSimpleHostnames : 1\n  ExceptionsList : <array> {\n    0 : *.local\n    1 : 169.254/16\n  }\n  HTTPEnable : 1\n  HTTPPort : 7890\n  HTTPProxy : 127.0.0.1\n  HTTPSEnable : 1\n  HTTPSPort : 7891\n  HTTPSProxy : fd00::1\n  ProxyAutoConfigEnable : 1\n  ProxyAutoConfigURLString : http://pac.corp.example/proxy.pac\n  ProxyAutoDiscoveryEnable : 1\n}\n";
     let os = parse(text);
-    assert_eq!(os.server.as_deref(), Some("http://[fd00::1]:7891"));
+    assert_eq!(
+        os.server.as_deref(),
+        Some("http=http://127.0.0.1:7890;https=http://[fd00::1]:7891")
+    );
     assert_eq!(os.bypass.as_deref(), Some("*.local,169.254/16,<local>"));
     assert_eq!(
         os.script.as_deref(),
@@ -54,7 +57,7 @@ fn parses_scutil_proxy_sections_and_simple_hostnames() {
 
     let socks = "<dictionary> {\n  SOCKSEnable : 1\n  SOCKSPort : 1080\n  SOCKSProxy : 127.0.0.1\n  ProxyAutoConfigEnable : 0\n  ProxyAutoConfigURLString : http://ignored/x.pac\n}\n";
     let os = parse(socks);
-    assert_eq!(os.server.as_deref(), Some("socks5h://127.0.0.1:1080"));
+    assert_eq!(os.server.as_deref(), Some("socks=socks5h://127.0.0.1:1080"));
     assert_eq!(os.bypass, None);
     assert_eq!(os.script, None);
     assert!(!os.auto_detect);
@@ -64,7 +67,7 @@ fn parses_scutil_proxy_sections_and_simple_hostnames() {
 fn ignores_scoped_subdictionaries_and_zero_ports_in_scutil_output() {
     let scoped = "<dictionary> {\n  HTTPEnable : 1\n  HTTPPort : 0\n  HTTPProxy : 127.0.0.1\n  __SCOPED__ : <dictionary> {\n    en0 : <dictionary> {\n      HTTPEnable : 1\n      HTTPPort : 8888\n      HTTPProxy : 10.0.0.1\n      ExceptionsList : <array> {\n        0 : scoped.example\n      }\n    }\n  }\n  SOCKSEnable : 1\n  SOCKSPort : 1080\n  SOCKSProxy : 127.0.0.1\n}\n";
     let os = parse(scoped);
-    assert_eq!(os.server.as_deref(), Some("socks5h://127.0.0.1:1080"));
+    assert_eq!(os.server.as_deref(), Some("socks=socks5h://127.0.0.1:1080"));
     assert_eq!(os.bypass, None);
 
     let scoped_only = "<dictionary> {\n  __SCOPED__ : <dictionary> {\n    en0 : <dictionary> {\n      HTTPEnable : 1\n      HTTPPort : 8888\n      HTTPProxy : 10.0.0.1\n    }\n  }\n}\n";

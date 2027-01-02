@@ -206,7 +206,7 @@ impl Proxies {
             ProxySettings::Direct => None,
             ProxySettings::Manual { url, bypass } => {
                 (!rules::bypasses(&rules::parse_bypass(&bypass), host))
-                    .then(|| rules::normalize(&url))
+                    .then(|| rules::normalize_for(&url, scheme))
                     .flatten()
             }
             ProxySettings::System => self.system_choice(scheme, host, port),
@@ -220,20 +220,17 @@ impl Proxies {
                 .filter_map(|name| self.system.environment(name))
                 .find(|value| !value.trim().is_empty())
         };
-        let from_env = value(&[
-            "HTTPS_PROXY",
-            "https_proxy",
-            "HTTP_PROXY",
-            "http_proxy",
-            "ALL_PROXY",
-            "all_proxy",
-        ]);
-        if let Some(server) = from_env {
+        let env_names: &[&str] = match scheme {
+            "http" | "ws" => &["HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"],
+            "https" | "wss" => &["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"],
+            _ => &["ALL_PROXY", "all_proxy"],
+        };
+        if let Some(server) = value(env_names) {
             let skipped = value(&["NO_PROXY", "no_proxy"])
                 .map(|raw| rules::parse_bypass(&raw))
                 .unwrap_or_default();
             return (!rules::bypasses(&skipped, host))
-                .then(|| rules::normalize(&server))
+                .then(|| rules::normalize_for(&server, scheme))
                 .flatten();
         }
         let os = self.system.detect();
@@ -245,7 +242,7 @@ impl Proxies {
                 .map(rules::parse_bypass)
                 .unwrap_or_default();
             (!rules::bypasses(&skipped, host))
-                .then(|| rules::normalize(server))
+                .then(|| rules::normalize_for(server, scheme))
                 .flatten()
         };
         let source = match &os.script {

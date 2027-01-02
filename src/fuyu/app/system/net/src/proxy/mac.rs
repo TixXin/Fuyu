@@ -165,10 +165,18 @@ fn parse(text: &str) -> OsProxy {
     if on("ExcludeSimpleHostnames") && !bypass.contains(&"<local>") {
         bypass.push("<local>");
     }
+    let mut servers = Vec::new();
+    if let Some(http) = server("HTTP", "http") {
+        servers.push(format!("http={http}"));
+    }
+    if let Some(https) = server("HTTPS", "http") {
+        servers.push(format!("https={https}"));
+    }
+    if let Some(socks) = server("SOCKS", "socks5h") {
+        servers.push(format!("socks={socks}"));
+    }
     OsProxy {
-        server: server("HTTPS", "http")
-            .or_else(|| server("HTTP", "http"))
-            .or_else(|| server("SOCKS", "socks5h")),
+        server: (!servers.is_empty()).then(|| servers.join(";")),
         bypass: (!bypass.is_empty()).then(|| bypass.join(",")),
         script: on("ProxyAutoConfigEnable")
             .then(|| field(text, "ProxyAutoConfigURLString"))
