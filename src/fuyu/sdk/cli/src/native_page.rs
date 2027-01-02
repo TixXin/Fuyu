@@ -137,16 +137,37 @@ impl Nsh {
     }
 }
 
+fn is_ident(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')
+}
+
+fn skip_trivia(mut text: &str) -> &str {
+    loop {
+        text = text.trim_start_matches(|c: char| c == ';' || c == '\u{feff}' || c.is_whitespace());
+        if let Some(rest) = text.strip_prefix("//") {
+            text = rest.split_once('\n').map_or("", |(_, after)| after);
+        } else if let Some(rest) = text.strip_prefix("/*") {
+            let Some((_, after)) = rest.split_once("*/") else { return "" };
+            text = after;
+        } else {
+            return text;
+        }
+    }
+}
+
 fn imports(script: &str) -> Vec<(&str, &str)> {
-    let mut left = script.trim_start();
+    let mut left = skip_trivia(script);
     let mut found = Vec::new();
-    while let Some(rest) = left.strip_prefix("import").filter(|rest| !rest.trim_start().starts_with(['(', '.'])) {
+    while let Some(rest) = left
+        .strip_prefix("import")
+        .filter(|rest| !rest.as_bytes().first().copied().is_some_and(is_ident) && !skip_trivia(rest).starts_with(['(', '.']))
+    {
         let Some(start) = rest.find(['"', '\'']) else { break };
         let head = &rest[..start];
         let (quote, after) = rest[start..].split_at(1);
         let Some((name, after)) = after.split_once(quote) else { break };
         found.push((head, name));
-        left = after.trim_start_matches(|c: char| c == ';' || c.is_whitespace());
+        left = skip_trivia(after);
     }
     found
 }
@@ -155,17 +176,16 @@ fn modules(script: &str) -> Vec<&str> {
     imports(script).into_iter().map(|(_, name)| name).collect()
 }
 
-fn is_ident(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')
-}
-
 fn imports_host(head: &str) -> bool {
-    if head.contains('*') {
+    let trimmed = skip_trivia(head);
+    if trimmed.starts_with('*') {
         return true;
     }
-    let Some((_, inside)) = head.split_once('{') else { return false };
-    let Some((list, _)) = inside.split_once('}') else { return false };
-    list.split(',').any(|item| item.split_whitespace().next() == Some("host"))
+    if let Some((_, inside)) = trimmed.split_once('{') {
+        let Some((list, _)) = inside.split_once('}') else { return false };
+        return list.split(',').any(|item| skip_trivia(item).split_whitespace().next() == Some("host"));
+    }
+    trimmed.split_once(',').is_some_and(|(_, rest)| skip_trivia(rest).starts_with('*'))
 }
 
 fn posts_ready(script: &str) -> bool {
@@ -253,9 +273,9 @@ mod tests {
 
     #[test]
     fn a_script_names_its_modules_at_the_start() {
-        let script = "import*as e from\"nsh:rt\";import{a as t}from\"nsh:rt\";import {b} from 'nsh/desktop'\nimport \"x\";let s=`import y from \"z\"`;";
+        let script = "\u{feff}/* header */\nimport*as e from\"nsh:rt\";// region\nimport{a as t}from\"nsh:rt\";import {b} from 'nsh/desktop'\nimport \"x\";let s=`import y from \"z\"`;";
         assert_eq!(modules(script), ["nsh:rt", "nsh:rt", "nsh/desktop", "x"]);
-        assert!(modules("const a=1").is_empty() && modules("import(\"a\")").is_empty());
+        assert!(modules("const a=1").is_empty() && modules("import(\"a\")").is_empty() && modules("imported(\"a\")").is_empty());
     }
 
     #[test]
@@ -308,15 +328,20 @@ mod tests {
             "import{host}from\"nsh\";host.post(\"send\",1);",
             "import{mount as host}from\"nsh\";host.post(\"ready\");",
             "import{host}from\"nsh\";repost(\"ready\");",
+            "import/* * */{View}from\"nsh\";host.post(\"ready\");",
+            "import{host}from\"nsh\";\n// comment\nimport{x}from\"nsh/desktop\";\nhost.post(\"ready\");",
         ] {
             std::fs::write(&script, bad).unwrap();
-            let why = inspect(&script).unwrap_err().0;
-            assert!(why.contains("./fuyu") && why.contains("ready"), "{bad}: {why}");
+            assert!(inspect(&script).is_err(), "{bad}");
         }
+        std::fs::write(&script, "import{mount,View}from\"nsh\";mount(()=>null);").unwrap();
+        let why = inspect(&script).unwrap_err().0;
+        assert!(why.contains("./fuyu") && why.contains("ready"), "{why}");
         for good in [
             "import{host as e,signal as s}from\"nsh\";setTimeout(()=>e.post(\"ready\"),0);",
             "import * as n from 'nsh'; setTimeout(() => n.host.post('ready'), 0);",
             "import { host } from \"nsh\"; host.post(`ready`, null);",
+            "\u{feff}/*! MIT */\nimport { element } from \"nsh:rt\";\n//#region main.tsx\nimport { host as e } from \"nsh\";\ne.post(\"ready\");",
         ] {
             std::fs::write(&script, good).unwrap();
             assert!(inspect(&script).is_ok(), "{good}");

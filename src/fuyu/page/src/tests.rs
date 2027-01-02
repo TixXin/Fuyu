@@ -99,6 +99,8 @@ fn script_without_fuyu_ready_is_rejected_at_startup() {
         "import { host } from \"nsh\"; host.post(\"send\", 1);",
         "import { mount as host } from \"nsh\"; host.post(\"ready\");",
         "import { host } from \"nsh\"; repost(\"ready\");",
+        "import /* * */ { View } from \"nsh\"; host.post(\"ready\");",
+        "imported({ host }, \"nsh\"); host.post(\"ready\");",
     ] {
         let error = bundle_source(bad.to_owned(), watch()).unwrap_err();
         assert!(error.contains("./fuyu") && error.contains("ready"), "{bad}: {error}");
@@ -107,6 +109,7 @@ fn script_without_fuyu_ready_is_rejected_at_startup() {
         "import{host as e,mount as t}from\"nsh\";setTimeout(()=>e.post(\"ready\"),0);t(()=>null);",
         "import * as n from 'nsh'; n.host.post('ready');",
         "import { host } from 'nsh'; host.post(`ready`, null);",
+        "\u{feff}/*! license */\nimport { element } from \"nsh:rt\";\n//#region page/main.tsx\nimport { host as e } from \"nsh\";\ne.post(\"ready\");",
     ] {
         assert!(bundle_source(good.to_owned(), watch()).is_ok(), "{good}");
     }

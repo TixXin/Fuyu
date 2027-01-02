@@ -123,18 +123,38 @@ fn is_ident(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'$')
 }
 
+fn skip_trivia(mut text: &str) -> &str {
+    loop {
+        text = text.trim_start_matches(|c: char| c == ';' || c == '\u{feff}' || c.is_whitespace());
+        if let Some(rest) = text.strip_prefix("//") {
+            text = rest.split_once('\n').map_or("", |(_, after)| after);
+        } else if let Some(rest) = text.strip_prefix("/*") {
+            let Some((_, after)) = rest.split_once("*/") else { return "" };
+            text = after;
+        } else {
+            return text;
+        }
+    }
+}
+
 fn imports_host(head: &str) -> bool {
-    if head.contains('*') {
+    let trimmed = skip_trivia(head);
+    if trimmed.starts_with('*') {
         return true;
     }
-    let Some((_, inside)) = head.split_once('{') else { return false };
-    let Some((list, _)) = inside.split_once('}') else { return false };
-    list.split(',').any(|item| item.split_whitespace().next() == Some("host"))
+    if let Some((_, inside)) = trimmed.split_once('{') {
+        let Some((list, _)) = inside.split_once('}') else { return false };
+        return list.split(',').any(|item| skip_trivia(item).split_whitespace().next() == Some("host"));
+    }
+    trimmed.split_once(',').is_some_and(|(_, rest)| skip_trivia(rest).starts_with('*'))
 }
 
 fn has_host_import(script: &str) -> bool {
-    let mut left = script.trim_start();
-    while let Some(rest) = left.strip_prefix("import").filter(|rest| !rest.trim_start().starts_with(['(', '.'])) {
+    let mut left = skip_trivia(script);
+    while let Some(rest) = left
+        .strip_prefix("import")
+        .filter(|rest| !rest.as_bytes().first().copied().is_some_and(is_ident) && !skip_trivia(rest).starts_with(['(', '.']))
+    {
         let Some(start) = rest.find(['"', '\'']) else { break };
         let head = &rest[..start];
         let (quote, after) = rest[start..].split_at(1);
@@ -142,7 +162,7 @@ fn has_host_import(script: &str) -> bool {
         if name == "nsh" && imports_host(head) {
             return true;
         }
-        left = after.trim_start_matches(|c: char| c == ';' || c.is_whitespace());
+        left = skip_trivia(after);
     }
     false
 }
