@@ -78,3 +78,25 @@ fn every_frame_of_a_compressed_file_is_read() {
     assert_eq!(texts, ["two"]);
     assert_eq!(last.offsets[&written], 8);
 }
+
+#[test]
+fn stream_stops_on_send_failure_instead_of_marking_file_unread() {
+    let dir = TestDir::new("stream-send-fatal");
+    let many: String = (0..120).map(|i| format!("line {i}\n")).collect();
+    let first = dir.join("first.log");
+    let second = dir.join("second.log");
+    fs::write(&first, many.as_bytes()).expect("write first");
+    fs::write(&second, b"second\n").expect("write second");
+    let scan = scan(&dir);
+    let request = StreamLines::new().with_files(vec![to_slash(&first), to_slash(&second)]);
+
+    let mut calls = 0;
+    let err = scan
+        .stream("@a/first", &request, &AtomicBool::new(false), |_| {
+            calls += 1;
+            Err(Error::failed("receiver gone"))
+        })
+        .unwrap_err();
+    assert_eq!(err.code, app_system_base::Code::Failed);
+    assert_eq!(calls, 1);
+}

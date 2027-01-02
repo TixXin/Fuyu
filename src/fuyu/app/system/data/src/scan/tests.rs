@@ -343,7 +343,8 @@ fn lines_stops_on_send_failure_or_timeout_instead_of_marking_files_unread() {
     let many: String = (0..120).map(|i| format!("line {i}\n")).collect();
     let first = outside(&setup, "first.txt", many.as_bytes());
     let second = outside(&setup, "second.txt", b"second\n");
-    let request = Lines::new().with_files(vec![first, second]);
+    let request = Lines::new().with_files(vec![first.clone(), second]);
+    let single = Lines::new().with_files(vec![first]);
 
     let mut calls = 0;
     let err = setup
@@ -361,7 +362,7 @@ fn lines_stops_on_send_failure_or_timeout_instead_of_marking_files_unread() {
         .scan
         .find_within(
             OWNER,
-            &request,
+            &single,
             &AtomicBool::new(false),
             Duration::from_millis(200),
             |page| {
