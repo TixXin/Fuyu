@@ -94,9 +94,8 @@ impl FreshSettings {
             self.wanted = None;
             None
         };
-        if !ready || point.is_some() {
-            self.later = Some(Later::Checked(Box::new(Waiting::new(self, visit, point, window, cx))));
-        }
+        self.later = (!ready || point.is_some())
+            .then(|| Later::Checked(Box::new(Waiting::new(self, visit, point, window, cx))));
         self.reload(cx);
         true
     }

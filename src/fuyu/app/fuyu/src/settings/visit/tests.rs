@@ -111,7 +111,10 @@ impl Attempts {
     }
 
     fn arrive(&mut self, settings: &Settings, request: &Opening, id: WindowId, cx: &mut TestAppContext) {
-        request.deliver(settings, |target| self.visits.push(target));
+        request.deliver(settings, |target, _| {
+            self.visits.push(target);
+            true
+        });
         let count = self.raises.clone();
         cx.update(|cx| request.defer_raise(settings, id, move || count.set(count.get() + 1), cx));
     }
@@ -246,7 +249,10 @@ fn a_callback_can_navigate_again_and_cannot_raise_a_reopened_window(cx: &mut Tes
         let old = Opening::new(s.receive(Some(target()), None).unwrap());
         let count = Rc::new(Cell::new(0));
         cx.update(|cx| {
-            assert!(old.deliver(s, |_| s.show(Target::Page("network"), cx)));
+            assert!(old.deliver(s, |_, _| {
+                s.show(Target::Page("network"), cx);
+                true
+            }));
             let raised = count.clone();
             old.defer_raise(s, old_id, move || raised.set(raised.get() + 1), cx);
         });
@@ -336,7 +342,7 @@ fn failure_drops_the_request_but_keeps_the_quit_fallback(cx: &mut TestAppContext
         });
         assert!(fallback);
         f.expect_closed(cx);
-        assert!(!failed.deliver(s, |_| panic!("开窗失败后不能访问插件页")));
+        assert!(!failed.deliver(s, |_, _| panic!("开窗失败后不能访问插件页")));
         let id = f.open_tray(cx);
         seen.arrive(s, &failed, id, cx);
         seen.expect(1, &[], 0, cx);
@@ -379,7 +385,7 @@ fn shutdown_while_closing_rejects_new_requests_and_still_waits_for_writes(cx: &m
         cx.update(|cx| s.show(Target::Overview, cx));
         cx.run_until_parked();
         assert!(drained.peek().is_none() && cx.windows().is_empty());
-        assert!(!pending.deliver(s, |_| panic!("退出时不能导航")));
+        assert!(!pending.deliver(s, |_, _| panic!("退出时不能导航")));
         done.send(()).unwrap();
         f.expect_closed(cx);
         assert!(drained.peek().is_some());
@@ -416,7 +422,10 @@ fn unknown_targets_still_reach_the_market_and_special_routes_keep_their_destinat
     let cold = settings(folder.path(), cx);
     let waiting = Opening::new(cold.receive(Some(target()), None).unwrap());
     let mut visits = Vec::new();
-    waiting.deliver(&cold, |target| visits.push(target));
+    waiting.deliver(&cold, |target, _| {
+        visits.push(target);
+        true
+    });
     assert_eq!(visits, [target()]);
 
     both(cx, |f, cx| {
@@ -432,5 +441,26 @@ fn unknown_targets_still_reach_the_market_and_special_routes_keep_their_destinat
         cx.update(|cx| s.show_visit(request, None, cx));
         cx.run_until_parked();
         assert_eq!(page(s, cx), MARKET);
+    });
+}
+
+#[gpui::test]
+fn cold_open_keeps_plugin_origin_across_initial_reload(cx: &mut TestAppContext) {
+    both(cx, |f, cx| {
+        let s = &f.settings;
+        let given = app_shell_settings::OpenFresh { source: s.desk(), kept: s.kept().clone(), island: None };
+        let window = cx.add_window(move |window, cx| FreshSettings::new(given, window, cx));
+        let request = Opening::new(s.receive(Some(target()), None).unwrap());
+        s.fresh.replace(Fresh::Opening(request));
+        cx.update(|cx| assert!(!s.attach_opened(Ok(window), cx)));
+        f.put(ID, "reinstalled", f.kind);
+        cx.run_until_parked();
+        assert_eq!(page(s, cx), "look");
+
+        window.update(cx, |_, window, _| window.remove_window()).unwrap();
+        f.expect_closed(cx);
+        cx.update(|cx| s.show(target(), cx));
+        cx.run_until_parked();
+        assert_eq!(page(s, cx), format!("plugin:{ID}"));
     });
 }
