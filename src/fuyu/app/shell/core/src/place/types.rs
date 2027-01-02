@@ -242,7 +242,7 @@ impl Position {
         self.edge == Some(Edge::Bottom)
     }
 
-    pub(crate) fn is_docked(self) -> bool {
+    pub fn is_docked(self) -> bool {
         self.edge.is_some_and(|edge| edge != Edge::Top)
     }
 

@@ -281,6 +281,7 @@ pub enum DisplayMoveError {
 
 impl Island {
     pub fn set_ground(&mut self, ground: Ground, cx: &mut Context<Self>) {
+        self.follow.clear();
         self.put.ground = Some(ground);
         self.put.kept = self.host().position_kept(cx);
         self.sit(cx);
@@ -292,6 +293,7 @@ impl Island {
 
     pub fn set_position(&mut self, position: Option<Position>, cx: &mut Context<Self>) {
         self.forget_hand();
+        self.follow.clear();
         self.put.kept = position;
         self.put.out = false;
         self.sit(cx);
@@ -379,6 +381,7 @@ impl Island {
     }
 
     pub(crate) fn keep_position(&mut self, position: Option<Position>, cx: &mut Context<Self>) {
+        self.follow.position = None;
         if self.put.kept != position {
             self.put.kept = position;
             self.host().position_changed(position.as_ref(), cx);
@@ -418,9 +421,10 @@ impl Island {
     }
 
     pub(crate) fn stage_to_place(&self) -> Stage {
+        let position = self.follow.position.unwrap_or(self.put.kept);
         Stage {
-            position: self.put.kept,
-            attached_edge: self.put.kept.and_then(|position| position.edge),
+            position,
+            attached_edge: position.and_then(|position| position.edge),
             stage_width: 0.0,
             absent: None,
             ..self.stage_now()
@@ -601,6 +605,7 @@ impl Island {
             .map(|position| position_to_save(position, width, self.put.scale));
         self.put.stage = dropped;
         self.put.kept = hand.before;
+        self.follow.clear();
         self.keep_position(position, cx);
         self.settle(true, cx);
     }

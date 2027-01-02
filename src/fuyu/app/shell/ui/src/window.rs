@@ -271,6 +271,16 @@ impl Island {
         let Some(layout) = self.put.layout().filter(|_| !self.put.is_dragging()) else {
             return;
         };
+        let follows = self.follows() != app_shell_core::place::MonitorFollow::Primary
+            && layout.real.len() > 1;
+        if !follows
+            || self
+                .follow
+                .at
+                .is_some_and(|at| !layout.known.iter().any(|screen| screen.frame.contains(at)))
+        {
+            self.follow.clear();
+        }
         let stage = self.stage_to_place();
         let settled = settle(&stage, &layout.known);
         let chosen = chosen_screen(&settled, &layout.known, layout.primary);
@@ -296,7 +306,7 @@ impl Island {
             if let (Some(area), Some(seat)) = (at_once, self.seat()) {
                 seat.panel.soon(move |panel| panel.place(area));
             }
-            if placed.save.is_some() {
+            if self.follow.position.is_none() && placed.save.is_some() {
                 self.keep_position(placed.save, cx);
             }
         }
