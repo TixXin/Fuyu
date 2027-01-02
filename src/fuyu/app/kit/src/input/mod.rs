@@ -144,11 +144,20 @@ impl Input {
         self.state.read(cx).value()
     }
 
-    pub(crate) fn unsent(&self, cx: &gpui::App) -> Option<SharedString> {
-        if self.spec.disabled || matches!(self.spec.send, SendWhen::Enter | SendWhen::Leave) || self.state.read(cx).is_composing() {
+    pub(crate) fn sent(&self) -> &SharedString {
+        &self.sent
+    }
+
+    pub(crate) fn tidied(&self, cx: &gpui::App) -> Option<String> {
+        if self.spec.disabled || matches!(self.spec.send, SendWhen::Enter | SendWhen::Leave) {
             return None;
         }
-        self.spec.kind.tidy(&self.text(cx), &self.spec.limits).ok().filter(|text| *text != self.sent.as_ref()).map(Into::into)
+        let text = self.settled(cx)?;
+        self.spec.kind.tidy(&text, &self.spec.limits).ok()
+    }
+
+    pub(crate) fn unsent(&self, cx: &gpui::App) -> Option<SharedString> {
+        self.tidied(cx).filter(|text| *text != self.sent.as_ref()).map(Into::into)
     }
 
     pub(crate) fn held(&self, cx: &gpui::App) -> Option<SharedString> {

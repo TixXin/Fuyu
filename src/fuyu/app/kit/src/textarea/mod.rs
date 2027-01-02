@@ -133,9 +133,19 @@ impl Textarea {
         self.state.read(cx).value()
     }
 
+    pub(crate) fn sent(&self) -> &SharedString {
+        &self.sent
+    }
+
+    pub(crate) fn tidied(&self, cx: &App) -> Option<SharedString> {
+        if self.spec.disabled || self.spec.send == SendWhen::Enter {
+            return None;
+        }
+        self.settled(cx)
+    }
+
     pub(crate) fn unsent(&self, cx: &App) -> Option<SharedString> {
-        let text = self.text(cx);
-        (!self.spec.disabled && self.spec.send != SendWhen::Enter && !self.state.read(cx).is_composing() && text != self.sent).then_some(text)
+        self.tidied(cx).filter(|text| *text != self.sent)
     }
 
     pub fn pictures(&self) -> Vec<SharedString> {

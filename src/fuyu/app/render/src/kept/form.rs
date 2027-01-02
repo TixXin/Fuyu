@@ -216,6 +216,7 @@ impl Page {
                 let next_paths = paths(made);
                 if kept.on != made.on || kept.name != name {
                     kept.browsing.clear();
+                    self.shared.typed.borrow_mut().retain(|one| one.form != key);
                 } else {
                     kept.browsing.retain(|field, _| kept.paths.get(field) == next_paths.get(field));
                 }
@@ -290,18 +291,27 @@ impl Page {
         kept.browsing.insert(event.key.clone(), (ticket, task));
     }
 
-    fn note_typed(&mut self, key: &FormKey, event: &FormTyped, cx: &Context<Self>) {
+    fn note_typed(&mut self, key: &FormKey, event: &FormTyped, cx: &mut Context<Self>) {
         let now = event.value.as_ref().map(json);
+        let settled = now.is_none().then(|| {
+            self.kept.forms.get(key).and_then(|kept| kept.entity.read(cx).settled_value(&event.key, cx))
+        }).flatten();
+        let editable = self.kept.forms.get(key).is_some_and(|kept| {
+            !kept.disabled.contains(&event.key) && kept.entity.read(cx).value(&event.key).is_some()
+        });
         let mut back = None;
         {
             let mut typed = self.shared.typed.borrow_mut();
             match typed.iter().position(|one| one.form == *key && one.field == event.key) {
                 Some(at) if now.is_none() && typed[at].early.is_some() => {
-                    let one = typed.remove(at);
-                    if let Some(first) = one.first
-                        && one.early.as_ref() != Some(&first)
-                    {
-                        back = Some(first);
+                    if !editable {
+                        typed.remove(at);
+                    } else if let Some(current) = settled {
+                        let current_json = json(&current);
+                        let one = typed.remove(at);
+                        if one.first.as_ref() == Some(&current_json) && one.early.as_ref() != Some(&current_json) {
+                            back = Some((current, current_json));
+                        }
                     }
                 }
                 Some(at) => {
@@ -310,7 +320,7 @@ impl Page {
                 }
                 None if now.is_some() => {
                     let first = self.kept.forms.get(key)
-                        .and_then(|kept| kept.entity.read(cx).value(&event.key))
+                        .and_then(|kept| kept.entity.read(cx).sent_value(&event.key, cx))
                         .map(|value| json(&value));
                     typed.push(Typed { form: key.clone(), field: event.key.clone(), first, now, early: None });
                 }
@@ -318,13 +328,12 @@ impl Page {
             }
             typed.retain(|one| one.now.is_some() || one.early.is_some());
         }
-        if let Some(back) = back
+        if let Some((current, back_json)) = back
             && let Some(kept) = self.kept.forms.get(key)
             && !kept.at.still
-            && !kept.disabled.contains(&event.key)
-            && kept.entity.read(cx).value(&event.key).is_some_and(|value| discriminant(&json(&value)) == discriminant(&back))
         {
-            let (list, row, value) = field_event(kept.at.row.as_ref(), &event.key, Some(back));
+            kept.entity.update(cx, |form, cx| form.sync_value(&event.key, &current, cx));
+            let (list, row, value) = field_event(kept.at.row.as_ref(), &event.key, Some(back_json));
             self.shared.act(&kept.on, list, row, value);
         }
     }

@@ -181,6 +181,51 @@ impl Form {
         self.field(key)?.control.value()
     }
 
+    pub fn sent_value(&self, key: &str, cx: &gpui::App) -> Option<Value> {
+        let field = self.field(key)?;
+        let sent = match &field.control {
+            Control::Number { .. } | Control::Text { .. } | Control::Limited { lines: 0 | 1, .. } | Control::Time { .. } => {
+                self.inputs.get(key).map(|(input, _)| input.read(cx).sent().clone())
+            }
+            Control::Long { .. } | Control::Limited { .. } => {
+                self.longs.get(key).map(|(long, _)| long.read(cx).sent().clone())
+            }
+            _ => None,
+        };
+        sent.and_then(|text| self.parsed_value(key, text)).or_else(|| field.control.value())
+    }
+
+    pub fn settled_value(&self, key: &str, cx: &gpui::App) -> Option<Value> {
+        let field = self.field(key).filter(|field| field.blocked.is_empty())?;
+        let text = match &field.control {
+            Control::Number { .. } | Control::Text { .. } | Control::Limited { lines: 0 | 1, .. } | Control::Time { .. } => {
+                self.inputs.get(key)?.0.read(cx).tidied(cx)?.into()
+            }
+            Control::Long { .. } | Control::Limited { .. } => {
+                self.longs.get(key)?.0.read(cx).tidied(cx)?
+            }
+            _ => return None,
+        };
+        self.parsed_value(key, text)
+    }
+
+    pub fn sync_value(&mut self, key: &str, value: &Value, cx: &mut Context<Self>) {
+        if let Some(field) = self.spec.sections.iter_mut().flat_map(|section| &mut section.fields).find(|field| field.key == key && field.blocked.is_empty())
+            && field.control.value().as_ref() != Some(value)
+        {
+            field.control.set(value);
+            cx.notify();
+        }
+    }
+
+    fn parsed_value(&self, key: &str, text: SharedString) -> Option<Value> {
+        match self.field(key)?.control {
+            Control::Number { .. } => text.parse().ok().map(Value::Number),
+            Control::Text { .. } | Control::Long { .. } | Control::Limited { .. } | Control::Time { .. } => Some(Value::Text(text)),
+            _ => None,
+        }
+    }
+
     pub fn holding_slide(&self, key: &str) -> bool {
         self.sliders.contains_key(key) && self.reset_press.as_ref().is_some_and(|press| press.key == key && press.edit.is_some())
     }
@@ -218,11 +263,7 @@ impl Form {
         if text.is_none() && self.reset_press.as_ref().is_some_and(|press| press.key == *key && press.edit.is_some()) {
             return;
         }
-        let value = text.and_then(|text| match self.field(key)?.control {
-            Control::Number { .. } => text.parse().ok().map(Value::Number),
-            Control::Text { .. } | Control::Long { .. } | Control::Limited { .. } | Control::Time { .. } => Some(Value::Text(text)),
-            _ => None,
-        });
+        let value = text.and_then(|text| self.parsed_value(key, text));
         if self.unsent.get(key) == value.as_ref() {
             return;
         }
