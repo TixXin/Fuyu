@@ -319,6 +319,10 @@ export declare const HttpServerV1: Service<"http-server/v1",
   { listen: Method<import('./system.js').NetHttpServerListen, import('./system.js').NetHttpServerListening, false>; mount: Method<import('./system.js').NetHttpServerMount, import('./system.js').NetHttpServerMounted, false>; unmount: Method<import('./system.js').NetHttpServerUnmount, null, false>; close: Method<import('./system.js').NetHttpServerClose, null, false>; respond: Method<import('./system.js').NetHttpServerRespond, null, false>; pending: Method<null, Array<import('./system.js').NetHttpServerRequest>, false> & { readonly split: "pending_parts" } },
   {  },
   { request: Signal<null, import('./system.js').NetHttpServerRequest, "event">; gone: Signal<null, import('./system.js').NetHttpServerGone, "event"> }>
+export declare const IpcV1: Service<"ipc/v1",
+  { open: Method<import('./system.js').NetIpcOpen, import('./system.js').NetIpcOpened, false>; write: Method<import('./system.js').NetIpcWrite, null, false>; write_blob: Method<import('./system.js').NetIpcWriteBlob, null, false>; read: Method<import('./system.js').NetIpcRead, import('./system.js').NetIpcGot, false>; read_blob: Method<import('./system.js').NetIpcReadBlob, import('./system.js').NetIpcKept, false>; close: Method<import('./system.js').NetIpcClose, null, false> },
+  {  },
+  {  }>
 export declare const LanV1: Service<"lan/v1",
   { announce: Method<import('./system.js').NetLanAnnounce, null, false>; quiet: Method<null, null, false> },
   { here: Signal<null, import('./system.js').NetLanHere, "state"> },
