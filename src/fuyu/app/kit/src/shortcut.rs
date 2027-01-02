@@ -433,11 +433,34 @@ fn signs(mut word: &str) -> (Vec<Part>, &str) {
 impl Keys {
     fn parse(keys: &str, reach: Reach) -> Self {
         let mut parts = Vec::new();
-        for word in keys.split('+').map(str::trim) {
+        let mut rest = keys.trim();
+        while !rest.is_empty() {
+            if let Some(after) = rest.strip_prefix('+') {
+                parts.push(Part::Key("+".to_owned()));
+                rest = after.trim_start();
+                if let Some(next) = rest.strip_prefix('+') {
+                    rest = next.trim_start();
+                }
+                continue;
+            }
+            let (word, next) = match rest.find('+') {
+                Some(at) => (&rest[..at], Some(rest[at + 1..].trim_start())),
+                None => (rest, None),
+            };
+            let word = word.trim();
             let (held, word) = if reach == Reach::Window { signs(word) } else { (Vec::new(), word) };
+            let had_signs = !held.is_empty();
             parts.extend(held);
             if !word.is_empty() {
                 parts.push(Held::read(&word.to_ascii_lowercase(), reach).map_or_else(|| Part::Key(word.to_owned()), Part::Held));
+            }
+            match next {
+                Some("") if had_signs && word.is_empty() => {
+                    parts.push(Part::Key("+".to_owned()));
+                    break;
+                }
+                Some(next) => rest = next,
+                None => break,
             }
         }
         Self(parts)

@@ -155,3 +155,18 @@ fn a_sign_alone_and_nonsense_are_drawn_as_they_are() {
     assert_ne!(Keys::system_wide("Ctrl+A"), Keys::system_wide("Ctrl+B"));
     assert_eq!(Keys::system_wide("Shift+Ctrl+A"), Keys::system_wide("Control+Shift+a"));
 }
+
+#[test]
+fn plus_is_kept_as_a_key_alone_and_with_modifiers() {
+    for text in ["+", "Ctrl++", "Ctrl+Shift++"] {
+        for keys in [Keys::system_wide(text), Keys::in_window(text)] {
+            let stroke = keys.keystroke().expect("plus has a keystroke");
+            assert_eq!(stroke.key, "+", "{text}");
+            let again = Keys::in_window(&keys.shown());
+            assert_eq!(again, keys, "{text}");
+            assert_eq!(again.caps(), keys.caps(), "{text}");
+        }
+    }
+    assert_eq!(Keys::in_window("Ctrl++").shown(), if MAC { "⌘+" } else { "Ctrl++" });
+    assert_eq!(Keys::system_wide("Ctrl++").accelerator().as_deref(), Some("Ctrl++"));
+}
