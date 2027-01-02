@@ -132,3 +132,32 @@ fn full_screen_welcome_clears_showing_pieces_until_the_board_returns(cx: &mut Te
     bench.ask(|board, cx| board.welcome(Welcome::Idle, cx));
     assert_eq!(bench.showing().unwrap().len(), 2);
 }
+
+#[gpui::test]
+fn dismissing_above_board_card_clamps_page_and_refreshes_showing_pieces(cx: &mut TestAppContext) {
+    let mut bench = bench(cx, &[("a", "s"); 12]);
+    bench.ask(|board, cx| board.set_room(gpui::size(760.0, 280.0), cx));
+    assert_eq!(bench.ask(|board, _| board.showing.len()), 12);
+    bench.deeds();
+    bench.ask(|board, cx| {
+        board.on_welcome(|_| {});
+        board.inventory(Inventory::Active, false, cx);
+        board.welcome(Welcome::Changes(vec!["Faster board".to_owned()]), cx);
+    });
+    assert_eq!(bench.showing().unwrap().len(), 6);
+    assert_eq!(bench.ask(|board, _| board.pages()), 2);
+    bench.ask(|board, cx| board.turn_to(1, cx));
+    assert_eq!(bench.page(), 1);
+
+    bench.deeds();
+    bench.ask(|board, cx| board.welcome(Welcome::Idle, cx));
+    assert_eq!(bench.page(), 0);
+    assert_eq!(bench.showing().unwrap().len(), 12);
+
+    bench.deeds();
+    bench.ask(|board, cx| {
+        board.on_welcome(|_| {});
+        board.welcome(Welcome::Starting, cx);
+    });
+    assert_eq!(bench.showing(), Some(Vec::new()));
+}

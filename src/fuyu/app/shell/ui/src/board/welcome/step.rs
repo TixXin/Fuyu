@@ -21,7 +21,7 @@ impl Board {
     pub fn set_step(&mut self, step: Option<Step>, cx: &mut Context<Self>) {
         if self.step != step {
             self.step = step;
-            cx.notify();
+            self.settle(cx);
         }
     }
 

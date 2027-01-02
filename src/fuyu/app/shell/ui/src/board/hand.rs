@@ -146,6 +146,7 @@ impl Board {
         };
         if !matches!(&self.mode, Mode::Island { bound, .. } if *bound == window.window_handle())
             || (press.was_active && !window.is_window_active())
+            || !self.shows_board()
             || !self.focus.is_rendered(window)
             || self.menu().is_some_and(|menu| menu.read(cx).is_open())
             || press.menu.check(window, cx) != MenuActivity::Idle

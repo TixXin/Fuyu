@@ -139,12 +139,10 @@ impl Board {
             if let Some(carry) = &mut self.hand.carry {
                 self.origin.y -= px(delta as f32);
                 carry.shift(0.0, delta);
+                self.carry_on(cx);
+            } else {
+                self.settle(cx);
             }
-            let next_down = self.down.min(self.deepest());
-            if let Some(carry) = &mut self.hand.carry {
-                carry.pointer.1 -= self.down - next_down;
-            }
-            self.down = next_down;
         }
     }
 
@@ -159,11 +157,21 @@ impl Board {
     }
 
     pub fn welcome(&mut self, welcome: Welcome, cx: &mut Context<Self>) {
-        if let Some(here) = &mut self.arrival
+        let changed = if let Some(here) = &mut self.arrival
             && here.welcome != welcome
         {
             here.welcome = welcome;
-            self.close_review();
+            true
+        } else {
+            false
+        };
+        if changed || (!self.shows_board() && !self.showing.is_empty()) {
+            if changed {
+                self.close_review();
+            }
+            if !self.shows_board() {
+                self.hand.cancel_press();
+            }
             self.settle(cx);
         }
     }
@@ -174,6 +182,9 @@ impl Board {
             here.chosen = chosen;
             if inventory == Inventory::Loading {
                 self.close_review();
+            }
+            if !self.shows_board() {
+                self.hand.cancel_press();
             }
             self.settle(cx);
         }

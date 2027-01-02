@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use app_kit::input::{MenuActivity, MenuSample};
 use app_shell_core::board::grid::Room;
 use gpui::{
     AnyWindowHandle, App, Context, Div, Entity, EntityId, InteractiveElement, MouseButton,
@@ -16,6 +17,7 @@ pub(super) struct Buttons {
 
 #[derive(Default)]
 struct Pending {
+    sample: Option<MenuSample>,
     mouse: Option<Press>,
     key: Option<Press>,
     cancelled: bool,
@@ -25,6 +27,7 @@ struct Press {
     target: Target,
     window: AnyWindowHandle,
     menu: EntityId,
+    sample: MenuSample,
     room: Room,
     down: f64,
     spot: Spot,
@@ -69,7 +72,10 @@ impl Buttons {
         })
     }
 
-    fn start(&self, window: &mut Window, cx: &mut App) -> Option<Press> {
+    fn start(&self, sample: MenuSample, window: &mut Window, cx: &mut App) -> Option<Press> {
+        if sample.check(window, cx) != MenuActivity::Idle {
+            return None;
+        }
         let board = self.board.upgrade()?;
         let target = self.target.as_ref()?;
         if !board.update(cx, |board, cx| self.visible(board, window, cx)) {
@@ -81,6 +87,7 @@ impl Buttons {
                 target: target.clone(),
                 window: window.window_handle(),
                 menu: view.menu()?.entity_id(),
+                sample,
                 room: view.board_room(),
                 down: view.down,
                 spot: *view.spots.get(target.id())?,
@@ -93,11 +100,14 @@ impl Buttons {
         })
     }
 
-    fn release(&self, key: bool, cx: &mut App) {
+    fn release(&self, key: bool, window: &Window, cx: &mut App) {
         let Some(board) = self.board.upgrade() else { return };
         self.pending.update(cx, |pending, cx| {
             let press = if key { pending.key.take() } else { pending.mouse.take() };
-            pending.cancelled = press.is_none_or(|press| !press.current(board.read(cx), cx));
+            pending.cancelled = press.is_none_or(|press| {
+                press.sample.check(window, cx) != MenuActivity::Idle
+                    || !press.current(board.read(cx), cx)
+            });
             if pending.cancelled {
                 let state = cx.entity();
                 cx.defer(move |cx| state.update(cx, |pending, _| pending.cancelled = false));
@@ -106,17 +116,28 @@ impl Buttons {
     }
 
     pub(super) fn track(self: &Rc<Self>, strip: Div) -> Div {
+        let sampled = self.pending.clone();
         let (down, up) = (self.clone(), self.clone());
         let (key_down, key_up) = (self.clone(), self.clone());
         let outside = self.pending.clone();
         strip
+            .capture_any_mouse_down(move |event, window, cx| {
+                if event.button == MouseButton::Left {
+                    let sample = MenuSample::take(window, cx);
+                    sampled.update(cx, |pending, _| pending.sample = Some(sample));
+                }
+            })
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                let press = down.start(window, cx);
+                let sample = down
+                    .pending
+                    .update(cx, |pending, _| pending.sample.take())
+                    .unwrap_or_else(|| MenuSample::take(window, cx));
+                let press = down.start(sample, window, cx);
                 down.pending.update(cx, |pending, _| pending.mouse = press);
             })
-            .capture_any_mouse_up(move |event, _, cx| {
+            .capture_any_mouse_up(move |event, window, cx| {
                 if event.button == MouseButton::Left {
-                    up.release(false, cx);
+                    up.release(false, window, cx);
                 }
             })
             .on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
@@ -131,13 +152,14 @@ impl Buttons {
                     && !key.modifiers.modified()
                     && matches!(key.key.as_str(), "enter" | "space")
                 {
-                    let press = key_down.start(window, cx);
+                    let sample = MenuSample::take(window, cx);
+                    let press = key_down.start(sample, window, cx);
                     key_down.pending.update(cx, |pending, _| pending.key = press);
                 }
             })
-            .capture_key_up(move |event, _, cx| {
+            .capture_key_up(move |event, window, cx| {
                 if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                    key_up.release(true, cx);
+                    key_up.release(true, window, cx);
                 }
             })
     }

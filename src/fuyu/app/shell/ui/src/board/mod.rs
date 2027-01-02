@@ -229,26 +229,37 @@ impl Board {
         if !can_open {
             return None;
         }
+        let was_carrying = self.hand.carry.is_some();
         if let Some(spot) = self.float()
             && let Some(carry) = &self.hand.carry
         {
             self.spots.insert(carry.id.clone(), spot);
         }
         self.hand = Hand::default();
-        let Mode::Island { menu, picked, .. } = &mut self.mode else {
-            return None;
-        };
         self.menu_for = None;
         self.adding_menu = false;
         self.menu_sources.adding = None;
-        *picked = None;
-        cx.notify();
-        if menu.read(cx).is_open() {
-            menu.update(cx, |menu, cx| menu.close(window, cx));
-            if toggle {
-                return None;
+        let was_open = if let Mode::Island { menu, picked, .. } = &mut self.mode {
+            *picked = None;
+            let open = menu.read(cx).is_open();
+            if open {
+                menu.update(cx, |menu, cx| menu.close(window, cx));
             }
+            open
+        } else {
+            return None;
+        };
+        if was_carrying {
+            self.settle(cx);
+        } else {
+            cx.notify();
         }
+        if was_open && toggle {
+            return None;
+        }
+        let Mode::Island { menu, picked, .. } = &mut self.mode else {
+            return None;
+        };
         *menu = cx.new(Menu::new);
         *picked = Some(cx.subscribe_in(menu, window, |board, source, MenuPicked(id, _), window, cx| {
             if board.menu() == Some(source) {
@@ -498,7 +509,7 @@ impl Board {
         }
     }
 
-    pub(super) fn set_origin(&mut self, origin: Point<Pixels>) {
+    pub(super) fn set_origin(&mut self, origin: Point<Pixels>, cx: &mut Context<Self>) {
         if self.origin == origin {
             return;
         }
@@ -507,6 +518,7 @@ impl Board {
         self.origin = origin;
         if let Some(carry) = &mut self.hand.carry {
             carry.shift(-dx, -dy);
+            self.carry_on(cx);
         }
     }
 

@@ -252,13 +252,11 @@ impl Board {
         cx: &mut Context<Self>,
     ) {
         let held = event.modifiers;
-        if self.is_picture()
-            || self.menu().is_some_and(|menu| menu.read(cx).is_open())
-            || held.control
-            || held.alt
-            || held.shift
-            || held.platform
-        {
+        if self.is_picture() || held.control || held.alt || held.shift || held.platform {
+            return;
+        }
+        if self.menu().is_some_and(|menu| menu.read(cx).is_open()) {
+            cx.stop_propagation();
             return;
         }
         let scroll = match event.delta {

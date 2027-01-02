@@ -141,7 +141,7 @@ impl Board {
         let measured = board.clone();
         canvas(
             move |bounds: Bounds<gpui::Pixels>, _, cx| {
-                drop(measured.update(cx, |board, _| board.set_origin(bounds.origin)));
+                drop(measured.update(cx, |board, cx| board.set_origin(bounds.origin, cx)));
             },
             move |_, (), window, _| {
                 let pressing = board.clone();
