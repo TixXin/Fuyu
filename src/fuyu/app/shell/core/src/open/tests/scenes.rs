@@ -268,6 +268,62 @@ fn a_maximized_window_or_a_browser_tucks_the_island_and_still_leaves_a_strip() {
 }
 
 #[test]
+fn fullscreen_on_another_screen_still_lets_a_local_browser_or_maximized_window_tuck() {
+    let maximized = Front {
+        maximized: true,
+        ..front("code.exe")
+    };
+    let browser = Front {
+        browser: true,
+        ..front("chrome.exe")
+    };
+    let plain = front("notes.exe");
+    let quiet_tuck = Yielding {
+        quiet: true,
+        tuck: true,
+        leaves_no_strip: false,
+        lets_through: false,
+    };
+    for (scene, app) in [(Scene::Maximized, maximized), (Scene::Browser, browser)] {
+        let mut only_window = with(&[scene]);
+        assert_eq!(sees(&only_window, ELSEWHERE, &app), WINDOWED);
+        assert_eq!(sees(&only_window, ELSEWHERE, &plain), NOTHING);
+        assert_eq!(sees(&only_window, HERE, &app), NOTHING);
+        assert_eq!(
+            only_window.yielding_on_front(HERE, Some(&app), true, Busy::default()),
+            NOTHING
+        );
+        let away = Front {
+            here: false,
+            ..app.clone()
+        };
+        assert_eq!(sees(&only_window, ELSEWHERE, &away), NOTHING);
+
+        only_window.quiet_in_fullscreen = true;
+        assert_eq!(sees(&only_window, ELSEWHERE, &app), quiet_tuck);
+        assert_eq!(sees(&only_window, ELSEWHERE, &plain), QUIET_AWAY);
+        assert_eq!(sees(&only_window, HERE, &app), HUSHED);
+        assert_eq!(
+            only_window.yielding_on_front(HERE, Some(&app), true, Busy::default()),
+            HUSHED
+        );
+        assert_eq!(sees(&only_window, ELSEWHERE, &away), QUIET_AWAY);
+
+        let with_fullscreen = SceneSettings {
+            quiet_in_fullscreen: true,
+            ..with(&[scene, Scene::Fullscreen])
+        };
+        assert_eq!(sees(&with_fullscreen, ELSEWHERE, &app), quiet_tuck);
+        assert_eq!(sees(&with_fullscreen, ELSEWHERE, &plain), QUIET_AWAY);
+        assert_eq!(sees(&with_fullscreen, HERE, &app), FULL);
+        assert_eq!(
+            with_fullscreen.yielding_on_front(HERE, Some(&app), true, Busy::default()),
+            FULL
+        );
+    }
+}
+
+#[test]
 fn with_the_apps_scene_off_the_list_still_hushes_but_does_not_tuck() {
     let settings = SceneSettings {
         tucks_in: BTreeSet::new(),
