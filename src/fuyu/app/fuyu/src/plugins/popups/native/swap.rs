@@ -101,6 +101,9 @@ impl Bridge {
         let waited = host.trouble.get() == Some(Trouble::NoProgram);
         host.shown(self, false, cx);
         let window = host.window.take();
+        if let Some(owner) = &page.owner {
+            host.page_owner.replace(Some(owner.clone()));
+        }
         host.page.replace(Some(page));
         if !waited {
             host.trouble.take();
@@ -124,6 +127,9 @@ impl Bridge {
     pub(super) fn draws_itself(&self, host: &Rc<Inside>, trouble: Option<Trouble>, cx: &mut App) {
         if trouble != Some(Trouble::NoProgram) {
             Self::drop_getting(host, cx);
+        }
+        if trouble.is_none() {
+            host.page_owner.take();
         }
         if !self.runs_page(&host.at) {
             host.page.take();

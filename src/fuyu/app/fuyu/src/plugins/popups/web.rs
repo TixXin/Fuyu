@@ -43,18 +43,19 @@ const WAITING: usize = 64;
 const HEARD: usize = 256;
 const BETWEEN_LINKS: Duration = Duration::from_secs(1);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(super) struct PageFile {
     pub folder: PathBuf,
     pub name: String,
     pub is_native: bool,
     pub misfit: Option<PageMisfit>,
+    pub owner: Option<std::sync::Weak<fuyu_api::Manifest>>,
 }
 
 impl PageFile {
     pub fn new(package: &std::path::Path, path: &str) -> Option<Self> {
         let (folder, name) = path.rsplit_once('/')?;
-        Some(Self { folder: package.join(folder), name: name.to_owned(), is_native: false, misfit: None })
+        Some(Self { folder: package.join(folder), name: name.to_owned(), is_native: false, misfit: None, owner: None })
     }
 }
 
@@ -75,7 +76,6 @@ enum Trouble {
 }
 
 pub(super) struct WebPane {
-    bridge: Weak<Bridge>,
     host: Weak<Inside>,
     view: Option<Rc<WebView>>,
     readers: Option<Readers>,
@@ -211,8 +211,8 @@ fn build(plan: Plan, parent: &system::Parent) -> wry::Result<WebView> {
 
 impl WebPane {
     pub fn new(host: &Rc<Inside>, page: PageFile, window: &mut Window, cx: &mut App) -> Entity<Self> {
-        let (bridge, weak, plugin) = (host.bridge.clone(), Rc::downgrade(host), host.at.plugin.to_string());
-        let data = bridge.upgrade().and_then(|bridge| bridge.data.borrow().clone()).unwrap_or_else(std::env::temp_dir).join(".web");
+        let (weak, plugin) = (Rc::downgrade(host), host.at.plugin.to_string());
+        let data = host.bridge.upgrade().and_then(|bridge| bridge.data.borrow().clone()).unwrap_or_else(std::env::temp_dir).join(".web");
         let look = look(&Theme::of(cx)).to_string();
         cx.new(|cx| {
             let started = look.clone();
@@ -223,7 +223,7 @@ impl WebPane {
             });
             let made = cx.spawn_in(window, async move |this, cx| Self::make(this, page, plugin, data, started, cx).await);
             Self {
-                bridge, host: weak, view: None, readers: None, trouble: None, is_ready: false, waiting: Vec::new(), look,
+                host: weak, view: None, readers: None, trouble: None, is_ready: false, waiting: Vec::new(), look,
                 bounds: Bounds::default(), placed: Bounds::default(), linked: None, _made: made, _fronted: fronted,
             }
         })
@@ -286,7 +286,8 @@ impl WebPane {
     }
 
     fn hear(&mut self, said: Said, cx: &mut Context<Self>) {
-        let (Some(bridge), Some(host)) = (self.bridge.upgrade(), self.host.upgrade()) else { return };
+        let Some(host) = self.host.upgrade() else { return };
+        let Some(bridge) = host.callback(cx) else { return };
         match said {
             Said::Ready(()) => {
                 self.is_ready = true;
@@ -297,7 +298,14 @@ impl WebPane {
             Said::Send(data) => {
                 bridge.places.said.send(&host.at.plugin, &PageMessage::new(host.at.surface.id.clone(), data));
             }
-            Said::Close(()) => cx.defer(move |cx| bridge.remove_window(&host.at, cx)),
+            Said::Close(()) => {
+                let host = self.host.clone();
+                cx.defer(move |cx| {
+                    if let Some(host) = host.upgrade() && let Some(bridge) = host.callback(cx) {
+                        bridge.remove_window(&host.at, cx);
+                    }
+                });
+            }
             Said::Link(url) => {
                 let now = Instant::now();
                 let too_soon = self.linked.is_some_and(|last| now.duration_since(last) < BETWEEN_LINKS);
@@ -446,6 +454,8 @@ impl Bridge {
             }
             host.readers.replace(readers);
         }
+        let owner = page.as_ref().and_then(|page| page.owner.clone());
+        host.page_owner.replace(owner);
         host.page.replace(page);
         self.draws_again(host, cx);
     }
@@ -481,7 +491,8 @@ impl Bridge {
         if open.len() >= TOTAL {
             return Err(Failure::new("busy", "at most 3 web page windows may be open"));
         }
-        PageFile::new(&plugin.folder, path).map(|page| Some(PageFile { is_native, misfit, ..page })).ok_or_else(missing)
+        let owner = plugin.manifest.as_ref().map(std::sync::Arc::downgrade);
+        PageFile::new(&plugin.folder, path).map(|page| Some(PageFile { is_native, misfit, owner, ..page })).ok_or_else(missing)
     }
 
     pub(super) fn tell_page(&self, plugin: &str, message: &PageMessage, cx: &mut App) -> Result<(), Failure> {

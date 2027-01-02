@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Instant};
 
-use app_kernel::Kernel;
+use app_kernel::{Kernel, Patience};
 use app_kit::{Spec, install};
 use fuyu_api::{Inbound, PAGE_NSH, PageMisfit, Point};
 use fuyu_contracts_island::OpenInstance;
@@ -231,5 +231,50 @@ fn cancelling_one_waiting_window_keeps_the_other_downloading_until_the_last_clos
     drive(&runtime, cx);
     assert_eq!(download.watchers(), 0);
     assert!(download.is_cancelled());
+    close(&runtime, &world.kernel);
+}
+
+#[gpui::test]
+fn reinstalling_closes_a_fallback_notice_window_and_opens_the_new_package(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup_with("0.1.0", cx);
+    let temp = tempfile::tempdir().unwrap();
+    let fake = process::fake::FakeProgram::new(temp.path().join("fuyu-page"));
+    bridge.runs_native_pages_with(Arc::new(PageProgram::given(fake.path()).into()));
+
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let at = At::new(ID, Point::Window, "board");
+    let old = cx.update(|cx| bridge.show_window(ID, request.clone(), true, cx)).unwrap();
+    cx.run_until_parked();
+    assert_eq!(old.trouble.get(), Some(Trouble::Misfit(PageMisfit::TooOld)));
+    assert!(old.page.borrow().is_none());
+
+    let upgraded = world.package(ID, "2.0.0", "views", &POINTS.replace("NSH", PAGE_NSH));
+    std::fs::create_dir_all(upgraded.join("assets").join("board")).unwrap();
+    std::fs::write(upgraded.join("assets").join("board").join("main.js"), "").unwrap();
+    runtime.block_on(world.kernel.install(upgraded, false, Patience::User)).unwrap();
+
+    let next = cx.update(|cx| bridge.show_window(ID, request, true, cx)).unwrap();
+    assert!(!Rc::ptr_eq(&old, &next));
+    assert!(old.info.borrow().closed && bridge.runs_page(&at));
+    let spawned = fake.next();
+    spawned.say(&json!({ "ready": null }));
+    cx.run_until_parked();
+    assert!(next.info.borrow().visible);
+
+    spawned.exit();
+    let start = Instant::now();
+    while next.trouble.get().is_none() {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
+    assert!(matches!(next.trouble.get(), Some(Trouble::Fell { .. })) && next.page.borrow().is_none());
+
+    let third = world.package(ID, "3.0.0", "views", &POINTS.replace("NSH", PAGE_NSH));
+    runtime.block_on(world.kernel.install(third, false, Patience::User)).unwrap();
+    cx.update(|cx| bridge.sync_windows(cx));
+    cx.run_until_parked();
+    assert!(next.info.borrow().closed && bridge.popups.borrow().is_empty());
     close(&runtime, &world.kernel);
 }

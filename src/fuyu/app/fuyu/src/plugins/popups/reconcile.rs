@@ -114,14 +114,18 @@ impl Inside {
         declared.as_ref().is_ok_and(|(_, edge)| edge.as_ref() == self.edge.as_ref().map(|dock| &dock.declared))
     }
 
-    fn page_moved(&self, owner: Option<&Plugin>) -> bool {
-        self.page.borrow().as_ref().is_some_and(|page| !owner.is_some_and(|owner| page.folder.starts_with(&owner.folder)))
+    fn page_replaced(&self, owner: Option<&Plugin>) -> bool {
+        let Some(expected) = self.page_owner.borrow().clone() else { return false };
+        let Some(owner) = owner else { return true };
+        matches!(owner.status, Status::Updating | Status::Off { .. } | Status::Broken { .. } | Status::NotNeeded)
+            || !owner.manifest.as_ref().is_some_and(|now| expected.ptr_eq(&std::sync::Arc::downgrade(now)))
     }
 
     fn stale(&self, plugins: &[Plugin]) -> bool {
         let owner = plugins.iter().find(|plugin| plugin.id == self.at.plugin);
         self.replaced_while_opening(owner)
-            || (!owner.is_some_and(changing) && (self.page_moved(owner) || !self.matches(&declaration(owner, &self.at))))
+            || self.page_replaced(owner)
+            || (!owner.is_some_and(changing) && !self.matches(&declaration(owner, &self.at)))
     }
 
     pub(super) fn confirm_popup(&self, bridge: &Bridge, cx: &mut App) -> bool {
@@ -179,7 +183,9 @@ impl Bridge {
         let declared = declaration(owner, &at);
         let mut existing = self.popups.borrow().get(&at).cloned();
         let mut replaced_hidden = false;
-        if let Some(held) = &existing && (held.host.replaced_while_opening(owner) || !held.host.matches(&declared)) {
+        if let Some(held) = &existing
+            && (held.host.replaced_while_opening(owner) || held.host.page_replaced(owner) || !held.host.matches(&declared))
+        {
             if owner.is_some_and(changing) {
                 return Err(Failure::new(Failure::NOT_READY, "插件还没准备好，请稍后再试 / Plugin not ready. Try again shortly."));
             }
