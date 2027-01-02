@@ -18,6 +18,7 @@ use super::{
     Answer, BackendEvent, EventSink, ToastBackend, ToastIdentity,
     text::{PreparedToast, decode_action_arg, toast_xml},
 };
+use crate::toast_gone::valid_aumid;
 
 const GROUP: &str = "fuyu";
 const MAX_KEPT: usize = 32;
@@ -52,10 +53,6 @@ impl Drop for RegKey {
             let _ = unsafe { RegCloseKey(self.0) };
         }
     }
-}
-
-fn valid_aumid(id: &str) -> bool {
-    !id.is_empty() && !id.contains(['\\', '\0'])
 }
 
 fn read_reg_string(subkey: &HSTRING, name: PCWSTR) -> Option<String> {
