@@ -285,6 +285,13 @@ fn a_huge_picture_is_scanned_smaller_and_the_spot_is_scaled_back() {
     let codes = qr::read(&big);
     assert_eq!(codes.len(), 1);
     assert!((190 * 6..230 * 6).contains(&codes[0].bounds.x), "{:?}", codes[0]);
+
+    let mut canvas = RgbaImage::from_pixel(3840, 2160, Rgba([255, 255, 255, 255]));
+    imageops::overlay(&mut canvas, &small, 1001, 501);
+    assert_eq!(qr::shrink_factor(canvas.width(), canvas.height()), 2);
+    let found = qr::read(&canvas);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].text, "https://github.com/TixXin/fuyu");
 }
 
 #[test]
