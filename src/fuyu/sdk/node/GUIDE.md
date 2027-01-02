@@ -661,11 +661,57 @@ Subscribe before starting the timer. Cancel by id when dark and unsubscribe from
 
 **放在哪、何时重开**
 
-- Windows 横向任务栏用 `"window": "taskbar"`。`screen` 填 `primary` 或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。所有屏幕和插件共用一个位置。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏示例](../examples/taskbar-screen/README.md)。
-- 小条已经显示过，任务栏短时消失时，主程序会继续找位置。按 `visible` 回调停采和恢复，不要反复开窗。首次打开可能报 `busy` 或 `unsupported`。
-- 浮屿重启后不要依赖自动重开。保留岛页按钮，打开和主动重新显示都要用户触发。Mac 没有这种小条，放开示例的 Windows 限制，用下节的普通窗口，或从[菜单栏项目](../examples/menu-item/node/)打开弹窗。保持窗口 id 为 `strip`，也可以同步改 `target`。布局和恢复要在真机确认。
+- Windows 横向任务栏用 `"window": "taskbar"`。`screen` 填 `primary`（默认）、`all`（每块带横向任务栏的屏幕各放一条）或 `screen/v1` 的显示器 id，`screen_setting` 指向优先读取的字符串设置。同一块屏的同一个位置才互斥，不同屏幕互不冲突。拔掉屏幕时收起，插回来再出现。别传 `instance` 或 `at`。主动隐藏仍占位，关闭才释放。见[选屏示例](../examples/taskbar-screen/README.md)。
+- 小条已经显示过，任务栏短时消失或屏幕拔掉时，主程序会收起并继续等屏幕或任务栏回来。按 `visible` 回调停采和恢复，不要反复开窗。首次打开可能报 `busy`、`not-found` 或 `unsupported`。
+- 清单加 `"auto_open": true` 后，浮屿启动且插件就绪时自动出现。用户手动关掉过的不再自己回来，直到用户再次手动打开。保留岛页按钮，主动重新显示仍需用户触发。Mac 没有这种小条（报 `unsupported`），改用下节的普通窗口，或从[菜单栏项目](../examples/menu-item/node/)打开弹窗。布局和恢复要在真机确认。
 
-All plugins and displays share one horizontal Windows taskbar slot. Choose a screen with `screen` or `screen_setting`. An existing strip can become visible again when the taskbar returns. After a Fuyu restart, keep a user action to reopen it. Use a regular window or menu item on macOS. Verify recovery on real hardware.
+Each Windows display has one horizontal taskbar slot; strips on different displays do not conflict. Set `screen` to `"primary"`, `"all"`, or a `screen/v1` display id, and `"auto_open": true` to restore on startup unless closed by the user. Unplugged displays hide their strip and reappear when plugged back in. macOS returns `unsupported`.
+
+### 多屏任务栏小条与启动自动出现 / Multi-screen taskbar strips and auto-open
+
+在 `package.json` 的 `fuyu` 里声明 `screen` 和 `auto_open`：
+
+```json
+{
+  "fuyu": {
+    "runtime": "node",
+    "uses": ["island/v1"],
+    "points": [
+      { "kind": "island.page/v2", "id": "main", "title": { "zh": "示例", "en": "Demo" } },
+      { "kind": "plugin-window/v1", "id": "strip", "window": "taskbar", "width": 160, "screen": "all", "auto_open": true, "title": { "zh": "小条", "en": "Strip" } }
+    ]
+  }
+}
+```
+
+最短的 `src/index.ts`（Windows 每块屏自动出现；用户点关闭后下次重启不再自己回来，再点打开即恢复；macOS 返回 `unsupported`）：
+
+```ts
+import { definePlugin, IslandV1, view } from '@fuyu-app/plugin'
+
+type State = { error: string }
+type Act = 'open' | 'close' | { error: string }
+const code = (e: unknown) => ({ error: e && typeof e === 'object' && 'code' in e ? String(e.code) : '' })
+
+export default definePlugin<State, Act>({
+  initial: () => ({ error: '' }),
+  view(state, s, env) {
+    if (s.id === 'strip') return view.text(`${env.frame.width}×${env.frame.height}`)
+    return view.column([
+      view.button(env.text('open'), 'open'),
+      view.button(env.text('close'), 'close'),
+      ...(state.error ? [view.text(state.error)] : [])
+    ])
+  },
+  act(state, act, cx) {
+    if (typeof act === 'object') { state.error = act.error; return }
+    state.error = ''
+    const island = cx.service(IslandV1)
+    const task = act === 'open' ? island.open_window({ window: 'strip' }) : island.close_window({ window: 'strip' })
+    cx.run(task, () => undefined, code)
+  }
+})
+```
 
 ### 自己的窗口
 
