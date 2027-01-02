@@ -10,7 +10,7 @@ fn needs(title: &str, lang: Lang) -> SharedString {
     format!("{} · {title}", Word::Prerequisite.text(lang)).into()
 }
 
-fn unmet_parent<'a>(entry: &'a Entry, conditions: &[fuyu_api::Condition]) -> Option<&'a Setting> {
+fn unmet_parent<'a>(entry: &'a Entry, conditions: &[fuyu_api::ShowIf]) -> Option<&'a Setting> {
     let parent = conditions.iter().find_map(|condition| {
         let parent = entry.settings.iter().find(|item| item.key == condition.key)?;
         let value = entry.values.get(&parent.key).unwrap_or(&parent.default);
@@ -291,7 +291,7 @@ pub(crate) fn redirect(key: &str, now: &Now) -> Option<SharedString> {
             && let Some(block) = entry.values.blocks.iter().find(|block| block.id == block_id)
             && let Ok(tests) = block.show_if()
             && !tests.is_empty()
-            && !tests.iter().any(|t| !entry.settings.iter().any(|s| s.key == t.key && s.kind != SettingKind::Password))
+            && tests.iter().all(|t| entry.settings.iter().any(|s| s.key == t.key && s.kind != SettingKind::Password))
         {
             return unmet_parent(entry, &tests).map(|parent| spec::key(id, &parent.key));
         }

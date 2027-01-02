@@ -16,7 +16,7 @@ pub(in crate::fresh) fn ignore_held_activation(event: &KeyDownEvent, window: &mu
         && matches!(event.keystroke.key.as_str(), "enter" | "space")
         && editor_focus(window, cx) == EditorFocus::Control
     {
-        cx.prevent_default();
+        window.prevent_default();
         cx.stop_propagation();
     }
 }

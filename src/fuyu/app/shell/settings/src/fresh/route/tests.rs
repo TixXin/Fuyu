@@ -256,9 +256,9 @@ fn offering_a_missing_plugin_opens_that_exact_id_even_when_titles_match(cx: &mut
 
 fn cross_plugin_facts(gate_on: bool, include_host: bool) -> crate::Facts {
     use app_kernel::Status;
-    use fuyu_api::{BlockKind, PluginRuntime, SettingKind, SettingsBlock, Words};
+    use fuyu_api::{PluginRuntime, SettingKind, SettingsBlock, Words};
     use serde_json::json;
-    use crate::{CommandRow, tests::{entry, setting, source::card}};
+    use crate::{Command, tests::{entry, setting, source::card}};
 
     let mut jia_card = card("@a/jia", Status::Running);
     jia_card.runtime = PluginRuntime::Rust;
@@ -275,18 +275,15 @@ fn cross_plugin_facts(gate_on: bool, include_host: bool) -> crate::Facts {
     let mut jia_entry = entry("@a/jia", vec![gate, result_setting]);
     jia_entry.title = jia_card.title.clone();
     jia_entry.values.insert("gate".into(), json!(gate_on));
-    let mut extra = serde_json::Map::new();
-    extra.insert("target".into(), json!("@b/yi"));
-    extra.insert("show_if".into(), json!([{"key": "gate", "equals": true}]));
-    let block = SettingsBlock {
-        id: "act".into(),
-        kind: BlockKind::Action,
-        title: Some(Words::new("某动作".into(), "Run act".into())),
-        command: "act".into(),
-        result_from: "status".into(),
-        extra,
-        ..SettingsBlock::default()
-    };
+    let block: SettingsBlock = serde_json::from_value(json!({
+        "id": "act",
+        "kind": "action",
+        "title": {"zh": "某动作", "en": "Run act"},
+        "command": "act",
+        "result_from": "status",
+        "target": "@b/yi",
+        "show_if": [{"key": "gate", "equals": true}]
+    })).unwrap();
     jia_entry.values.blocks.push(block);
 
     let mut yi_entry = entry("@b/yi", Vec::new());
@@ -298,17 +295,16 @@ fn cross_plugin_facts(gate_on: bool, include_host: bool) -> crate::Facts {
         cards.push(yi_card);
         entries.push(yi_entry);
     }
-    let command = CommandRow {
+    let command = Command {
         plugin: "@a/jia".into(),
         plugin_title: Words::new("同名".into(), "Same".into()),
-        command: "act".into(),
+        id: "act".into(),
         title: Words::new("某动作".into(), "Run act".into()),
-        description: Words::default(),
-        key: None,
-        usual: None,
-        conflict: None,
-        system: None,
-        taken_by: None,
+        hint: Words::default(),
+        key: String::new(),
+        usual: String::new(),
+        held_by: None,
+        not_free: None,
     };
     crate::Facts { cards, entries, commands: vec![command], ..crate::Facts::default() }
 }

@@ -179,7 +179,7 @@ impl FreshSettings {
         self.worn.notice.filter(|(serial, _)| *serial == self.changes).map(|(_, word)| word)
     }
 
-    pub(super) fn put_on(&mut self, dress: Dress, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::fresh) fn put_on(&mut self, dress: Dress, window: &mut Window, cx: &mut Context<Self>) {
         if !self.loaded || !pages::is_look(&self.at) || self.worn.busy() || self.theme_stale() {
             return;
         }

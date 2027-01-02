@@ -121,7 +121,7 @@ impl List {
         self.restore.blocked(id)
     }
 
-    pub(in crate::fresh::panels) fn busy(&self) -> bool {
+    pub(in crate::fresh) fn busy(&self) -> bool {
         self.restore.busy() || !self.general.pending.is_empty()
     }
 

@@ -730,7 +730,7 @@ fn empty_english_notes_fall_back_to_chinese_and_fault_drawer_labels_or_hides_mis
     assert_eq!(crate::spec::said_or_fallback(&words("中文说明", "   "), Lang::En), "中文说明");
     assert_eq!(crate::spec::said_or_fallback(&words("", "English"), Lang::Zh), "English");
 
-    let mut broken = card("p/broken", Status::Broken { why: Why::Failed, message: "err".into() });
+    let mut broken = card("p/broken", Status::Broken { why: "err".into() });
     broken.version = "1.0.0".into();
     let mut update = good("p/broken", Some("1.0.0"));
     update.notes = words("新版说明", "");
