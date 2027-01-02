@@ -972,3 +972,61 @@ fn settings_sync_during_handle_drag_keeps_the_dragged_position(cx: &mut TestAppC
     assert_eq!(kept.right.along, 0.7);
     assert_eq!(kept.drawer_width, 460.0);
 }
+
+#[gpui::test]
+fn hover_drawer_stays_open_while_a_popup_or_drag_is_active(cx: &mut TestAppContext) {
+    let mut bench = bench(on(Side::default()), cx);
+    bench.heard.select.set(true);
+    bench.point(ON_HANDLE);
+    bench.after(700);
+    assert!(bench.open());
+    let window = bench.drawer().expect("no drawer");
+    {
+        let mut there = VisualTestContext::from_window(window, bench.cx);
+        there.simulate_accessibility_activation();
+        there.update(|window, _| window.refresh());
+        there.run_until_parked();
+        for _ in 0..20 {
+            there.simulate_keystrokes("tab");
+            there.run_until_parked();
+            if there.update(|window, _| {
+                let tree = window.last_a11y_tree_update().unwrap();
+                tree.nodes.iter().any(|(id, node)| *id == tree.focus && node.role() == gpui::Role::ComboBox)
+            }) {
+                there.simulate_keystrokes("space");
+                there.update(|window, _| window.refresh());
+                there.run_until_parked();
+                break;
+            }
+        }
+    }
+    assert!(bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    bench.point(MIDDLE);
+    bench.after(2_000);
+    assert!(bench.open());
+    bench.key("escape");
+    bench.draw();
+    assert!(!bench.cx.read(|cx| bench.wing.read(cx).layers.is_open()));
+    let (done, wait) = futures::channel::oneshot::channel::<bool>();
+    let wait = std::cell::RefCell::new(Some(wait));
+    bench.cx.update(|cx| {
+        app_kit::DragOut::drive(
+            move |_, _, cx| {
+                let wait = wait.borrow_mut().take()?;
+                Some(cx.background_executor().spawn(async move { wait.await.unwrap_or(false) }))
+            },
+            cx,
+        );
+    });
+    window
+        .update(bench.cx, |_, window, cx| {
+            assert!(app_kit::DragOut::send(vec![PathBuf::from("a.txt")], window, cx, |_, _| {}));
+        })
+        .unwrap();
+    bench.after(2_000);
+    assert!(bench.open());
+    let _ = done.send(true);
+    bench.cx.run_until_parked();
+    bench.after(2_000);
+    assert!(!bench.open());
+}

@@ -10,7 +10,7 @@ mod words;
 
 use std::{path::PathBuf, rc::Rc, time::Duration};
 
-use app_kit::{Tone, icon::IconSource};
+use app_kit::{PopupStack, Tone, icon::IconSource};
 use app_shell_core::{
     pages::{layout::Step, swipe::Swipe},
     place::Rect,
@@ -162,6 +162,7 @@ pub struct SideWing {
     full: Fullscreen,
     handle: Pane,
     drawer: Pane,
+    layers: PopupStack,
     grab: Option<Grab>,
     swipe: Swipe,
     waiting: Option<(f64, Task<()>)>,
@@ -221,6 +222,7 @@ impl SideWing {
             full: Fullscreen::default(),
             handle: Pane::default(),
             drawer: Pane::default(),
+            layers: PopupStack::default(),
             grab: None,
             swipe: Swipe::default(),
             waiting: None,
@@ -534,7 +536,7 @@ impl SideWing {
                 .pointer(over, crate::island::now(cx), &self.rules());
         }
         let editing = self.editing(cx);
-        let busy = editing || self.is_typing(cx);
+        let busy = editing || self.is_busy(cx);
         let now = crate::island::now(cx);
         let page = self.view.tick(now, busy, &self.rules());
         if editing {
@@ -555,17 +557,6 @@ impl SideWing {
 
     fn has_keyboard(&self) -> bool {
         self.drawer.visible() && self.drawer.panel().is_none_or(|panel| panel.in_front())
-    }
-
-    fn is_typing(&self, cx: &mut App) -> bool {
-        let made = self.drawer.made.as_ref().filter(|_| self.has_keyboard());
-        made.is_some_and(|made| {
-            let stack = made
-                .window
-                .update(cx, |_, window, _| window.context_stack());
-            let writes = |on: &gpui::KeyContext| on.contains("Input") || on.contains("Typing");
-            stack.is_ok_and(|stack| stack.iter().any(writes))
-        })
     }
 
     fn touched(&mut self, _: &mut Context<Self>) {
@@ -761,6 +752,7 @@ impl SideWing {
 
     fn drop_pane(&mut self, which: Which, cx: &mut App) {
         if which == Which::Drawer {
+            self.layers.clear();
             self.fallback = None;
             self.cancel_arrival();
             self.seen_retired = false;

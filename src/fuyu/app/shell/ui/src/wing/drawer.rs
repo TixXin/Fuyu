@@ -320,6 +320,8 @@ impl Render for Drawer {
             return div().into_any_element();
         };
         let wing = entity.read(cx);
+        let layers = wing.layers.clone();
+        layers.clear();
         let Some(pieces) = wing.pieces.filter(|_| {
             wing.visible()
                 && wing.drawer.visible()
@@ -411,7 +413,7 @@ impl Render for Drawer {
             .on_key_down(cx.listener(move |drawer, event, window, cx| {
                 drawer.key_down(&source, event, window, cx);
             }))
-            .child(stage(theme, whole))
+            .child(stage(theme, whole).track_popups(Some(layers)))
             .into_any_element()
     }
 }

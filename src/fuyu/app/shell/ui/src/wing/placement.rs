@@ -1,12 +1,13 @@
 use std::time::Duration;
 
+use app_kit::{DragOut, input::{EditorFocus, editor_focus}};
 use app_shell_core::{
     pages::swipe::Swipe,
     place::Rect,
     wing::{View, handle_size, pieces, seat},
 };
-use app_shell_native::{Fullscreen, Outline, Panel, Reason};
-use gpui::{AnyWindowHandle, Context};
+use app_shell_native::{Fullscreen, Outline, Panel, Reason, left_button_down};
+use gpui::{AnyWindowHandle, App, Context};
 
 use super::{Ground, Loan, Pane, SideWing, Which, window::pixels};
 use crate::desktop::recovery::deliver;
@@ -87,6 +88,32 @@ impl SideWing {
             && self.drawer.visible()
             && self.view.view() == View::Drawer
             && self.drawer.window() == Some(window)
+    }
+
+    pub(super) fn is_typing(&self, cx: &mut App) -> bool {
+        let made = self.drawer.made.as_ref().filter(|_| self.has_keyboard());
+        made.is_some_and(|made| {
+            let stack = made
+                .window
+                .update(cx, |_, window, _| window.context_stack());
+            let writes = |on: &gpui::KeyContext| on.contains("Input") || on.contains("Typing");
+            stack.is_ok_and(|stack| stack.iter().any(writes))
+        })
+    }
+
+    pub(super) fn is_busy(&self, cx: &mut App) -> bool {
+        if self.layers.is_open() || cx.has_active_drag() || DragOut::is_on(cx) || left_button_down() {
+            return true;
+        }
+        let Some(made) = self.drawer.made.as_ref().filter(|_| self.drawer.visible()) else {
+            return false;
+        };
+        let focus = made.window.update(cx, |_, window, cx| editor_focus(window, cx));
+        match focus.ok() {
+            Some(EditorFocus::Composing) => true,
+            Some(EditorFocus::Empty | EditorFocus::Filled | EditorFocus::Arrows) => self.has_keyboard(),
+            _ => self.is_typing(cx),
+        }
     }
 
     pub(super) fn visible(&self) -> bool {
@@ -189,6 +216,7 @@ impl SideWing {
             }
             self.leaving = None;
         } else {
+            self.layers.clear();
             self.cancel_arrival();
             self.park(Which::Drawer, cx);
             if self.on && self.drawer.made.is_some() && self.leaving.is_none() {
@@ -196,6 +224,7 @@ impl SideWing {
             }
         }
         if !self.visible() {
+            self.layers.clear();
             self.reset_frame();
             self.view.forget_pointer();
             self.grab = None;
