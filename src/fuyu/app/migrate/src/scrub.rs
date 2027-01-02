@@ -35,8 +35,10 @@ fn written_as_json(text: &str) -> bool {
 
 fn cleaned(text: &str) -> Option<String> {
     if written_as_json(text) {
-        let mut value: Value = serde_json::from_str(text).ok()?;
-        return clean(&mut value).then(|| value.to_string());
+        return match serde_json::from_str::<Value>(text) {
+            Ok(mut value) => clean(&mut value).then(|| value.to_string()),
+            Err(_) => without_login(text),
+        };
     }
     without_login(text)
 }
@@ -65,20 +67,40 @@ fn clean(value: &mut Value) -> bool {
     }
 }
 
+fn scheme_before(prefix: &str) -> &str {
+    let start = prefix
+        .rfind(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')))
+        .map_or(0, |at| at + 1);
+    &prefix[start..]
+}
+
+fn strips_user_only(scheme: &str) -> bool {
+    matches!(
+        scheme.to_ascii_lowercase().as_str(),
+        "http" | "https" | "webdav" | "webdavs" | "dav" | "davs" | "ftp" | "ftps" | "ws" | "wss" | "socks" | "socks4" | "socks5" | "socks5h"
+    )
+}
+
 fn without_login(text: &str) -> Option<String> {
     let mut parts = text.split("://");
     let mut out = parts.next()?.to_owned();
     let mut changed = false;
     for rest in parts {
+        let strip_bare_user = strips_user_only(scheme_before(&out));
         out.push_str("://");
-        let end = rest.find(|c: char| matches!(c, '/' | '?' | '#' | '"' | '\'') || c.is_whitespace()).unwrap_or(rest.len());
+        let end = rest
+            .find(|c: char| {
+                matches!(c, '/' | '?' | '#' | '"' | '\'' | ')' | ']' | '}' | '(' | '[' | '{' | ',' | ';' | '<' | '>' | '\\')
+                    || c.is_whitespace()
+            })
+            .unwrap_or(rest.len());
         match rest[..end].rsplit_once('@') {
-            Some((_, host)) => {
+            Some((login, host)) if login.contains(':') || strip_bare_user => {
                 out.push_str(host);
                 out.push_str(&rest[end..]);
                 changed = true;
             }
-            None => out.push_str(rest),
+            _ => out.push_str(rest),
         }
     }
     changed.then_some(out)
@@ -153,5 +175,21 @@ mod tests {
     fn broken_json_that_names_a_secret_is_not_handed_over() {
         assert_eq!(setting("fuyu-settings", r#"{"apiKey":"sk-1234567890", broken"#.into()), None);
         assert_eq!(setting("fuyu-settings", r#"[{"token":"t""#.into()), None);
+    }
+
+    #[test]
+    fn broken_json_strips_url_credentials_and_plain_text_after_urls_stays_intact() {
+        assert_eq!(
+            setting("fuyu-settings", r#"{"url":"https://u:pw@host.invalid/dav", broken"#.into()).unwrap(),
+            r#"{"url":"https://host.invalid/dav", broken"#
+        );
+        let mention = "([文](https://a.invalid),@小王)";
+        assert_eq!(setting("fuyu-settings", mention.into()).unwrap(), mention);
+        let ssh = "ssh://git@github.invalid/a/b";
+        assert_eq!(setting("fuyu-settings", ssh.into()).unwrap(), ssh);
+        assert_eq!(
+            setting("fuyu-settings", "ssh://git:pw@github.invalid/a/b".into()).unwrap(),
+            "ssh://github.invalid/a/b"
+        );
     }
 }
