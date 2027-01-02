@@ -88,6 +88,7 @@ fn the_second_completion_does_not_discard_the_first_pending_read(cx: &mut TestAp
 #[gpui::test]
 fn marking_read_while_the_log_lock_is_busy_succeeds_after_it_releases(cx: &mut TestAppContext) {
     use std::{sync::mpsc, time::Duration};
+    cx.executor().allow_parking();
     let folder = tempfile::tempdir().unwrap();
     let kept = Preferences::open(folder.path().join("settings.json")).0;
     let desk = Arc::new(Desk::new(kept));
@@ -119,6 +120,7 @@ fn marking_read_while_the_log_lock_is_busy_succeeds_after_it_releases(cx: &mut T
 #[gpui::test]
 fn marking_read_while_the_log_lock_is_busy_prompts_to_recheck_when_content_changed(cx: &mut TestAppContext) {
     use std::{sync::mpsc, time::Duration};
+    cx.executor().allow_parking();
     let folder = tempfile::tempdir().unwrap();
     let kept = Preferences::open(folder.path().join("settings.json")).0;
     let desk = Arc::new(Desk::new(kept.clone()));
