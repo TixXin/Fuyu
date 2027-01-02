@@ -142,20 +142,6 @@ impl Todos {
     }
 }
 
-fn is_legacy_daily_seed(note: &Value, daily: &BTreeMap<String, String>) -> bool {
-    let Some(id) = note["id"].as_str() else { return false };
-    let Some(date) = id.strip_prefix("legacy-daily-").or_else(|| id.strip_prefix("legacy-archive-")) else {
-        return false;
-    };
-    if note["dailyDate"].as_str() != Some(date) {
-        return false;
-    }
-    if note["pinned"] == true || note["title"].as_str().is_some_and(|title| !title.trim().is_empty()) {
-        return false;
-    }
-    daily.get(date).map(String::as_str) == note["content"].as_str()
-}
-
 impl Notes {
     pub(super) fn read(db: &Connection) -> io::Result<Self> {
         let mut daily = rows(db, "SELECT date,content FROM days")?;
@@ -194,12 +180,6 @@ impl Notes {
         {
             doc.insert("date".into(), latest.clone().into());
         }
-        let exported: Vec<Value> = self
-            .entries
-            .iter()
-            .filter(|note| !is_legacy_daily_seed(note, &self.daily))
-            .cloned()
-            .collect();
         doc.insert("dailyNote".into(), "".into());
         for item in doc.get_mut("archives").and_then(Value::as_array_mut).ok_or_else(damaged)? {
             if !item["date"].as_str().is_some_and(day) {
@@ -216,9 +196,9 @@ impl Notes {
         }
         let stones = doc.entry("tombstones").or_insert_with(|| json!([])).as_array_mut().ok_or_else(damaged)?;
         stones.retain(|stone| !self.gone.contains_key(stone["id"].as_str().unwrap_or_default())
-            && !exported.iter().any(|note| note["id"] == stone["id"]));
+            && !self.entries.iter().any(|note| note["id"] == stone["id"]));
         stones.extend(self.gone.iter().map(|(id, at)| tombstone(id, *at)));
-        doc.insert("notes".into(), Value::Array(exported));
+        doc.insert("notes".into(), Value::Array(self.entries.clone()));
         Ok(())
     }
 }

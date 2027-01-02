@@ -266,10 +266,11 @@ fn rollback_journal_trims_titles_validates_calendar_dates_ignores_done_active_an
         CREATE TABLE gone(id TEXT,at INTEGER);
     "#);
     let notes_only = stage(old2, data2, copy2).unwrap();
+    assert_eq!(notes_only.contents.notes, Some(4));
     let doc2 = read(&copy2.join("backups").join(&notes_only.id).join("files/todos.json"));
     assert_eq!(doc2["date"], "2026-12-26");
     assert_eq!(doc2["dailyNote"], "today diary");
     assert_eq!(doc2["archives"].as_array().unwrap().len(), 2);
     let ids: Vec<&str> = doc2["notes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["legacy-archive-2026-12-24", "free"]);
+    assert_eq!(ids, ["legacy-daily-2026-12-26", "legacy-archive-2026-12-25", "legacy-archive-2026-12-24", "free"]);
 }
