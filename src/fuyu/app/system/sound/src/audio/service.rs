@@ -21,20 +21,27 @@ impl Contract for AudioService {
     }
 
     fn stop(&self, caller: Caller, request: Stop) -> BoxFuture<'_, Result<(), Failure>> {
-        self.0.stop(owner(&caller), &request);
-        reply(Ok(()))
+        let audio = Arc::clone(&self.0);
+        let who = owner(&caller).to_owned();
+        in_background(move || {
+            audio.stop(&who, &request);
+            Ok(())
+        })
     }
 
     fn volume(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Volume, Failure>> {
-        reply(self.0.volume())
+        let audio = Arc::clone(&self.0);
+        in_background(move || audio.volume())
     }
 
     fn set_volume(&self, _: Caller, request: SetVolume) -> BoxFuture<'_, Result<(), Failure>> {
-        reply(self.0.set_volume(request))
+        let audio = Arc::clone(&self.0);
+        in_background(move || audio.set_volume(request))
     }
 
     fn mute(&self, _: Caller, request: Mute) -> BoxFuture<'_, Result<(), Failure>> {
-        reply(self.0.mute(request))
+        let audio = Arc::clone(&self.0);
+        in_background(move || audio.mute(request))
     }
 
     fn outputs(&self, _: Caller, _: ()) -> BoxFuture<'_, Result<Vec<Output>, Failure>> {

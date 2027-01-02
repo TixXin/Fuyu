@@ -1,4 +1,4 @@
-use std::sync::MutexGuard;
+use std::{sync::MutexGuard, thread};
 
 use app_system_base::{
     Code,
@@ -25,6 +25,7 @@ struct State {
     playback: Vec<Playback>,
     finished: Vec<Finished>,
     refuse_play: bool,
+    threads: Vec<thread::ThreadId>,
 }
 
 #[derive(Default, Clone)]
@@ -60,13 +61,16 @@ impl Fake {
 
 impl Device for Fake {
     fn read(&self) -> Result<Volume> {
-        self.state()
+        let mut state = self.state();
+        state.threads.push(thread::current().id());
+        state
             .volume
             .ok_or_else(|| Error::not_found("no output device"))
     }
 
     fn set_level(&self, level: f32) -> Result<()> {
         let mut state = self.state();
+        state.threads.push(thread::current().id());
         let volume = state
             .volume
             .as_mut()
@@ -77,6 +81,7 @@ impl Device for Fake {
 
     fn set_muted(&self, muted: bool) -> Result<()> {
         let mut state = self.state();
+        state.threads.push(thread::current().id());
         let volume = state
             .volume
             .as_mut()
@@ -140,7 +145,11 @@ impl Device for Fake {
         state.playback.push(playback);
         state.finished.push(finished);
         let fake = self.clone();
-        Ok(Subscription::new(move || fake.state().stopped += 1))
+        Ok(Subscription::new(move || {
+            let mut state = fake.state();
+            state.stopped += 1;
+            state.threads.push(thread::current().id());
+        }))
     }
 }
 
@@ -443,6 +452,22 @@ fn bad_or_unknown_chime_names_never_touch_the_device_or_escape() {
     assert_eq!(looked_up.load(Ordering::SeqCst), 1);
     assert!(fake.state().played.is_empty());
     assert_eq!(audio.playing("plugin-a"), 0);
+}
+
+#[test]
+fn volume_and_stop_calls_run_off_the_calling_thread() {
+    let fake = Fake::heard(0.4, false);
+    let service = AudioService(Arc::new(audio(&fake)));
+    let here = thread::current().id();
+    wait(service.play(Caller::default(), play("one"))).unwrap();
+    fake.state().threads.clear();
+    wait(service.volume(Caller::default(), ())).unwrap();
+    wait(service.set_volume(Caller::default(), set(0.6))).unwrap();
+    wait(service.mute(Caller::default(), Mute::new(true))).unwrap();
+    wait(service.stop(Caller::default(), Stop::new("one".into()))).unwrap();
+    let threads = fake.state().threads.clone();
+    assert!(threads.len() >= 4, "{threads:?}");
+    assert!(threads.iter().all(|id| *id != here), "{threads:?}");
 }
 
 #[cfg(windows)]
