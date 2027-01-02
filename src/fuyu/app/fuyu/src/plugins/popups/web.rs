@@ -413,6 +413,55 @@ impl Inside {
     }
 }
 
+struct DeclaredPage<'a> {
+    plugin: app_kernel::Plugin,
+    path: &'a str,
+    is_native: bool,
+    misfit: Option<PageMisfit>,
+}
+
+impl Bridge {
+    fn declared_page<'a>(&self, at: &At, point: &'a PointEntry) -> Result<Option<DeclaredPage<'a>>, Failure> {
+        let bad = |why| Failure::new(Failure::BAD_PARAMS, why);
+        let kernel = self.kernel().ok_or_else(missing)?;
+        let plugin = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).ok_or_else(missing)?;
+        let is_native = self.is_native(&plugin, point);
+        let Some(path) = (if is_native { point.native_page() } else { point.web_page() }).map_err(bad)? else {
+            return Ok(None);
+        };
+        if point.page_by_choice() && !self.paged.borrow().contains(at.plugin.as_ref()) {
+            return Ok(None);
+        }
+        let misfit = is_native.then(|| point.native_page_fits().err()).flatten();
+        if let Some(why) = misfit {
+            log::info!("plugins: the page of {} was made with another NSH: {why:?}", at.plugin);
+            if point.page_by_choice() {
+                return Ok(None);
+            }
+        }
+        Ok(Some(DeclaredPage { plugin, path, is_native, misfit }))
+    }
+
+    pub(super) fn declared_page_kind(&self, at: &At, point: &PointEntry) -> Result<Option<bool>, Failure> {
+        Ok(self.declared_page(at, point)?.map(|declared| declared.is_native))
+    }
+
+    pub(super) fn page_file(&self, at: &At, point: &PointEntry) -> Result<Option<PageFile>, Failure> {
+        let Some(DeclaredPage { plugin, path, is_native, misfit }) = self.declared_page(at, point)? else {
+            return Ok(None);
+        };
+        let open: Vec<_> = self.popups.borrow().iter().filter(|(open, held)| *open != at && (held.host.page.borrow().is_some() || held.host.trouble.get().is_some())).map(|(open, _)| open.plugin == at.plugin).collect();
+        if open.iter().filter(|own| **own).count() >= PER_PLUGIN {
+            return Err(Failure::new("busy", "a plugin may have one web page window open"));
+        }
+        if open.len() >= TOTAL {
+            return Err(Failure::new("busy", "at most 3 web page windows may be open"));
+        }
+        let owner = plugin.manifest.as_ref().map(std::sync::Arc::downgrade);
+        PageFile::new(&plugin.folder, path).map(|page| Some(PageFile { is_native, misfit, owner, ..page })).ok_or_else(missing)
+    }
+}
+
 impl Bridge {
     pub(in crate::plugins) fn is_web_window(&self, at: &At) -> bool {
         self.popups.borrow().get(at).is_some_and(|held| held.host.page.borrow().is_some() || held.host.trouble.get().is_some())
@@ -490,33 +539,6 @@ impl Bridge {
         if let Some(window) = host.window.get() {
             cx.defer(move |cx| drop(window.update(cx, |_, window, _| window.refresh())));
         }
-    }
-
-    pub(super) fn page_file(&self, at: &At, point: &PointEntry) -> Result<Option<PageFile>, Failure> {
-        let bad = |why| Failure::new(Failure::BAD_PARAMS, why);
-        let kernel = self.kernel().ok_or_else(missing)?;
-        let plugin = kernel.plugins().into_iter().find(|plugin| plugin.id == at.plugin).ok_or_else(missing)?;
-        let is_native = self.is_native(&plugin, point);
-        let Some(path) = (if is_native { point.native_page() } else { point.web_page() }).map_err(bad)? else { return Ok(None) };
-        if point.page_by_choice() && !self.paged.borrow().contains(at.plugin.as_ref()) {
-            return Ok(None);
-        }
-        let misfit = is_native.then(|| point.native_page_fits().err()).flatten();
-        if let Some(why) = misfit {
-            log::info!("plugins: the page of {} was made with another NSH: {why:?}", at.plugin);
-            if point.page_by_choice() {
-                return Ok(None);
-            }
-        }
-        let open: Vec<_> = self.popups.borrow().iter().filter(|(open, held)| *open != at && (held.host.page.borrow().is_some() || held.host.trouble.get().is_some())).map(|(open, _)| open.plugin == at.plugin).collect();
-        if open.iter().filter(|own| **own).count() >= PER_PLUGIN {
-            return Err(Failure::new("busy", "a plugin may have one web page window open"));
-        }
-        if open.len() >= TOTAL {
-            return Err(Failure::new("busy", "at most 3 web page windows may be open"));
-        }
-        let owner = plugin.manifest.as_ref().map(std::sync::Arc::downgrade);
-        PageFile::new(&plugin.folder, path).map(|page| Some(PageFile { is_native, misfit, owner, ..page })).ok_or_else(missing)
     }
 
     pub(super) fn tell_page(&self, plugin: &str, message: &PageMessage, cx: &mut App) -> Result<(), Failure> {

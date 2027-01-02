@@ -714,3 +714,79 @@ fn dual_view_native_page_can_fall_back_to_regular_view_when_download_fails(cx: &
     });
     close(&runtime, &world.kernel);
 }
+
+#[gpui::test]
+fn reshowing_via_update_window_resumes_troubled_pages_and_guards_hidden_replacements(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (runtime, world, bridge) = setup(cx);
+    ensure_page_folder(&world, ID);
+    let temp = tempfile::tempdir().unwrap();
+    let fake = process::fake::FakeProgram::new(temp.path().join("fuyu-page"));
+    let (program, download) = Controlled::new(fake.path(), runtime.handle());
+    bridge.runs_native_pages_with(Arc::new(program.into()));
+
+    let request = OpenInstance { window: "board".into(), ..Default::default() };
+    let host = cx.update(|cx| bridge.show_window(ID, request.clone(), true, cx)).unwrap();
+    drive(&runtime, cx);
+    cx.update(|cx| bridge.stops_getting(&host, cx));
+    drive(&runtime, cx);
+    assert_eq!(download.watchers(), 0);
+
+    let hide = UpdateWindow { id: "board".into(), visible: Some(false), ..Default::default() };
+    cx.update(|cx| bridge.change_window(ID, hide.clone(), true, cx)).unwrap();
+    drive(&runtime, cx);
+    assert!(host.hidden.get() && !host.info.borrow().visible);
+
+    let show = UpdateWindow { id: "board".into(), visible: Some(true), ..Default::default() };
+    let (send, mut shown_getting) = oneshot::channel();
+    cx.update(|cx| bridge.update_order(ID, show.clone(), true, send, cx));
+    drive(&runtime, cx);
+    assert_eq!(download.watchers(), 1);
+    assert!(shown_getting.try_recv().unwrap().unwrap().is_ok());
+
+    download.finish(Ok(()));
+    drive(&runtime, cx);
+    let crashed = fake.next();
+    crashed.exit();
+    wait_until(cx, || matches!(host.trouble.get(), Some(Trouble::Fell { can_retry: true, .. })));
+
+    cx.update(|cx| bridge.change_window(ID, hide.clone(), true, cx)).unwrap();
+    drive(&runtime, cx);
+    let (send, mut shown_restarted) = oneshot::channel();
+    cx.update(|cx| bridge.update_order(ID, show, true, send, cx));
+    drive(&runtime, cx);
+    assert!(shown_restarted.try_recv().unwrap().is_none());
+    let restarted = fake.next();
+    restarted.say(&json!({ "ready": null }));
+    wait_until(cx, || host.info.borrow().visible && host.trouble.get().is_none());
+    assert!(shown_restarted.try_recv().unwrap().unwrap().is_ok());
+    restarted.exit();
+    wait_until(cx, || matches!(host.trouble.get(), Some(Trouble::Fell { .. })));
+
+    for (version, forbidden) in [
+        ("2.0.0", UpdateWindow { id: "board".into(), visible: Some(true), topmost: Some(true), ..Default::default() }),
+        ("3.0.0", UpdateWindow { id: "board".into(), visible: Some(true), click_through: Some(true), ..Default::default() }),
+        ("4.0.0", UpdateWindow { id: "board".into(), visible: Some(true), hide_from_capture: Some(true), ..Default::default() }),
+    ] {
+        let current = cx.update(|cx| bridge.show_window(ID, request.clone(), true, cx)).unwrap();
+        drive(&runtime, cx);
+        let page = bridge.runs_page(&At::new(ID, Point::Window, "board")).then(|| {
+            let page = fake.next();
+            page.say(&json!({ "ready": null }));
+            wait_until(cx, || current.info.borrow().visible);
+            page
+        });
+        cx.update(|cx| bridge.change_window(ID, hide.clone(), true, cx)).unwrap();
+        if let Some(page) = page {
+            page.exit();
+        }
+        drive(&runtime, cx);
+        let upgraded = world.package(ID, version, "views", &POINTS.replace("NSH", PAGE_NSH));
+        std::fs::create_dir_all(upgraded.join("assets").join("board")).unwrap();
+        std::fs::write(upgraded.join("assets").join("board").join("main.js"), "").unwrap();
+        runtime.block_on(world.kernel.install(upgraded, false, Patience::User)).unwrap();
+        let err = cx.update(|cx| bridge.change_window(ID, forbidden, true, cx)).err().unwrap();
+        assert!(err.is(Failure::UNSUPPORTED));
+    }
+    close(&runtime, &world.kernel);
+}

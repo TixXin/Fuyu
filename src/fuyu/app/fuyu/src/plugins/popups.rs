@@ -340,6 +340,8 @@ impl Bridge {
             if update.bounds.is_some() && edge.is_some() {
                 return Err(edge::fixed());
             }
+            let page_kind = self.declared_page_kind(&at, &point)?;
+            edge::reject_page_attributes(update, page_kind.is_some(), page_kind == Some(true))?;
             info = info.updated(update, by_user)?;
         }
         let asked = match position {
@@ -379,21 +381,7 @@ impl Bridge {
                         popup.open_at(asked, cx);
                     }
                 });
-                if !popup.read(cx).is_open() {
-                    self.remove_window(&at, cx);
-                } else {
-                    match host.trouble.get() {
-                        Some(native::Trouble::NoProgram)
-                            if matches!(&*host.getting.borrow(), Some(native::Getting::Stopped | native::Getting::Failed(_)) | None) =>
-                        {
-                            self.gets_program(&host, cx);
-                        }
-                        Some(native::Trouble::Fell { can_retry: true, .. }) => {
-                            self.tries_page(&host, cx)?;
-                        }
-                        _ => {}
-                    }
-                }
+                self.resume_troubled_popup(&host, &popup, cx)?;
             }
             Native::Page(page) => {
                 if let Err(error) = page.open(&host, asked.is_none(), cx) {
@@ -580,8 +568,12 @@ impl Bridge {
             host.hidden.set(!visible);
             self.hold_parent(&host, cx);
         }
-        if show && let Native::Page(page) = held.native {
-            page.open(&host, true, cx)?;
+        if show {
+            match &held.native {
+                Native::Page(page) => page.open(&host, true, cx)?,
+                Native::Popup(popup) => self.resume_troubled_popup(&host, popup, cx)?,
+                Native::Strip(_) => {}
+            }
         }
         if hide {
             host.answered(Err(Failure::new(Failure::CANCELLED, "window hidden")));
@@ -591,6 +583,25 @@ impl Bridge {
             host.publish(self);
         }
         Ok(show.then_some(host))
+    }
+
+    fn resume_troubled_popup(&self, host: &Rc<Inside>, popup: &Entity<Popup>, cx: &mut App) -> Result<(), Failure> {
+        if !popup.read(cx).is_open() {
+            self.remove_window(&host.at, cx);
+            return Ok(());
+        }
+        match host.trouble.get() {
+            Some(native::Trouble::NoProgram)
+                if matches!(&*host.getting.borrow(), Some(native::Getting::Stopped | native::Getting::Failed(_)) | None) =>
+            {
+                self.gets_program(host, cx);
+            }
+            Some(native::Trouble::Fell { can_retry: true, .. }) => {
+                self.tries_page(host, cx)?;
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
     fn popup(&self, at: &At) -> Option<Entity<Popup>> {
