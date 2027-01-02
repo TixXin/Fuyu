@@ -90,7 +90,9 @@ pub use control::{Choose, Cut, Draw, Opt, Press, Ring, Tip, monotonic, plain_key
 pub use drag_out::DragOut;
 pub use live::{Amount, Live, Pace};
 pub use paste_hold::hold_while_pasting;
-pub use reach::{Reached, track_reader_presses, trigger_reader_press};
+pub use reach::Reached;
+#[cfg(any(test, feature = "test-support"))]
+pub use reach::{track_reader_presses, trigger_reader_press};
 pub use shortcut::{Catch, Keys, cancel_latest_confirmation, catch as catch_keys, measuring, on_escape_after_confirmation};
 pub use smaller::smaller;
 pub use stage::{install, stage};
